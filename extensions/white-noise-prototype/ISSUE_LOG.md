@@ -5,6 +5,26 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ## Open / in progress
 
+### Group creation adds an unexpected note-to-self message
+
+- **Status:** Fixed and behavior checked against a stubbed relay/client.
+- **Reported:** 2026-11-29
+- **Observed:** Creating a regular group automatically adds the message
+  “This is a private note to self.”
+- **Change:** Regular group creation no longer seeds that message, and the
+  progress text now says only that the group is being created. A user can send
+  the first message they intend after the group opens. The Marmot helper also
+  defaults to not seeding so other callers do not inherit the old behavior.
+- **Check:** The focused `create-group-seed.test.mjs` exercises the actual
+  `MarmotCompanion.createGroup` method with a stub relay and fake client. The
+  default path creates a group without calling `groups.send` or saving a rumor;
+  an explicit `seedNote: true` still sends and stores the Note to self seed.
+  Typecheck, companion bundle build, SDK validation, and `git diff --check`
+  passed. The UI create action explicitly passes `seedNote: false`.
+- **Live QA limit:** The disposable profile connected to a generated local
+  signer, but the extension side panel closed when the New-group action was
+  clicked, so a relay-backed UI group could not be completed in this run.
+
 ### White Noise Companion is available in desktop app settings
 
 - **Status:** Bundled in desktop packaging and dev-runtime checked.

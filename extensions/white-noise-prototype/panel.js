@@ -1654,8 +1654,8 @@ $('createGroupButton').addEventListener('click', async () => {
   if (!name) { message('Enter a group name.', true); return }
   $('createGroupButton').disabled = true
   try {
-    message(`Creating “${name}” and sending the first encrypted message. Approve the request in your browser when prompted.`)
-    const group = await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value))
+    message(`Creating “${name}”. Approve the request in your browser when prompted.`)
+    const group = await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value), { seedNote: false })
     $('createGroupForm').classList.add('hidden')
     $('groupDescription').value = ''
     $('groupRetention').value = '0'

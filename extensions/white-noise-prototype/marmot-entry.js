@@ -327,7 +327,7 @@ const api = {
   async dismissInvite(client, rumor) {
     await client.invites.markAsRead(rumor.id)
   },
-  async createGroup(client, relays, name, description = '', messageRetention = 0, { seedNote = true } = {}) {
+  async createGroup(client, relays, name, description = '', messageRetention = 0, { seedNote = false } = {}) {
     await client.keyPackages.ensurePublished({ relays })
     const servers = await resolveBlossomServers(await client.signer.getPublicKey(), relays)
     const group = await client.groups.create(name, { description: description.trim(), relays, adminPubkeys: [await client.signer.getPublicKey()], encryptedMedia: encryptedMediaBlossomDefaultV2(servers) })
