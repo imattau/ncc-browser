@@ -1,5 +1,9 @@
 # Nostr Navigator for Android
 
+## 0.48.4
+
+- No Android app changes. This release fixes the desktop White Noise companion.
+
 ## 0.48.2
 
 - No Android app changes. This release fixes Windows desktop packaging.

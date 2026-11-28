@@ -1,5 +1,24 @@
 # Release notes
 
+## 0.48.4 — White Noise companion fixes (companion 0.1.7)
+
+These changes affect the experimental desktop companion. If it is already installed,
+update it from **Settings → Extensions**.
+
+### Fixed
+
+- Long chats open at the newest message with the message box visible, and images and
+  video load only near the screen.
+- A message or draft stays with the chat it was written in, even if you switch chats
+  while it is sending.
+- A message no relay confirmed is marked “Not confirmed” instead of looking sent.
+- A relay that does not answer no longer holds up connecting or sending. Chat messages
+  and invitations continue once one relay accepts them.
+
+### Improved
+
+- New messages update only what changed, without moving you away from older messages.
+
 ## 0.48.2 — Windows packaging fix
 
 ### Fixed
