@@ -174,6 +174,17 @@ Use this file to record issues reported during prototype work. Move entries to
   source is therefore not evidence that the released emulator app can perform
   the flow. Re-test against a release that includes the device-pairing and
   history-delivery protocol before claiming companion interoperability.
+- **Protocol and SDK update (2026-11-29):** The official Marmot repository now
+  documents device pairing, device groups, account sync and history delivery,
+  but marks device pairing draft. The official TypeScript client's latest
+  release is still 0.9.0; the companion pins that release and it exposes no
+  pairing, roster or history-sync API. MDK's 0.20.0-rc.4 is a newer prerelease
+  used by current Android development, but it is a different Rust binding
+  stack and cannot be substituted for `marmot-ts`. The published Android
+  2026.11.17 release was prepared at commit `045fd9b` and uses MarmotKit
+  0.17.0. Do not treat features on the current Android development branch or
+  MDK prereleases as support in that published APK or in the companion's
+  TypeScript library. Sources: [device pairing draft](https://github.com/marmot-protocol/marmot/blob/master/features/device-pairing.md), [marmot-ts releases](https://github.com/marmot-protocol/marmot-ts/releases), [Android 2026.11.17 release](https://github.com/marmot-protocol/whitenoise-android/releases/tag/android-v2026.11.17), and [White Noise compatibility guide](https://www.whitenoise.chat/docs/compatibility).
 - **Next:** Add multi-device support only with a compatible implementation of
   same-account authorization plus the device-pairing/device-group flow. Do not
   copy MLS state or private KeyPackage material between devices.
@@ -833,14 +844,20 @@ Use this file to record issues reported during prototype work. Move entries to
   Both builds produced the same SHA-256 for `marmot.bundle.js`, and the patched
   publisher source contains exactly one wrapper.
 
-### Tracked companion package lagged behind the tested source
+### Companion package lagged behind the tested source
 
-- **Status:** Fixed; package is now version 0.1.5 and includes the IndexedDB
-  backend change.
+- **Status:** Fixed; the desktop app and release asset generate the package from
+  source at build time. Companion package version 0.1.6 includes the latest
+  direct-chat seed fix.
 - **Observed:** The tracked `extensions/white-noise-prototype.nccx` was version
   0.1.1 while the companion source and release notes were at 0.1.3. Users could
   therefore install a package missing later fixes and permissions.
-- **Change:** Rebuilt the tracked `.nccx` from the current 0.1.5 source.
-- **Check:** The packaging script validated the staged extension and packed the
-  artifact as version 0.1.5. Its manifest retains `blossom:group-image` and no
-  longer requests `storage:large` because durable Marmot records use IndexedDB.
+- **Change:** Replaced the stale tracked binary with build-time packaging for
+  desktop development, desktop builds and release assets. The installed app
+  still stages the package through extension permission review.
+- **Check:** `npm run build` generated
+  `resources/extensions/white-noise-companion.nccx` at version 0.1.6, and the
+  extension SDK validated it. The full registry integration tests verified
+  install review, in-place updates and preservation of saved extension data.
+  The package manifest retains `blossom:group-image` and omits `storage:large`
+  because durable Marmot records use IndexedDB.
