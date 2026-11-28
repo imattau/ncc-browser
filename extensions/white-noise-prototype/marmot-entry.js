@@ -7,7 +7,7 @@ import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
 import { planGroupRelayUpdates } from './group-relay-updates.js'
 import { planLegacyAccountMigration } from './legacy-storage-migration.js'
-import { ExtensionStore, restoreStoredValue } from './extension-store.js'
+import { ExtensionStore, IndexedDbStorageArea, migrateMarmotStorage, restoreStoredValue } from './extension-store.js'
 import { watchGroups } from './group-watch.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
@@ -27,7 +27,9 @@ class SnapshotHistoryBackend extends KeyValueRumorHistoryBackend {
   }
 }
 
-const historyFactory = accountPrefix => GroupRumorHistory.makeFactory(groupId => new SnapshotHistoryBackend(new ExtensionStore(`${accountPrefix}history:${[...groupId].map(byte => byte.toString(16).padStart(2, '0')).join('')}`)))
+let marmotStorage = null
+let marmotStoragePromise = null
+const historyFactory = accountPrefix => GroupRumorHistory.makeFactory(groupId => new SnapshotHistoryBackend(new ExtensionStore(`${accountPrefix}history:${[...groupId].map(byte => byte.toString(16).padStart(2, '0')).join('')}`, marmotStorage)))
 
 const mediaCache = createMediaCache()
 
@@ -66,6 +68,21 @@ const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss:/
 let relayConfig = DEFAULT_RELAYS
 let lastKeyPackagePublication = null
 let activeSignerPubkey = null
+
+async function durableMarmotStorage() {
+  if (!marmotStoragePromise) {
+    marmotStoragePromise = (async () => {
+      const area = new IndexedDbStorageArea()
+      await migrateMarmotStorage(chrome.storage.local, area)
+      marmotStorage = area
+      return area
+    })().catch(error => {
+      marmotStoragePromise = null
+      throw error
+    })
+  }
+  return marmotStoragePromise
+}
 const DEFAULT_BLOSSOM_SERVERS = ['https://blossom.ditto.pub', 'https://blossom.primal.net']
 const MEDIA_MAX_BYTES = 25 * 1024 * 1024
 
@@ -229,18 +246,19 @@ const api = {
     liveRelays.reconnect()
     await removeStoredMedia()
     await migrateLegacyAccountData(pubkey, accountPrefix)
+    const storage = await durableMarmotStorage()
     const blossomServers = await resolveBlossomServers(pubkey, relays)
     const clientIdKey = `marmot:${accountPrefix}clientId`
-    let clientId = (await chrome.storage.local.get(clientIdKey))[clientIdKey]
-    if (!clientId) { clientId = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join(''); await chrome.storage.local.set({ [clientIdKey]: clientId }) }
-    const keyStore = new ExtensionStore(`${accountPrefix}keypackages`)
-    const client = new MarmotClient({ signer, network, groupStateStore: new ExtensionStore(`${accountPrefix}groups`), rewindStore: new ExtensionStore(`${accountPrefix}rewind`), keyPackageStore: keyStore, clientId, historyFactory: historyFactory(accountPrefix), mediaFactory: groupId => mediaCache.storeFor(`${accountPrefix}media:${[...groupId].map(byte => byte.toString(16).padStart(2, '0')).join('')}`), getSignatureKeyPair: async ciphersuite => {
+    let clientId = (await storage.get(clientIdKey))[clientIdKey]
+    if (!clientId) { clientId = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join(''); await storage.set({ [clientIdKey]: clientId }) }
+    const keyStore = new ExtensionStore(`${accountPrefix}keypackages`, storage)
+    const client = new MarmotClient({ signer, network, groupStateStore: new ExtensionStore(`${accountPrefix}groups`, storage), rewindStore: new ExtensionStore(`${accountPrefix}rewind`, storage), keyPackageStore: keyStore, clientId, historyFactory: historyFactory(accountPrefix), mediaFactory: groupId => mediaCache.storeFor(`${accountPrefix}media:${[...groupId].map(byte => byte.toString(16).padStart(2, '0')).join('')}`), getSignatureKeyPair: async ciphersuite => {
       const saved = await keyStore.getItem('local-signature-key')
       if (saved?.signKey && saved?.publicKey) return { signKey: saved.signKey, publicKey: saved.publicKey }
       const pair = await ciphersuite.signature.keygen()
       await keyStore.setItem('local-signature-key', pair)
       return pair
-    }, inviteStore: new ExtensionStore(`${accountPrefix}invites`), ingestStateStore: new ExtensionStore(`${accountPrefix}ingest`) })
+    }, inviteStore: new ExtensionStore(`${accountPrefix}invites`, storage), ingestStateStore: new ExtensionStore(`${accountPrefix}ingest`, storage) })
     await client.groups.loadAll()
     const live = client.groups.connectAll({ fallbackRelays })
     const inviteListener = await client.invites.listen(relays)

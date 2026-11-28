@@ -1,8 +1,4 @@
-/**
- * Chrome extension storage adapter used for Marmot's durable client state.
- * Chrome storage supports JSON-like values, so preserve the richer MLS types
- * explicitly and keep every store under its own namespaced key prefix.
- */
+/** Namespaced Marmot key/value store with explicit packing for Chrome storage. */
 export class ExtensionStore {
   constructor(prefix, storage = chrome.storage.local) {
     this.prefix = `marmot:${prefix}:`
@@ -22,8 +18,153 @@ export class ExtensionStore {
 
   async removeItem(key) { await this.storage.remove(this.prefix + key) }
   async clear() { for (const key of await this.keys()) await this.removeItem(key) }
-  async keys() { return Object.keys(await this.storage.get(null)).filter(key => key.startsWith(this.prefix)).map(key => key.slice(this.prefix.length)) }
-  async entries() { return new Map(Object.entries(await this.storage.get(null)).filter(([key]) => key.startsWith(this.prefix)).map(([key, value]) => [key.slice(this.prefix.length), value])) }
+  async keys() {
+    const keys = this.storage.keys ? await this.storage.keys(this.prefix) : Object.keys(await this.storage.get(null)).filter(key => key.startsWith(this.prefix))
+    return keys.map(key => key.slice(this.prefix.length))
+  }
+  async entries() {
+    const entries = this.storage.entries ? await this.storage.entries(this.prefix) : Object.entries(await this.storage.get(null)).filter(([key]) => key.startsWith(this.prefix))
+    return new Map(entries.map(([key, value]) => [key.slice(this.prefix.length), value]))
+  }
+}
+
+const DATABASE_NAME = 'white-noise-marmot-state'
+const OBJECT_STORE_NAME = 'key-value'
+
+/** IndexedDB-backed durable store for Marmot state, without storage.local's fixed quota. */
+export class IndexedDbStorageArea {
+  constructor({ indexedDBImpl = globalThis.indexedDB, databaseName = DATABASE_NAME } = {}) {
+    if (!indexedDBImpl) throw new Error('This browser does not provide IndexedDB.')
+    this.databasePromise = openDatabase(indexedDBImpl, databaseName)
+  }
+
+  async get(keys = null) {
+    const db = await this.databasePromise
+    const tx = db.transaction(OBJECT_STORE_NAME, 'readonly')
+    const store = tx.objectStore(OBJECT_STORE_NAME)
+    const done = transactionDone(tx)
+    let result
+    if (keys === null) {
+      const [allKeys, values] = await Promise.all([requestResult(store.getAllKeys()), requestResult(store.getAll())])
+      result = Object.fromEntries(allKeys.map((key, index) => [key, values[index]]))
+    } else if (typeof keys === 'string') {
+      const value = await requestResult(store.get(keys))
+      result = value === undefined ? {} : { [keys]: value }
+    } else if (Array.isArray(keys)) {
+      const values = await Promise.all(keys.map(key => requestResult(store.get(key))))
+      result = Object.fromEntries(keys.flatMap((key, index) => values[index] === undefined ? [] : [[key, values[index]]]))
+    } else {
+      const allKeys = Object.keys(keys)
+      const values = await Promise.all(allKeys.map(key => requestResult(store.get(key))))
+      result = Object.fromEntries(allKeys.map((key, index) => [key, values[index] === undefined ? keys[key] : values[index]]))
+    }
+    await done
+    return result
+  }
+
+  async set(items) {
+    const db = await this.databasePromise
+    const tx = db.transaction(OBJECT_STORE_NAME, 'readwrite')
+    const done = transactionDone(tx)
+    const store = tx.objectStore(OBJECT_STORE_NAME)
+    for (const [key, value] of Object.entries(items)) store.put(value, key)
+    await done
+  }
+
+  async remove(keys) {
+    const db = await this.databasePromise
+    const tx = db.transaction(OBJECT_STORE_NAME, 'readwrite')
+    const done = transactionDone(tx)
+    const store = tx.objectStore(OBJECT_STORE_NAME)
+    for (const key of Array.isArray(keys) ? keys : [keys]) store.delete(key)
+    await done
+  }
+
+  async clear() {
+    const db = await this.databasePromise
+    const tx = db.transaction(OBJECT_STORE_NAME, 'readwrite')
+    const done = transactionDone(tx)
+    tx.objectStore(OBJECT_STORE_NAME).clear()
+    await done
+  }
+
+  async keys(prefix = '') {
+    const db = await this.databasePromise
+    const tx = db.transaction(OBJECT_STORE_NAME, 'readonly')
+    const done = transactionDone(tx)
+    const range = prefix ? globalThis.IDBKeyRange.bound(prefix, `${prefix}\uffff`) : undefined
+    const keys = await requestResult(tx.objectStore(OBJECT_STORE_NAME).getAllKeys(range))
+    await done
+    return keys
+  }
+
+  async entries(prefix = '') {
+    const db = await this.databasePromise
+    const tx = db.transaction(OBJECT_STORE_NAME, 'readonly')
+    const done = transactionDone(tx)
+    const range = prefix ? globalThis.IDBKeyRange.bound(prefix, `${prefix}\uffff`) : undefined
+    const store = tx.objectStore(OBJECT_STORE_NAME)
+    const [keys, values] = await Promise.all([requestResult(store.getAllKeys(range)), requestResult(store.getAll(range))])
+    await done
+    return keys.map((key, index) => [key, values[index]])
+  }
+
+  async close() {
+    const db = await this.databasePromise
+    db.close()
+  }
+}
+
+/** Move existing Marmot records out of chrome.storage.local before first IDB use. */
+export async function migrateMarmotStorage(sourceStorage, targetStorage) {
+  const source = await sourceStorage.get(null)
+  const legacy = Object.fromEntries(Object.entries(source).filter(([key]) => isDurableMarmotKey(key)))
+  const keys = Object.keys(legacy)
+  if (!keys.length) return 0
+
+  // Copy before deleting. If the app exits mid-migration, the next launch retries
+  // and IndexedDB values take precedence over the legacy source values.
+  const alreadyCopied = await targetStorage.get(keys)
+  const missing = Object.fromEntries(keys.filter(key => alreadyCopied[key] === undefined).map(key => [key, legacy[key]]))
+  if (Object.keys(missing).length) await targetStorage.set(missing)
+  const verified = await targetStorage.get(keys)
+  const notCopied = keys.filter(key => verified[key] === undefined)
+  if (notCopied.length) throw new Error(`Could not migrate ${notCopied.length} Marmot storage records.`)
+  await sourceStorage.remove(keys)
+  return keys.length
+}
+
+function isDurableMarmotKey(key) {
+  const stores = '(?:groups|rewind|keypackages|invites|ingest|history):'
+  return new RegExp(`^marmot:${stores}`).test(key) ||
+    /^marmot:clientId$/.test(key) ||
+    new RegExp(`^marmot:account:[^:]+:${stores}`).test(key) ||
+    /^marmot:account:[^:]+:clientId$/.test(key)
+}
+
+function openDatabase(indexedDBImpl, databaseName) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDBImpl.open(databaseName, 1)
+    request.onupgradeneeded = () => request.result.createObjectStore(OBJECT_STORE_NAME)
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error || new Error('Could not open Marmot storage.'))
+    request.onblocked = () => reject(new Error('Marmot storage upgrade is blocked by another open companion window.'))
+  })
+}
+
+function requestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error || new Error('Marmot storage request failed.'))
+  })
+}
+
+function transactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error || new Error('Marmot storage transaction was aborted.'))
+    transaction.onerror = () => reject(transaction.error || new Error('Marmot storage transaction failed.'))
+  })
 }
 
 export function packStoredValue(value) {

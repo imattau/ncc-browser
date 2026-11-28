@@ -6,7 +6,7 @@ import { coalesce } from '../extensions/white-noise-prototype/refresh-queue.js'
 // @ts-expect-error The extension is plain JavaScript without type declarations.
 import { createLiveRelays, resumeFilters } from '../extensions/white-noise-prototype/relay-live.js'
 // @ts-expect-error The extension is plain JavaScript without type declarations.
-import { ExtensionStore, packStoredValue, restoreStoredValue } from '../extensions/white-noise-prototype/extension-store.js'
+import { ExtensionStore, migrateMarmotStorage, packStoredValue, restoreStoredValue } from '../extensions/white-noise-prototype/extension-store.js'
 
 // @ts-expect-error The extension is plain JavaScript without type declarations.
 import { createOrReuseDirectChat, findDirectChat } from '../extensions/white-noise-prototype/direct-chat.js'
@@ -134,8 +134,9 @@ describe('Marmot extension storage', () => {
     const values: Record<string, unknown> = {}
     return {
       values,
-      async get(key: string | null) {
+      async get(key: string | string[] | null) {
         if (key === null) return structuredClone(values)
+        if (Array.isArray(key)) return Object.fromEntries(key.filter(item => item in values).map(item => [item, structuredClone(values[item])]))
         return { [key]: structuredClone(values[key]) }
       },
       async set(items: Record<string, unknown>) { Object.assign(values, structuredClone(items)) },
@@ -187,6 +188,35 @@ describe('Marmot extension storage', () => {
     await alice.clear()
     expect(await alice.keys()).toEqual([])
     expect(await bob.getItem('group-2')).toEqual({ epoch: 9n, tree: new Uint8Array([8, 9]) })
+  })
+
+  it('moves durable Marmot records to the scalable store without overwriting newer copies', async () => {
+    const legacy = memoryStorage()
+    const durable = memoryStorage()
+    legacy.values['marmot:account:alice:groups:g1'] = { epoch: 1 }
+    legacy.values['marmot:account:alice:history:g1:m1'] = { kind: 9 }
+    legacy.values['marmot:account:alice:clientId'] = 'client-id'
+    legacy.values['marmot:account:alice:inboxRelays'] = { relays: ['wss://relay.example'] }
+    legacy.values['marmot:folders:alice'] = ['work']
+    legacy.values['marmot:chat-ui:alice:g1'] = { draft: 'keep in local storage' }
+    legacy.values['marmot:media:old'] = { plaintext: 'remove me' }
+    legacy.values['marmot:account:alice:media:old'] = { plaintext: 'remove me' }
+    legacy.values['marmot:account-migrated:alice'] = true
+    legacy.values['app:preferences'] = { theme: 'dark' }
+    durable.values['marmot:account:alice:groups:g1'] = { epoch: 2 }
+
+    expect(await migrateMarmotStorage(legacy, durable)).toBe(3)
+    expect(durable.values['marmot:account:alice:groups:g1']).toEqual({ epoch: 2 })
+    expect(durable.values['marmot:account:alice:history:g1:m1']).toEqual({ kind: 9 })
+    expect(durable.values['marmot:account:alice:clientId']).toBe('client-id')
+    expect(legacy.values['marmot:account:alice:inboxRelays']).toEqual({ relays: ['wss://relay.example'] })
+    expect(legacy.values['marmot:folders:alice']).toEqual(['work'])
+    expect(legacy.values['marmot:chat-ui:alice:g1']).toEqual({ draft: 'keep in local storage' })
+    expect(legacy.values['marmot:media:old']).toEqual({ plaintext: 'remove me' })
+    expect(legacy.values['marmot:account:alice:media:old']).toEqual({ plaintext: 'remove me' })
+    expect(legacy.values['marmot:account-migrated:alice']).toBe(true)
+    expect(legacy.values['app:preferences']).toEqual({ theme: 'dark' })
+    expect(await migrateMarmotStorage(legacy, durable)).toBe(0)
   })
 })
 

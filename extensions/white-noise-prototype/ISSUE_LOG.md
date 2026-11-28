@@ -293,25 +293,24 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Local extension storage quota limits long-term chat state
 
-- **Status:** Mitigated with a bounded, reviewed larger-storage permission;
-  scalable storage remains a follow-up for very large histories.
+- **Status:** Fixed and runtime checked in a disposable dev profile.
 - **Cause:** NCC's default `storage.local` quota is 10 MB per extension, while
   Marmot's MLS group state, rewind state and message history are all durable
   companion data. A quota error could eventually stop new state from being
   saved and break chat use or restart recovery.
-- **Change:** Added the optional `storage:large` permission. It raises only
-  `storage.local` to a hard 128 MB ceiling; other extension storage areas keep
-  their existing quotas. The permission is shown in install review, and updates
-  mark it as a newly added grant. The companion requests it in version 0.1.2.
-- **Check:** Storage unit tests verify the default 10 MB ceiling, the 128 MB
-  permission cap, and unchanged `storage.sync` limits. An extension-service API
-  test verifies the manifest permission actually selects the larger local
-  quota. Install-review tests verify the permission description and added-grant
-  flag. 29 targeted tests passed; the app typecheck passed; the 0.1.2 companion
-  package validated successfully.
-- **Current limit:** The backing store rewrites a JSON file on each change, so
-  the permission has a 128 MB ceiling. A database or per-key storage backend is
-  needed before raising that cap further.
+- **Change:** Moved Marmot's MLS, rewind, invite, ingest, and history stores to
+  IndexedDB, leaving small NCC preferences in `storage.local`. Existing
+  `marmot:*` records migrate once, with copy/verify/delete ordering so an
+  interrupted migration can retry safely. Removed the `storage:large`
+  permission. IndexedDB avoids the fixed extension storage quota and whole-file
+  JSON rewrites for growing histories.
+- **Check:** Focused migration regression coverage passed (28 tests), along with
+  typecheck, lint, extension bundle build, and `.nccx` packaging. In the isolated
+  `npm run dev` profile, created a Note to self group and encrypted note, closed
+  and relaunched the dev app against the same profile, reconnected the temporary
+  signer, and confirmed the group and note returned from local state. This
+  verifies IndexedDB persistence across app restart; remote-device group
+  discovery remains a separate linked-device limitation.
 
 ### Received image and video presentation
 
@@ -815,12 +814,12 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Tracked companion package lagged behind the tested source
 
-- **Status:** Fixed; packaged artifact refreshed and validated.
+- **Status:** Fixed; package is now version 0.1.4 and includes the IndexedDB
+  backend change.
 - **Observed:** The tracked `extensions/white-noise-prototype.nccx` was version
   0.1.1 while the companion source and release notes were at 0.1.3. Users could
   therefore install a package missing later fixes and permissions.
-- **Change:** Rebuilt the tracked `.nccx` from the current 0.1.3 source.
-- **Check:** The packaging script validated the staged extension, packed the
-  artifact, and the extracted package passed SDK validation as version 0.1.3.
-  Its manifest includes the current `storage:large` and
-  `blossom:group-image` permissions.
+- **Change:** Rebuilt the tracked `.nccx` from the current 0.1.4 source.
+- **Check:** The packaging script validated the staged extension and packed the
+  artifact as version 0.1.4. Its manifest retains `blossom:group-image` and no
+  longer requests `storage:large` because durable Marmot records use IndexedDB.
