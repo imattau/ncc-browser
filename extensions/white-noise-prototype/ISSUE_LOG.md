@@ -30,8 +30,9 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Message reactions
 
-- **Status:** Kind-7 reaction sending and display implemented; companion-to-
-  companion interop verified; White Noise Android verification remains pending.
+- **Status:** Kind-7 reaction sending/display and NIP-09 removal implemented;
+  add flow is companion-to-companion verified; removal interop and White Noise
+  Android verification remain pending.
 - **Change:** Added a compact per-message reaction picker and reaction-count
   chips. The companion sends reactions as kind-7 application messages with
   NIP-25 `e`, `p` and `k` references, and aggregates the latest local history
@@ -51,8 +52,14 @@ Use this file to record issues reported during prototype work. Move entries to
   warnings and one slow message-history refresh). Temporary profiles were
   removed after the check. This verifies the kind-7 flow between companion
   clients, not White Noise Android.
-- **Next:** Verify reaction rendering and removal against a supported White
-  Noise Android build; removal behavior is not implemented yet.
+- **Change:** Reaction chips now toggle the current user's reaction. Removal
+  sends a kind-5 deletion request for that user's active kind-7 reaction rumors;
+  summaries honor deletion only when the deletion rumor has the same author.
+- **Check:** Focused runtime tests cover deletion author checks, active reaction
+  selection, and kind-5 tags. The app typecheck, lint, and extension build pass.
+- **Next:** Verify add/remove interop against two live companion profiles, then
+  verify reaction rendering and removal against a supported White Noise Android
+  build.
 
 ### Group creation cannot be cancelled
 

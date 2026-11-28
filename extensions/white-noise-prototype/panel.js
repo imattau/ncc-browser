@@ -759,10 +759,9 @@ function renderReactions(row, target, history, group) {
       chip.type = 'button'
       chip.className = `reaction-chip${reaction.reacted ? ' reacted' : ''}`
       chip.textContent = `${reaction.emoji} ${reaction.count}`
-      chip.title = reaction.reacted ? 'You reacted with this' : `React with ${window.MarmotCompanion.reactionLabel(reaction.emoji)}`
+      chip.title = reaction.reacted ? `Remove your ${window.MarmotCompanion.reactionLabel(reaction.emoji)} reaction` : `React with ${window.MarmotCompanion.reactionLabel(reaction.emoji)}`
       chip.setAttribute('aria-label', `${window.MarmotCompanion.reactionLabel(reaction.emoji)}, ${reaction.count}${reaction.reacted ? ', including you' : ''}`)
-      chip.disabled = reaction.reacted
-      if (!reaction.reacted) chip.addEventListener('click', () => sendReaction(target, reaction.emoji, group, chip))
+      chip.addEventListener('click', () => sendReaction(target, reaction.emoji, group, chip))
       summary.append(chip)
     }
     area.append(summary)
@@ -784,10 +783,11 @@ function renderReactions(row, target, history, group) {
     choice.type = 'button'
     choice.className = 'reaction-choice'
     choice.textContent = emoji
-    choice.title = `React with ${window.MarmotCompanion.reactionLabel(emoji)}`
+    const removing = ownReactions.has(emoji)
+    choice.title = removing ? `Remove your ${window.MarmotCompanion.reactionLabel(emoji)} reaction` : `React with ${window.MarmotCompanion.reactionLabel(emoji)}`
     choice.setAttribute('aria-label', choice.title)
-    choice.disabled = ownReactions.has(emoji)
-    if (!choice.disabled) choice.addEventListener('click', () => sendReaction(target, emoji, group, choice))
+    choice.setAttribute('aria-pressed', String(removing))
+    choice.addEventListener('click', () => sendReaction(target, emoji, group, choice))
     picker.append(choice)
   }
   open.addEventListener('click', () => {
@@ -803,9 +803,9 @@ function renderReactions(row, target, history, group) {
 async function sendReaction(target, emoji, group, control) {
   control.disabled = true
   try {
-    await window.MarmotCompanion.react(connection.client, group.id, target, emoji)
+    const result = await window.MarmotCompanion.react(connection.client, group.id, target, emoji)
     await showMessages()
-    message('Reaction sent.')
+    message(result.action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
   } catch (error) {
     control.disabled = false
     message(error?.message || String(error), true)

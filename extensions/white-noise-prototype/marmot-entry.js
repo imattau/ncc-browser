@@ -9,7 +9,7 @@ import { planGroupRelayUpdates } from './group-relay-updates.js'
 import { planLegacyAccountMigration } from './legacy-storage-migration.js'
 import { ExtensionStore, restoreStoredValue } from './extension-store.js'
 import { watchGroups } from './group-watch.js'
-import { createReactionRumor, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
+import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
 import { createInboxRelayListEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getMediaAttachments } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
@@ -481,11 +481,15 @@ const api = {
     const group = await client.groups.get(groupId)
     const existing = await group.history.queryRumors({ limit: 200 })
     if (!existing.some(rumor => rumor.id === target.id)) throw new Error('This message is no longer in the loaded chat history.')
-    const reaction = createReactionRumor({ pubkey: await client.signer.getPublicKey(), target, emoji })
+    const pubkey = await client.signer.getPublicKey()
+    const activeReactionIds = ownReactionEventIds(existing, target.id, emoji, pubkey)
+    const reaction = activeReactionIds.length
+      ? createReactionDeletionRumor({ pubkey, reactionIds: activeReactionIds })
+      : createReactionRumor({ pubkey, target, emoji })
     const rumor = createRumor(reaction)
     await client.groups.send(groupId, createApplicationMessageIntent(rumor))
     await group.history.saveRumor(rumor)
-    return rumor
+    return { action: activeReactionIds.length ? 'removed' : 'added', rumor }
   },
   async send(client, groupId, text, replyTo = null) {
     const pubkey = await client.signer.getPublicKey()

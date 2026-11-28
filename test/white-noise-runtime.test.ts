@@ -21,7 +21,7 @@ import { planGroupRelayUpdates } from '../extensions/white-noise-prototype/group
 import { watchGroups } from '../extensions/white-noise-prototype/group-watch.js'
 
 // @ts-expect-error The extension is plain JavaScript without type declarations.
-import { createReactionRumor, reactionContent, summarizeReactions } from '../extensions/white-noise-prototype/message-reactions.js'
+import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, reactionContent, summarizeReactions } from '../extensions/white-noise-prototype/message-reactions.js'
 
 beforeEach(() => vi.useFakeTimers({ now: 1_800_000_000_000 }))
 afterEach(() => vi.useRealTimers())
@@ -99,6 +99,33 @@ describe('Marmot chat reactions', () => {
       tags: [['e', 'b'.repeat(64), '', 'c'.repeat(64)], ['p', 'c'.repeat(64)], ['k', '9']]
     })
     expect(() => createReactionRumor({ pubkey: 'a', target: {}, emoji: '🎉' })).toThrow(/invalid/i)
+  })
+
+  it('removes reactions only when the deletion rumor has the same author', () => {
+    const reactionId = 'd'.repeat(64)
+    const reaction = { id: reactionId, kind: 7, pubkey: 'alice', content: '❤️', tags: [['e', 'message-1']] }
+    const foreignDeletion = { id: 'e'.repeat(64), kind: 5, pubkey: 'mallory', content: '', tags: [['e', reactionId], ['k', '7']] }
+    const ownDeletion = { ...foreignDeletion, id: 'f'.repeat(64), pubkey: 'alice' }
+    expect(summarizeReactions([reaction, foreignDeletion], 'message-1', 'alice')).toEqual([
+      { emoji: '❤️', count: 1, reacted: true }
+    ])
+    expect(summarizeReactions([reaction, ownDeletion], 'message-1', 'alice')).toEqual([])
+  })
+
+  it('finds active own reaction IDs and builds a valid kind-5 request', () => {
+    const ids = ['a'.repeat(64), 'b'.repeat(64)]
+    const history = [
+      { id: ids[0], kind: 7, pubkey: 'alice', content: '❤️', tags: [['e', 'target']] },
+      { id: ids[1], kind: 7, pubkey: 'alice', content: '❤️', tags: [['e', 'target']] },
+      { id: 'c'.repeat(64), kind: 5, pubkey: 'alice', content: '', tags: [['e', ids[1]]] },
+      { id: 'd'.repeat(64), kind: 7, pubkey: 'bob', content: '❤️', tags: [['e', 'target']] }
+    ]
+    expect(ownReactionEventIds(history, 'target', '❤️', 'alice')).toEqual([ids[0]])
+    expect(createReactionDeletionRumor({ pubkey: 'alice', reactionIds: [ids[0], ids[0]], createdAt: 123 })).toEqual({
+      id: '', pubkey: 'alice', created_at: 123, kind: 5, content: '',
+      tags: [['e', ids[0]], ['k', '7']]
+    })
+    expect(() => createReactionDeletionRumor({ pubkey: 'alice', reactionIds: ['invalid'] })).toThrow(/valid/i)
   })
 })
 

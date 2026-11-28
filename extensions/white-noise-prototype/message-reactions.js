@@ -13,8 +13,9 @@ export function reactionContent(content) {
 
 export function summarizeReactions(history, targetId, currentPubkey) {
   const byEmoji = new Map()
+  const deleted = deletedEventIds(history)
   for (const rumor of history) {
-    if (rumor.kind !== 7 || !rumor.tags?.some(tag => tag[0] === 'e' && tag[1] === targetId)) continue
+    if (rumor.kind !== 7 || deleted.get(rumor.pubkey)?.has(rumor.id) || !rumor.tags?.some(tag => tag[0] === 'e' && tag[1] === targetId)) continue
     const emoji = reactionContent(rumor.content)
     if (!emoji) continue
     let summary = byEmoji.get(emoji)
@@ -28,6 +29,31 @@ export function summarizeReactions(history, targetId, currentPubkey) {
   return [...byEmoji.values()]
     .map(({ emoji, authors, reacted }) => ({ emoji, count: authors.size, reacted }))
     .sort((left, right) => left.emoji.localeCompare(right.emoji))
+}
+
+export function ownReactionEventIds(history, targetId, emoji, currentPubkey) {
+  const deleted = deletedEventIds(history).get(currentPubkey) || new Set()
+  return history
+    .filter(rumor => rumor.kind === 7 && rumor.pubkey === currentPubkey && !deleted.has(rumor.id))
+    .filter(rumor => rumor.tags?.some(tag => tag[0] === 'e' && tag[1] === targetId))
+    .filter(rumor => reactionContent(rumor.content) === emoji)
+    .map(rumor => rumor.id)
+}
+
+function deletedEventIds(history) {
+  const deleted = new Map()
+  for (const rumor of history) {
+    if (rumor.kind !== 5) continue
+    let authorDeletes = deleted.get(rumor.pubkey)
+    if (!authorDeletes) {
+      authorDeletes = new Set()
+      deleted.set(rumor.pubkey, authorDeletes)
+    }
+    for (const tag of rumor.tags || []) {
+      if (tag[0] === 'e' && /^[0-9a-f]{64}$/i.test(tag[1] || '')) authorDeletes.add(tag[1])
+    }
+  }
+  return deleted
 }
 
 export function reactionLabel(emoji) {
@@ -46,5 +72,18 @@ export function createReactionRumor({ pubkey, target, emoji, createdAt = Math.fl
     kind: 7,
     content: emoji,
     tags: [['e', target.id, '', target.pubkey], ['p', target.pubkey], ['k', String(target.kind)]]
+  }
+}
+
+export function createReactionDeletionRumor({ pubkey, reactionIds, createdAt = Math.floor(Date.now() / 1000) }) {
+  const ids = [...new Set(reactionIds)]
+  if (!ids.length || ids.some(id => !/^[0-9a-f]{64}$/i.test(id))) throw new Error('Choose a valid reaction to remove.')
+  return {
+    id: '',
+    pubkey,
+    created_at: createdAt,
+    kind: 5,
+    content: '',
+    tags: [...ids.map(id => ['e', id]), ['k', '7']]
   }
 }
