@@ -93,6 +93,30 @@ const WAIT_MAX_MS = 30_000
 const WAIT_POLL_INTERVAL_MS = 250
 const DEVELOPMENT_SCOPE = 'browser://development'
 
+const EXTENSION_PANEL_LAYOUT_SCRIPT = `(() => {
+  const round = value => Math.round(value * 10) / 10;
+  const list = document.querySelector('#messageList');
+  const listStyle = list ? getComputedStyle(list) : null;
+  return {
+    viewport: { width: innerWidth, height: innerHeight },
+    transcript: list && listStyle ? {
+      display: listStyle.display,
+      flexDirection: listStyle.flexDirection,
+      rect: (() => { const r = list.getBoundingClientRect(); return { x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height) }; })()
+    } : null,
+    messages: [...document.querySelectorAll('#messageList .message-bubble')].map(element => {
+      const style = getComputedStyle(element);
+      const r = element.getBoundingClientRect();
+      return {
+        className: [...element.classList].filter(name => name === 'own-message' || name === 'received-message'),
+        alignSelf: style.alignSelf,
+        backgroundColor: style.backgroundColor,
+        rect: { x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height) }
+      };
+    })
+  };
+})()`
+
 async function developmentSurface(
   host: AutomationHost,
   gate: AutomationGate,
@@ -197,6 +221,15 @@ export const TOOLS: ToolDefinition[] = [
     run: async (host, _args, gate) => {
       const contents = await extensionPanelSurface(host, gate, 'read text from the active extension panel')
       return isResult(contents) ? contents : json(await contents.evaluate(PAGE_TEXT_SCRIPT))
+    }
+  },
+  {
+    name: 'extension_panel_inspect_layout',
+    description: 'Read computed layout for the active extension chat transcript. Returns message ownership classes, alignment, colors, and bounds without message text. Requires browser-development access.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async (host, _args, gate) => {
+      const contents = await extensionPanelSurface(host, gate, 'inspect extension chat layout')
+      return isResult(contents) ? contents : json(await contents.evaluate(EXTENSION_PANEL_LAYOUT_SCRIPT))
     }
   },
   {

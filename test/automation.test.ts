@@ -124,6 +124,38 @@ describe('McpHandler', () => {
     expect(calls).toContain('panel eval')
   })
 
+  it('inspects extension message layout without returning message text', async () => {
+    const { host, contents } = fakeHost()
+    host.chromeContents = () => contents
+    const layout = {
+      viewport: { width: 380, height: 552 },
+      transcript: { display: 'flex', flexDirection: 'column', rect: { x: 0, y: 90, width: 380, height: 400 } },
+      messages: [
+        { className: ['received-message'], alignSelf: 'flex-start', backgroundColor: 'rgb(32, 32, 32)', rect: { x: 16, y: 110, width: 220, height: 60 } },
+        { className: ['own-message'], alignSelf: 'flex-end', backgroundColor: 'rgb(38, 38, 38)', rect: { x: 144, y: 180, width: 220, height: 60 } }
+      ]
+    }
+    let inspectedScript = ''
+    host.extensionPanelContents = () => ({
+      ...contents,
+      evaluate: async code => {
+        inspectedScript = code
+        return code === 'location.href' ? 'ncc-ext://white-noise/panel.html' : layout
+      }
+    })
+    const sites: string[] = []
+    const gate: AutomationGate = { authorize: async (site) => { sites.push(site); return true } }
+    const handler = new McpHandler(host, allowAll, { name: 'test', version: '0' })
+    const reply = await handler.handle(
+      rpc('tools/call', { name: 'extension_panel_inspect_layout', arguments: {} }), gate
+    )
+    const result = reply?.result as { content: Array<{ text: string }> }
+    expect(sites).toEqual(['browser://development'])
+    expect(inspectedScript).toContain("querySelectorAll('#messageList .message-bubble')")
+    expect(inspectedScript).not.toContain('textContent')
+    expect(JSON.parse(result.content[0]!.text)).toEqual(layout)
+  })
+
   it('reads extension-panel text and diagnostics only under browser-development access', async () => {
     const { host, contents } = fakeHost()
     host.chromeContents = () => contents

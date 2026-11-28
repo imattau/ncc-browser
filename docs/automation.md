@@ -54,7 +54,8 @@ in order. Earlier actions are not rolled back if a later call fails.
 Browser development tools are a separate permission scope, independent of site access.
 The first `open_settings`, `chrome_read_page`, `chrome_screenshot`, `chrome_click`,
 `chrome_type`, `chrome_press_key`, `extension_panel_read_page`,
-`extension_panel_get_page_text`, `extension_panel_get_console_logs`,
+`extension_panel_get_page_text`, `extension_panel_inspect_layout`,
+`extension_panel_get_console_logs`,
 `extension_panel_screenshot`, `extension_panel_click`, `extension_panel_type`,
 `extension_panel_press_key` or `extension_panel_upload_files` call shows the same Agent
 control popup, identifying
@@ -68,6 +69,8 @@ side panel; its contents may include private messages and are untrusted. The fil
 tool reads only the explicitly supplied local files and hands them to the extension's
 normal file input. If the panel has multiple file inputs, pass its simple HTML element
 ID as `inputId` to choose the intended input.
+`extension_panel_inspect_layout` is read-only and returns computed chat bubble classes,
+alignment, colors and bounds without returning message text.
 
 `approvals_status` lists the sites allowed for the session and the Agent control prompts
 still waiting for the user. `approvals_revoke` withdraws a session grant. Neither can
