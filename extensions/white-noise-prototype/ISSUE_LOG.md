@@ -30,8 +30,8 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Message reactions
 
-- **Status:** Kind-7 reaction sending and display implemented; Android
-  cross-client verification remains pending.
+- **Status:** Kind-7 reaction sending and display implemented; companion-to-
+  companion interop verified; White Noise Android verification remains pending.
 - **Change:** Added a compact per-message reaction picker and reaction-count
   chips. The companion sends reactions as kind-7 application messages with
   NIP-25 `e`, `p` and `k` references, and aggregates the latest local history
@@ -43,9 +43,16 @@ Use this file to record issues reported during prototype work. Move entries to
   because the temporary identity has no published Blossom server list.
   Focused runtime tests, typecheck, lint, the extension bundle build, and
   `.nccx` validation passed.
-- **Next:** Verify received reactions and replies between the companion and a
-  supported White Noise build, then implement reaction removal if the protocol
-  behavior interoperates.
+- **Two-profile check (2026-11-29):** Two separately launched `npm run dev`
+  instances used separate temporary NCC profiles, signers, and automation
+  agents. Profile A invited profile B, B joined, A sent a chat message, and B
+  reacted with ❤️. A's already-open transcript updated to `❤️ 1`. Both panel
+  consoles had zero errors (only the expected missing-Blossom-list fallback
+  warnings and one slow message-history refresh). Temporary profiles were
+  removed after the check. This verifies the kind-7 flow between companion
+  clients, not White Noise Android.
+- **Next:** Verify reaction rendering and removal against a supported White
+  Noise Android build; removal behavior is not implemented yet.
 
 ### Group creation cannot be cancelled
 
