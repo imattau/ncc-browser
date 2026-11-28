@@ -7,6 +7,8 @@ export function createPasswords(deps) {
   } = deps
   let vaultStatus = null
   let editingId = null
+  /** The entry being edited is a vault passkey, not a login. */
+  let editingPasskey = false
   let revealedPassword = null
   let revealTimer = null
   let revealRequest = 0
@@ -302,20 +304,30 @@ export function createPasswords(deps) {
     const query = byId('vault-search').value.trim().toLowerCase()
     const filter = byId('vault-filter')?.value || 'all'
     const sort = byId('vault-sort')?.value || 'newest'
-    const visible = entries.filter((entry) => (filter !== 'favorites' || entry.favorite) && (!query || `${entry.title} ${entry.username} ${entry.origin}`.toLowerCase().includes(query)))
+    const visible = entries.filter((entry) => {
+      if (filter === 'passkeys' && !entry.isPasskey) return false
+      if (filter === 'passwords' && entry.isPasskey) return false
+      if (filter === 'favorites' && !entry.favorite) return false
+      return !query || `${entry.title} ${entry.username} ${entry.origin}`.toLowerCase().includes(query)
+    })
     visible.sort((a, b) => sort === 'title' ? (a.title || a.origin).localeCompare(b.title || b.origin) : sort === 'oldest' ? a.updatedAt - b.updatedAt : b.updatedAt - a.updatedAt)
 
     if (visible.length === 0) {
-      list.appendChild(vaultEmpty(query ? 'No login matches that.' : 'No logins yet.'))
+      const kind = filter === 'passkeys' ? 'passkey' : filter === 'passwords' ? 'password' : 'item'
+      list.appendChild(vaultEmpty(query
+        ? `No ${kind} matches that.`
+        : filter === 'passkeys'
+          ? 'No passkeys yet. A website adds one when you create it there.'
+          : filter === 'passwords'
+            ? 'No passwords yet.'
+            : filter === 'favorites'
+              ? 'No favorites yet.'
+              : 'No saved items yet.'))
       return
     }
 
     for (const entry of visible) {
       list.appendChild(vaultRow(entry, (chosen) => {
-        if (chosen.isPasskey) {
-          byId('vault-note').textContent = 'This passkey is ready for sign-in on its website.'
-          return
-        }
         void openPasswordEdit(chosen.id)
       }, { allowReveal: true }))
     }
@@ -583,12 +595,24 @@ export function createPasswords(deps) {
     }
   }
 
+  /**
+   * A passkey has no password or 2FA code to edit; the native save keeps the stored
+   * credential, so only the visible fields change.
+   */
+  function setEditorKind(passkey) {
+    byId('edit-password').closest('label').hidden = passkey
+    byId('edit-generate').hidden = passkey
+    byId('edit-totp').closest('label').hidden = passkey
+  }
+
   function openNewLogin(origin) {
     setEditPasswordRevealed(false)
     editingId = null
+    editingPasskey = false
     editorOpening += 1
     byId('edit-heading').textContent = 'Add login'
     byId('edit-origin').value = origin || ''
+    byId('edit-origin').readOnly = false
     byId('edit-title').value = ''
     byId('edit-username').value = ''
     byId('edit-password').value = ''
@@ -596,8 +620,14 @@ export function createPasswords(deps) {
     byId('edit-totp').value = ''
     byId('edit-note').textContent = ''
     byId('edit-delete').hidden = true
+    setEditorKind(false)
     showEditorProgress()
     showPanel('password-edit')
+  }
+
+  /** The host a passkey belongs to, for the editor hint. */
+  function hostOf(origin) {
+    try { return new URL(origin).host || origin } catch { return origin }
   }
 
   async function openPasswordEdit(id) {
@@ -605,16 +635,21 @@ export function createPasswords(deps) {
       const entry = await invoke('vault_entry', { id })
       setEditPasswordRevealed(false)
       editingId = id
+      editingPasskey = !!entry.passkey
       editorOpening += 1
-      byId('edit-heading').textContent = 'Edit login'
+      byId('edit-heading').textContent = editingPasskey ? 'Passkey' : 'Edit login'
       byId('edit-origin').value = entry.origin
+      byId('edit-origin').readOnly = editingPasskey
       byId('edit-title').value = entry.title
       byId('edit-username').value = entry.username
       byId('edit-password').value = entry.password
       byId('edit-notes').value = entry.notes
       byId('edit-totp').value = entry.totp
-      byId('edit-note').textContent = ''
+      byId('edit-note').textContent = editingPasskey
+        ? `Stored in your vault. Use it to sign in at ${hostOf(entry.origin)}.`
+        : ''
       byId('edit-delete').hidden = false
+      setEditorKind(editingPasskey)
       showEditorProgress()
       showPanel('password-edit')
     } catch (error) {
@@ -640,7 +675,7 @@ export function createPasswords(deps) {
     const { outcome, stillEditing } = await runWrite('save', () => invoke('vault_save', { draft }))
 
     if (!outcome.ok) {
-      reportWriteFailure(stillEditing, name, 'saved', outcome.error || 'Could not save that login.')
+      reportWriteFailure(stillEditing, name, 'saved', outcome.error || (editingPasskey ? 'Could not save those changes.' : 'Could not save that login.'))
       return
     }
     await reportWriteSuccess(stillEditing, outcome, 'Saved', name)
@@ -675,9 +710,11 @@ export function createPasswords(deps) {
   }
 
   const WAITING_FOR_SAVE = 'Waiting for the last save to finish.'
-  const WRITE_BUTTONS = {
-    save: { id: 'edit-save', idle: 'Save login', busy: 'Saving…' },
-    delete: { id: 'edit-delete', idle: 'Delete login', busy: 'Deleting…' }
+  function writeButtons() {
+    return {
+      save: { id: 'edit-save', idle: editingPasskey ? 'Save changes' : 'Save login', busy: 'Saving…' },
+      delete: { id: 'edit-delete', idle: editingPasskey ? 'Delete passkey' : 'Delete login', busy: 'Deleting…' }
+    }
   }
 
   /** Whether the editor is showing the login that is being saved or deleted. */
@@ -688,7 +725,7 @@ export function createPasswords(deps) {
 
   function showEditorProgress() {
     const here = writingHere()
-    for (const [kind, label] of Object.entries(WRITE_BUTTONS)) {
+    for (const [kind, label] of Object.entries(writeButtons())) {
       const busy = here && writing.kind === kind
       const button = byId(label.id)
       button.textContent = ''
@@ -706,8 +743,9 @@ export function createPasswords(deps) {
     byId('edit-delete').disabled = writing !== null
     byId('edit-generate').disabled = here
     // The values are already on their way: a later change would be silently dropped.
+    // A passkey's site belongs to the relying party and never changes.
     for (const field of ['origin', 'title', 'username', 'password', 'notes', 'totp']) {
-      byId(`edit-${field}`).readOnly = here
+      byId(`edit-${field}`).readOnly = here || (field === 'origin' && editingPasskey)
     }
     const note = byId('edit-note')
     if (writing?.kind === 'save' && !here) note.textContent = WAITING_FOR_SAVE
@@ -759,12 +797,13 @@ export function createPasswords(deps) {
     const id = editingId
     const name = byId('edit-title').value.trim() || byId('edit-origin').value.trim()
     const username = byId('edit-username').value.trim()
-    if (!window.confirm(`Delete the login “${name}”${username ? ` for ${username}` : ''}? This cannot be undone.`)) return
+    const noun = editingPasskey ? 'passkey' : 'login'
+    if (!window.confirm(`Delete the ${noun} “${name}”${username ? ` for ${username}` : ''}? This cannot be undone.`)) return
 
     const { outcome, stillEditing } = await runWrite('delete', () => invoke('vault_remove', { id }))
 
     if (!outcome.ok) {
-      reportWriteFailure(stillEditing, name, 'deleted', outcome.error || 'Could not delete that login.')
+      reportWriteFailure(stillEditing, name, 'deleted', outcome.error || `Could not delete that ${noun}.`)
       return
     }
     if (editingId === id) editingId = null
