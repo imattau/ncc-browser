@@ -80,9 +80,35 @@ jobs:
           main_sha=$(git rev-parse origin/main)
           git push nostr "${main_sha}:refs/heads/main"
 
-          # Release commits carry annotated tags; mirror every tag so the Nostr
-          # state lists the same releases as GitHub.
-          git push nostr --tags
+          # Release commits carry annotated tags. Push new tags individually;
+          # this job also runs on ordinary main pushes, where older tags already
+          # exist on the mirror and `git push --tags` would reject the whole push.
+          remote_tags=$(git ls-remote nostr 'refs/tags/v*')
+          declare -A remote_tag_targets=()
+          while IFS=$'\t' read -r object ref; do
+            [ -n "${ref:-}" ] || continue
+            name=${ref#refs/tags/}
+            if [[ "$name" == *^\{\} ]]; then
+              name=${name%\^\{\}}
+              remote_tag_targets["$name"]="$object"
+            elif [ -z "${remote_tag_targets[$name]:-}" ]; then
+              remote_tag_targets["$name"]="$object"
+            fi
+          done <<< "$remote_tags"
+
+          for tag in $(git tag --list 'v*'); do
+            local_target=$(git rev-parse "${tag}^{}")
+            remote_target=${remote_tag_targets[$tag]:-}
+            if [ -n "$remote_target" ]; then
+              if [ "$remote_target" != "$local_target" ]; then
+                echo "::error::Nostr mirror tag $tag points to $remote_target, expected $local_target"
+                exit 1
+              fi
+              echo "Tag $tag is already mirrored."
+            else
+              git push nostr "refs/tags/${tag}:refs/tags/${tag}"
+            fi
+          done
 
           remote_main=$(git ls-remote nostr refs/heads/main | awk '$2 == "refs/heads/main" { print $1 }')
           if [ "$remote_main" != "$main_sha" ]; then
