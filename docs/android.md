@@ -58,7 +58,8 @@ matches the Android workflow: Temurin Java 21, Android platform 37.2, build-tool
 37.0.0, NDK 27.2.12479018, and the Rust Android targets for arm64 and x86_64. The
 Android Emulator and an API 37 x86_64 AOSP system image are included for device-free
 debugging. Android Studio is not required. A separate Google Play image is installed on
-demand for Credential Manager/passkey-provider tests.
+demand to check behaviour around Play services; it is not needed for passkeys, which the
+NCC vault serves itself.
 
 Load the environment in each shell before building or using `adb`:
 
@@ -74,8 +75,9 @@ build is for the emulator. Start the headless virtual device with:
 scripts/android-emulator.sh
 ```
 
-This starts the existing AOSP AVD. For passkey-provider tests, use the separate Google
-Play AVD instead:
+This starts the existing AOSP AVD. Passkeys come from the NCC vault, so they work on this
+image without Play services. The Google Play AVD is only useful for checking that pages
+which expect a system credential provider do not crash the app:
 
 ```bash
 scripts/android-emulator.sh --credential-manager
@@ -84,9 +86,27 @@ scripts/android-emulator.sh --credential-manager
 That command installs `system-images;android-36.1;google_apis_playstore;x86_64` into the
 local toolchain if needed, then creates and starts `ncc-api-36.1-playstore-x86_64`. The
 Android SDK currently publishes the Google Play image at API 36.1; the existing AOSP
-emulator remains API 37. Google
-Password Manager may still require NCC to be approved as a privileged browser before it
-will provide credentials for third-party websites.
+emulator remains API 37.
+
+## Passkeys
+
+Remote pages reach WebAuthn only through `PASSKEY_SHIM` and the encrypted NCC password
+vault. `PASSKEY_SHIM` installs at document start on HTTPS pages: it wraps
+`navigator.credentials.create`/`get`, reports the vault through
+`isUserVerifyingPlatformAuthenticatorAvailable`, `isConditionalMediationAvailable` and
+`getClientCapabilities`, and answers ceremonies from `mobile/passkeys.js`. The vault is
+the authenticator, so no Credential Manager, Google Play services or privileged-browser
+approval is involved, and passkeys work on AOSP builds. WebView omits the WebAuthn
+interfaces entirely when its own support is `NONE`, so the shim defines the standard
+`PublicKeyCredential` and response constructors when they are missing and relying parties
+still feature-detect passkeys normally.
+
+WebView's own WebAuthn support is deliberately left at `WEB_AUTHENTICATION_SUPPORT_NONE`.
+Browser mode (`WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER`) sends third-party ceremonies to
+Android Credential Manager, which enforces `CREDENTIAL_MANAGER_SET_ORIGIN` (a browser
+permission NCC does not request); without it Chromium throws an uncaught
+`SecurityException` and the app dies. When the vault cannot serve a request the shim
+fails it with `NotAllowedError` instead of falling back to the system authenticator.
 
 The emulator command stays attached while the device is running. In another shell,
 install and launch a debug APK with `adb install -r <apk>` and

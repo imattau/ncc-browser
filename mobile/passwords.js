@@ -412,6 +412,11 @@ export function createPasswords(deps) {
     try {
       const tab = getTabs().find((entry) => entry.id === request.tab)
       if (!tab || tab.kind !== 'normal' || !request.origin || new URL(tab.url).origin !== request.origin) return fallback()
+      if (request.operation === 'available') {
+        // Capability reporting only: the vault is configured even while it is locked.
+        const status = await invoke('vault_status')
+        return reply({ handled: true, available: !!status?.configured })
+      }
       if (request.operation === 'candidates') {
         const status = await invoke('vault_status')
         if (!status.unlocked) return reply({ handled: true, candidates: [] })

@@ -32,7 +32,6 @@ import android.webkit.WebViewClient
 import android.webkit.CookieManager
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import androidx.webkit.WebSettingsCompat
 import androidx.webkit.ScriptHandler
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -139,13 +138,31 @@ private const val WEBLN_SHIM = """
 """
 
 /**
- * Route WebAuthn through the encrypted NCC vault first. Private key data never leaves
- * the browser shell; the page receives only the standard WebAuthn response fields.
+ * Serve WebAuthn from the encrypted NCC vault. The vault is the only authenticator for
+ * remote pages: no system credential provider or Android Credential Manager request is
+ * made, and private key data never leaves the browser shell. The page receives only the
+ * standard WebAuthn response fields.
  */
 private const val PASSKEY_SHIM = """
 (function () {
   var port = window.__nccPasskeys;
-  if (location.protocol !== 'https:' || !port || window.top !== window || !navigator.credentials || !window.PublicKeyCredential) return;
+  if (location.protocol !== 'https:' || !port || window.top !== window || !navigator.credentials) return;
+  // With WEB_AUTHENTICATION_SUPPORT_NONE the WebView does not expose the WebAuthn
+  // interfaces at all. The NCC vault still answers ceremonies, so provide the standard
+  // surface a relying party feature-detects before it asks for a passkey.
+  if (!window.PublicKeyCredential) {
+    var responseBase = function AuthenticatorResponse() {};
+    var attestation = function AuthenticatorAttestationResponse() {};
+    attestation.prototype = Object.create(responseBase.prototype);
+    var assertion = function AuthenticatorAssertionResponse() {};
+    assertion.prototype = Object.create(responseBase.prototype);
+    var credential = function PublicKeyCredential() {};
+    credential.prototype = Object.create(responseBase.prototype);
+    window.AuthenticatorResponse = responseBase;
+    window.AuthenticatorAttestationResponse = attestation;
+    window.AuthenticatorAssertionResponse = assertion;
+    window.PublicKeyCredential = credential;
+  }
   var credentials = navigator.credentials;
   var nativeCreate = credentials.create.bind(credentials);
   var nativeGet = credentials.get.bind(credentials);
@@ -232,6 +249,17 @@ private const val PASSKEY_SHIM = """
     if (operation === 'candidates') return result.candidates || [];
     return result.response ? responseObject(result.response, operation === 'create') : null;
   }
+  /** The page must never be handed to the WebView's system authenticator. */
+  function unavailable() { return new DOMException('No NCC passkey was available for this request', 'NotAllowedError'); }
+  async function vaultAvailable() {
+    try {
+      var result = await Promise.race([
+        request('available'),
+        new Promise(function (resolve) { setTimeout(function () { resolve({ handled: false }); }, 3000); })
+      ]);
+      return !!(result && result.handled && result.available);
+    } catch (_) { return false; }
+  }
   function usernameField(element) {
     if (!(element instanceof HTMLElement)) return false;
     var input = element instanceof HTMLInputElement ? element : element.querySelector && element.querySelector('input');
@@ -257,7 +285,8 @@ private const val PASSKEY_SHIM = """
         hideSuggestion(); requestItem.settled = true; conditionals.delete(requestItem);
         try {
           var credential = await resolve('get', requestItem.options, account.credentialId, requestItem.signal);
-          requestItem.resolve(credential || await nativeGet(requestItem.nativeOptions));
+          if (!credential) { requestItem.reject(unavailable()); return; }
+          requestItem.resolve(credential);
         } catch (error) { requestItem.reject(error); }
       });
       suggestion.appendChild(button);
@@ -276,16 +305,25 @@ private const val PASSKEY_SHIM = """
   Object.defineProperty(credentials, 'create', { configurable: true, value: async function (options) {
     if (!options || !options.publicKey) return nativeCreate(options);
     var result = await resolve('create', options.publicKey);
-    return result || nativeCreate(options);
+    if (!result) throw unavailable();
+    return result;
   } });
   Object.defineProperty(credentials, 'get', { configurable: true, value: async function (options) {
     if (!options || !options.publicKey) return nativeGet(options);
     if (options.mediation === 'conditional') {
       var accounts;
-      try { accounts = await resolve('candidates', options.publicKey); } catch (_) { return nativeGet(options); }
-      if (!accounts || !accounts.length) return nativeGet(options);
+      try { accounts = await resolve('candidates', options.publicKey); } catch (_) { accounts = []; }
+      if (!accounts || !accounts.length) {
+        // Conditional UI stays pending, as Chrome does, until the page aborts it.
+        return new Promise(function (_resolve, rejectPromise) {
+          if (options.signal && options.signal.aborted) { rejectPromise(new DOMException('The operation was aborted', 'AbortError')); return; }
+          if (options.signal) options.signal.addEventListener('abort', function () {
+            rejectPromise(new DOMException('The operation was aborted', 'AbortError'));
+          }, { once: true });
+        });
+      }
       return new Promise(function (resolvePromise, rejectPromise) {
-        var requestItem = { accounts: accounts, options: options.publicKey, nativeOptions: options, signal: options.signal, resolve: resolvePromise, reject: rejectPromise, settled: false };
+        var requestItem = { accounts: accounts, options: options.publicKey, signal: options.signal, resolve: resolvePromise, reject: rejectPromise, settled: false };
         if (options.signal && options.signal.aborted) { rejectPromise(new DOMException('The operation was aborted', 'AbortError')); return; }
         if (options.signal) options.signal.addEventListener('abort', function () {
           if (requestItem.settled) return; requestItem.settled = true; conditionals.delete(requestItem); hideSuggestion(); rejectPromise(new DOMException('The operation was aborted', 'AbortError'));
@@ -295,12 +333,15 @@ private const val PASSKEY_SHIM = """
       });
     }
     var result = await resolve('get', options.publicKey, null, options.signal);
-    return result || nativeGet(options);
+    if (!result) throw unavailable();
+    return result;
   } });
-  var nativeConditional = PublicKeyCredential.isConditionalMediationAvailable && PublicKeyCredential.isConditionalMediationAvailable.bind(PublicKeyCredential);
-  Object.defineProperty(PublicKeyCredential, 'isConditionalMediationAvailable', { configurable: true, value: async function () { return true; } });
-  var nativeCapabilities = PublicKeyCredential.getClientCapabilities && PublicKeyCredential.getClientCapabilities.bind(PublicKeyCredential);
-  if (nativeCapabilities) Object.defineProperty(PublicKeyCredential, 'getClientCapabilities', { configurable: true, value: async function () { return Object.assign({}, await nativeCapabilities(), { conditionalGet: true, passkeyPlatformAuthenticator: true, userVerifyingPlatformAuthenticator: true }); } });
+  Object.defineProperty(PublicKeyCredential, 'isConditionalMediationAvailable', { configurable: true, value: async function () { return vaultAvailable(); } });
+  Object.defineProperty(PublicKeyCredential, 'isUserVerifyingPlatformAuthenticatorAvailable', { configurable: true, value: async function () { return vaultAvailable(); } });
+  Object.defineProperty(PublicKeyCredential, 'getClientCapabilities', { configurable: true, value: async function () {
+    var available = await vaultAvailable();
+    return { conditionalGet: available, passkeyPlatformAuthenticator: available, userVerifyingPlatformAuthenticator: available };
+  } });
 })();
 """
 
@@ -661,6 +702,7 @@ class ContentSurface(
           val result = JSONObject().put("id", callId).put("handled", answer.optBoolean("handled"))
           if (answer.has("error")) result.put("error", answer.optString("error"))
           if (answer.has("errorName")) result.put("errorName", answer.optString("errorName"))
+          if (answer.has("available")) result.put("available", answer.optBoolean("available"))
           if (answer.has("response")) result.put("response", answer.optJSONObject("response") ?: JSONObject())
           if (answer.has("candidates")) result.put("candidates", answer.optJSONArray("candidates") ?: org.json.JSONArray())
           Handler(Looper.getMainLooper()).post { if (!destroyed) replyProxy.postMessage(result.toString()) }
@@ -677,8 +719,9 @@ class ContentSurface(
       }
       WebViewCompat.addDocumentStartJavaScript(web, PASSKEY_SHIM, setOf("*"))
     } catch (error: Throwable) {
-      android.util.Log.w("NccPasskeys", "Could not install the WebAuthn bridge; using the native WebView authenticator", error)
-      // Fall back to the WebView's platform implementation when the bridge is unavailable.
+      android.util.Log.w("NccPasskeys", "Could not install the WebAuthn bridge; NCC passkeys are unavailable on this page", error)
+      // With no bridge the page sees the WebView's own WebAuthn stub, which rejects
+      // ceremonies. Nothing reaches Android Credential Manager by design.
     }
   }
 
@@ -1161,15 +1204,11 @@ class ContentSurface(
       builtInZoomControls = true
       displayZoomControls = false
     }
-    // Use Android's credential providers for ordinary browsing. Keep private and Tor
-    // surfaces isolated from the persistent system credential store. Conditional UI
-    // is not supported by Android WebView, but explicit create/get ceremonies are.
-    if (!isPrivate && !isTor && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
-      WebSettingsCompat.setWebAuthenticationSupport(
-        web.settings,
-        WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER,
-      )
-    }
+    // WebAuthn is served only by the NCC password vault (see PASSKEY_SHIM). Browser-mode
+    // WebAuthn is deliberately left off: it routes third-party ceremonies to Android's
+    // Credential Manager, which enforces the browser-only CREDENTIAL_MANAGER_SET_ORIGIN
+    // permission NCC does not request. Without it Chromium throws an uncaught
+    // SecurityException that kills the app. WebView's support stays at NONE.
     CookieManager.getInstance().setAcceptThirdPartyCookies(web, nativeProtectionLevel() != 2)
 
     web.setFindListener { active, total, _ ->
