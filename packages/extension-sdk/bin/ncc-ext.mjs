@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 
 const SUPPORTED_PERMISSIONS = new Set([
@@ -185,8 +185,11 @@ function checkFile(root, path, errors) {
     errors.push('non-string file path in manifest')
     return
   }
-  const target = resolve(root, path)
-  if (!target.startsWith(`${resolve(root)}/`) && target !== resolve(root)) {
+  const resolvedRoot = resolve(root)
+  const target = resolve(resolvedRoot, path)
+  // Compare with relative(): the separator differs between platforms.
+  const inside = relative(resolvedRoot, target)
+  if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
     errors.push(`path escapes the extension: ${path}`)
     return
   }

@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.48.2 — Windows packaging fix
+
+### Fixed
+
+- **Windows:** the bundled White Noise companion now passes extension path validation
+  when the app builds its installable package.
+
 ## 0.48.1 — White Noise companion updates
 
 ### Added
