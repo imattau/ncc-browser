@@ -1,5 +1,10 @@
 # Nostr Navigator for Android
 
+## 0.48.1
+
+- No Android app changes. The desktop White Noise companion is bundled and updated in
+  this release.
+
 ## 0.47.29
 
 - No Android changes. This release adds an identity check to the desktop browser-control

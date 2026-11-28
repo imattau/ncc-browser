@@ -1,5 +1,24 @@
 # Release notes
 
+## 0.48.1 — White Noise companion updates
+
+### Added
+
+- **Desktop:** the experimental White Noise companion is bundled with the app and can
+  be installed from **Settings → Extensions**. The installable `.nccx` package is also
+  attached to this release.
+- **Companion:** improved profile handling, chat recovery, group discovery, encrypted
+  media previews and uploads, replies, reactions, and relay resilience.
+
+### Notes
+
+- Text, invitation, reaction and encrypted-media interoperability was verified with a
+  locally built White Noise Android client. Interoperability with the published Android
+  release has not yet been confirmed.
+- The companion is experimental. Multiple devices using the same Nostr identity are
+  still limited by the current Marmot/MLS library behavior; old groups may not be
+  discoverable if their key packages or epoch history differ.
+
 ## 0.48.0 — White Noise companion (experimental)
 
 ### Added
