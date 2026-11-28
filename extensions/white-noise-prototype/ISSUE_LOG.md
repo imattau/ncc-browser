@@ -82,6 +82,18 @@ Use this file to record issues reported during prototype work. Move entries to
   relay override and build are not the published Android app.
 - **Next:** Verify reaction rendering and removal against a published White
   Noise Android release using its normal relays.
+- **Reported follow-up (2026-11-29):** Each message action displayed the word
+  **React**. Replace it with a reaction icon to better match the compact mobile
+  chat layout, while keeping an accessible button label for assistive
+  technology.
+- **Fix:** Replaced the text action with a compact smile-plus icon button. The
+  control retains the accessible name and tooltip **Add reaction**.
+- **Status:** Fixed and visually runtime checked in the disposable dev profile.
+- **Check:** The installed 0.1.6 companion rendered the smile-plus icon; the
+  accessibility tree exposed **Add reaction**, and activating it showed all
+  six reaction choices. No panel console errors. Companion package generation
+  and SDK validation, typecheck, three focused extension tests, and
+  `git diff --check` passed.
 
 ### Group creation cannot be cancelled
 
@@ -730,10 +742,14 @@ Use this file to record issues reported during prototype work. Move entries to
   request and restored that group's history. Account-bound signing tests,
   typecheck, package validation and companion build passed. No real profile or
   device was used.
+- **Reported follow-up:** Changing the active signer in NCC Browser switches
+  the companion account automatically, but the **Switch account** button does
+  not work and appears redundant. Keep one clear switching path: use NCC
+  Browser's account switcher, then have the companion follow the active signer.
 
 ### Invite members from contacts
 
-- **Status:** In progress.
+- **Status:** Implemented and runtime checked.
 - **Reported:** 2026-11-29
 - **Expected:** When inviting someone into an existing group, offer the active
   account's contact list and still allow an npub/profile address for anyone not
@@ -745,10 +761,17 @@ Use this file to record issues reported during prototype work. Move entries to
 - **Check:** The updated extension builds and validates. In the isolated dev
   profile, **Choose from contacts** now opens visibly from the in-chat form and
   shows the correct empty state when no contacts exist; the npub entry remains
-  available. A populated contact-list selection still needs a live check.
+  available. The populated selection flow is live checked below.
 - **Fix detail:** The picker lives inside the main chat list view. Opening it
   from an active conversation now reveals that view temporarily, and closing it
   hides the list again and returns to the same conversation.
+- **Populated-contact check (2026-11-29):** In a disposable dev profile,
+  seeded one synthetic contact for the temporary signer, opened the in-chat
+  **Choose from contacts** picker, and confirmed the contact appeared by name.
+  Selecting it returned to the same group invite form and filled the full npub
+  into **Member’s profile address**. The invite was not submitted because the
+  fixture contact had no published KeyPackage. The independent npub invitation
+  path remains cross-device verified in the interoperability checks.
 
 ### Sent and received chat bubbles look the same
 
@@ -830,6 +853,12 @@ Use this file to record issues reported during prototype work. Move entries to
   decrypted, and rendered again. Console showed no attachment fetch errors.
   Clipboard paste remains to be exercised live. The same `addAttachments`
   path handles the file picker and pasted clipboard files.
+- **Clipboard compatibility follow-up:** Paste extraction now reads both
+  `DataTransfer.files` and file-kind `DataTransfer.items`, which covers clipboard
+  providers that expose pasted images only through items. It deduplicates the
+  same `File` exposed through both collections. Focused tests cover files-only,
+  items-only, duplicate, and empty clipboard data. The packaged extension
+  includes the helper; live paste behavior still needs confirmation in NCC.
 
 ### 5. Main-process exception when closing the browser
 

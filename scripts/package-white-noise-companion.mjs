@@ -9,7 +9,7 @@ const source = join(root, 'extensions/white-noise-prototype')
 const version = JSON.parse(readFileSync(join(source, 'manifest.json'), 'utf8')).version
 const output = resolve(process.argv[2] ?? join(root, `extensions/white-noise-companion-${version}.nccx`))
 const stage = mkdtempSync(join(tmpdir(), 'ncc-white-noise-companion-'))
-const runtimeFiles = ['manifest.json', 'icon.svg', 'panel.css', 'panel.html', 'panel.js', 'marmot.bundle.js']
+const runtimeFiles = ['manifest.json', 'icon.svg', 'panel.css', 'panel.html', 'panel.js', 'clipboard-files.js', 'marmot.bundle.js']
 const cli = join(root, 'packages/extension-sdk/bin/ncc-ext.mjs')
 
 try {

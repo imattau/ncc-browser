@@ -1,4 +1,5 @@
 const defaults = { relays: ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub'], desktopNotifications: false, keyPackageEncoding: 'framed' }
+import { filesFromClipboard } from './clipboard-files.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -810,7 +811,9 @@ function renderReactions(row, target, history, group) {
   const open = document.createElement('button')
   open.type = 'button'
   open.className = 'message-action reaction-open'
-  open.textContent = 'React'
+  open.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="12" r="8"/><path d="M7 14s1.1 2 3 2 3-2 3-2M7.5 9.5h.01M12.5 9.5h.01M19 3.5v6M16 6.5h6"/></svg>'
+  open.setAttribute('aria-label', 'Add reaction')
+  open.title = 'Add reaction'
   open.setAttribute('aria-expanded', 'false')
   const picker = document.createElement('div')
   picker.className = 'reaction-picker hidden'
@@ -1712,7 +1715,7 @@ $('attachmentInput').addEventListener('change', event => {
   event.currentTarget.accept = ''
 })
 $('composer').addEventListener('paste', event => {
-  const files = [...(event.clipboardData?.files || [])]
+  const files = filesFromClipboard(event.clipboardData)
   if (!files.length) return
   event.preventDefault()
   addAttachments(files)
