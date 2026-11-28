@@ -114,6 +114,18 @@ export interface ExtensionsState {
   developerMode: boolean
   extensions: ExtensionInfo[]
   actions: ExtensionActionInfo[]
+  /** The extension package shipped with the app, or null if this build has none. */
+  bundled?: BundledExtensionInfo | null
+}
+
+export interface BundledExtensionInfo {
+  name: string
+  version: string
+  /**
+   * How the shipped package compares with what is installed. `signed` and `newer`
+   * installs are left alone.
+   */
+  status: 'available' | 'update' | 'current' | 'newer' | 'signed'
 }
 
 export interface ExtensionInstallResult {

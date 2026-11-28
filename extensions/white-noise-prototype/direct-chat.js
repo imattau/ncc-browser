@@ -26,7 +26,8 @@ export async function createOrReuseDirectChat({ client, relays, address, name, d
   const operation = (async () => {
     const existing = findDirectChat(await client.groups.loadAll(), accountPubkey, contactPubkey)
     if (existing) return existing
-    return createGroup(client, relays, name || `Chat · ${contactPubkey.slice(0, 8)}`)
+    // A direct chat's peer must not receive a pre-invite "note to self" seed.
+    return createGroup(client, relays, name || `Chat · ${contactPubkey.slice(0, 8)}`, { seedNote: false })
   })()
   pending.set(pair, operation)
   try { return await operation }

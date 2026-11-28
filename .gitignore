@@ -23,6 +23,7 @@ tsconfig.tsbuildinfo
 resources/tor/*
 resources/nccsearch/
 resources/site-publisher/
+resources/extensions/
 site-publisher/node_modules/
 site-publisher/dist-nsite/
 mobile/public/nccsearch/

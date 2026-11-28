@@ -29,6 +29,7 @@ import {
   permissionWarnings,
   reviewAccess,
   safeRelativePath,
+  type BundledExtensionInfo,
   type ExtensionActionInfo,
   type ExtensionInfo,
   type ExtensionInstallResult,
@@ -40,7 +41,7 @@ import {
 } from '@shared/extensions'
 import { nip19 } from 'nostr-tools'
 import { compareVersions, type ExtensionRelease } from '@shared/extension-release'
-import { extractZip, writeEntries, type ZipEntry } from './zip'
+import { extractZip, readZip, writeEntries, type ZipEntry } from './zip'
 
 interface StoredExtension {
   id: string
@@ -89,6 +90,9 @@ export class ExtensionRegistry {
   private readonly iconCache = new Map<string, string | null>()
   private readonly fileCache = new Map<string, { key: string; value: string }>()
   private readonly prepared = new Map<string, PreparedInstall>()
+  private bundledPackage: { key: string; entries: ZipEntry[]; manifest: ExtensionManifest } | null =
+    null
+  private bundledMatch: { key: string; matches: boolean } | null = null
 
   constructor(
     private readonly baseDir: string,
@@ -145,6 +149,47 @@ export class ExtensionRegistry {
       source: options.source ?? 'folder',
       sourcePath: options.sourcePath ?? source
     })
+  }
+
+  /** Compare the app's own package with what is installed. Null if it cannot be read. */
+  bundledStatus(zipPath: string): BundledExtensionInfo | null {
+    let shipped: NonNullable<ExtensionRegistry['bundledPackage']>
+    let sourcePath: string
+    try {
+      sourcePath = realpathSync(resolve(zipPath))
+      const stat = statSync(sourcePath)
+      const key = `${sourcePath}:${stat.size}:${stat.mtimeMs}`
+      if (this.bundledPackage?.key !== key) {
+        const entries = readZip(readFileSync(sourcePath))
+        const manifest = entries.find((entry) => entry.name === 'manifest.json')
+        if (!manifest) return null
+        this.bundledPackage = {
+          key,
+          entries,
+          manifest: normalizeExtensionManifest(JSON.parse(manifest.data.toString('utf8'))).manifest
+        }
+      }
+      shipped = this.bundledPackage
+    } catch {
+      return null
+    }
+
+    const { name, version } = shipped.manifest
+    const result = (status: BundledExtensionInfo['status']): BundledExtensionInfo => ({
+      name,
+      version,
+      status
+    })
+    if (this.signedByName(name)) return result('signed')
+    const installed = this.bundledTarget(name, sourcePath)
+    if (!installed) return result('available')
+    if (isNewer(installed.manifest.version, version)) return result('newer')
+
+    const key = `${shipped.key}:${installed.id}:${installed.updatedAt}`
+    if (this.bundledMatch?.key !== key) {
+      this.bundledMatch = { key, matches: hasSameFiles(installed.installPath, shipped.entries) }
+    }
+    return result(this.bundledMatch.matches ? 'current' : 'update')
   }
 
   prepareZip(zipPath: string, installSource: 'zip' | 'bundled' = 'zip'): ExtensionPrepareResult {
@@ -214,6 +259,24 @@ export class ExtensionRegistry {
   private findRelease(publisher: string, name: string): StoredExtension | undefined {
     return Object.values(this.data.extensions).find(
       (entry) => entry.store?.publisher === publisher && entry.store.name === name
+    )
+  }
+
+  private signedByName(name: string): StoredExtension | undefined {
+    return Object.values(this.data.extensions).find(
+      (entry) => entry.store && entry.manifest.name === name
+    )
+  }
+
+  /**
+   * The local install the app's package replaces. The app folder can move between
+   * versions, so the name is the fallback; replacing it keeps its saved data.
+   */
+  private bundledTarget(name: string, sourcePath: string): StoredExtension | undefined {
+    const local = Object.values(this.data.extensions).filter((entry) => !entry.store)
+    return (
+      local.find((entry) => entry.sourcePath === sourcePath) ??
+      local.find((entry) => entry.manifest.name === name)
     )
   }
 
@@ -298,9 +361,7 @@ export class ExtensionRegistry {
       const manifest = normalized.manifest
       validatePackageFiles(staging, manifest)
 
-      if (options.source === 'bundled' && Object.values(this.data.extensions).some(
-        (entry) => entry.store && entry.manifest.name === manifest.name
-      )) {
+      if (options.source === 'bundled' && this.signedByName(manifest.name)) {
         rmSync(staging, { recursive: true, force: true })
         return { ok: false, error: `${manifest.name} is already installed from Nostr. Update that installation instead.` }
       }
@@ -310,17 +371,26 @@ export class ExtensionRegistry {
       const existing = options.store
         ? this.findRelease(options.store.publisher, options.store.name)
         : options.source === 'bundled'
-          ? Object.values(this.data.extensions).find(
-              (entry) => !entry.store && entry.sourcePath === options.sourcePath
-            ) ?? Object.values(this.data.extensions).find(
-              (entry) => !entry.store && entry.manifest.name === manifest.name
-            )
+          ? this.bundledTarget(manifest.name, options.sourcePath)
           : Object.values(this.data.extensions).find(
               (entry) =>
                 !entry.store &&
                 entry.sourcePath === options.sourcePath &&
                 (options.source !== 'zip' || entry.source === 'zip')
             )
+      // Older code may not be able to read data a newer version has saved.
+      if (
+        options.source === 'bundled' &&
+        existing &&
+        isNewer(existing.manifest.version, manifest.version)
+      ) {
+        rmSync(staging, { recursive: true, force: true })
+        return {
+          ok: false,
+          error: `Version ${existing.manifest.version} is installed, which is newer than the included ${manifest.version}.`
+        }
+      }
+
       const id = existing?.id ?? randomBytes(16).toString('hex')
       this.prepared.set(token, {
         staging,
@@ -603,6 +673,23 @@ export class ExtensionRegistry {
       mode: 0o600
     })
     renameSync(tmp, this.filePath)
+  }
+}
+
+/** False when either version is not semantic, since they cannot be ordered. */
+function isNewer(version: string, than: string): boolean {
+  try {
+    return compareVersions(version, than) > 0
+  } catch {
+    return false
+  }
+}
+
+function hasSameFiles(root: string, entries: ZipEntry[]): boolean {
+  try {
+    return entries.every((entry) => readFileSync(join(root, entry.name)).equals(entry.data))
+  } catch {
+    return false
   }
 }
 

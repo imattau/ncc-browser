@@ -7,11 +7,13 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { ExtensionInstallResult, ExtensionInstallReview } from '../src/shared/extensions'
 import { ExtensionRegistry } from '../src/main/extensions/registry'
+import { readZip, writeEntries } from '../src/main/extensions/zip'
 
 const fixture = join(process.cwd(), 'test/fixtures/hello-extension')
 const roots: string[] = []
@@ -53,39 +55,6 @@ function copyFixture(): { base: string; source: string; registry: ExtensionRegis
 }
 
 describe('extension install review', () => {
-  it('stages the bundled White Noise package for normal permission review', () => {
-    const { registry } = copyFixture()
-    const packagePath = join(process.cwd(), 'extensions/white-noise-prototype.nccx')
-    const pending = registry.prepareZip(packagePath, 'bundled')
-    expect(pending.ok).toBe(true)
-    if (!pending.ok) return
-
-    expect(pending.review.name).toBe('White Noise Companion (Prototype)')
-    expect(pending.review.source).toBe('bundled')
-    expect(pending.review.privateTabs).toBe(false)
-    expect(pending.review.permissions.map((permission) => permission.id)).toContain('nostr:sign')
-    expect(registry.state().extensions).toHaveLength(0)
-    expect(registry.commit(pending.review.token).ok).toBe(true)
-  })
-
-  it('updates an existing local companion install instead of adding a duplicate', () => {
-    const { registry } = copyFixture()
-    const packagePath = join(process.cwd(), 'extensions/white-noise-prototype.nccx')
-    const previousPath = join(root(), 'previous-companion.nccx')
-    cpSync(packagePath, previousPath)
-    const previous = registry.prepareZip(previousPath)
-    if (!previous.ok) throw new Error(previous.error)
-    const installed = registry.commit(previous.review.token).extension!
-    writeFileSync(join(installed.installPath, 'storage-local.json'), JSON.stringify({ chatState: { saved: true } }))
-
-    const bundled = registry.prepareZip(packagePath, 'bundled')
-    if (!bundled.ok) throw new Error(bundled.error)
-    expect(bundled.review.replaces).toEqual({ name: 'White Noise Companion (Prototype)', version: '0.1.3' })
-    expect(registry.commit(bundled.review.token).extension?.id).toBe(installed.id)
-    expect(registry.state().extensions).toHaveLength(1)
-    expect(JSON.parse(readFileSync(join(installed.installPath, 'storage-local.json'), 'utf8'))).toEqual({ chatState: { saved: true } })
-  })
-
   it('installs nothing until the review is approved', () => {
     const { source, registry } = copyFixture()
     const pending = review(registry, source)
@@ -280,5 +249,115 @@ describe('ExtensionRegistry', () => {
     expect(registry.resolveFile(id, '../manifest.json')).toBeNull()
     expect(registry.resolveFile(id, '/etc/passwd')).toBeNull()
     expect(registry.resolveFile(id, 'manifest.json')).toContain(id)
+  })
+})
+
+describe('the White Noise package included with the app', () => {
+  const NAME = 'White Noise Companion (Prototype)'
+  let workDir: string
+  let packagePath: string
+  let version: string
+
+  // Packaged the way a build does it, so the test follows the current source.
+  beforeAll(() => {
+    workDir = mkdtempSync(join(tmpdir(), 'ncc-companion-'))
+    packagePath = join(workDir, 'white-noise-companion.nccx')
+    execFileSync(process.execPath, ['scripts/package-white-noise-companion.mjs', packagePath])
+    version = JSON.parse(
+      readFileSync(join(process.cwd(), 'extensions/white-noise-prototype/manifest.json'), 'utf8')
+    ).version
+  })
+  afterAll(() => rmSync(workDir, { recursive: true, force: true }))
+
+  /** Install the shipped files as a downloaded `.nccx`, optionally altered first. */
+  function installLocalCopy(
+    registry: ExtensionRegistry,
+    alter?: (source: string) => void
+  ): { id: string; installPath: string } {
+    const dir = root()
+    const unpacked = join(dir, 'unpacked')
+    writeEntries(readZip(readFileSync(packagePath)), unpacked)
+    alter?.(unpacked)
+    const result = install(registry, unpacked)
+    if (!result.ok) throw new Error(result.error)
+    return result.extension!
+  }
+
+  it('is offered, and installs only after the normal review', () => {
+    const { registry } = copyFixture()
+    expect(registry.bundledStatus(packagePath)).toEqual({ name: NAME, version, status: 'available' })
+
+    const pending = registry.prepareZip(packagePath, 'bundled')
+    if (!pending.ok) throw new Error(pending.error)
+    expect(pending.review.source).toBe('bundled')
+    expect(pending.review.privateTabs).toBe(false)
+    expect(pending.review.permissions.map((permission) => permission.id)).toContain('nostr:sign')
+    expect(registry.state().extensions).toHaveLength(0)
+    expect(registry.commit(pending.review.token).ok).toBe(true)
+    expect(registry.bundledStatus(packagePath)?.status).toBe('current')
+  })
+
+  it('updates a local install in place and keeps its data', () => {
+    const { registry } = copyFixture()
+    const installed = installLocalCopy(registry, (source) =>
+      editManifest(source, (manifest) => (manifest.version = '0.0.1'))
+    )
+    writeFileSync(
+      join(installed.installPath, 'storage-local.json'),
+      JSON.stringify({ chatState: { saved: true } })
+    )
+    expect(registry.bundledStatus(packagePath)?.status).toBe('update')
+
+    const pending = registry.prepareZip(packagePath, 'bundled')
+    if (!pending.ok) throw new Error(pending.error)
+    expect(pending.review.replaces).toEqual({ name: NAME, version: '0.0.1' })
+    expect(registry.commit(pending.review.token).extension?.id).toBe(installed.id)
+    expect(registry.state().extensions).toHaveLength(1)
+    expect(
+      JSON.parse(readFileSync(join(installed.installPath, 'storage-local.json'), 'utf8'))
+    ).toEqual({ chatState: { saved: true } })
+    expect(registry.bundledStatus(packagePath)?.status).toBe('current')
+  })
+
+  it('offers an update when files changed under the same version', () => {
+    const { registry } = copyFixture()
+    installLocalCopy(registry, (source) => writeFileSync(join(source, 'panel.css'), '/* old */'))
+    expect(registry.bundledStatus(packagePath)?.status).toBe('update')
+  })
+
+  it('does not replace a newer install', () => {
+    const { registry } = copyFixture()
+    installLocalCopy(registry, (source) =>
+      editManifest(source, (manifest) => (manifest.version = '999.0.0'))
+    )
+    expect(registry.bundledStatus(packagePath)?.status).toBe('newer')
+    const pending = registry.prepareZip(packagePath, 'bundled')
+    expect(pending.ok).toBe(false)
+    expect(registry.state().extensions[0]?.version).toBe('999.0.0')
+  })
+
+  it('does not come back after it is removed', () => {
+    const { base, registry } = copyFixture()
+    const installed = installLocalCopy(registry)
+    registry.remove(installed.id)
+    const restarted = new ExtensionRegistry(join(base, 'data'))
+    expect(restarted.state().extensions).toHaveLength(0)
+    expect(restarted.bundledStatus(packagePath)?.status).toBe('available')
+  })
+
+  it('reports nothing when the build has no package', () => {
+    const { registry } = copyFixture()
+    expect(registry.bundledStatus(join(workDir, 'missing.nccx'))).toBeNull()
+  })
+
+  it('ships only runtime files', () => {
+    expect(readZip(readFileSync(packagePath)).map((entry) => entry.name).sort()).toEqual([
+      'icon.svg',
+      'manifest.json',
+      'marmot.bundle.js',
+      'panel.css',
+      'panel.html',
+      'panel.js'
+    ])
   })
 })

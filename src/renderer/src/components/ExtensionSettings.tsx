@@ -11,7 +11,12 @@ import {
   ShieldCheck,
   Trash2
 } from 'lucide-react'
-import type { ExtensionInfo, ExtensionInstallReview, ExtensionsState } from '@shared/extensions'
+import type {
+  BundledExtensionInfo,
+  ExtensionInfo,
+  ExtensionInstallReview,
+  ExtensionsState
+} from '@shared/extensions'
 import { ExtensionReview } from './ExtensionReview'
 import { cn } from '../lib/cn'
 import { messageOf } from '../lib/format'
@@ -176,11 +181,6 @@ export function ExtensionSettings() {
     )
   }
 
-  const bundledCompanion = state.extensions.find(
-    (extension) => extension.name === 'White Noise Companion (Prototype)'
-  )
-  const companionFromStore = bundledCompanion?.source === 'store'
-
   return (
     <>
       <Heading />
@@ -198,21 +198,13 @@ export function ExtensionSettings() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              data-extension-install-companion
-              disabled={busy || companionFromStore}
-              onClick={() => void prepareBundledCompanion()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[color:var(--color-accent)]/40 px-2.5 py-1.5 text-ui-11 font-semibold text-[color:var(--color-accent)] hover:bg-[color:var(--color-accent)]/10 disabled:opacity-40"
-              title={companionFromStore
-                ? 'White Noise Companion is already installed from Nostr; update that installation instead'
-                : 'Review and install the White Noise Companion included with NCC Browser'}
-            >
-              <Puzzle className="h-3.5 w-3.5" />
-              {companionFromStore
-                ? 'Installed from Nostr'
-                : bundledCompanion ? 'Update bundled companion' : 'Install White Noise Companion'}
-            </button>
+            {state.bundled ? (
+              <BundledButton
+                bundled={state.bundled}
+                busy={busy}
+                onClick={() => void prepareBundledCompanion()}
+              />
+            ) : null}
             <button
               type="button"
               disabled={busy || !state.developerMode}
@@ -371,6 +363,56 @@ export function ExtensionSettings() {
         </ul>
       </div>
     </>
+  )
+}
+
+const BUNDLED_BUTTON: Record<BundledExtensionInfo['status'], { label: string; title: string }> = {
+  available: {
+    label: 'Install White Noise Companion',
+    title: 'Review and install the White Noise Companion included with Nostr Navigator'
+  },
+  update: {
+    label: 'Update White Noise Companion',
+    title: 'Review the included version. Saved extension data is kept.'
+  },
+  current: {
+    label: 'White Noise Companion installed',
+    title: 'The installed files match the included version'
+  },
+  newer: {
+    label: 'Newer companion installed',
+    title: 'The installed version is newer than the included one'
+  },
+  signed: {
+    label: 'Installed from Nostr',
+    title: 'White Noise Companion is installed from Nostr; check for updates on that installation'
+  }
+}
+
+function BundledButton({
+  bundled,
+  busy,
+  onClick
+}: {
+  bundled: BundledExtensionInfo
+  busy: boolean
+  onClick: () => void
+}) {
+  const { label, title } = BUNDLED_BUTTON[bundled.status]
+  const actionable = bundled.status === 'available' || bundled.status === 'update'
+  return (
+    <button
+      type="button"
+      data-extension-install-companion={bundled.status}
+      disabled={busy || !actionable}
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-[color:var(--color-accent)]/40 px-2.5 py-1.5 text-ui-11 font-semibold text-[color:var(--color-accent)] hover:bg-[color:var(--color-accent)]/10 disabled:opacity-40"
+      title={title}
+    >
+      <Puzzle className="h-3.5 w-3.5" />
+      {label}
+      {actionable ? <span className="font-mono text-ui-9">{bundled.version}</span> : null}
+    </button>
   )
 }
 

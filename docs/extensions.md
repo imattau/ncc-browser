@@ -20,9 +20,17 @@ scheme, so the browser ships its own host: the same manifest and a supported sub
 - Installed packages are copied to `userData/extensions/<id>` and loaded from there.
   Removing an extension deletes that directory and its storage files.
 
-The experimental White Noise Companion is shipped as a separate `.nccx` asset on
-version releases. Install it from **Settings → Extensions → Install package**; it is
-not installed or enabled automatically.
+The experimental White Noise Companion is included in desktop builds. **Settings →
+Extensions → Install White Noise Companion** opens the normal permission review; it is
+not installed or enabled automatically, and a removed copy is not reinstalled. When the app ships
+different files, the button offers an update for you to review. Updating replaces a local
+install of the companion and keeps its saved data. Newer local installs and signed
+installs are left alone.
+
+It is also a separate `.nccx` asset on version releases, installed with **Install
+package**. Both are made by `scripts/package-white-noise-companion.mjs`. Builds write
+the included copy to `resources/extensions/` (`npm run companion:package`); it is not
+committed.
 
 - **Install from Nostr** accepts a signed release as `npub1…/name` or an `nevent`
   link. The browser checks the signatures, file hash and revocations before the review,

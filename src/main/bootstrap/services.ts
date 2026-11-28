@@ -256,7 +256,7 @@ export function createServices(
     partition: EXTENSION_PARTITION,
     bundledCompanionPath: app.isPackaged
       ? join(process.resourcesPath, 'extensions', 'white-noise-companion.nccx')
-      : join(app.getAppPath(), 'extensions', 'white-noise-prototype.nccx')
+      : join(app.getAppPath(), 'resources', 'extensions', 'white-noise-companion.nccx')
   })
   runtime.extensions = extensionService
   registerExtensionIpc(extensionService, { shell })

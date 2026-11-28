@@ -304,7 +304,7 @@ const api = {
   async dismissInvite(client, rumor) {
     await client.invites.markAsRead(rumor.id)
   },
-  async createGroup(client, relays, name, description = '', messageRetention = 0) {
+  async createGroup(client, relays, name, description = '', messageRetention = 0, { seedNote = true } = {}) {
     await client.keyPackages.ensurePublished({ relays })
     const servers = await resolveBlossomServers(await client.signer.getPublicKey(), relays)
     const group = await client.groups.create(name, { description: description.trim(), relays, adminPubkeys: [await client.signer.getPublicKey()], encryptedMedia: encryptedMediaBlossomDefaultV2(servers) })
@@ -312,10 +312,12 @@ const api = {
       await group.propose(Proposals.proposeUpdateMetadata({ messageRetention }))
       await client.groups.commit(group.snapshot.id)
     }
-    const sender = await client.signer.getPublicKey()
-    const rumor = createChatRumor({ pubkey: sender, content: 'This is a private note to self.' })
-    await client.groups.send(group.snapshot.id, createApplicationMessageIntent(rumor))
-    await group.history.saveRumor(rumor)
+    if (seedNote) {
+      const sender = await client.signer.getPublicKey()
+      const rumor = createChatRumor({ pubkey: sender, content: 'This is a private note to self.' })
+      await client.groups.send(group.snapshot.id, createApplicationMessageIntent(rumor))
+      await group.history.saveRumor(rumor)
+    }
     return group
   },
   async updateGroupRelays(client, groupId, relays) {
@@ -575,11 +577,11 @@ const api = {
       address,
       name: (name || '').trim(),
       decodeAddress: value => this.decodeContactNpub(value),
-      createGroup: async (targetClient, targetRelays, groupName) => {
+      createGroup: async (targetClient, targetRelays, groupName, options) => {
         const pubkey = this.decodeContactNpub(address)
         const keyPackages = await targetClient.network.request(targetRelays, [{ kinds: [30443], authors: [pubkey], limit: 10 }])
         const { keyPackage } = await selectUsableKeyPackage(keyPackages, candidate => buildInviteIntent(targetClient, candidate))
-        const group = await this.createGroup(targetClient, targetRelays, groupName)
+        const group = await this.createGroup(targetClient, targetRelays, groupName, '', 0, options)
         await this.inviteContact(targetClient, group.snapshot.id, pubkey, targetRelays, keyPackage)
         return group
       }

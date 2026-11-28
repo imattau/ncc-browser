@@ -25,8 +25,8 @@ extraResources:
     to: nccsearch
   - from: resources/site-publisher
     to: site-publisher
-  - from: extensions/white-noise-prototype.nccx
-    to: extensions/white-noise-companion.nccx
+  - from: resources/extensions
+    to: extensions
 
 asar: true
 asarUnpack:

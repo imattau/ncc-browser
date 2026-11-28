@@ -107,7 +107,11 @@ export class ExtensionService {
   }
 
   state(): ExtensionsState {
-    return this.deps.registry.state()
+    const path = this.deps.bundledCompanionPath
+    return {
+      ...this.deps.registry.state(),
+      bundled: path ? this.deps.registry.bundledStatus(path) : null
+    }
   }
 
   info(id: string): ExtensionInfo | null {
@@ -257,7 +261,7 @@ export class ExtensionService {
       return []
     }
     const entries: ExtensionPlanEntry[] = []
-    const infos = this.state().extensions.filter((entry) => entry.enabled)
+    const infos = this.deps.registry.state().extensions.filter((entry) => entry.enabled)
     for (const [index, info] of infos.entries()) {
       const record = this.deps.registry.get(info.id)
       if (!record) continue

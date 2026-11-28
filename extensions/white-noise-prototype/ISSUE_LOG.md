@@ -31,8 +31,9 @@ Use this file to record issues reported during prototype work. Move entries to
 ### Message reactions
 
 - **Status:** Kind-7 reaction sending/display and NIP-09 removal implemented;
-  add/remove flows are companion-to-companion verified; White Noise Android
-  verification remains pending.
+  add/remove flows are verified with White Noise Android's current upstream
+  debug source build. Verification against a published Android release remains
+  pending.
 - **Change:** Added a compact per-message reaction picker and reaction-count
   chips. The companion sends reactions as kind-7 application messages with
   NIP-25 `e`, `p` and `k` references, and aggregates the latest local history
@@ -64,10 +65,23 @@ Use this file to record issues reported during prototype work. Move entries to
   remove it; the chip disappeared on B and the reaction disappeared from A's
   open transcript. Both panel consoles had no errors; they logged only the
   expected missing-Blossom-list fallback and a slow history refresh. Temporary
-  profiles and processes were removed after the check. This proves interop
-  between companion clients, not with White Noise Android.
-- **Next:** Verify reaction rendering and removal against a supported White
-  Noise Android build.
+  profiles and processes were removed after the check.
+- **White Noise Android debug-source check (2026-11-29):** Built upstream
+  Android source at `357dcc2c4cecb0f6c279485d03b5865cdd030665` for the API 37
+  x86_64 emulator with MarmotKit `0.20.0-rc.4`. In the isolated `/tmp` source
+  checkout only, set bootstrap, discovery, account defaults and the deployment
+  `discoveryIndexerRelays` to Ditto and Primal so onboarding avoided unreachable
+  defaults. Fresh disposable Android and desktop identities joined the same
+  group and exchanged text both ways. A companion thumbs-up appeared on Android;
+  an Android sad reaction appeared on the companion reply. Removing the
+  companion's thumbs-up with its NIP-09 deletion removed it on Android while
+  Android's reaction remained. After a fresh `npm run dev` launch using the
+  same disposable desktop profile, the signer reconnected and the group,
+  messages and reactions were restored. The panel console had no errors. This
+  verifies interoperability against the current Android source build; the
+  relay override and build are not the published Android app.
+- **Next:** Verify reaction rendering and removal against a published White
+  Noise Android release using its normal relays.
 
 ### Group creation cannot be cancelled
 
@@ -189,6 +203,13 @@ Use this file to record issues reported during prototype work. Move entries to
   share one group creation. The focused runtime suite passed (17 tests), the
   extension bundle built, app typecheck and lint passed. Packaged companion
   version 0.1.3 and validated the extracted package with the extension SDK.
+- **Follow-up (2026-11-29):** Direct chat creation no longer sends the
+  one-member “This is a private note to self” seed before inviting the contact.
+  The seed remains enabled for Note to self and ordinary group creation. The
+  regression test checks the direct-chat path requests `seedNote: false`; the
+  two-profile test confirmed a newly invited peer sees an empty transcript
+  instead of a misleading local seed. Companion version 0.1.6 built and
+  validated with the extension SDK.
 
 ### Account and member profile names and photos
 

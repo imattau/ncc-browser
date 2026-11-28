@@ -333,6 +333,28 @@ describe('direct chat lookup', () => {
     expect(createGroup).not.toHaveBeenCalled()
   })
 
+  it('creates a direct chat without sending a note-to-self seed before inviting the peer', async () => {
+    const account = 'a'.repeat(64)
+    const contact = 'b'.repeat(64)
+    const created = { snapshot: { id: 'direct-group', members: [account, contact] } }
+    const client = {
+      signer: { getPublicKey: async () => account },
+      groups: { loadAll: async () => [] }
+    }
+    const createGroup = vi.fn(async () => created)
+
+    await expect(createOrReuseDirectChat({
+      client,
+      relays: ['wss://relay.example'],
+      address: contact,
+      name: 'Contact',
+      decodeAddress: (value: string) => value,
+      createGroup
+    })).resolves.toBe(created)
+
+    expect(createGroup).toHaveBeenCalledWith(client, ['wss://relay.example'], 'Contact', { seedNote: false })
+  })
+
   it('coalesces concurrent start-chat requests for the same account pair', async () => {
     const account = 'a'.repeat(64)
     const contact = 'b'.repeat(64)

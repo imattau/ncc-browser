@@ -150,6 +150,7 @@ jobs:
             'node_modules/tldts-core/dist/cjs/index.js',
           ]) assert(files.has(file), `missing runtime file in app.asar: ${file}`)
           NODE
+          test -s "$app_dir/resources/extensions/white-noise-companion.nccx"
 
       - uses: actions/upload-artifact@v7
         with:
