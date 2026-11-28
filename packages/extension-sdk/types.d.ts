@@ -22,6 +22,7 @@ export interface NccManifest {
     | 'nostr:nip04'
     | 'nostr:nip44'
     | 'blossom:group-image'
+    | 'blossom:media'
     | 'contacts:read'
     | (string & {})
   >

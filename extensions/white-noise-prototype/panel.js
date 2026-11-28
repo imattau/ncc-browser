@@ -35,6 +35,7 @@ let retentionRefreshTimeout = null
 let folders = []
 let selectedFolderId = 'all'
 const profileCache = new Map()
+const profileRequests = new Map()
 
 function setStatus(text, connected = false) {
   $('statusText').textContent = text
@@ -121,7 +122,6 @@ async function load() {
   $('connectButton').textContent = 'Connect account'
   $('connectButton').classList.toggle('hidden', Boolean(connection))
   $('connectButton').disabled = Boolean(connection || connectionAttempt)
-  $('switchAccountButton').classList.toggle('hidden', !connection)
   if (connection) setStatus('Relay session active', true)
   else setStatus('Not connected')
   renderGroups()
@@ -130,16 +130,26 @@ async function load() {
 async function profileFor(pubkey) {
   if (!connection || !pubkey) return null
   if (profileCache.has(pubkey)) return profileCache.get(pubkey)
-  profileCache.set(pubkey, null)
-  try {
-    const result = await ncc.nostr.getProfile(pubkey, connection.relays)
-    profileCache.set(pubkey, result)
-    if (pubkey === connection.pubkey) renderAccountProfile(result)
-    return result
-  } catch (error) {
-    console.debug('[white-noise] profile lookup unavailable:', error?.message || error)
-    return null
-  }
+  const pending = profileRequests.get(pubkey)
+  if (pending) return pending
+  const current = connection
+  const request = Promise.resolve().then(async () => {
+    try {
+      const result = await ncc.nostr.getProfile(pubkey, current.relays)
+      if (connection !== current) return null
+      profileCache.set(pubkey, result)
+      if (pubkey === current.pubkey) renderAccountProfile(result)
+      return result
+    } catch (error) {
+      console.debug('[white-noise] profile lookup unavailable:', error?.message || error)
+      if (connection === current) profileCache.set(pubkey, null)
+      return null
+    } finally {
+      if (profileRequests.get(pubkey) === request) profileRequests.delete(pubkey)
+    }
+  })
+  profileRequests.set(pubkey, request)
+  return request
 }
 
 function renderAccountProfile(profile) {
@@ -277,14 +287,15 @@ function renderGroups(filter = '') {
     const row = document.createElement('button')
     row.className = `chat-row${group.unread ? ' unread' : ''}`
     row.innerHTML = `<span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted">🔕</span>' : ''}</span></strong><small>${group.memberCount || 1} members · epoch ${group.epoch ?? '—'}${group.unread ? ' · Unread' : ''}</small><span class="last-message"></span></span><span class="row-menu" role="button" tabindex="0" aria-label="Chat options">⋯</span>`
+    const avatar = row.querySelector('.chat-avatar')
     const otherMembers = (group.instance.snapshot.members || []).filter(pubkey => pubkey !== connection?.pubkey).slice(0, 2)
-    if (!group.name || group.name === 'Encrypted group') {
-      void Promise.all(otherMembers.map(profileFor)).then(profiles => {
-        const names = profiles.filter(profile => profile?.name).map(profile => profile.name)
-        if (names.length && row.isConnected) row.querySelector('.chat-copy strong').prepend(document.createTextNode(`${names.join(', ')} · `))
-      })
-    }
-    void loadGroupPhoto(group, row.querySelector('.chat-avatar'))
+    void Promise.all([loadGroupPhoto(group, avatar), Promise.all(otherMembers.map(profileFor))]).then(([hasGroupPhoto, profiles]) => {
+      if (!row.isConnected) return
+      const unnamed = !group.name || group.name === 'Encrypted group'
+      const names = profiles.filter(profile => profile?.name).map(profile => profile.name)
+      if (unnamed && names.length) row.querySelector('.chat-copy strong').prepend(document.createTextNode(`${names.join(', ')} · `))
+      if (!hasGroupPhoto && otherMembers.length === 1) setAvatar(avatar, profiles[0], (group.name || profiles[0]?.name || 'W').slice(0, 1).toUpperCase())
+    })
     if (group.last) row.querySelector('.last-message').textContent = group.last.content.slice(0, 48)
     row.addEventListener('click', event => {
       if (event.target.closest('.row-menu')) {
@@ -598,6 +609,7 @@ async function disconnectCurrentAccount() {
   groupRefreshTimer = inviteRefreshTimer = signerWatchTimer = null
   connection = null
   profileCache.clear()
+  profileRequests.clear()
   clearMediaUrlCache()
   activeGroup = null
   groups = []
@@ -620,6 +632,10 @@ async function checkActiveSigner() {
     message(`Could not refresh the browser account: ${error?.message || String(error)}`, true)
   }
 }
+window.addEventListener('focus', () => { void checkActiveSigner() })
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') void checkActiveSigner()
+})
 
 async function publishKeyPackage() {
   if (!connection) return
@@ -673,11 +689,17 @@ async function renderMessages(group) {
   }
   for (const rumor of [...matches].reverse()) {
     const row = document.createElement('article')
-    row.className = 'message-bubble'
+    row.className = `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}`
     const author = document.createElement('strong')
     const senderProfile = await profileFor(rumor.pubkey)
     author.textContent = rumor.pubkey === connection.pubkey ? (senderProfile?.name || 'You') : (senderProfile?.name || `${rumor.pubkey.slice(0, 12)}…`)
-    row.append(author)
+    const authorHeader = document.createElement('div')
+    authorHeader.className = 'message-author'
+    const authorAvatar = document.createElement('span')
+    authorAvatar.className = 'chat-avatar message-avatar'
+    setAvatar(authorAvatar, senderProfile, author.textContent.slice(0, 1).toUpperCase() || '•')
+    authorHeader.append(authorAvatar, author)
+    row.append(authorHeader)
     if (rumor.kind === 1068) {
       renderPoll(row, rumor, history, group)
     } else {
@@ -699,7 +721,23 @@ async function renderMessages(group) {
       reply.addEventListener('click', () => selectReplyTarget(rumor))
       row.append(reply)
     }
-    const attachments = window.MarmotCompanion.mediaAttachments(rumor)
+    const attachmentOutcomes = window.MarmotCompanion.mediaAttachmentOutcomes(rumor)
+    const attachments = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted').map(outcome => outcome.attachment)
+    const rejectedAttachments = attachmentOutcomes.filter(outcome => outcome.kind === 'rejected')
+    if (rejectedAttachments.length) {
+      const reasons = {
+        invalid_structure: 'incomplete attachment data',
+        unsupported_format: 'unsupported attachment format',
+        missing_field: 'missing attachment details',
+        duplicate_field: 'duplicate attachment details',
+        malformed_field: 'invalid attachment data'
+      }
+      const warning = document.createElement('p')
+      warning.className = 'attachment-warning'
+      warning.setAttribute('role', 'status')
+      warning.textContent = rejectedAttachments.map(outcome => `Attachment ${outcome.attachmentIndex + 1}: ${reasons[outcome.rejection.kind] || 'could not be read'}.`).join(' ')
+      row.append(warning)
+    }
     if (attachments.length) {
       const mediaKeys = attachments.map((attachment, index) => `${connection.pubkey}:${group.idStr}:${rumor.id}:${index}:${attachment.url}`)
       const ready = mediaKeys.map(cachedMedia)
@@ -1126,11 +1164,15 @@ function showGroupDetails(group) {
   for (const pubkey of snapshot.members) {
     const row = document.createElement('div')
     row.className = 'member-row'
+    const avatar = document.createElement('span')
+    avatar.className = 'chat-avatar member-avatar'
+    setAvatar(avatar, null, '•')
+    void profileFor(pubkey).then(profile => { if (row.isConnected) setAvatar(avatar, profile, profile?.name?.slice(0, 1).toUpperCase() || '•') })
     const key = document.createElement('code')
     key.textContent = pubkey
     const role = document.createElement('span')
     role.textContent = admins.has(pubkey) ? 'Admin' : 'Member'
-    row.append(key, role)
+    row.append(avatar, key, role)
     if (pubkey !== connection.pubkey && admins.has(connection.pubkey)) {
       const remove = document.createElement('button')
       remove.className = 'text-button member-remove'
@@ -1172,10 +1214,10 @@ function openGroupSettings(group) {
 }
 
 async function loadGroupPhoto(group, image) {
-  if (!connection || !image) return
+  if (!connection || !image) return false
   try {
     const result = await window.MarmotCompanion.readGroupImage(connection.client, group.id, connection.blossomServers)
-    if (result.kind !== 'available' || !image.isConnected) return
+    if (result.kind !== 'available' || !image.isConnected) return false
     const url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType }))
     if (image.dataset.imageUrl) URL.revokeObjectURL(image.dataset.imageUrl)
     image.dataset.imageUrl = url
@@ -1183,7 +1225,9 @@ async function loadGroupPhoto(group, image) {
     else image.style.backgroundImage = `url("${url}")`
     image.classList.remove('hidden')
     if (image.classList.contains('chat-avatar')) image.textContent = ''
+    return true
   } catch (error) { console.debug('[white-noise] group image unavailable:', error?.message || error) }
+  return false
 }
 
 async function enableGroupMedia(group) {
@@ -1405,7 +1449,7 @@ document.addEventListener('keydown', event => {
   if (!$('createGroupButton').disabled) $('createGroupForm').classList.add('hidden')
   $('composerMenu').classList.add('hidden')
   $('plusButton').setAttribute('aria-expanded', 'false')
-  $('contactsPicker').classList.add('hidden')
+  if (!$('contactsPicker').classList.contains('hidden')) closeContactsPicker()
 })
 $('closeButton').addEventListener('click', () => void ncc.runtime.closePanel())
 const resizeHandle = $('resizeHandle')
@@ -1438,16 +1482,6 @@ resizeHandle.addEventListener('keydown', event => {
 $('setupButton').addEventListener('click', showSettings)
 $('backButton').addEventListener('click', showMain)
 $('connectButton').addEventListener('click', () => void connect())
-$('switchAccountButton').addEventListener('click', () => {
-  void (async () => {
-    if (connection && await ncc.nostr.getPublicKey() === connection.pubkey) {
-      message('Switch the active browser account. Its chats will load automatically.')
-      return
-    }
-    await disconnectCurrentAccount()
-    await connect()
-  })()
-})
 $('connectButtonSettings').addEventListener('click', () => { showMain(); void connect() })
 $('newChat').addEventListener('click', () => {
   const open = $('newChatMenu').classList.toggle('hidden') === false
@@ -1461,11 +1495,28 @@ $('newChatMenu').addEventListener('click', event => {
   else if (action === 'chat') void openContactsPicker()
   else if (action === 'keypackage') void publishKeyPackage()
 })
-async function openContactsPicker() {
+let contactPickerPurpose = 'chat'
+let contactAvatarObserver = null
+async function openContactsPicker(purpose = 'chat') {
+  contactPickerPurpose = purpose
+  $('contactsPickerTitle').textContent = purpose === 'invite' ? 'Choose a member to invite' : 'New chat'
   $('createGroupForm').classList.add('hidden')
+  if (purpose === 'invite') {
+    // The contact picker lives in mainView. Reveal it while temporarily hiding the
+    // conversation, then restore the active chat when the picker is closed.
+    $('conversationView').classList.add('hidden')
+    mainView.classList.remove('hidden')
+  }
   $('contactsPicker').classList.remove('hidden')
   $('contactSearch').focus()
   await loadContacts(false)
+}
+function closeContactsPicker() {
+  $('contactsPicker').classList.add('hidden')
+  if (contactPickerPurpose === 'invite' && activeGroup) {
+    mainView.classList.add('hidden')
+    $('conversationView').classList.remove('hidden')
+  }
 }
 let contactEntries = []
 async function loadContacts(refresh) {
@@ -1490,6 +1541,18 @@ async function loadContacts(refresh) {
 }
 function renderContactChoices(query = '') {
   const list = $('contactsList')
+  contactAvatarObserver?.disconnect()
+  contactAvatarObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const avatar = entry.target.querySelector('.chat-avatar')
+      const pubkey = entry.target.dataset.pubkey
+      contactAvatarObserver.unobserve(entry.target)
+      void profileFor(pubkey).then(profile => {
+        if (avatar?.isConnected) setAvatar(avatar, profile, entry.target.dataset.fallback || '•')
+      })
+    }
+  }, { root: list, rootMargin: '80px 0px' })
   list.replaceChildren()
   const term = query.trim().toLocaleLowerCase()
   const matches = contactEntries.filter(contact => [contact.displayName, contact.name, contact.nip05, contact.pubkey].some(value => String(value || '').toLocaleLowerCase().includes(term)))
@@ -1507,7 +1570,7 @@ function renderContactChoices(query = '') {
     const avatar = document.createElement('span')
     avatar.className = 'chat-avatar'
     const name = contact.displayName?.trim() || contact.name?.trim() || contact.nip05?.trim() || shortPubkey(contact.pubkey)
-    setAvatar(avatar, contact, name.slice(0, 1).toUpperCase())
+    setAvatar(avatar, null, name.slice(0, 1).toUpperCase())
     const copy = document.createElement('span')
     copy.className = 'contact-choice-copy'
     const strong = document.createElement('strong')
@@ -1516,7 +1579,21 @@ function renderContactChoices(query = '') {
     small.textContent = contact.nip05 || shortPubkey(contact.pubkey)
     copy.append(strong, small)
     button.append(avatar, copy)
-    button.addEventListener('click', () => void startDirectChat(contact.pubkey, name, button))
+    button.dataset.pubkey = contact.pubkey
+    button.dataset.fallback = name.slice(0, 1).toUpperCase()
+    contactAvatarObserver.observe(button)
+    button.addEventListener('click', () => {
+      if (contactPickerPurpose === 'invite') {
+        contactAction = 'invite'
+        $('contactAddress').value = contact.pubkey
+        $('contactAddress').placeholder = `Selected: ${name}`
+        closeContactsPicker()
+        $('inviteForm').classList.remove('hidden')
+        message(`${name} selected. Choose Invite to continue.`)
+      } else {
+        void startDirectChat(contact.pubkey, name, button)
+      }
+    })
     list.append(button)
   }
 }
@@ -1551,7 +1628,7 @@ async function startDirectChat(address, name, button = null) {
     if (button) button.disabled = false
   }
 }
-$('closeContactsPicker').addEventListener('click', () => $('contactsPicker').classList.add('hidden'))
+$('closeContactsPicker').addEventListener('click', closeContactsPicker)
 $('refreshContacts').addEventListener('click', () => void loadContacts(true))
 $('contactSearch').addEventListener('input', event => renderContactChoices(event.target.value))
 $('directAddressForm').addEventListener('submit', event => {
@@ -1605,6 +1682,7 @@ $('inviteContactButton').addEventListener('click', () => {
   contactAction = 'invite'
   $('contactAddressLabel').textContent = 'Member’s profile address'
   $('inviteForm').querySelector('button[type="submit"]').textContent = 'Invite'
+  $('chooseInviteContact').classList.remove('hidden')
   $('inviteForm').classList.remove('hidden')
   $('contactAddress').focus()
 })
@@ -1614,9 +1692,11 @@ $('shareContactButton').addEventListener('click', () => {
   contactAction = 'share'
   $('contactAddressLabel').textContent = 'Profile address to share'
   $('inviteForm').querySelector('button[type="submit"]').textContent = 'Share contact'
+  $('chooseInviteContact').classList.add('hidden')
   $('inviteForm').classList.remove('hidden')
   $('contactAddress').focus()
 })
+$('chooseInviteContact').addEventListener('click', () => void openContactsPicker('invite'))
 function chooseAttachments(accept = '') {
   $('composerMenu').classList.add('hidden')
   $('plusButton').setAttribute('aria-expanded', 'false')
@@ -1681,6 +1761,7 @@ $('inviteForm').addEventListener('submit', async event => {
     }
     $('inviteForm').classList.add('hidden')
     $('contactAddress').value = ''
+    $('contactAddress').placeholder = 'Paste their profile address'
     if (contactAction === 'share') {
       await showMessages()
       message('Contact shared.')

@@ -17,6 +17,7 @@ const SUPPORTED_PERMISSIONS = new Set([
   'nostr:nip04',
   'nostr:nip44',
   'blossom:group-image',
+  'blossom:media',
   'contacts:read'
 ])
 

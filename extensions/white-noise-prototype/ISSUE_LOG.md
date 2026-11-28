@@ -243,6 +243,14 @@ Use this file to record issues reported during prototype work. Move entries to
   profile tests passed. Tests cover newest-event selection, altered
   content/signatures, malformed metadata, bounded HTTPS image conversion,
   unsupported MIME types, oversized declared images, and image-host failure.
+- **Follow-up (2026-11-29):** The v0.1.6 UI still did not apply profile
+  pictures to contacts or member/message avatars. Contact records store a
+  picture URL while `setAvatar()` expects the bounded `pictureDataUrl` returned
+  by the profile bridge; group rows also only loaded group photos. Fixed in
+  source by requesting bounded profile data for visible contacts, direct-chat
+  peers, message authors and group members, and applying the image to each
+  avatar. The updated package builds and validates. A populated contact list and
+  non-empty profile photos still need visual verification in a live session.
 
 ### Discovering groups created before the companion
 
@@ -356,6 +364,12 @@ Use this file to record issues reported during prototype work. Move entries to
   without storing plaintext files in extension storage. The extension-page CSP
   now explicitly allows `blob:` media URLs for decrypted video previews.
   The cache is cleared on account change.
+- **Marmot 0.9.0 diagnostics:** The message view now uses typed attachment
+  outcomes and displays a per-attachment warning when a malformed or
+  unsupported `imeta` tag is rejected. Valid sibling attachments remain
+  available. Parser check confirmed an accepted PNG alongside a rejected
+  attachment reports `missing_field`; companion build and package validation
+  passed. A malformed-media live interop check remains pending.
 - **Check:** In the isolated temp profile, sent a PNG and MP4 through the chat's
   **Photos & videos** action, restarted the dev browser, downloaded and
   decrypted both, and verified the image rendered inline and the video rendered
@@ -563,6 +577,15 @@ Use this file to record issues reported during prototype work. Move entries to
   used separate Nostr accounts and do not test same-account linked-device
   restoration. Both dev processes and temporary profiles were cleaned up after
   verification.
+- **Two-account group invite and reply check (2026-11-29):** In one isolated
+  dev profile, two temporary NCC identities were used as separate Marmot
+  accounts. The second account published its invitation KeyPackage on two
+  relays while `relay.damus.io` failed. The first account invited the second by
+  npub, the second received and joined the group, and each account sent a text
+  message that appeared in the other's chat history. The first account marked
+  the incoming message unread. This confirms two-way group delivery in the
+  current package; the separate two-profile check above remains the stronger
+  restart test.
 - **Delayed Welcome check:** A fresh temporary recipient published a KeyPackage
   and kind-10050 inbox relay list, then was switched offline. The inviter sent
   a Welcome to a disposable group. After switching back, the recipient saw a
@@ -695,6 +718,49 @@ Use this file to record issues reported during prototype work. Move entries to
   restored the original profile's 13 chats. Removed the temporary identity.
   Closed and reopened the panel; the same original account and all 13 chats
   returned without another signer connection.
+- **Follow-up (2026-11-29):** Removed the companion's **Switch account**
+  button because account changes are owned by NCC Browser and this action could
+  only request a reconnect. Added focus/visibility checks so the companion
+  reloads promptly after NCC changes the signer, and bound every Marmot signing
+  and NIP-44 operation to the account that owns the client.
+- **Follow-up check (2026-11-29):** In the isolated dev profile, generated two
+  temporary browser identities. Switching to the second immediately loaded an
+  empty account; switching back restored the first account's Note to self
+  group. Closing and reopening the panel reconnected without another signer
+  request and restored that group's history. Account-bound signing tests,
+  typecheck, package validation and companion build passed. No real profile or
+  device was used.
+
+### Invite members from contacts
+
+- **Status:** In progress.
+- **Reported:** 2026-11-29
+- **Expected:** When inviting someone into an existing group, offer the active
+  account's contact list and still allow an npub/profile address for anyone not
+  in contacts.
+- **Change:** Added a **Choose from contacts** action to the in-chat Invite
+  member form. It reuses the permissioned contact list, fills the selected
+  member's profile key, and returns to the invite form; manual profile-address
+  entry remains available.
+- **Check:** The updated extension builds and validates. In the isolated dev
+  profile, **Choose from contacts** now opens visibly from the in-chat form and
+  shows the correct empty state when no contacts exist; the npub entry remains
+  available. A populated contact-list selection still needs a live check.
+- **Fix detail:** The picker lives inside the main chat list view. Opening it
+  from an active conversation now reveals that view temporarily, and closing it
+  hides the list again and returns to the same conversation.
+
+### Sent and received chat bubbles look the same
+
+- **Status:** In progress.
+- **Reported:** 2026-11-29
+- **Expected:** Distinguish message ownership and align sent messages to the
+  right and received messages to the left.
+- **Change:** Added sender-specific message classes, flex-column transcript
+  layout and a subtle theme-aware outgoing bubble treatment.
+- **Check:** In the isolated dev companion, outgoing Note to self messages
+  rendered on the right with the outgoing surface treatment. A received message
+  still needs visual verification. Companion build and validation passed.
 
 ### 6. Search results showed an invite-key action
 
@@ -750,6 +816,20 @@ Use this file to record issues reported during prototype work. Move entries to
   to `blossom.ditto.pub` and `cdn.divine.video`; both locators were included in
   the rumor, both downloads matched the ciphertext hash, and both temporary
   blobs were deleted successfully (HTTP 204).
+- **Upload regression reported (2026-11-29, companion 0.1.6):** Both the menu
+  picker and clipboard paste failed with “Failed to fetch” during send. These
+  paths share Marmot's Blossom transport, which currently calls renderer
+  `fetch`. Replaced that transport with the NCC main-process bridge, scoped to
+  the extension's declared HTTPS Blossom hosts, explicit `blossom:media`
+  permission, signed upload authorization, ciphertext hash checks and bounded
+  request/response sizes.
+- **Follow-up check (2026-11-29):** In the isolated dev profile, selected and
+  sent two generated PNGs through the in-chat attachment flow. Both uploads
+  succeeded; a visibly sized image rendered inline. After closing and reopening
+  the panel, the chat and attachment history reloaded and the image downloaded,
+  decrypted, and rendered again. Console showed no attachment fetch errors.
+  Clipboard paste remains to be exercised live. The same `addAttachments`
+  path handles the file picker and pasted clipboard files.
 
 ### 5. Main-process exception when closing the browser
 
@@ -861,3 +941,23 @@ Use this file to record issues reported during prototype work. Move entries to
   install review, in-place updates and preservation of saved extension data.
   The package manifest retains `blossom:group-image` and omits `storage:large`
   because durable Marmot records use IndexedDB.
+
+### Joined group invitations reappeared after restart
+
+- **Status:** Fixed; helper behavior, extension build, and package validation
+  passed.
+- **Reported:** 2026-11-29
+- **Observed:** Restarting the companion showed three pending invitation cards
+  for a group already in the chat list. Joining again failed with “Group …
+  already exists”.
+- **Cause:** The same Welcome can remain unread more than once. The invite list
+  previously checked whether a Welcome could be joined but did not compare its
+  MLS group ID with locally loaded groups.
+- **Change:** On invite refresh, decrypt each Welcome's GroupInfo, compare its
+  group ID with `groups.loadAll()`, and mark as read any invitation for a group
+  already present in this account. Welcomes whose metadata cannot be read stay
+  visible for normal handling.
+- **Check:** Automated cases with three repeated Welcomes confirmed all three
+  are marked read while an invite for a new group remains. A malformed Welcome
+  stays visible. The companion rebuilt and validated as version 0.1.6. The
+  panel calls this filtering during its initial invite refresh after reconnect.

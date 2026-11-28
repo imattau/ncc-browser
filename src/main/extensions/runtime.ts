@@ -465,6 +465,9 @@ export class ExtensionService {
       case 'blossom.groupImageRequest':
         this.require(manifest, 'blossom:group-image')
         return this.groupImageRequest(manifest, args[0])
+      case 'blossom.mediaRequest':
+        this.require(manifest, 'blossom:media')
+        return this.mediaRequest(manifest, args[0], sender)
       case 'nostr.signEvent':
         this.require(manifest, 'nostr:sign')
         return this.nostr().signEvent(this.caller(record, sender), args[0])
@@ -704,6 +707,100 @@ export class ExtensionService {
         chunks.push(value)
       }
       return { status: response.status, body: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))), headers: {} }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private async mediaRequest(manifest: ExtensionManifest, input: unknown, sender: ExtensionSender): Promise<unknown> {
+    if (!input || typeof input !== 'object') throw new Error('Invalid encrypted media request')
+    const request = input as Record<string, unknown>
+    const method = request.method
+    if (method !== 'GET' && method !== 'PUT') throw new Error('Unsupported encrypted media method')
+    if (typeof request.url !== 'string' || request.url.length > 2048) throw new Error('Invalid encrypted media URL')
+    const url = new URL(request.url)
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash || url.port && url.port !== '443') {
+      throw new Error('Only standard HTTPS Blossom URLs are allowed')
+    }
+    if (!matchesAny(manifest.host_permissions, `https://${url.host}/`)) throw new Error(`The extension has no permission for ${url.host}`)
+    if (method === 'PUT' && url.pathname !== '/upload') throw new Error('Invalid Blossom upload path')
+
+    const inputHeaders = request.headers
+    if (!inputHeaders || typeof inputHeaders !== 'object' || Array.isArray(inputHeaders)) throw new Error('Invalid encrypted media headers')
+    const headers = new Map(Object.entries(inputHeaders as Record<string, unknown>).map(([key, value]) => [key.toLowerCase(), value]))
+    let body: Uint8Array | undefined
+    if (method === 'PUT') {
+      if (headers.size !== 3 || headers.get('content-type') !== 'application/octet-stream' ||
+          typeof headers.get('x-sha-256') !== 'string' || !/^[a-f0-9]{64}$/.test(headers.get('x-sha-256') as string) ||
+          typeof headers.get('authorization') !== 'string' || !(request.body instanceof Uint8Array)) {
+        throw new Error('Invalid encrypted media upload request')
+      }
+      body = request.body
+      const hash = headers.get('x-sha-256') as string
+      if (body.byteLength < 16 || body.byteLength > 26 * 1024 * 1024 || createHash('sha256').update(body).digest('hex') !== hash) {
+        throw new Error('Encrypted media upload hash or size is invalid')
+      }
+      const authorization = headers.get('authorization') as string
+      if (authorization.length > 8192 || !/^Nostr [A-Za-z0-9+/]+={0,2}$/.test(authorization)) throw new Error('Invalid Blossom upload authorization')
+      try {
+        const event = JSON.parse(Buffer.from(authorization.slice(6), 'base64').toString('utf8')) as Event
+        const now = Math.floor(Date.now() / 1000)
+        const expiration = event.tags.find(tag => tag[0] === 'expiration')?.[1]
+        const activePubkey = await this.nostr().getPublicKey(this.caller({ id: sender.extensionId, manifest }, sender))
+        if (!verifyEvent(event) || event.kind !== 24242 || event.content !== 'Upload encrypted media' ||
+            event.pubkey !== activePubkey || event.created_at > now || event.created_at < now - 600 ||
+            !expiration || !/^\d+$/.test(expiration) || Number(expiration) <= now || Number(expiration) > now + 600 ||
+            JSON.stringify(event.tags) !== JSON.stringify([
+              ['t', 'upload'],
+              ['x', hash],
+              ['expiration', expiration],
+              ['server', url.hostname.toLowerCase()]
+            ])) throw new Error()
+      } catch {
+        throw new Error('Invalid encrypted media upload authorization')
+      }
+    } else if (headers.size !== 0 || request.body !== undefined) {
+      throw new Error('Invalid encrypted media download request')
+    }
+
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 30_000)
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: Object.fromEntries(headers as Map<string, string>),
+        body: body ? Buffer.from(body) : undefined,
+        signal: controller.signal,
+        redirect: 'manual',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        cache: 'no-store'
+      })
+      if (response.status >= 300 && response.status < 400) throw new Error('Blossom server redirected an encrypted media request')
+      const limit = response.status >= 200 && response.status < 300
+        ? (method === 'PUT' ? 16 * 1024 : 26 * 1024 * 1024)
+        : 1024
+      const chunks: Uint8Array[] = []
+      let size = 0
+      if (response.body) {
+        const reader = response.body.getReader()
+        try {
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            size += value.byteLength
+            if (size > limit) { await reader.cancel(); throw new Error('Blossom response exceeded the encrypted media size limit') }
+            chunks.push(value)
+          }
+        } finally {
+          reader.releaseLock()
+        }
+      }
+      return {
+        status: response.status,
+        body: Buffer.concat(chunks.map(chunk => Buffer.from(chunk))),
+        headers: { 'content-type': response.headers.get('content-type') ?? 'application/octet-stream' }
+      }
     } finally {
       clearTimeout(timer)
     }

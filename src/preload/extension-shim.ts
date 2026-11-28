@@ -230,7 +230,8 @@ export const EXTENSION_SHIM = String.raw`
   }
 
   var blossom = {
-    groupImageRequest: function (request) { return bridge.invoke('blossom.groupImageRequest', [request]) }
+    groupImageRequest: function (request) { return bridge.invoke('blossom.groupImageRequest', [request]) },
+    mediaRequest: function (request) { return bridge.invoke('blossom.mediaRequest', [request]) }
   }
 
   var contacts = {

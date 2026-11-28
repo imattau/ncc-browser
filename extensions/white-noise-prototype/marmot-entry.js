@@ -9,9 +9,11 @@ import { planGroupRelayUpdates } from './group-relay-updates.js'
 import { planLegacyAccountMigration } from './legacy-storage-migration.js'
 import { ExtensionStore, IndexedDbStorageArea, migrateMarmotStorage, restoreStoredValue } from './extension-store.js'
 import { watchGroups } from './group-watch.js'
+import { discardInvitesForExistingGroups } from './existing-group-invites.js'
+import { bindSignerToAccount } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { createInboxRelayListEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getMediaAttachments } from '@internet-privacy/marmot-ts/core'
+import { createInboxRelayListEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getMediaAttachmentOutcomes, getMediaAttachments } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { getEventHash, nip19, verifyEvent } from 'nostr-tools'
 
@@ -50,6 +52,27 @@ globalThis.addEventListener?.('online', () => liveRelays.reconnect())
 const groupImageTransport = async request => {
   const response = await ncc.blossom.groupImageRequest({ url: request.url, method: request.method, headers: request.headers, body: request.body, maxBytes: request.maxBytes })
   return response
+}
+
+function mediaRequestBody(body) {
+  if (body === undefined || body === null) return undefined
+  if (body instanceof Uint8Array) return body
+  if (body instanceof ArrayBuffer) return new Uint8Array(body)
+  if (ArrayBuffer.isView(body)) return new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+  throw new Error('Unsupported encrypted media request body')
+}
+
+async function blossomMediaFetch(input, init = {}) {
+  if (init.signal?.aborted) throw new DOMException('The request was cancelled.', 'AbortError')
+  const headers = Object.fromEntries(new Headers(init.headers).entries())
+  const result = await ncc.blossom.mediaRequest({
+    url: input instanceof Request ? input.url : String(input),
+    method: init.method || 'GET',
+    headers,
+    body: mediaRequestBody(init.body)
+  })
+  const body = [204, 205, 304].includes(result.status) ? null : result.body
+  return new Response(body, { status: result.status, headers: result.headers })
 }
 
 function relayUrl(value) {
@@ -229,17 +252,17 @@ const api = {
     relayConfig = relays
     // Chromium extension contexts do not expose crypto.randomUUID() on all supported builds.
     if (!crypto.randomUUID) crypto.randomUUID = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte, index) => `${[4, 6, 8, 10].includes(index) ? '-' : ''}${byte.toString(16).padStart(2, '0')}`).join('')
-    const signer = {
+    const pubkey = await ncc.nostr.getPublicKey()
+    if (expectedPubkey && pubkey !== expectedPubkey) throw new Error('The active NCC account has changed. Select the previous account to reopen its chats.')
+    activeSignerPubkey = pubkey
+    const signer = bindSignerToAccount({
       getPublicKey: () => ncc.nostr.getPublicKey(),
       signEvent: event => ncc.nostr.signEvent(event),
       nip44: {
         encrypt: (peer, plaintext) => ncc.nostr.nip44.encrypt(peer, plaintext),
         decrypt: (peer, ciphertext) => ncc.nostr.nip44.decrypt(peer, ciphertext)
       }
-    }
-    const pubkey = await signer.getPublicKey()
-    activeSignerPubkey = pubkey
-    if (expectedPubkey && pubkey !== expectedPubkey) throw new Error('The active NCC account has changed. Select the previous account to reopen its chats.')
+    }, pubkey)
     const accountPrefix = `account:${pubkey}:`
     // Nothing decrypted or signed in for a previous account may carry over.
     mediaCache.clear()
@@ -262,7 +285,7 @@ const api = {
     await client.groups.loadAll()
     const live = client.groups.connectAll({ fallbackRelays })
     const inviteListener = await client.invites.listen(relays)
-    const mediaTransport = createBlossomMediaTransport({ signer })
+    const mediaTransport = createBlossomMediaTransport({ signer, fetch: blossomMediaFetch })
     return { client, live, inviteListener, pubkey, blossomServers, mediaTransport, fallbackRelays }
   },
   // This is an explicit user action. ensurePublished() may reuse an old local
@@ -289,7 +312,7 @@ const api = {
     return { keyPackage, publication: lastKeyPackagePublication, inboxPublication }
   },
   async getInvites(client) {
-    const invites = await client.invites.getUnread()
+    const invites = await discardInvitesForExistingGroups(client, await client.invites.getUnread())
     return Promise.all(invites.map(async rumor => ({
       rumor,
       preview: await client.previewWelcome(rumor),
@@ -542,6 +565,7 @@ const api = {
     return downloadMessageMedia(group, rumor.tags, sourceParent, { transport, maxBytes: MEDIA_MAX_BYTES })
   },
   mediaAttachments(rumor) { return getMediaAttachments(rumor.tags || []) },
+  mediaAttachmentOutcomes(rumor) { return getMediaAttachmentOutcomes(rumor.tags || []) },
   decodeContactNpub(address) {
     let pubkey = address.trim()
     if (pubkey.startsWith('npub1')) {
@@ -604,8 +628,12 @@ async function resolveBlossomServers(pubkey, relays) {
   try {
     const events = await network.request(relays, [{ kinds: [10063], authors: [pubkey], limit: 10 }])
     const latest = events.sort((a, b) => b.created_at - a.created_at)[0]
-    const servers = normalizeBlossomServers((latest?.tags || []).filter(tag => tag[0] === 'server').map(tag => tag[1]).filter(Boolean))
-    if (servers.length) return servers
+    const advertised = (latest?.tags || []).filter(tag => tag[0] === 'server').map(tag => tag[1]).filter(Boolean)
+    // An account with no Blossom list simply uses the public defaults. Treat that
+    // as normal configuration instead of logging normalizeBlossomServers' empty-list
+    // validation error as a lookup failure.
+    if (!advertised.length) return DEFAULT_BLOSSOM_SERVERS
+    return normalizeBlossomServers(advertised)
   } catch (error) { console.warn('[white-noise] Blossom server-list lookup failed; using the public default:', error) }
   return DEFAULT_BLOSSOM_SERVERS
 }

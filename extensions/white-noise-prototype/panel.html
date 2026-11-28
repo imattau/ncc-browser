@@ -19,7 +19,7 @@
         <div class="account-copy"><strong id="accountName">Not connected</strong><small id="accountKey">Connect your browser account to begin</small></div>
         <span id="statusDot" class="status-dot" title="Connection status"></span>
       </div>
-      <div class="connection-row"><span id="statusText">Not connected</span><button id="switchAccountButton" class="text-button hidden" title="Switch the active browser account. Your chats will load automatically.">Switch account</button><button id="connectButton" class="text-button">Connect account</button></div>
+      <div class="connection-row"><span id="statusText">Not connected</span><button id="connectButton" class="text-button">Connect account</button></div>
       <div class="search"><span>⌕</span><input id="search" placeholder="Search chats" autocomplete="off"><kbd>⌘ K</kbd></div>
       <section id="incomingInvites" class="incoming-invites hidden" aria-live="polite"></section>
       <div class="section-heading"><span id="chatSectionTitle">Chats</span><button id="toggleArchived" class="text-button">Archived</button><button id="newChat" class="text-button" aria-haspopup="menu" aria-expanded="false">＋ New</button></div>
@@ -29,8 +29,8 @@
         <button class="menu-item" data-new-action="group" role="menuitem"><span aria-hidden="true">＋</span><span><strong>New group</strong><small>Start an encrypted group chat</small></span></button>
         <button class="menu-item" data-new-action="keypackage" role="menuitem"><span aria-hidden="true">↗</span><span><strong>Set up invitations</strong><small>Let others invite you to a group</small></span></button>
       </div>
-      <section id="contactsPicker" class="contacts-picker hidden" aria-label="Start a chat">
-        <div class="contacts-picker-heading"><strong>New chat</strong><button id="closeContactsPicker" class="text-button" type="button">Cancel</button></div>
+      <section id="contactsPicker" class="contacts-picker hidden" aria-label="Choose a contact">
+        <div class="contacts-picker-heading"><strong id="contactsPickerTitle">New chat</strong><button id="closeContactsPicker" class="text-button" type="button">Cancel</button></div>
         <div class="contacts-picker-tools"><input id="contactSearch" type="search" placeholder="Search contacts" aria-label="Search contacts"><button id="refreshContacts" class="secondary" type="button">Refresh</button></div>
         <div id="contactsList" class="contacts-list" aria-live="polite"></div>
         <form id="directAddressForm" class="direct-address-form"><input id="directAddress" autocomplete="off" placeholder="Or enter an npub" aria-label="Contact npub"><button class="secondary" type="submit">Start chat</button></form>
@@ -82,7 +82,7 @@
       <div id="messageList" class="message-list"></div>
       <div class="composer-wrap">
         <div id="composerMenu" class="composer-menu hidden" role="menu">
-          <button id="inviteContactButton" class="menu-item" role="menuitem"><span>＋</span><span><strong>Invite member</strong><small>Enter their profile address</small></span></button>
+          <button id="inviteContactButton" class="menu-item" role="menuitem"><span>＋</span><span><strong>Invite member</strong><small>Choose a contact or enter a profile address</small></span></button>
           <button id="shareContactButton" class="menu-item" role="menuitem"><span>◉</span><span><strong>Share user</strong><small>Send their profile</small></span></button>
           <button id="addMediaButton" class="menu-item" role="menuitem"><span>▧</span><span><strong>Photos &amp; videos</strong><small>Choose from your photo library</small></span></button>
           <button id="addFileButton" class="menu-item" role="menuitem"><span>▤</span><span><strong>Document</strong><small>Choose a file to send</small></span></button>
@@ -93,7 +93,7 @@
         <div id="attachmentTray" class="attachment-tray hidden" aria-live="polite"></div>
         <div class="composer"><div class="composer-field"><button id="plusButton" class="plus-button" aria-label="More chat actions" aria-expanded="false" title="More chat actions">＋</button><textarea id="composer" rows="1" placeholder="Message"></textarea><button id="sendButton" class="send-button" aria-label="Send message" title="Send message">↑</button></div></div>
       </div>
-      <form id="inviteForm" class="invite-form hidden"><label for="contactAddress" id="contactAddressLabel">Member’s profile address</label><input id="contactAddress" autocomplete="off" placeholder="Paste their profile address"><div class="invite-actions"><button type="button" id="cancelInvite" class="secondary">Cancel</button><button class="primary" type="submit">Invite</button></div></form>
+      <form id="inviteForm" class="invite-form hidden"><label for="contactAddress" id="contactAddressLabel">Member’s profile address</label><input id="contactAddress" autocomplete="off" placeholder="Paste their profile address"><button type="button" id="chooseInviteContact" class="secondary invite-contact-select">Choose from contacts</button><div class="invite-actions"><button type="button" id="cancelInvite" class="secondary">Cancel</button><button class="primary" type="submit">Invite</button></div></form>
       <div id="pollDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pollDialogTitle">
         <form id="pollForm" class="modal-card poll-form">
           <h2 id="pollDialogTitle">Create poll</h2>
