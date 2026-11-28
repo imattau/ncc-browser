@@ -28,6 +28,18 @@ Use this file to record issues reported during prototype work. Move entries to
   the permission review and again showed private-tab access unchecked. Both
   temporary QA profiles were removed after the checks.
 
+### Companion settings screen is disorganized
+
+- **Status:** Open.
+- **Reported:** 2026-11-29
+- **Observed:** The companion Settings screen feels disorganized and lacks clear
+  structure.
+- **Expected:** Review the Android app's menus and settings layouts, then group
+  companion settings into a clear hierarchy suited to the narrow sidebar while
+  using familiar White Noise terminology.
+- **Next:** Compare the current companion settings with the Android reference
+  and reorganize the screen accordingly.
+
 ### Message reactions
 
 - **Status:** Kind-7 reaction sending/display and NIP-09 removal implemented;
