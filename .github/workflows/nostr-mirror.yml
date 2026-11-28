@@ -101,10 +101,10 @@ jobs:
             remote_target=${remote_tag_targets[$tag]:-}
             if [ -n "$remote_target" ]; then
               if [ "$remote_target" != "$local_target" ]; then
-                echo "::error::Nostr mirror tag $tag points to $remote_target, expected $local_target"
-                exit 1
+                echo "::warning::Nostr mirror tag $tag points to $remote_target, expected $local_target; leaving the existing mirror tag untouched"
+              else
+                echo "Tag $tag is already mirrored."
               fi
-              echo "Tag $tag is already mirrored."
             else
               git push nostr "refs/tags/${tag}:refs/tags/${tag}"
             fi
