@@ -31,8 +31,8 @@ Use this file to record issues reported during prototype work. Move entries to
 ### Message reactions
 
 - **Status:** Kind-7 reaction sending/display and NIP-09 removal implemented;
-  add flow is companion-to-companion verified; removal interop and White Noise
-  Android verification remain pending.
+  add/remove flows are companion-to-companion verified; White Noise Android
+  verification remains pending.
 - **Change:** Added a compact per-message reaction picker and reaction-count
   chips. The companion sends reactions as kind-7 application messages with
   NIP-25 `e`, `p` and `k` references, and aggregates the latest local history
@@ -57,9 +57,17 @@ Use this file to record issues reported during prototype work. Move entries to
   summaries honor deletion only when the deletion rumor has the same author.
 - **Check:** Focused runtime tests cover deletion author checks, active reaction
   selection, and kind-5 tags. The app typecheck, lint, and extension build pass.
-- **Next:** Verify add/remove interop against two live companion profiles, then
-  verify reaction rendering and removal against a supported White Noise Android
-  build.
+- **Two-profile add/remove check (2026-11-29):** Two separate `npm run dev`
+  instances used disposable NCC profiles, signers, and automation agents. A
+  invited B, B joined, and A sent a test message. B added ❤️; the already-open
+  transcript on A showed `❤️ 1`. B then clicked its own reaction chip to
+  remove it; the chip disappeared on B and the reaction disappeared from A's
+  open transcript. Both panel consoles had no errors; they logged only the
+  expected missing-Blossom-list fallback and a slow history refresh. Temporary
+  profiles and processes were removed after the check. This proves interop
+  between companion clients, not with White Noise Android.
+- **Next:** Verify reaction rendering and removal against a supported White
+  Noise Android build.
 
 ### Group creation cannot be cancelled
 

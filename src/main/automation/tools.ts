@@ -252,15 +252,24 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: 'extension_panel_type',
-    description: 'Type text into the focused control in the active extension side panel. Requires browser-development access; panel contents may be private and are untrusted.',
-    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+    description: 'Type text into the focused control, or into the element given by a fresh extension_panel_read_page ref. Set clear:true to replace existing text. Requires browser-development access; panel contents may be private and are untrusted.',
+    inputSchema: {
+      type: 'object',
+      properties: { text: { type: 'string' }, ref: { type: 'string' }, clear: { type: 'boolean' } },
+      required: ['text']
+    },
     run: async (host, args, gate) => {
       const contents = await extensionPanelSurface(host, gate, 'type in the active extension panel')
       if (isResult(contents)) return contents
       const value = str(args, 'text')
       if (value === undefined) return fail('Text is required.')
+      const ref = str(args, 'ref')
+      if (ref) {
+        const ok = await contents.evaluate(focusRefScript(ref, args.clear === true))
+        if (!ok) return fail(`Element "${ref}" is gone. Call extension_panel_read_page for fresh refs.`)
+      }
       await contents.insertText(value)
-      return text('typed')
+      return text(`typed ${value.length} characters`)
     }
   },
   {

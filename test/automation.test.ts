@@ -202,6 +202,29 @@ describe('McpHandler', () => {
     expect(calls).toContain('click 24,90')
   })
 
+  it('types into a fresh extension-panel ref and can clear its previous value', async () => {
+    const { host, calls, contents } = fakeHost()
+    host.chromeContents = () => contents
+    host.extensionPanelContents = () => ({
+      ...contents,
+      evaluate: async (code) => {
+        calls.push(`panel eval ${code}`)
+        return code === 'location.href' ? 'ncc-ext://white-noise/panel.html' : true
+      }
+    })
+    const handler = new McpHandler(host, allowAll, info)
+    const reply = await handler.handle(
+      rpc('tools/call', {
+        name: 'extension_panel_type',
+        arguments: { ref: 'e13', text: 'npub1test', clear: true }
+      })
+    )
+    const result = reply?.result as { content: Array<{ text: string }> }
+    expect(result.content[0]!.text).toBe('typed 9 characters')
+    expect(calls.some((call) => call.startsWith('panel eval') && call.includes('__nccAuto.refs.get("e13")') && call.includes('select()'))).toBe(true)
+    expect(calls).toContain('type npub1test')
+  })
+
   it('uploads explicit absolute local paths only through the active extension panel', async () => {
     const { host, calls, contents } = fakeHost()
     host.chromeContents = () => contents
