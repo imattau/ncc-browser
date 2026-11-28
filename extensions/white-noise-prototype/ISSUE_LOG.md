@@ -819,7 +819,7 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Sent and received chat bubbles look the same
 
-- **Status:** In progress.
+- **Status:** In progress; layout instrumentation is available, live incoming-message verification remains.
 - **Reported:** 2026-11-29
 - **Expected:** Distinguish message ownership and align sent messages to the
   right and received messages to the left.
@@ -828,6 +828,7 @@ Use this file to record issues reported during prototype work. Move entries to
 - **Check:** In the isolated dev companion, outgoing Note to self messages
   rendered on the right with the outgoing surface treatment. A received message
   still needs visual verification. Companion build and validation passed.
+- **Pickup:** Use `extension_panel_inspect_layout` in a disposable two-account dev session to verify received bubbles stay left-aligned and sent bubbles stay right-aligned in both open transcripts. Keep this open until the incoming-message geometry has been observed live.
 
 ### 6. Search results showed an invite-key action
 

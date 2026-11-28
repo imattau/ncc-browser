@@ -13,6 +13,7 @@ class FakeElement {
   disabled = false
   readOnly = false
   private own = ''
+  private parents = new Map<string, { hidden: boolean }>()
   get textContent(): string {
     return this.own + this.children.map((child) => child.textContent).join('')
   }
@@ -41,6 +42,10 @@ class FakeElement {
   }
   querySelectorAll() {
     return []
+  }
+  closest(selector: string) {
+    if (!this.parents.has(selector)) this.parents.set(selector, { hidden: false })
+    return this.parents.get(selector)!
   }
 }
 
@@ -160,6 +165,7 @@ describe('saving and deleting a login on Android', () => {
     const running = h.passwords.deleteEditing()
     await h.open('b')
     expect(h.byId('edit-delete').textContent).toBe('Delete login')
+    expect(h.byId('edit-delete').disabled).toBe(true)
     expect(h.byId('edit-save').disabled).toBe(false)
     const panels = h.shown.length
 
