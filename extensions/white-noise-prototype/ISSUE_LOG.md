@@ -814,12 +814,12 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Tracked companion package lagged behind the tested source
 
-- **Status:** Fixed; package is now version 0.1.4 and includes the IndexedDB
+- **Status:** Fixed; package is now version 0.1.5 and includes the IndexedDB
   backend change.
 - **Observed:** The tracked `extensions/white-noise-prototype.nccx` was version
   0.1.1 while the companion source and release notes were at 0.1.3. Users could
   therefore install a package missing later fixes and permissions.
-- **Change:** Rebuilt the tracked `.nccx` from the current 0.1.4 source.
+- **Change:** Rebuilt the tracked `.nccx` from the current 0.1.5 source.
 - **Check:** The packaging script validated the staged extension and packed the
-  artifact as version 0.1.4. Its manifest retains `blossom:group-image` and no
+  artifact as version 0.1.5. Its manifest retains `blossom:group-image` and no
   longer requests `storage:large` because durable Marmot records use IndexedDB.
