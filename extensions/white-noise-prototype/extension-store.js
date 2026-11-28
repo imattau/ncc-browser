@@ -17,6 +17,11 @@ export class ExtensionStore {
   }
 
   async removeItem(key) { await this.storage.remove(this.prefix + key) }
+  /** Several stored values in one read, still in their stored form. */
+  async rawEntries(keys) {
+    const found = await this.storage.get(keys.map(key => this.prefix + key))
+    return keys.map(key => [key, found[this.prefix + key]])
+  }
   async clear() { for (const key of await this.keys()) await this.removeItem(key) }
   async keys() {
     const keys = this.storage.keys ? await this.storage.keys(this.prefix) : Object.keys(await this.storage.get(null)).filter(key => key.startsWith(this.prefix))

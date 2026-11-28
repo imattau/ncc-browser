@@ -63,3 +63,17 @@ body{min-width:280px}.resize-handle{position:fixed;z-index:20;inset:0 auto 0 0;w
 #settingsView .settings-info{padding:12px}
 #settingsView .settings-info .field-hint{margin-bottom:0}
 #settingsView .settings-save{margin-top:18px}
+/* The panel has a fixed height and each view scrolls inside it. Without this the whole
+   page grows, so a long chat opens at its oldest message. */
+.app{height:100vh;min-height:0;overflow:hidden}
+.topbar,.view-heading,.chat-search,.composer-wrap,.invite-form,#message{flex-shrink:0}
+#mainView{overflow-y:auto}
+#mainView>*{flex-shrink:0}
+#mainView>.chat-list{flex:1 0 auto;min-height:180px;overflow:visible}
+#settingsView{min-height:0}
+.message-bubble,.message-list>.message-empty{flex:none}
+.message-list>.message-empty{align-self:stretch}
+.message-part{display:contents}
+.pending-message{opacity:.7}
+.pending-message.failed{opacity:1;border-color:var(--error)}
+.pending-status{display:block;margin-top:4px;font-size:10px;color:var(--muted)}

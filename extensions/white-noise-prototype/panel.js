@@ -37,6 +37,71 @@ let folders = []
 let selectedFolderId = 'all'
 const profileCache = new Map()
 const profileRequests = new Map()
+// What is typed but unsent in each chat, and the chat the message box belongs to now.
+const drafts = new Map()
+let composerChatId = null
+// Our messages that are in history but that no relay confirmed.
+let unconfirmed = new Set()
+const UNCONFIRMED_LIMIT = 200
+const unconfirmedKey = pubkey => `marmot:unconfirmed:${pubkey}`
+
+async function loadUnconfirmed(session) {
+  const key = unconfirmedKey(session.pubkey)
+  const stored = (await chrome.storage.local.get(key))[key]
+  if (connection === session) unconfirmed = new Set(Array.isArray(stored) ? stored : [])
+}
+
+async function setUnconfirmed(session, id, value) {
+  if (connection !== session || unconfirmed.has(id) === value) return
+  if (value) unconfirmed.add(id)
+  else unconfirmed.delete(id)
+  await chrome.storage.local.set({ [unconfirmedKey(session.pubkey)]: [...unconfirmed].slice(-UNCONFIRMED_LIMIT) })
+}
+
+const photoFailures = new Map()
+const PHOTO_RETRY = 60_000
+// Whether new messages should scroll into view. False while older ones are being read.
+let followLatest = true
+let renderedChat = null
+const messageRows = window.MarmotCompanion.createKeyedList($('messageList'))
+const outbox = window.MarmotCompanion.createOutbox({ deliver: deliverMessage, onSent: messageSent, onFailed: messageFailed })
+
+const hasDraft = draft => Boolean(draft && (draft.text.trim() || draft.attachments.length || draft.reply))
+
+function readComposer() {
+  return { text: $('composer').value, reply: replyTarget, attachments: pendingAttachments }
+}
+
+function saveDraft() {
+  if (!composerChatId) return
+  const draft = readComposer()
+  if (hasDraft(draft)) drafts.set(composerChatId, draft)
+  else drafts.delete(composerChatId)
+}
+
+function showDraft(chatId) {
+  composerChatId = chatId
+  const draft = drafts.get(chatId)
+  $('composer').value = draft?.text || ''
+  pendingAttachments = draft?.attachments || []
+  renderPendingAttachments()
+  if (draft?.reply) selectReplyTarget(draft.reply)
+  else clearReplyTarget()
+}
+
+function leaveComposer() {
+  saveDraft()
+  composerChatId = null
+}
+
+function forgetDrafts() {
+  drafts.clear()
+  composerChatId = null
+  $('composer').value = ''
+  pendingAttachments = []
+  renderPendingAttachments()
+  clearReplyTarget()
+}
 
 function setStatus(text, connected = false) {
   $('statusText').textContent = text
@@ -151,6 +216,15 @@ async function profileFor(pubkey) {
   })
   profileRequests.set(pubkey, request)
   return request
+}
+
+// What is known now. A missing profile is fetched and the open chat redrawn when it arrives.
+function knownProfile(pubkey) {
+  if (profileCache.has(pubkey)) return profileCache.get(pubkey)
+  if (connection && !profileRequests.has(pubkey)) {
+    void profileFor(pubkey).then(profile => { if (profile && activeGroup) void showMessages() })
+  }
+  return null
 }
 
 function renderAccountProfile(profile) {
@@ -416,7 +490,7 @@ function escapeHtml(value) {
 
 // Many things ask for a refresh at once, such as each message while catching up.
 const refreshGroups = window.MarmotCompanion.coalesce(() => timed('chat list', loadGroups), 150)
-const showMessages = window.MarmotCompanion.coalesce(() => activeGroup ? timed('messages', () => renderMessages(activeGroup)) : undefined, 30)
+const showMessages = window.MarmotCompanion.coalesce(() => activeGroup ? timed('messages', () => renderMessages(activeGroup)) : undefined, 120)
 const refreshInvites = window.MarmotCompanion.coalesce(() => timed('invitations', loadInvites), 150)
 
 async function timed(label, task) {
@@ -573,6 +647,8 @@ async function connect() {
     connection = { ...runtime, relays, fallbackRelays }
     liveConnection = runtime.live
     watchClient(runtime.client)
+    useBlossomServers(connection)
+    await loadUnconfirmed(connection)
     await refreshGroups()
     await refreshInvites()
     if (groupRefreshTimer) clearInterval(groupRefreshTimer)
@@ -596,6 +672,15 @@ async function connect() {
   }
 }
 
+function useBlossomServers(session) {
+  void session.blossomReady?.then(servers => {
+    if (connection !== session) return
+    session.blossomServers = servers
+    photoFailures.clear()
+    void refreshGroups()
+  })
+}
+
 async function disconnectCurrentAccount() {
   groupWatchStop?.()
   groupWatchStop = null
@@ -611,6 +696,12 @@ async function disconnectCurrentAccount() {
   connection = null
   profileCache.clear()
   profileRequests.clear()
+  photoFailures.clear()
+  outbox.clear()
+  unconfirmed = new Set()
+  forgetDrafts()
+  messageRows.clear()
+  renderedChat = null
   clearMediaUrlCache()
   activeGroup = null
   groups = []
@@ -659,7 +750,11 @@ async function publishKeyPackage() {
 }
 
 async function renderMessages(group) {
+  const session = connection
+  if (!session) return
   const allHistory = await window.MarmotCompanion.history(group.instance)
+  // The chat or account may have changed while the history was loading.
+  if (connection !== session || activeGroup?.idStr !== group.idStr) return
   const history = retainedHistory(group.instance, allHistory)
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
   retentionRefreshTimeout = null
@@ -678,112 +773,198 @@ async function renderMessages(group) {
   }
   const visibleHistory = history.filter(rumor => rumor.kind === 9 || rumor.kind === 1068)
   const list = $('messageList')
+  const chat = `${session.pubkey}:${group.idStr}`
+  if (renderedChat !== chat) {
+    renderedChat = chat
+    messageRows.clear()
+    followLatest = true
+  }
   const query = $('messageSearch').value.trim().toLowerCase()
   const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || window.MarmotCompanion.mediaAttachments(rumor).some(item => item.filename.toLowerCase().includes(query)))
-  list.replaceChildren()
-  if (!matches.length) {
-    const empty = document.createElement('p')
-    empty.className = 'field-hint'
-    empty.textContent = query ? 'No messages match this search.' : allHistory.length > history.length ? 'No messages remain under this group’s disappearing-message timer.' : 'No messages yet. Messages are end-to-end encrypted.'
-    list.append(empty)
-    return
+  const sending = new Set(outbox.pending(group.idStr).map(entry => entry.rumorId).filter(Boolean))
+  const items = [...matches].reverse().filter(rumor => query || !sending.has(rumor.id)).map(rumor => messageItem(rumor, history, group))
+  if (!query) items.push(...outbox.pending(group.idStr).map(pendingItem))
+  if (!items.length) {
+    const text = query ? 'No messages match this search.' : allHistory.length > history.length ? 'No messages remain under this group’s disappearing-message timer.' : 'No messages yet. Messages are end-to-end encrypted.'
+    items.push({ key: 'empty', className: 'message-empty', parts: [{ name: 'text', signature: text, render: wrapper => {
+      const empty = document.createElement('p')
+      empty.className = 'field-hint'
+      empty.textContent = text
+      wrapper.append(empty)
+    } }] })
   }
-  for (const rumor of [...matches].reverse()) {
-    const row = document.createElement('article')
-    row.className = `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}`
+  messageRows.sync(items)
+  if (followLatest) list.scrollTop = list.scrollHeight
+}
+
+function authorPart(pubkey) {
+  const profile = knownProfile(pubkey)
+  const name = pubkey === connection.pubkey ? (profile?.name || 'You') : (profile?.name || `${pubkey.slice(0, 12)}…`)
+  return { name: 'author', signature: `${name}|${profile?.pictureDataUrl?.length || 0}`, render: wrapper => {
+    const header = document.createElement('div')
+    header.className = 'message-author'
+    const avatar = document.createElement('span')
+    avatar.className = 'chat-avatar message-avatar'
+    setAvatar(avatar, profile, name.slice(0, 1).toUpperCase() || '•')
     const author = document.createElement('strong')
-    const senderProfile = await profileFor(rumor.pubkey)
-    author.textContent = rumor.pubkey === connection.pubkey ? (senderProfile?.name || 'You') : (senderProfile?.name || `${rumor.pubkey.slice(0, 12)}…`)
-    const authorHeader = document.createElement('div')
-    authorHeader.className = 'message-author'
-    const authorAvatar = document.createElement('span')
-    authorAvatar.className = 'chat-avatar message-avatar'
-    setAvatar(authorAvatar, senderProfile, author.textContent.slice(0, 1).toUpperCase() || '•')
-    authorHeader.append(authorAvatar, author)
-    row.append(authorHeader)
-    if (rumor.kind === 1068) {
-      renderPoll(row, rumor, history, group)
-    } else {
-      renderReplyContext(row, rumor, history)
-      if (!renderContactCard(row, rumor)) {
-        const content = document.createElement('p')
-        content.textContent = visibleChatContent(rumor.content)
-        row.append(content)
-      }
-    }
+    author.textContent = name
+    header.append(avatar, author)
+    wrapper.append(header)
+  } }
+}
+
+function timePart(createdAt) {
+  return { name: 'time', signature: String(createdAt), render: wrapper => {
     const timestamp = document.createElement('time')
-    timestamp.textContent = new Date(rumor.created_at * 1000).toLocaleString()
-    row.append(timestamp)
-    if (rumor.kind === 9) {
+    timestamp.textContent = new Date(createdAt * 1000).toLocaleString()
+    wrapper.append(timestamp)
+  } }
+}
+
+function messageItem(rumor, history, group) {
+  const parts = [authorPart(rumor.pubkey)]
+  if (rumor.kind === 1068) {
+    const options = pollOptions(rumor)
+    const votes = [...pollVotes(rumor, history, options)].map(([pubkey, entry]) => [pubkey, entry.responses])
+    const ended = Boolean((rumor.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
+    parts.push({ name: 'poll', signature: JSON.stringify([votes, ended]), render: wrapper => renderPoll(wrapper, rumor, history, group) })
+  } else {
+    const replyTag = (rumor.tags || []).find(tag => tag[0] === 'q')
+    if (replyTag) {
+      const found = history.some(item => item.id === replyTag[1])
+      parts.push({ name: 'quote', signature: String(found), render: wrapper => renderReplyContext(wrapper, rumor, history) })
+    }
+    parts.push({ name: 'content', signature: '', render: wrapper => {
+      if (renderContactCard(wrapper, rumor)) return
+      const content = document.createElement('p')
+      content.textContent = visibleChatContent(rumor.content)
+      wrapper.append(content)
+    } })
+  }
+  parts.push(timePart(rumor.created_at))
+  if (unconfirmed.has(rumor.id)) {
+    parts.push({ name: 'delivery', signature: '', render: wrapper => {
+      const status = document.createElement('small')
+      status.className = 'pending-status delivery-unconfirmed'
+      status.textContent = 'Not confirmed by any relay. It may not have been delivered.'
+      wrapper.append(status)
+    } })
+  }
+  if (rumor.kind === 9) {
+    parts.push({ name: 'reply', signature: '', render: wrapper => {
       const reply = document.createElement('button')
       reply.type = 'button'
       reply.className = 'message-action'
       reply.textContent = 'Reply'
       reply.addEventListener('click', () => selectReplyTarget(rumor))
-      row.append(reply)
-    }
-    const attachmentOutcomes = window.MarmotCompanion.mediaAttachmentOutcomes(rumor)
-    const attachments = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted').map(outcome => outcome.attachment)
-    const rejectedAttachments = attachmentOutcomes.filter(outcome => outcome.kind === 'rejected')
-    if (rejectedAttachments.length) {
-      const reasons = {
-        invalid_structure: 'incomplete attachment data',
-        unsupported_format: 'unsupported attachment format',
-        missing_field: 'missing attachment details',
-        duplicate_field: 'duplicate attachment details',
-        malformed_field: 'invalid attachment data'
-      }
-      const warning = document.createElement('p')
-      warning.className = 'attachment-warning'
-      warning.setAttribute('role', 'status')
-      warning.textContent = rejectedAttachments.map(outcome => `Attachment ${outcome.attachmentIndex + 1}: ${reasons[outcome.rejection.kind] || 'could not be read'}.`).join(' ')
-      row.append(warning)
-    }
-    if (attachments.length) {
-      const mediaKeys = attachments.map((attachment, index) => `${connection.pubkey}:${group.idStr}:${rumor.id}:${index}:${attachment.url}`)
-      const ready = mediaKeys.map(cachedMedia)
-      const mediaContent = document.createElement('div')
-      mediaContent.className = 'attachment-content'
-      for (const entry of ready) if (entry) appendMediaPreview(mediaContent, entry)
-      row.append(mediaContent)
-      const open = document.createElement('button')
-      open.type = 'button'
-      open.className = 'attachment-download secondary'
-      open.textContent = ready.every(Boolean) ? 'Reload attachments' : `Load ${attachments.length === 1 ? attachments[0].filename : `${attachments.length} attachments`}`
-      open.addEventListener('click', async () => {
-        open.disabled = true
-        open.textContent = 'Downloading and decrypting…'
-        try {
-          const results = await window.MarmotCompanion.downloadMedia(connection.client, group.id, rumor, connection.mediaTransport)
-          mediaContent.replaceChildren()
-          for (const [index, result] of results.entries()) {
-            if (result.status !== 'ready') continue
-            const url = rememberMediaUrl(mediaKeys[index], result.attachment, result.data)
-            if (url) appendMediaPreview(mediaContent, { url, attachment: result.attachment })
-          }
-          if (results.some(result => result.status === 'unavailable')) message('Some attachments could not be downloaded or decrypted.', true)
-          open.disabled = false
-          open.textContent = 'Reload attachments'
-        } catch (error) {
-          open.disabled = false
-          open.textContent = 'Retry download'
-          message(error?.message || String(error), true)
-        }
-      })
-      row.append(open)
-      if (attachments.some(attachment => attachment.mediaType.startsWith('image/') || attachment.mediaType.startsWith('video/')) && !ready.every(Boolean)) {
-        const observer = new IntersectionObserver(entries => {
-          if (!entries.some(entry => entry.isIntersecting)) return
-          observer.disconnect()
-          if (!open.disabled && open.textContent.startsWith('Load ')) open.click()
-        }, { root: list, rootMargin: '250px 0px' })
-        observer.observe(row)
-      }
-    }
-    renderReactions(row, rumor, history, group)
-    list.append(row)
+      wrapper.append(reply)
+    } })
   }
-  list.scrollTop = list.scrollHeight
+  if (window.MarmotCompanion.mediaAttachmentOutcomes(rumor).length) {
+    // Never rebuilt, so a download or a playing video is not interrupted.
+    parts.push({ name: 'media', signature: '', render: (wrapper, row) => renderAttachments(wrapper, row, rumor, group) })
+  }
+  const reactions = window.MarmotCompanion.summarizeReactions(history, rumor.id, connection.pubkey)
+  parts.push({ name: 'reactions', signature: JSON.stringify(reactions), render: wrapper => renderReactions(wrapper, rumor, history, group) })
+  return { key: rumor.id, className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}`, parts }
+}
+
+function pendingItem(entry) {
+  const failed = entry.status === 'failed'
+  return { key: entry.key, className: `message-bubble own-message pending-message${failed ? ' failed' : ''}`, parts: [
+    authorPart(connection.pubkey),
+    { name: 'content', signature: '', render: wrapper => {
+      const content = document.createElement('p')
+      content.textContent = entry.text || entry.attachments.map(file => file.name).join(', ')
+      wrapper.append(content)
+    } },
+    { name: 'status', signature: entry.status, render: wrapper => {
+      const status = document.createElement('small')
+      status.className = 'pending-status'
+      status.setAttribute('role', 'status')
+      status.textContent = failed ? `Not sent. ${entry.error}` : 'Sending…'
+      wrapper.append(status)
+      if (!failed) return
+      const edit = document.createElement('button')
+      edit.type = 'button'
+      edit.className = 'message-action'
+      edit.textContent = 'Move to message box'
+      edit.addEventListener('click', () => {
+        if (hasDraft(readComposer())) { message('Send or clear what is in the message box first.', true); return }
+        outbox.discard(entry.key)
+        drafts.set(entry.chatId, { text: entry.text, reply: entry.reply, attachments: [...entry.attachments] })
+        showDraft(entry.chatId)
+        void showMessages()
+      })
+      const discard = document.createElement('button')
+      discard.type = 'button'
+      discard.className = 'message-action'
+      discard.textContent = 'Discard'
+      discard.addEventListener('click', () => { outbox.discard(entry.key); void showMessages() })
+      wrapper.append(edit, discard)
+    } }
+  ] }
+}
+
+function renderAttachments(area, row, rumor, group) {
+  const attachmentOutcomes = window.MarmotCompanion.mediaAttachmentOutcomes(rumor)
+  const attachments = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted').map(outcome => outcome.attachment)
+  const rejectedAttachments = attachmentOutcomes.filter(outcome => outcome.kind === 'rejected')
+  if (rejectedAttachments.length) {
+    const reasons = {
+      invalid_structure: 'incomplete attachment data',
+      unsupported_format: 'unsupported attachment format',
+      missing_field: 'missing attachment details',
+      duplicate_field: 'duplicate attachment details',
+      malformed_field: 'invalid attachment data'
+    }
+    const warning = document.createElement('p')
+    warning.className = 'attachment-warning'
+    warning.setAttribute('role', 'status')
+    warning.textContent = rejectedAttachments.map(outcome => `Attachment ${outcome.attachmentIndex + 1}: ${reasons[outcome.rejection.kind] || 'could not be read'}.`).join(' ')
+    area.append(warning)
+  }
+  if (attachments.length) {
+    const mediaKeys = attachments.map((attachment, index) => `${connection.pubkey}:${group.idStr}:${rumor.id}:${index}:${attachment.url}`)
+    const ready = mediaKeys.map(cachedMedia)
+    const mediaContent = document.createElement('div')
+    mediaContent.className = 'attachment-content'
+    for (const entry of ready) if (entry) appendMediaPreview(mediaContent, entry)
+    area.append(mediaContent)
+    const open = document.createElement('button')
+    open.type = 'button'
+    open.className = 'attachment-download secondary'
+    open.textContent = ready.every(Boolean) ? 'Reload attachments' : `Load ${attachments.length === 1 ? attachments[0].filename : `${attachments.length} attachments`}`
+    open.addEventListener('click', async () => {
+      open.disabled = true
+      open.textContent = 'Downloading and decrypting…'
+      try {
+        const results = await window.MarmotCompanion.downloadMedia(connection.client, group.id, rumor, connection.mediaTransport)
+        mediaContent.replaceChildren()
+        for (const [index, result] of results.entries()) {
+          if (result.status !== 'ready') continue
+          const url = rememberMediaUrl(mediaKeys[index], result.attachment, result.data)
+          if (url) appendMediaPreview(mediaContent, { url, attachment: result.attachment })
+        }
+        if (results.some(result => result.status === 'unavailable')) message('Some attachments could not be downloaded or decrypted.', true)
+        open.disabled = false
+        open.textContent = 'Reload attachments'
+      } catch (error) {
+        open.disabled = false
+        open.textContent = 'Retry download'
+        message(error?.message || String(error), true)
+      }
+    })
+    area.append(open)
+    if (attachments.some(attachment => attachment.mediaType.startsWith('image/') || attachment.mediaType.startsWith('video/')) && !ready.every(Boolean)) {
+      const observer = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return
+        observer.disconnect()
+        if (!open.disabled && open.textContent.startsWith('Load ')) open.click()
+      }, { root: $('messageList'), rootMargin: '250px 0px' })
+      observer.observe(row)
+    }
+  }
 }
 
 function renderReactions(row, target, history, group) {
@@ -846,6 +1027,7 @@ async function sendReaction(target, emoji, group, control) {
   try {
     const result = await window.MarmotCompanion.react(connection.client, group.id, target, emoji)
     await showMessages()
+    control.disabled = false
     message(result.action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
   } catch (error) {
     control.disabled = false
@@ -986,9 +1168,28 @@ function renderPoll(row, poll, history, group) {
   row.append(choices, summary, viewVotes)
 }
 
-$('messageSearch').addEventListener('input', () => {
+function debounce(run, delay = 150) {
+  let timer = null
+  return () => {
+    clearTimeout(timer)
+    timer = setTimeout(run, delay)
+  }
+}
+
+$('messageList').addEventListener('scroll', () => {
+  const list = $('messageList')
+  followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 80
+}, { passive: true })
+// Images and videos grow the list after it is drawn.
+for (const loaded of ['load', 'loadedmetadata']) {
+  $('messageList').addEventListener(loaded, () => {
+    if (followLatest) $('messageList').scrollTop = $('messageList').scrollHeight
+  }, true)
+}
+
+$('messageSearch').addEventListener('input', debounce(() => {
   if (activeGroup) void showMessages()
-})
+}))
 $('openMessageSearch').addEventListener('click', () => {
   const search = $('chatSearch')
   const opening = search.classList.contains('hidden')
@@ -1006,13 +1207,13 @@ $('clearMessageSearch').addEventListener('click', () => {
 })
 
 async function openGroup(group) {
+  saveDraft()
   activeGroup = group
+  showDraft(group.idStr)
+  followLatest = true
   await setChatUiState(group.idStr, { unread: false })
   group.unread = false
   renderGroups($('search').value)
-  clearReplyTarget()
-  pendingAttachments = []
-  renderPendingAttachments()
   $('messageSearch').value = ''
   $('chatSearch').classList.add('hidden')
   $('openMessageSearch').setAttribute('aria-expanded', 'false')
@@ -1076,6 +1277,8 @@ async function manageGroup(group, action) {
     } else if (action === 'delete') {
       if (!confirm(`Delete "${group.name}" from this device? This only removes local chat data.`)) return
       await connection.client.groups.destroy(group.id)
+      drafts.delete(group.idStr)
+      if (composerChatId === group.idStr) composerChatId = null
       activeGroup = null
       $('conversationView').classList.add('hidden')
       mainView.classList.remove('hidden')
@@ -1090,6 +1293,8 @@ async function manageGroup(group, action) {
       }
       if (!confirm(`Leave “${group.name}”? Its chat data will be removed from this device after the request is delivered.`)) return
       await window.MarmotCompanion.leaveGroup(connection.client, group.id)
+      drafts.delete(group.idStr)
+      if (composerChatId === group.idStr) composerChatId = null
       if (activeGroup?.idStr === group.idStr) {
         activeGroup = null
         $('conversationView').classList.add('hidden')
@@ -1218,8 +1423,11 @@ function openGroupSettings(group) {
 
 async function loadGroupPhoto(group, image) {
   if (!connection || !image) return false
+  const attempt = `${group.idStr}:${group.epoch}`
+  if (Date.now() - (photoFailures.get(attempt) ?? -PHOTO_RETRY) < PHOTO_RETRY) return false
   try {
     const result = await window.MarmotCompanion.readGroupImage(connection.client, group.id, connection.blossomServers)
+    if (result.kind !== 'available' && result.reason !== 'no-image') photoFailures.set(attempt, Date.now())
     if (result.kind !== 'available' || !image.isConnected) return false
     const url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType }))
     if (image.dataset.imageUrl) URL.revokeObjectURL(image.dataset.imageUrl)
@@ -1229,11 +1437,15 @@ async function loadGroupPhoto(group, image) {
     image.classList.remove('hidden')
     if (image.classList.contains('chat-avatar')) image.textContent = ''
     return true
-  } catch (error) { console.debug('[white-noise] group image unavailable:', error?.message || error) }
+  } catch (error) {
+    photoFailures.set(attempt, Date.now())
+    console.debug('[white-noise] group image unavailable:', error?.message || error)
+  }
   return false
 }
 
 async function enableGroupMedia(group) {
+  await connection.blossomReady
   const servers = connection.blossomServers || []
   if (!confirm(`Enable encrypted media for “${group.name}”? Files are encrypted before upload to ${servers.join(', ')}. Server operators can see upload metadata and network requests, but not file contents.`)) return
   try {
@@ -1403,6 +1615,8 @@ $('groupSettingsForm').addEventListener('submit', async event => {
   try {
     const photo = $('editGroupPhoto').files?.[0]
     if (photo) {
+      await connection.blossomReady
+      photoFailures.clear()
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
       await window.MarmotCompanion.replaceGroupImage(connection.client, group.id, new Uint8Array(await photo.arrayBuffer()), photo.type, connection.blossomServers)
     }
@@ -1667,6 +1881,7 @@ $('createGroupButton').addEventListener('click', async () => {
   finally { $('createGroupButton').disabled = false }
 })
 $('backConversation').addEventListener('click', () => {
+  leaveComposer()
   $('conversationView').classList.add('hidden')
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
   retentionRefreshTimeout = null
@@ -1777,25 +1992,70 @@ $('inviteForm').addEventListener('submit', async event => {
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
 })
-$('sendButton').addEventListener('click', async () => {
+$('sendButton').addEventListener('click', () => {
   const text = $('composer').value.trim()
   if ((!text && !pendingAttachments.length) || !activeGroup || !connection) return
-  $('sendButton').disabled = true
-  try {
-    const rumor = pendingAttachments.length
-      ? await window.MarmotCompanion.sendMedia(connection.client, activeGroup.id, pendingAttachments.map(file => ({ blob: file, metadata: { filename: file.name, type: file.type || 'application/octet-stream' } })), text, connection.mediaTransport, replyTarget)
-      : await window.MarmotCompanion.send(connection.client, activeGroup.id, text, replyTarget)
-    $('composer').value = ''
-    const wasReply = Boolean(replyTarget)
-    clearReplyTarget()
-    if (!window.MarmotCompanion.mediaAttachments(rumor).length) await activeGroup.instance.history.saveRumor(rumor)
-    pendingAttachments = []
-    renderPendingAttachments()
-    await showMessages()
-    message(wasReply ? 'Reply sent.' : window.MarmotCompanion.mediaAttachments(rumor).length ? 'Attachment sent.' : 'Message sent.')
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { $('sendButton').disabled = false }
+  // Everything the message needs is taken now, because the open chat can change
+  // before sending finishes.
+  const chat = activeGroup
+  outbox.submit(chat.idStr, { text, reply: replyTarget, attachments: [...pendingAttachments], group: chat, session: connection })
+  $('composer').value = ''
+  pendingAttachments = []
+  renderPendingAttachments()
+  clearReplyTarget()
+  drafts.delete(chat.idStr)
+  followLatest = true
+  void showMessages()
 })
+
+async function deliverMessage(entry) {
+  const { session, group, text, reply, attachments } = entry
+  if (connection !== session) throw new Error('The account changed before this could be sent.')
+  const onPrepared = id => { entry.rumorId = id }
+  const rumor = attachments.length
+    ? await window.MarmotCompanion.sendMedia(session.client, group.id, attachments.map(file => ({ blob: file, metadata: { filename: file.name, type: file.type || 'application/octet-stream' } })), text, session.mediaTransport, reply, onPrepared)
+    : await window.MarmotCompanion.send(session.client, group.id, text, reply, onPrepared)
+  if (!attachments.length) {
+    // It has been sent by now, so a failed local save must not offer to send it again.
+    try { await group.instance.history.saveRumor(rumor) }
+    catch (error) {
+      console.warn('[white-noise] could not save a sent message', error)
+      return { saved: false }
+    }
+  }
+  return { saved: true }
+}
+
+function messageSent(entry, result) {
+  if (!result.saved) message(`Message sent to ${entry.group.name}, but it could not be saved on this device.`, true)
+  else message(entry.reply ? 'Reply sent.' : entry.attachments.length ? 'Attachment sent.' : 'Message sent.')
+  if (activeGroup?.idStr === entry.chatId) void showMessages()
+}
+
+async function messageFailed(entry) {
+  // The library may already have saved it. That copy stays, since a relay could have
+  // received it, but it is marked so it does not look sent.
+  let saved = false
+  if (entry.rumorId && connection === entry.session) {
+    try {
+      saved = (await window.MarmotCompanion.history(entry.group.instance)).some(rumor => rumor.id === entry.rumorId)
+      if (saved) await setUnconfirmed(entry.session, entry.rumorId, true)
+    } catch (error) { console.warn('[white-noise] could not check a failed message', error) }
+    if (connection !== entry.session) return
+  }
+  const open = composerChatId === entry.chatId
+  const current = open ? readComposer() : drafts.get(entry.chatId)
+  // The saved copy takes the place of the pending row.
+  if (saved) outbox.discard(entry.key)
+  // Put it back in its own chat unless something else has been written there since.
+  if (!hasDraft(current)) {
+    outbox.discard(entry.key)
+    drafts.set(entry.chatId, { text: entry.text, reply: entry.reply, attachments: [...entry.attachments] })
+    if (open) showDraft(entry.chatId)
+  }
+  message(`${saved ? `No relay confirmed your message to ${entry.group.name}.` : `Not sent to ${entry.group.name}.`} ${entry.error}`, true)
+  if (activeGroup?.idStr === entry.chatId) void showMessages()
+}
 $('composer').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); $('sendButton').click() } })
 $('saveButton').addEventListener('click', async () => {
   const relays = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
@@ -1846,7 +2106,7 @@ $('saveButton').addEventListener('click', async () => {
   } else message('Relay list saved. It will be used when you connect your browser account.')
 })
 $('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White Noise EU/US are appended as fallbacks.')
-$('search').addEventListener('input', () => renderGroups($('search').value))
+$('search').addEventListener('input', debounce(() => renderGroups($('search').value)))
 async function initialize() {
   const { connectedSignerPubkey } = await chrome.storage.local.get('connectedSignerPubkey')
   if (connectedSignerPubkey) await connect()

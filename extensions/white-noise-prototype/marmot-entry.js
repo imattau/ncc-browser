@@ -2,6 +2,10 @@ import { GroupRumorHistory } from '@internet-privacy/marmot-ts/client'
 import { KeyValueRumorHistoryBackend } from '@internet-privacy/marmot-ts/extra'
 import { createMediaCache, legacyMediaKeys } from './media-cache.js'
 import { coalesce } from './refresh-queue.js'
+import { gatherFromRelays, publishToRelays } from './relay-wait.js'
+import { createHistoryCache } from './history-cache.js'
+import { createOutbox } from './outbox.js'
+import { createKeyedList } from './keyed-list.js'
 import { createLiveRelays } from './relay-live.js'
 import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
@@ -17,23 +21,36 @@ import { createInboxRelayListEvent, deserializeApplicationData, encryptedMediaBl
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { getEventHash, nip19, verifyEvent } from 'nostr-tools'
 
-// The library's query asks for the keys and then for each message. Each call copies
-// data between processes (listing keys copies the whole store), so read it all once.
-class SnapshotHistoryBackend extends KeyValueRumorHistoryBackend {
+// The library reads and decodes every stored message on each query, and the panel
+// queries every chat on each refresh. Serve those from memory.
+class CachedHistoryBackend extends KeyValueRumorHistoryBackend {
+  constructor(store) {
+    super(store)
+    this.cache = createHistoryCache(store, restoreStoredValue)
+  }
   async queryRumors(filters) {
-    const entries = await this.store.entries()
+    const entries = await this.cache.load()
     return new KeyValueRumorHistoryBackend({
       keys: async () => [...entries.keys()],
-      getItem: async key => restoreStoredValue(entries.get(key))
+      getItem: async key => entries.get(key)
     }).queryRumors(filters)
+  }
+  async addRumor(rumor) {
+    await super.addRumor(rumor)
+    this.cache.forget(rumor.id)
+  }
+  async removeRumor(rumorId) {
+    await super.removeRumor(rumorId)
+    this.cache.forget(rumorId)
   }
 }
 
 let marmotStorage = null
 let marmotStoragePromise = null
-const historyFactory = accountPrefix => GroupRumorHistory.makeFactory(groupId => new SnapshotHistoryBackend(new ExtensionStore(`${accountPrefix}history:${[...groupId].map(byte => byte.toString(16).padStart(2, '0')).join('')}`, marmotStorage)))
+const historyFactory = accountPrefix => GroupRumorHistory.makeFactory(groupId => new CachedHistoryBackend(new ExtensionStore(`${accountPrefix}history:${[...groupId].map(byte => byte.toString(16).padStart(2, '0')).join('')}`, marmotStorage)))
 
-const mediaCache = createMediaCache()
+// The panel keeps its own copy of media it is showing, so this one stays small.
+const mediaCache = createMediaCache(16 * 1024 * 1024)
 
 async function buildInviteIntent(client, keyPackageEvent) {
   return createInviteIntent({ keyPackageEvent, actorPubkey: await client.signer.getPublicKey(), verifyEvent })
@@ -154,7 +171,7 @@ async function publishWithNip42(relay, event) {
   })
 }
 
-function relayRequest(url, filters) {
+function relayRequest(url, filters, onEvent = () => {}, signal = null) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url)
     const events = new Map()
@@ -163,6 +180,8 @@ function relayRequest(url, filters) {
     let authEventId = null
     let done = false
     const timer = setTimeout(() => finish(new Error(`Relay request timed out: ${url}`)), 12000)
+    // The caller already has its answer from other relays.
+    signal?.addEventListener('abort', () => finish(new Error(`Relay request cancelled: ${url}`)), { once: true })
     const finish = (error, value) => {
       if (done) return
       done = true
@@ -196,7 +215,10 @@ function relayRequest(url, filters) {
           else finish(new Error(`Relay AUTH rejected: ${message[3] || url}`))
           return
         }
-        if (message[0] === 'EVENT' && message[1] === subId) events.set(message[2].id, message[2])
+        if (message[0] === 'EVENT' && message[1] === subId) {
+          events.set(message[2].id, message[2])
+          onEvent(message[2])
+        }
         if (message[0] === 'EOSE' && message[1] === subId) finish(null, [...events.values()])
         if (message[0] === 'CLOSED' && message[1] === subId) finish(new Error(`Relay refused request: ${message[2] || url}`))
       } catch (error) { finish(error) }
@@ -204,31 +226,35 @@ function relayRequest(url, filters) {
   })
 }
 
+// Chat messages and invitations count as sent once one relay accepts them, which is all
+// Marmot requires. Setup events wait for every relay so the panel can report each one.
+const EARLY_PUBLISH_KINDS = new Set([445, 1059])
+// Lookups of replaceable lists and key packages. Anything else waits for every relay.
+const EARLY_LOOKUP_KINDS = new Set([10050, 10063, 30443])
+
+// NCC returns URL.toString() keys with a trailing slash. Marmot's retained commit retry
+// compares response keys to its canonical relay list without a slash, so the exact
+// normalized relay identity is kept in the result map.
+async function publishToOneRelay(relay, event) {
+  let original
+  try { original = Object.values(await ncc.nostr.publishEvent([relay], event))[0] }
+  catch (error) { original = { ok: false, message: error instanceof Error ? error.message : String(error) } }
+  if (original?.ok) return { ...original, from: relay }
+  try { return await publishWithNip42(relay, event) }
+  catch (error) { return { ...original, from: relay, ok: false, message: `${original?.message || 'publish failed'}; authenticated retry failed: ${error instanceof Error ? error.message : String(error)}` } }
+}
+
 const network = {
   async publish(relays, event) {
-    const responses = await ncc.nostr.publishEvent(relays, event)
-    // NCC returns URL.toString() keys with a trailing slash. Marmot's retained
-    // commit retry compares response keys to its canonical relay list without a
-    // slash, so preserve the exact normalized relay identity in the result map.
-    const normalized = Object.fromEntries(Object.entries(responses).map(([relay, response]) => {
-      const normalized = relayUrl(relay)
-      return [normalized, { ...response, from: normalized }]
-    }))
-    const retry = Object.entries(normalized).filter(([, response]) => !response.ok)
-    const retried = await Promise.all(retry.map(async ([relay, original]) => {
-      try { return [relay, await publishWithNip42(relay, event)] }
-      catch (error) { return [relay, { ...original, message: `${original.message || 'publish failed'}; authenticated retry failed: ${error instanceof Error ? error.message : String(error)}` }] }
-    }))
-    for (const [relay, response] of retried) normalized[relay] = response
-    if (event.kind === 30443) lastKeyPackagePublication = { eventId: event.id, responses: normalized }
-    return normalized
+    const targets = [...new Set(relays.map(relayUrl))]
+    const responses = await publishToRelays(targets, relay => publishToOneRelay(relay, event), { settleEarly: EARLY_PUBLISH_KINDS.has(event.kind) })
+    if (event.kind === 30443) lastKeyPackagePublication = { eventId: event.id, responses }
+    return responses
   },
   async request(relays, filters) {
     const filterList = Array.isArray(filters) ? filters : [filters]
-    const results = await Promise.allSettled(relays.map(relay => relayRequest(relay, filterList)))
-    const successful = results.filter(result => result.status === 'fulfilled')
-    if (!successful.length) throw results.find(result => result.status === 'rejected')?.reason || new Error('No relay answered the request.')
-    return [...new Map(successful.flatMap(result => result.value).map(event => [event.id, event])).values()]
+    const settleEarly = filterList.every(filter => filter.kinds?.every(kind => EARLY_LOOKUP_KINDS.has(kind)))
+    return gatherFromRelays(relays, (relay, onEvent, signal) => relayRequest(relay, filterList, onEvent, signal), { settleEarly })
   },
   subscription(relays, filters) {
     const filterList = Array.isArray(filters) ? filters : [filters]
@@ -270,7 +296,8 @@ const api = {
     await removeStoredMedia()
     await migrateLegacyAccountData(pubkey, accountPrefix)
     const storage = await durableMarmotStorage()
-    const blossomServers = await resolveBlossomServers(pubkey, relays)
+    // Saved chats do not depend on the media server list, so don't hold them up for it.
+    const blossomReady = resolveBlossomServers(pubkey, relays)
     const clientIdKey = `marmot:${accountPrefix}clientId`
     let clientId = (await storage.get(clientIdKey))[clientIdKey]
     if (!clientId) { clientId = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join(''); await storage.set({ [clientIdKey]: clientId }) }
@@ -286,7 +313,7 @@ const api = {
     const live = client.groups.connectAll({ fallbackRelays })
     const inviteListener = await client.invites.listen(relays)
     const mediaTransport = createBlossomMediaTransport({ signer, fetch: blossomMediaFetch })
-    return { client, live, inviteListener, pubkey, blossomServers, mediaTransport, fallbackRelays }
+    return { client, live, inviteListener, pubkey, blossomServers: DEFAULT_BLOSSOM_SERVERS, blossomReady, mediaTransport, fallbackRelays }
   },
   // This is an explicit user action. ensurePublished() may reuse an old local
   // package without publishing it to the currently selected relays. Create a
@@ -534,7 +561,9 @@ const api = {
     await group.history.saveRumor(rumor)
     return { action: activeReactionIds.length ? 'removed' : 'added', rumor }
   },
-  async send(client, groupId, text, replyTo = null) {
+  // `onPrepared` gets the message ID before publishing. The library saves the message
+  // to history before it reaches any relay.
+  async send(client, groupId, text, replyTo = null, onPrepared = () => {}) {
     const pubkey = await client.signer.getPublicKey()
     let rumor
     if (replyTo?.id && replyTo?.pubkey) {
@@ -545,13 +574,15 @@ const api = {
     } else {
       rumor = createChatRumor({ pubkey, content: text })
     }
+    onPrepared(rumor.id)
     await client.groups.send(groupId, createApplicationMessageIntent(rumor))
     return rumor
   },
-  async sendMedia(client, groupId, files, caption, transport, replyTo = null) {
+  async sendMedia(client, groupId, files, caption, transport, replyTo = null, onPrepared = () => {}) {
     const group = await client.groups.get(groupId)
     const tags = replyTo?.id && replyTo?.pubkey ? [['q', replyTo.id, '', replyTo.pubkey]] : []
     const prepared = await prepareMediaMessage(group, files, { transport, maxBytes: MEDIA_MAX_BYTES, caption, tags })
+    onPrepared(prepared.rumor.id)
     await client.groups.send(groupId, prepared.intent)
     await group.history.saveRumor(prepared.rumor)
     return prepared.rumor
@@ -658,4 +689,4 @@ function createRumor({ pubkey, kind, content, tags }) {
   return rumor
 }
 
-window.MarmotCompanion = { ...api, coalesce }
+window.MarmotCompanion = { ...api, coalesce, createOutbox, createKeyedList }
