@@ -107,26 +107,45 @@
       </div>
     </section>
     <section id="settingsView" class="hidden">
-      <div class="view-heading"><button id="backButton" class="icon-button" aria-label="Back">←</button><h1>Settings</h1></div>
-      <div class="notice"><strong>Experimental messaging client</strong><p>Your account keys stay in the browser. Group encryption data is saved on this device.</p></div>
-      <label for="relayInput">Chat relays</label>
-      <textarea id="relayInput" rows="3" placeholder="wss://relay.example"></textarea>
-      <div class="field-hint">Enter one relay address per line. Saved on this device.</div>
-      <label for="keyPackageEncoding">Invitation compatibility</label>
-      <select id="keyPackageEncoding" class="settings-select">
-        <option value="framed">Recommended (current White Noise version)</option>
-        <option value="mdk08-raw">Legacy (older White Noise versions)</option>
-      </select>
-      <div class="field-hint">Change this only if you need to invite someone using an older White Noise version.</div>
-      <p class="field-hint">Messages and invitations are signed with your connected browser account.</p>
-      <label class="check"><input id="desktopNotifications" type="checkbox"><span>Show desktop notifications</span></label>
-      <p class="field-hint">Optional generic alerts for incoming messages. Message text and chat names are not shown. Muted chats stay silent.</p>
-      <button id="connectButtonSettings" class="secondary full">Connect account</button>
-      <button id="saveButton" class="primary full">Save settings</button>
-      <div class="divider"></div>
-      <div class="status-row"><span>Messaging engine</span><b class="badge">Experimental</b></div>
-      <p class="field-hint">White Noise’s EU and US relays are used as backups after your selected relays.</p>
-      <p class="field-hint">Media uploads go to each saved media server. Downloads try each server until one works.</p>
+      <div class="view-heading"><button id="backButton" class="icon-button" aria-label="Back">←</button><div><h1>Settings</h1><p>Manage your account and chats</p></div></div>
+      <div class="settings-notice"><strong>Experimental messaging client</strong><p>Your browser account signs messages. Encrypted chat data is stored on this device.</p></div>
+      <section class="settings-group" aria-labelledby="accountSettingsTitle">
+        <h2 id="accountSettingsTitle">Account</h2>
+        <div class="settings-card">
+          <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
+          <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="chatSettingsTitle">
+        <h2 id="chatSettingsTitle">Chats</h2>
+        <div class="settings-card settings-card-form">
+          <label for="relayInput">Chat relays</label>
+          <textarea id="relayInput" rows="3" placeholder="wss://relay.example"></textarea>
+          <div class="field-hint">One address per line. Saved on this device; White Noise relays are used as backups.</div>
+          <div class="settings-separator"></div>
+          <label for="keyPackageEncoding">Invitation compatibility</label>
+          <select id="keyPackageEncoding" class="settings-select">
+            <option value="framed">Recommended (current White Noise version)</option>
+            <option value="mdk08-raw">Legacy (older White Noise versions)</option>
+          </select>
+          <div class="field-hint">Use Legacy only when inviting someone on an older White Noise version.</div>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="notificationSettingsTitle">
+        <h2 id="notificationSettingsTitle">Notifications</h2>
+        <div class="settings-card">
+          <label class="check"><span class="settings-copy"><strong>Desktop notifications</strong><small>Show a generic alert for new messages. Chat names and message text stay hidden.</small></span><input id="desktopNotifications" type="checkbox"></label>
+          <div class="field-hint">Muted chats stay silent.</div>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="aboutSettingsTitle">
+        <h2 id="aboutSettingsTitle">About and media</h2>
+        <div class="settings-card settings-info">
+          <div class="status-row"><span>Messaging engine</span><b class="badge">Experimental</b></div>
+          <p class="field-hint">Media uploads try each saved server. Downloads move to the next server if one fails.</p>
+        </div>
+      </section>
+      <button id="saveButton" class="primary full settings-save">Save settings</button>
     </section>
     <div id="adminHandoffDialog" class="modal-backdrop hidden">
       <form id="adminHandoffForm" class="modal-card">

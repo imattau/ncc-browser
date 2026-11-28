@@ -33,3 +33,33 @@ body{min-width:280px}.resize-handle{position:fixed;z-index:20;inset:0 auto 0 0;w
 .invite-contact-select{width:100%;min-height:36px;margin-top:8px;padding:7px 10px;font-size:12px}
 .contacts-picker{margin:0 14px 12px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}.contacts-picker-heading,.contacts-picker-tools,.direct-address-form{display:flex;align-items:center;gap:8px}.contacts-picker-heading{justify-content:space-between;margin-bottom:8px}.contacts-picker-tools input,.direct-address-form input{min-width:0;flex:1;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}.contacts-picker-tools .secondary,.direct-address-form .secondary{min-height:38px;padding:7px 10px}.contacts-list{max-height:250px;overflow:auto;margin:7px -4px}.contact-choice{display:flex;width:100%;align-items:center;gap:10px;padding:9px 6px;border:0;border-radius:9px;background:transparent;text-align:left}.contact-choice:hover{background:var(--soft)}.contact-choice .chat-avatar{width:36px;height:36px}.contact-choice-copy{min-width:0;flex:1}.contact-choice-copy strong,.contact-choice-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.contact-choice-copy small{color:var(--muted);font-size:11px}.contacts-empty{padding:12px 6px;color:var(--muted);font-size:12px}.direct-address-form{padding-top:8px;border-top:1px solid var(--line)}
 .message-reactions{margin-top:5px}.reaction-summary{display:flex;flex-wrap:wrap;gap:5px}.reaction-chip{min-height:28px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:12px}.reaction-chip.reacted{border-color:var(--accent);background:var(--accent-bg)}.reaction-chip:disabled{cursor:default;opacity:1}.reaction-controls{display:flex;flex-direction:column;align-items:flex-start}.reaction-open{display:inline-flex;width:28px;height:28px;align-items:center;justify-content:center;margin-top:2px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted)}.reaction-open:hover{background:var(--accent-bg);color:var(--text)}.reaction-open svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.reaction-picker{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow)}.reaction-choice{width:34px;height:34px;border:0;border-radius:9px;background:transparent;font-size:20px}.reaction-choice:hover{background:var(--accent-bg)}
+/* Settings follows White Noise Android's account / app-preferences hierarchy, compacted for the sidebar. */
+#settingsView{padding:12px 14px 18px}
+#settingsView .view-heading{height:auto;min-height:48px;margin:0 0 12px}
+#settingsView .view-heading>div{min-width:0}
+#settingsView .view-heading h1{font-size:18px}
+#settingsView .view-heading p{margin:1px 0 0;color:var(--muted);font-size:11px}
+.settings-notice{padding:11px 12px;border:1px solid var(--warn-line);border-radius:13px;background:var(--warn)}
+.settings-notice strong{font-size:12px}
+.settings-notice p{margin:3px 0 0;color:var(--muted);font-size:11px}
+.settings-group{margin-top:18px}
+.settings-group h2{margin:0 0 8px;padding:0 3px;font-size:12px;font-weight:700;letter-spacing:.02em}
+.settings-card{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.settings-card-form{padding-top:4px}
+.settings-row{display:flex;align-items:flex-start;gap:10px}
+.settings-icon{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:50%;background:var(--soft);font-size:17px}
+.settings-copy{min-width:0;flex:1}
+.settings-copy strong,.settings-copy small{display:block}
+.settings-copy strong{font-size:12px}
+.settings-copy small{margin-top:3px;color:var(--muted);font-size:11px;line-height:1.4}
+.settings-action{width:100%;min-height:38px;margin-top:12px;padding:7px 12px;border-radius:10px;font-size:12px}
+#settingsView label:not(.check){margin:13px 0 6px;font-size:11px}
+#settingsView textarea{min-height:64px;padding:9px;font-size:11px}
+#settingsView .settings-select{width:100%;min-height:38px;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;font-size:11px}
+#settingsView .field-hint{font-size:10px;line-height:1.45}
+.settings-separator{height:1px;margin:13px 0 10px;background:var(--line)}
+#settingsView .check{align-items:flex-start;gap:10px;margin:0}
+#settingsView .check input{width:18px;height:18px;flex:0 0 18px;margin:2px 0 0;order:2}
+#settingsView .settings-info{padding:12px}
+#settingsView .settings-info .field-hint{margin-bottom:0}
+#settingsView .settings-save{margin-top:18px}

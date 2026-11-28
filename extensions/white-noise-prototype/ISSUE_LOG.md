@@ -30,15 +30,27 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Companion settings screen is disorganized
 
-- **Status:** Open.
+- **Status:** Fixed and runtime checked in the disposable dev profile.
 - **Reported:** 2026-11-29
 - **Observed:** The companion Settings screen feels disorganized and lacks clear
   structure.
-- **Expected:** Review the Android app's menus and settings layouts, then group
-  companion settings into a clear hierarchy suited to the narrow sidebar while
-  using familiar White Noise terminology.
-- **Next:** Compare the current companion settings with the Android reference
-  and reorganize the screen accordingly.
+- **Reference:** White Noise Android's Settings home groups Account,
+  App preferences, and Help & support, then drills into dedicated detail
+  screens. The companion has a smaller setting set, so it uses those groups as
+  compact sections rather than adding more navigation depth to the sidebar.
+- **Change:** Reorganized companion settings into Account, Chats,
+  Notifications, and About and media cards. Connection details are grouped
+  together; relay and invitation compatibility controls share the Chats card;
+  notification privacy is explained next to its toggle; media fallback
+  behavior sits with the experimental engine status. Tightened type hierarchy,
+  spacing, card styling, and form controls for the sidebar width.
+- **Check:** Built and validated the extension package, typechecked the app,
+  then installed the freshly bundled extension in a new disposable
+  `npm run dev` profile. The live 380 px panel exposed the four section groups,
+  relay and compatibility controls, notification toggle, and save action;
+  panel console diagnostics were empty. The automation screenshot endpoint
+  reported that no display surface was available, so a screenshot could not be
+  captured in this run.
 
 ### Message reactions
 
