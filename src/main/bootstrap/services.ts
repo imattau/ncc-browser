@@ -92,6 +92,10 @@ export function createServices(
     timeoutMs: 120_000
   })
 
+  // Constructed here (ahead of its use below) so the password service can restore an
+  // agent's local record from its synced vault entry as soon as the vault unlocks.
+  const automationSettings = new AutomationSettings(join(userData, 'automation-settings.json'))
+
   const passwordService = new PasswordService({
     config,
     identity: {
@@ -100,6 +104,10 @@ export function createServices(
     },
     migrationSources: () => identity.passwordVaultMigrationSources(),
     localIdentitySecrets: () => identity.localIdentitySecrets(),
+    automationAgents: {
+      has: (id) => automationSettings.agent(id) !== undefined,
+      restore: (id, name, npub, nsec) => automationSettings.restoreAgent(id, name, npub, nsec)
+    },
     relays: relayPool,
     cache: new PasswordCache(join(userData, 'passwords.json')),
     host: shell,
@@ -376,7 +384,7 @@ export function createServices(
   // Agent control: a loopback MCP server that lets a client such as Claude Code drive
   // ordinary tabs. Off until enabled in Settings (or NCC_AUTOMATION=1); docs/automation.md.
   const automation = new AutomationController({
-    settings: new AutomationSettings(join(userData, 'automation-settings.json')),
+    settings: automationSettings,
     host: createElectronHost(shell),
     approvals,
     passwords: passwordService,

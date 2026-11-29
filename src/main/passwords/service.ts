@@ -120,6 +120,11 @@ export interface PasswordServiceDeps {
   identity: PasswordIdentityLike
   migrationSources?: () => Array<{ pubkey: string; provider: ProviderLike }>
   localIdentitySecrets?: () => Array<{ npub: string; nsec: string }>
+  /** Recreates a local agent record from its synced `agent:` vault entry, if missing. */
+  automationAgents?: {
+    has(id: string): boolean
+    restore(id: string, name: string, npub: string, nsec: string): void
+  }
   relays: PasswordRelayPoolLike
   cache: PasswordCache
   host: PasswordHost
@@ -382,7 +387,29 @@ export class PasswordService {
     void this.backfillIdentitySecrets().catch((error) => {
       console.warn('[passwords] identity secret backfill failed:', messageOf(error))
     })
+    try {
+      this.backfillAgentRecords()
+    } catch (error) {
+      console.warn('[passwords] agent record backfill failed:', messageOf(error))
+    }
     return this.status()
+  }
+
+  /**
+   * Recreates any agent whose `agent:` vault entry synced in from another device but
+   * has no local record here — e.g. a fresh install, or recovery after reinstalling.
+   * Entries already known locally (by id) are left alone.
+   */
+  private backfillAgentRecords(): void {
+    const agents = this.deps.automationAgents
+    if (!agents || !this.unlocked || !this.vault) return
+    for (const entry of this.vault.entries) {
+      if (entry.deleted || !entry.origin.startsWith('agent:')) continue
+      const id = entry.origin.slice('agent:'.length)
+      if (agents.has(id)) continue
+      const name = entry.title.startsWith('Agent: ') ? entry.title.slice('Agent: '.length) : entry.title
+      agents.restore(id, name, entry.username, entry.password)
+    }
   }
 
   lock(): PasswordVaultStatus {

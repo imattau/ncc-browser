@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { generateSecretKey } from 'nostr-tools'
-import { hexPubkeyOf, npubOf, nsecOf } from '../signer/crypto'
+import { hexPubkeyOf, npubOf, nsecOf, parseSecretKey } from '../signer/crypto'
 
 /**
  * One agent that may connect to the agent-control server. Its nsec *is* its bearer
@@ -81,6 +81,25 @@ export class AutomationSettings {
     if (!agent) return
     agent.passwordEntryId = passwordEntryId
     this.save()
+  }
+
+  /**
+   * Recreates a local agent record from its synced password-vault entry, for a device
+   * that never had it (a fresh install, or one where the agent was created elsewhere).
+   * A no-op if the id is already known here, so it never overwrites a live record.
+   */
+  restoreAgent(id: string, name: string, npub: string, nsec: string): AgentRecord | undefined {
+    if (this.agent(id)) return undefined
+    let pubkey: string
+    try {
+      pubkey = hexPubkeyOf(parseSecretKey(nsec))
+    } catch {
+      return undefined
+    }
+    const agent: AgentRecord = { id, name, nsec, pubkey, npub, passwordEntryId: id, createdAt: now() }
+    this.load().agents.push(agent)
+    this.save()
+    return agent
   }
 
   /** Replaces an agent's keypair, invalidating any client still using its old nsec. */

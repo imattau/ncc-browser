@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   finalizeEvent,
   generateSecretKey,
@@ -517,6 +517,47 @@ describe('PasswordService', () => {
     await withInjectedIdentitySecrets(h, [{ npub, nsec }])
 
     expect(h.service.list().filter((entry) => entry.title === 'Nostr identity')).toHaveLength(0)
+  })
+
+  it('restores a local agent record from a synced "agent:" vault entry that has none', async () => {
+    const h = harness()
+    await h.service.unlock()
+    const secret = generateSecretKey()
+    const npub = nip19.npubEncode(getPublicKey(secret))
+    const nsec = nip19.nsecEncode(secret)
+    await h.service.saveAgentSecret('agent-1', 'Claude Code', npub, nsec)
+
+    const restored: Array<{ id: string; name: string; npub: string; nsec: string }> = []
+    const known = new Set<string>()
+    ;(h.service as unknown as {
+      deps: { automationAgents: { has(id: string): boolean; restore(id: string, name: string, npub: string, nsec: string): void } }
+    }).deps.automationAgents = {
+      has: (id) => known.has(id),
+      restore: (id, name, agentNpub, agentNsec) => restored.push({ id, name, npub: agentNpub, nsec: agentNsec })
+    }
+    ;(h.service as unknown as { backfillAgentRecords(): void }).backfillAgentRecords()
+
+    expect(restored).toEqual([{ id: 'agent-1', name: 'Claude Code', npub, nsec }])
+  })
+
+  it('does not restore an agent record already known locally', async () => {
+    const h = harness()
+    await h.service.unlock()
+    const secret = generateSecretKey()
+    await h.service.saveAgentSecret(
+      'agent-1',
+      'Claude Code',
+      nip19.npubEncode(getPublicKey(secret)),
+      nip19.nsecEncode(secret)
+    )
+
+    const restore = vi.fn()
+    ;(h.service as unknown as {
+      deps: { automationAgents: { has(id: string): boolean; restore(...args: unknown[]): void } }
+    }).deps.automationAgents = { has: () => true, restore }
+    ;(h.service as unknown as { backfillAgentRecords(): void }).backfillAgentRecords()
+
+    expect(restore).not.toHaveBeenCalled()
   })
 })
 
