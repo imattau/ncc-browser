@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.48.6 — Blossom host fix (companion 0.1.10)
+
+### Fixed
+
+- White Noise companion: sharing an image or other media could fail with
+  "no permission for \<host\>" when a group's Blossom server wasn't on a fixed
+  list. The companion can now reach any HTTPS Blossom server.
+
 ## 0.48.5 — Toolbar scroll fix, chat recovery, invitation cleanup (companion 0.1.9)
 
 ### Fixed
