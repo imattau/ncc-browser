@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.48.7 — Invite delivery and pubkey display fixes (companion 0.1.11)
+
+### Fixed
+
+- White Noise companion: invites to another person could silently fail to
+  reach their phone if their inbox relay list wasn't on this app's own
+  relays; the companion now checks a wider set of relays to find it.
+- White Noise companion: several places (message authors, the account
+  header, replies, poll voters, the member/admin picker) showed a raw hex
+  pubkey instead of npub when no profile name was cached.
+
 ## 0.48.6 — Blossom host fix, tiling resize fix (companion 0.1.10)
 
 ### Fixed

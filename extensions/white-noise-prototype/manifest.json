@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "White Noise Companion (Prototype)",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "An experimental desktop Marmot messenger companion for NCC Browser.",
   "permissions": ["storage", "notifications", "nostr:pubkey", "nostr:profile", "nostr:sign", "nostr:nip44", "blossom:group-image", "blossom:media", "blossom:backup", "vault:white-noise-recovery", "contacts:read"],
   "host_permissions": ["https://relay.eu.whitenoise.chat/*", "https://relay.us.whitenoise.chat/*", "https://relay.damus.io/*", "https://relay.primal.net/*", "https://relay.ditto.pub/*", "https://nos.lol/*", "https://*/*"],
