@@ -105,6 +105,9 @@ function sameRelayList(left, right) {
 // Keep the companion's general-purpose relay defaults primary. White Noise's
 // hosted relays are added by the panel as Marmot group connection fallbacks.
 const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub']
+// Widely-used relays for discovering another user's own kind-10050 inbox relay
+// list, since it may live outside this session's own connected relays.
+const INBOX_DISCOVERY_RELAYS = ['wss://purplepag.es', 'wss://relay.nostr.band', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://relay.primal.net']
 let relayConfig = DEFAULT_RELAYS
 let lastKeyPackagePublication = null
 let activeSignerPubkey = null
@@ -424,7 +427,11 @@ const network = {
     } }
   },
   async getUserInboxRelays(pubkey) {
-    const events = await this.request(relayConfig, [{ kinds: [10050], authors: [pubkey], limit: 1 }])
+    // The invitee's kind-10050 event may not be on any relay this session happens
+    // to be connected to, so widen the lookup with commonly-used discovery relays
+    // rather than relying solely on the inviter's own relay choice.
+    const lookupRelays = [...new Set([...relayConfig, ...INBOX_DISCOVERY_RELAYS])]
+    const events = await this.request(lookupRelays, [{ kinds: [10050], authors: [pubkey], limit: 1 }])
     const latest = events.sort((a, b) => b.created_at - a.created_at)[0]
     return latest ? getInboxRelays(latest) : DEFAULT_RELAYS
   }
