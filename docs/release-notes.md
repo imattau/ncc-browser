@@ -1,5 +1,23 @@
 # Release notes
 
+## 0.48.5 — Toolbar scroll fix, chat recovery, invitation cleanup (companion 0.1.9)
+
+### Fixed
+
+- **Android:** the toolbar no longer flickers when you reverse scroll direction
+  mid-gesture during a slow scroll; its show/hide animation now continues from
+  its current position instead of snapping to an extreme first.
+- White Noise companion: dismissed or unjoinable group invitations no longer keep
+  coming back when a relay re-wraps the same old invite. Invitations that can no
+  longer be accepted are cleared automatically, and a new **Dismiss all** clears a
+  backlog at once.
+
+### Added
+
+- White Noise companion: one-click **Back up chats** and **Restore chats**, using an
+  encrypted, account-bound snapshot stored via Blossom and the password vault. This
+  is cold recovery for reinstalling on a new machine, not live multi-device sync.
+
 ## 0.48.4 — White Noise companion fixes (companion 0.1.7)
 
 These changes affect the experimental desktop companion. If it is already installed,

@@ -1,5 +1,10 @@
 # Nostr Navigator for Android
 
+## 0.48.5
+
+- Fixed the toolbar flickering when you reverse scroll direction mid-gesture during
+  a slow scroll.
+
 ## 0.48.4
 
 - No Android app changes. This release fixes the desktop White Noise companion.
