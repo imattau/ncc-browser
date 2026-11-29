@@ -60,6 +60,7 @@ jobs:
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
 
       - run: npm ci
+      - run: npm ci --prefix extensions/white-noise-prototype
 
       - uses: actions/cache@v6
         with:
@@ -192,6 +193,7 @@ jobs:
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
 
       - run: npm ci
+      - run: npm ci --prefix extensions/white-noise-prototype
 
       - uses: actions/cache@v6
         with:
@@ -236,6 +238,7 @@ jobs:
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
 
       - run: npm ci
+      - run: npm ci --prefix extensions/white-noise-prototype
 
       - uses: actions/cache@v6
         with:
