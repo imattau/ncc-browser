@@ -5,6 +5,25 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ## Open / in progress
 
+### Dismissed and unusable group invitations kept returning
+
+- **Status:** Fixed in White Noise Companion 0.1.9; package build and diff
+  checks passed.
+- **Cause:** Marmot de-duplicates gift-wraps by their outer event ID. A relay
+  can wrap the same Welcome again with a new outer ID, so dismissing only the
+  current unread Welcome allowed the same old group to prompt again. Invites
+  whose local one-time KeyPackage had expired were also left in the prompt list
+  with a disabled Join button.
+- **Change:** Persist dismissed group and Welcome-epoch markers in the
+  account's invite store, so re-wrapped copies of that same old Welcome stay
+  dismissed while a later Welcome at a new epoch can still be considered.
+  Joined-group Welcomes are suppressed the same way. Invitations that can no
+  longer be accepted are cleared automatically instead of being shown as
+  join prompts. Added **Dismiss all** for a backlog of old but still technically
+  joinable invitations.
+- **Check:** Companion packaging validates the updated 0.1.9 package. Runtime
+  relay behavior was not exercised in this pass.
+
 ### Chat recovery backup and restore
 
 - **Status:** Implemented and packaged as White Noise Companion 0.1.8; live

@@ -582,10 +582,18 @@ function renderInvites() {
   section.replaceChildren()
   section.classList.toggle('hidden', pendingInvites.length === 0)
   if (!pendingInvites.length) return
+  const header = document.createElement('div')
+  header.className = 'incoming-invite-header'
   const heading = document.createElement('strong')
   heading.className = 'incoming-heading'
   heading.textContent = pendingInvites.length === 1 ? 'NEW INVITATION' : `${pendingInvites.length} NEW INVITATIONS`
-  section.append(heading)
+  const dismissAll = document.createElement('button')
+  dismissAll.type = 'button'
+  dismissAll.className = 'text-button dismiss-all-invites'
+  dismissAll.textContent = 'Dismiss all'
+  dismissAll.addEventListener('click', () => void dismissAllInvites(dismissAll))
+  header.append(heading, dismissAll)
+  section.append(header)
   for (const item of pendingInvites) {
     const card = document.createElement('article')
     card.className = 'invite-card'
@@ -609,6 +617,25 @@ function renderInvites() {
     actions.append(join, dismiss)
     card.append(title, detail, actions)
     section.append(card)
+  }
+}
+
+async function dismissAllInvites(button) {
+  if (!connection) return
+  const current = connection
+  const toDismiss = [...pendingInvites]
+  button.disabled = true
+  try {
+    for (const item of toDismiss) await window.MarmotCompanion.dismissInvite(current.client, item.rumor)
+    if (connection !== current) return
+    const dismissedIds = new Set(toDismiss.map(item => item.rumor.id))
+    pendingInvites = pendingInvites.filter(item => !dismissedIds.has(item.rumor.id))
+    const count = toDismiss.length
+    renderInvites()
+    message(`${count} invitation${count === 1 ? '' : 's'} dismissed. They will not reappear unless the group sends a new Welcome.`)
+  } catch (error) {
+    message(error?.message || String(error), true)
+    void refreshInvites()
   }
 }
 
