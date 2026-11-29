@@ -129,7 +129,7 @@ function clearReplyTarget() {
 
 function selectReplyTarget(rumor) {
   replyTarget = rumor
-  const author = rumor.pubkey === connection.pubkey ? 'your message' : `message from ${rumor.pubkey.slice(0, 12)}…`
+  const author = rumor.pubkey === connection.pubkey ? 'your message' : `message from ${window.MarmotCompanion.formatPubkey(rumor.pubkey)}`
   const attachments = window.MarmotCompanion.mediaAttachments(rumor)
   const preview = rumor.content.replace(/^nostr:nevent1[^\s\r\n]*(?:\r?\n|$)/, '').trim()
   $('replyTitle').textContent = `Replying to ${author}`
@@ -184,7 +184,7 @@ async function load() {
   $('desktopNotifications').checked = desktopNotifications
   const accountProfile = connection ? profileCache.get(connection.pubkey) : null
   renderAccountProfile(accountProfile)
-  $('accountKey').textContent = connection ? `Public key · ${connection.pubkey.slice(0, 12)}…${connection.pubkey.slice(-8)}` : 'Connect your browser account to begin'
+  $('accountKey').textContent = connection ? `Public key · ${window.MarmotCompanion.formatPubkey(connection.pubkey)}` : 'Connect your browser account to begin'
   $('connectButton').textContent = 'Connect account'
   $('connectButton').classList.toggle('hidden', Boolean(connection))
   $('connectButton').disabled = Boolean(connection || connectionAttempt)
@@ -826,7 +826,7 @@ async function renderMessages(group) {
 
 function authorPart(pubkey) {
   const profile = knownProfile(pubkey)
-  const name = pubkey === connection.pubkey ? (profile?.name || 'You') : (profile?.name || `${pubkey.slice(0, 12)}…`)
+  const name = pubkey === connection.pubkey ? (profile?.name || 'You') : (profile?.name || window.MarmotCompanion.formatPubkey(pubkey))
   return { name: 'author', signature: `${name}|${profile?.pictureDataUrl?.length || 0}`, render: wrapper => {
     const header = document.createElement('div')
     header.className = 'message-author'
@@ -1083,7 +1083,7 @@ function renderReplyContext(row, rumor, history) {
   const parent = history.find(item => item.id === replyTag[1])
   const quote = document.createElement('blockquote')
   quote.className = 'reply-quote'
-  const author = parent?.pubkey === connection.pubkey ? 'You' : parent ? `${parent.pubkey.slice(0, 12)}…` : 'Original message'
+  const author = parent?.pubkey === connection.pubkey ? 'You' : parent ? window.MarmotCompanion.formatPubkey(parent.pubkey) : 'Original message'
   const body = parent ? visibleChatContent(parent.content).trim() || window.MarmotCompanion.mediaAttachments(parent).map(item => item.filename).join(', ') || 'Message' : 'Message is not in the loaded history.'
   quote.textContent = `${author}: ${body.slice(0, 140)}`
   row.append(quote)
@@ -1187,7 +1187,7 @@ function renderPoll(row, poll, history, group) {
   viewTitle.textContent = 'View votes'
   viewVotes.append(viewTitle)
   for (const option of options) {
-    const voters = [...latestVotes.entries()].filter(([, entry]) => entry.responses.includes(option.id)).map(([pubkey]) => pubkey === connection.pubkey ? 'You' : `${pubkey.slice(0, 12)}…`)
+    const voters = [...latestVotes.entries()].filter(([, entry]) => entry.responses.includes(option.id)).map(([pubkey]) => pubkey === connection.pubkey ? 'You' : window.MarmotCompanion.formatPubkey(pubkey))
     const line = document.createElement('p')
     line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : 'No votes'}`
     viewVotes.append(line)
@@ -1522,7 +1522,7 @@ function formatBytes(size) {
 }
 
 async function removeGroupMember(group, pubkey) {
-  if (!confirm(`Remove ${pubkey.slice(0, 12)}… from “${group.name}”? They will lose access to future group messages.`)) return
+  if (!confirm(`Remove ${window.MarmotCompanion.formatPubkey(pubkey)} from “${group.name}”? They will lose access to future group messages.`)) return
   try {
     await window.MarmotCompanion.removeGroupMember(connection.client, group.id, pubkey)
     const current = await connection.client.groups.get(group.id)
@@ -1550,7 +1550,7 @@ function openAdminHandoff(group) {
   for (const pubkey of candidates) {
     const option = document.createElement('option')
     option.value = pubkey
-    option.textContent = `${pubkey.slice(0, 12)}…${admins.includes(pubkey) ? ' (current admin)' : ''}`
+    option.textContent = `${window.MarmotCompanion.formatPubkey(pubkey)}${admins.includes(pubkey) ? ' (current admin)' : ''}`
     select.append(option)
   }
   $('adminHandoffDescription').textContent = `Choose a member to retain admin access for “${group.name}”. The companion first publishes the admin change, then requests your removal.`

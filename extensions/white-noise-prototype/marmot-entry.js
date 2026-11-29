@@ -430,10 +430,21 @@ const network = {
   }
 }
 
+function formatPubkey(pubkey, { prefixLength = 12, suffixLength = 8 } = {}) {
+  let npub
+  try {
+    npub = nip19.npubEncode(pubkey)
+  } catch {
+    return `${pubkey.slice(0, prefixLength)}…`
+  }
+  return suffixLength ? `${npub.slice(0, prefixLength)}…${npub.slice(-suffixLength)}` : `${npub.slice(0, prefixLength)}…`
+}
+
 const api = {
   quickReactions: QUICK_REACTIONS,
   reactionLabel,
   summarizeReactions,
+  formatPubkey,
   createRecoveryBackup,
   restoreRecoveryBackup,
   async connect(relays, expectedPubkey, fallbackRelays = relays) {
