@@ -1256,6 +1256,13 @@ export class BrowserShell {
 
     this.window.on('resize', () => {
       layout()
+      // Linux tiling WMs (e.g. Hyprland) can deliver a single resize event whose
+      // getContentSize() hasn't committed to the new bounds yet, unlike a floating
+      // drag's continuous stream that self-corrects on the next event. Re-layout
+      // once more next tick to pick up the committed size.
+      setImmediate(() => {
+        if (!this.window.isDestroyed()) layout()
+      })
       this.scheduleSessionSave()
     })
     this.window.on('move', () => this.scheduleSessionSave())
