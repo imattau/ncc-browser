@@ -232,7 +232,7 @@ export class PasswordService {
       configured: identity.configured && provider != null,
       available: provider != null,
       unlocked: this.unlocked,
-      entryCount: this.vault ? activeEntries(this.vault).length : 0,
+      entryCount: this.vault ? activeEntries(this.vault).filter((entry) => !entry.origin.endsWith('/white-noise-recovery')).length : 0,
       pending: sync.pending,
       syncing: sync.syncing,
       lastSyncedAt: sync.lastSyncedAt,
@@ -395,6 +395,51 @@ export class PasswordService {
     return this.status()
   }
 
+  /** Narrow vault slot used only for the White Noise encrypted chat recovery pointer. */
+  async getWhiteNoiseRecovery(pubkey: string): Promise<{ key: string; manifest: string } | null> {
+    const status = this.unlocked && this.pubkey === pubkey ? this.status() : await this.unlock()
+    if (!status.unlocked || this.pubkey !== pubkey) throw new Error(status.error || 'Unlock the NCC vault for this account to restore chats.')
+    const entry = this.vault?.entries.find((item) => item.origin === `ncc://${pubkey}/white-noise-recovery`)
+    if (!entry) return null
+    return { key: entry.password, manifest: entry.notes }
+  }
+
+  async setWhiteNoiseRecovery(pubkey: string, input: { key: string; manifest: string }): Promise<void> {
+    const status = this.unlocked && this.pubkey === pubkey ? this.status() : await this.unlock()
+    if (!status.unlocked || this.pubkey !== pubkey) throw new Error(status.error || 'Unlock the NCC vault for this account to back up chats.')
+    if (typeof input.key !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(input.key) || typeof input.manifest !== 'string' || input.manifest.length > 4096) throw new Error('The White Noise recovery record is invalid or too large.')
+    let manifest: unknown
+    try { manifest = JSON.parse(input.manifest) } catch { throw new Error('The White Noise recovery manifest is invalid.') }
+    const recovery = manifest as { format?: unknown; version?: unknown; pubkey?: unknown; chunks?: unknown }
+    if (recovery?.format !== 'ncc-white-noise-recovery' || recovery.version !== 1 || recovery.pubkey !== pubkey || !Array.isArray(recovery.chunks) || recovery.chunks.length < 1 || recovery.chunks.length > 12 || recovery.chunks.some((item) => {
+      if (!item || typeof item !== 'object') return true
+      const chunk = item as { url?: unknown; hash?: unknown; size?: unknown; iv?: unknown }
+      if (typeof chunk.hash !== 'string' || !/^[a-f0-9]{64}$/.test(chunk.hash) || typeof chunk.url !== 'string') return true
+      let url: URL
+      try { url = new URL(chunk.url) } catch { return true }
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== `/${chunk.hash}` || chunk.url !== url.origin + url.pathname) return true
+      return typeof chunk.size !== 'number' || !Number.isSafeInteger(chunk.size) || chunk.size < 16 || chunk.size > 5 * 1024 * 1024 + 16 || typeof chunk.iv !== 'string' || !/^[A-Za-z0-9+/]{16}$/.test(chunk.iv)
+    })) throw new Error('The White Noise recovery manifest is invalid.')
+    const provider = this.requireProvider()
+    const origin = `ncc://${pubkey}/white-noise-recovery`
+    const existing = this.vault?.entries.find((item) => item.origin === origin)
+    const entry: PasswordEntry = {
+      id: existing?.id ?? `white-noise-${pubkey.slice(0, 32)}`,
+      origin,
+      title: 'White Noise chat recovery',
+      username: pubkey,
+      password: input.key,
+      notes: input.manifest,
+      totp: '',
+      createdAt: existing?.createdAt ?? this.now(),
+      updatedAt: this.now()
+    }
+    await this.syncEngine.ensureLatest(provider, pubkey)
+    const result = await this.syncEngine.commit(provider, pubkey, applyEntry(this.vault ?? emptyVault(), entry))
+    if (!result.ok) throw new Error(result.error || 'Could not save the White Noise recovery record to your vault.')
+    this.touch()
+  }
+
   /**
    * Recreates any agent whose `agent:` vault entry synced in from another device but
    * has no local record here — e.g. a fresh install, or recovery after reinstalling.
@@ -435,7 +480,7 @@ export class PasswordService {
   list(): PasswordSummary[] {
     if (!this.unlocked || !this.vault) return []
     this.touch()
-    return summarizeVault(this.vault)
+    return summarizeVault(this.vault).filter((entry) => !entry.origin.endsWith('/white-noise-recovery'))
   }
 
   hasWebauthnCredentials(): boolean {

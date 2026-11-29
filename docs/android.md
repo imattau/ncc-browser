@@ -53,13 +53,15 @@ Three things that are easy to trip over again:
 
 ## Local setup
 
-The project-local toolchain lives in the ignored `.android-toolchain/` directory. It
-matches the Android workflow: Temurin Java 21, Android platform 37.2, build-tools
-37.0.0, NDK 27.2.12479018, and the Rust Android targets for arm64 and x86_64. The
-Android Emulator and an API 37 x86_64 AOSP system image are included for device-free
-debugging. Android Studio is not required. A separate Google Play image is installed on
-demand to check behaviour around Play services; it is not needed for passkeys, which the
-NCC vault serves itself.
+`scripts/android-env.sh` reuses the installed Android SDK (`~/Android/Sdk` by default)
+and Java 21, or accepts `ANDROID_SDK_ROOT` and `JAVA_HOME` overrides. The SDK should
+include the Android platform, build tools, NDK 27.2.12479018, emulator, and API 37
+x86_64 AOSP system image. Writable AVD data, Gradle caches, and logs live in the ignored
+`.android-toolchain/` directory; Cargo uses the normal `~/.cargo` cache unless
+`CARGO_HOME` is set. Rust Android targets for arm64 and x86_64 are required. Android
+Studio is not required. A separate Google Play image is installed on demand to check
+behaviour around Play services; it is not needed for passkeys, which the NCC vault
+serves itself.
 
 Load the environment in each shell before building or using `adb`:
 
@@ -112,7 +114,8 @@ The emulator command stays attached while the device is running. In another shel
 install and launch a debug APK with `adb install -r <apk>` and
 `adb shell monkey -p io.github.imattau.nccbrowser.debug 1`. Android logs are available
 with `adb logcat`; stop the emulator with Ctrl-C in its terminal. Emulator data, logs,
-SDK, Gradle caches and downloads all remain under `.android-toolchain/`.
+and Gradle caches remain under `.android-toolchain/`; the SDK stays in its configured
+SDK directory and Cargo downloads stay in `CARGO_HOME`.
 
 The emulator script uses hardware acceleration when `/dev/kvm` is available and
 readable, and falls back to software CPU emulation otherwise. This machine's host

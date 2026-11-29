@@ -33,6 +33,7 @@ import { extensionPageUrl } from './protocol'
 import { publicProfileFromEvents } from './profile'
 import type { ExtensionStorage, StorageChanges } from './storage'
 import type { ContactsService } from '../contacts/service'
+import type { PasswordService } from '../passwords/service'
 
 export interface ExtensionServiceDeps {
   /** Source of signed releases. */
@@ -44,6 +45,7 @@ export interface ExtensionServiceDeps {
   identity: () => IdentityProvider | null
   relays: RelayPool
   contacts: Pick<ContactsService, 'state' | 'refresh'>
+  passwords: Pick<PasswordService, 'getWhiteNoiseRecovery' | 'setWhiteNoiseRecovery'>
   preloadPath: string
   partition: string
   backgroundIdleMs?: number
@@ -468,6 +470,20 @@ export class ExtensionService {
       case 'blossom.mediaRequest':
         this.require(manifest, 'blossom:media')
         return this.mediaRequest(manifest, args[0], sender)
+      case 'blossom.backupRequest':
+        this.require(manifest, 'blossom:backup')
+        return this.mediaRequest(manifest, args[0], sender, true)
+      case 'vault.whiteNoiseRecoveryGet':
+      case 'vault.whiteNoiseRecoverySet': {
+        this.require(manifest, 'vault:white-noise-recovery')
+        const caller = this.caller(record, sender)
+        const pubkey = await this.nostr().getPublicKey(caller)
+        if (args[0] !== pubkey) throw new Error('White Noise recovery is only available for the active NCC account.')
+        if (method.endsWith('Get')) return this.deps.passwords.getWhiteNoiseRecovery(pubkey)
+        const input = args[1]
+        if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid White Noise recovery record.')
+        return this.deps.passwords.setWhiteNoiseRecovery(pubkey, input as { key: string; manifest: string })
+      }
       case 'nostr.signEvent':
         this.require(manifest, 'nostr:sign')
         return this.nostr().signEvent(this.caller(record, sender), args[0])
@@ -712,18 +728,19 @@ export class ExtensionService {
     }
   }
 
-  private async mediaRequest(manifest: ExtensionManifest, input: unknown, sender: ExtensionSender): Promise<unknown> {
+  private async mediaRequest(manifest: ExtensionManifest, input: unknown, sender: ExtensionSender, backup = false): Promise<unknown> {
     if (!input || typeof input !== 'object') throw new Error('Invalid encrypted media request')
     const request = input as Record<string, unknown>
     const method = request.method
     if (method !== 'GET' && method !== 'PUT') throw new Error('Unsupported encrypted media method')
     if (typeof request.url !== 'string' || request.url.length > 2048) throw new Error('Invalid encrypted media URL')
     const url = new URL(request.url)
-    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash || url.port && url.port !== '443') {
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash || backup && url.search || url.port && url.port !== '443') {
       throw new Error('Only standard HTTPS Blossom URLs are allowed')
     }
     if (!matchesAny(manifest.host_permissions, `https://${url.host}/`)) throw new Error(`The extension has no permission for ${url.host}`)
     if (method === 'PUT' && url.pathname !== '/upload') throw new Error('Invalid Blossom upload path')
+    if (backup && method === 'GET' && !/^\/[a-f0-9]{64}$/.test(url.pathname)) throw new Error('Invalid recovery backup path')
 
     const inputHeaders = request.headers
     if (!inputHeaders || typeof inputHeaders !== 'object' || Array.isArray(inputHeaders)) throw new Error('Invalid encrypted media headers')
@@ -737,7 +754,7 @@ export class ExtensionService {
       }
       body = request.body
       const hash = headers.get('x-sha-256') as string
-      if (body.byteLength < 16 || body.byteLength > 26 * 1024 * 1024 || createHash('sha256').update(body).digest('hex') !== hash) {
+      if (body.byteLength < 16 || body.byteLength > (backup ? 8 : 26) * 1024 * 1024 || createHash('sha256').update(body).digest('hex') !== hash) {
         throw new Error('Encrypted media upload hash or size is invalid')
       }
       const authorization = headers.get('authorization') as string
@@ -747,7 +764,7 @@ export class ExtensionService {
         const now = Math.floor(Date.now() / 1000)
         const expiration = event.tags.find(tag => tag[0] === 'expiration')?.[1]
         const activePubkey = await this.nostr().getPublicKey(this.caller({ id: sender.extensionId, manifest }, sender))
-        if (!verifyEvent(event) || event.kind !== 24242 || event.content !== 'Upload encrypted media' ||
+        if (!verifyEvent(event) || event.kind !== 24242 || event.content !== (backup ? 'Upload White Noise recovery backup' : 'Upload encrypted media') ||
             event.pubkey !== activePubkey || event.created_at > now || event.created_at < now - 600 ||
             !expiration || !/^\d+$/.test(expiration) || Number(expiration) <= now || Number(expiration) > now + 600 ||
             JSON.stringify(event.tags) !== JSON.stringify([
@@ -778,7 +795,7 @@ export class ExtensionService {
       })
       if (response.status >= 300 && response.status < 400) throw new Error('Blossom server redirected an encrypted media request')
       const limit = response.status >= 200 && response.status < 300
-        ? (method === 'PUT' ? 16 * 1024 : 26 * 1024 * 1024)
+        ? (method === 'PUT' ? 16 * 1024 : (backup ? 8 : 26) * 1024 * 1024)
         : 1024
       const chunks: Uint8Array[] = []
       let size = 0

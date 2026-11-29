@@ -24,7 +24,8 @@ Extensions → Install package**.
 | Scripting | `executeScript` with packaged `files` |
 | UI | `action.onClicked` (and `default_popup`), `contextMenus`, `notifications.create`, `i18n.getMessage` |
 | Nostr | `ncc.nostr.getPublicKey`, `getProfile` (with `nostr:profile` permission), `signEvent`, `getRelays`, `nip04`, `nip44` |
-| Blossom | `blossom:group-image` permits encrypted group-photo transport; `blossom:media` permits bounded encrypted chat attachments. Both require listed Blossom hosts. |
+| Blossom | `blossom:group-image` permits encrypted group-photo transport; `blossom:media` permits bounded encrypted chat attachments; `blossom:backup` permits bounded encrypted recovery backup parts. All require listed Blossom hosts. |
+| NCC vault | `vault:white-noise-recovery` grants only the account-bound White Noise recovery key and manifest APIs; it does not expose other vault entries. |
 | Contacts | `contacts:read` reads the active profile’s public follow list and cached profile labels through `ncc.contacts.state()` / `refresh()` |
 
 Not supported in this version: `webRequest`, `declarativeNetRequest`, `cookies`,

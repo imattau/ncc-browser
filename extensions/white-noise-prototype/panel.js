@@ -1554,6 +1554,45 @@ $('adminHandoffForm').addEventListener('submit', async event => {
   }
 })
 
+async function backupChats() {
+  if (!connection) { $('recoveryStatus').textContent = 'Connect your account before backing up chats.'; return }
+  const button = $('backupChatsButton')
+  button.disabled = true
+  $('recoveryStatus').textContent = 'Encrypting chats and saving the backup to your vault…'
+  try {
+    const result = await window.MarmotCompanion.createRecoveryBackup(connection.pubkey, connection.blossomServers || ['https://blossom.ditto.pub', 'https://blossom.primal.net'])
+    $('recoveryStatus').textContent = `Backup saved to your NCC vault · ${new Date(result.createdAt).toLocaleString()}`
+    message('Encrypted chat backup saved to your NCC vault.')
+  } catch (error) {
+    $('recoveryStatus').textContent = error?.message || String(error)
+    message($('recoveryStatus').textContent, true)
+  } finally { button.disabled = false }
+}
+
+async function restoreChats() {
+  if (!connection) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
+  const confirmed = window.confirm('Restore chats from your NCC vault? This replaces chat data on this install. Retire the old install and do not use both copies, or your chat state may split.')
+  if (!confirmed) return
+  const button = $('restoreChatsButton')
+  button.disabled = true
+  const pubkey = connection.pubkey
+  $('recoveryStatus').textContent = 'Checking your vault and downloading the encrypted backup…'
+  await disconnectCurrentAccount()
+  try {
+    const result = await window.MarmotCompanion.restoreRecoveryBackup(pubkey)
+    $('recoveryStatus').textContent = `Chats restored from backup · ${new Date(result.createdAt).toLocaleString()}`
+    message('Chats restored. Reconnecting to relays…')
+  } catch (error) {
+    $('recoveryStatus').textContent = error?.message || String(error)
+    message($('recoveryStatus').textContent, true)
+  } finally {
+    button.disabled = false
+    await connect()
+  }
+}
+
+$('backupChatsButton').addEventListener('click', () => { void backupChats() })
+$('restoreChatsButton').addEventListener('click', () => { void restoreChats() })
 $('settingsButton').addEventListener('click', showSettings)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {

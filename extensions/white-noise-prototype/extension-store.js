@@ -114,6 +114,22 @@ export class IndexedDbStorageArea {
     return keys.map((key, index) => [key, values[index]])
   }
 
+  async replaceEntries(prefix, entries) {
+    if (!prefix || !Array.isArray(entries)) throw new Error('Invalid Marmot recovery snapshot.')
+    if (entries.some(entry => !Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || !entry[0].startsWith(prefix))) {
+      throw new Error('Recovery snapshot contains a record for another account.')
+    }
+    const db = await this.databasePromise
+    const tx = db.transaction(OBJECT_STORE_NAME, 'readwrite')
+    const done = transactionDone(tx)
+    const store = tx.objectStore(OBJECT_STORE_NAME)
+    const range = globalThis.IDBKeyRange.bound(prefix, `${prefix}\uffff`)
+    const keys = await requestResult(store.getAllKeys(range))
+    for (const key of keys) store.delete(key)
+    for (const [key, value] of entries) store.put(value, key)
+    await done
+  }
+
   async close() {
     const db = await this.databasePromise
     db.close()

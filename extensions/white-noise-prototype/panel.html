@@ -131,6 +131,15 @@
           <div class="field-hint">Use Legacy only when inviting someone on an older White Noise version.</div>
         </div>
       </section>
+      <section class="settings-group" aria-labelledby="recoverySettingsTitle">
+        <h2 id="recoverySettingsTitle">Chat recovery</h2>
+        <div class="settings-card">
+          <div class="settings-row"><span class="settings-icon" aria-hidden="true">↥</span><div class="settings-copy"><strong>Keep a private backup</strong><small>Encrypted chat keys and history are saved to your NCC vault, with encrypted backup data on Blossom. Use this after reinstalling or restoring NCC.</small></div></div>
+          <button id="backupChatsButton" class="secondary settings-action">Back up chats</button>
+          <button id="restoreChatsButton" class="secondary settings-action">Restore chats</button>
+          <div id="recoveryStatus" class="field-hint" role="status">Connect your account to back up or restore chats.</div>
+        </div>
+      </section>
       <section class="settings-group" aria-labelledby="notificationSettingsTitle">
         <h2 id="notificationSettingsTitle">Notifications</h2>
         <div class="settings-card">

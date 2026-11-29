@@ -533,7 +533,8 @@ class MainActivity : TauriActivity() {
 
     val direction = if (barAtBottom) 1f else -1f
     if (hidden) {
-      val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+      val startFraction = (chromeView.translationY / (direction * barHeight)).coerceIn(0f, 1f)
+      val animator = ValueAnimator.ofFloat(startFraction, 1f).apply {
         duration = 180
         addUpdateListener { chromeView.translationY = direction * barHeight * (it.animatedValue as Float) }
         addListener(object : AnimatorListenerAdapter() {
@@ -554,8 +555,11 @@ class MainActivity : TauriActivity() {
       params.height = targetHeight
       chromeView.layoutParams = params
       chromeView.requestLayout()
-      chromeView.translationY = direction * barHeight
-      val animator = ValueAnimator.ofFloat(1f, 0f).apply {
+      // Start from wherever the toolbar already is (a hide animation may have been
+      // cancelled mid-flight) instead of snapping it fully off-screen first, which
+      // produced a visible jump every time scroll direction flipped mid-gesture.
+      val startFraction = (chromeView.translationY / (direction * barHeight)).coerceIn(0f, 1f)
+      val animator = ValueAnimator.ofFloat(startFraction, 0f).apply {
         duration = 180
         addUpdateListener { chromeView.translationY = direction * barHeight * (it.animatedValue as Float) }
         addListener(object : AnimatorListenerAdapter() {

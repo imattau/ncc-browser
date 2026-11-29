@@ -23,6 +23,8 @@ export interface NccManifest {
     | 'nostr:nip44'
     | 'blossom:group-image'
     | 'blossom:media'
+    | 'blossom:backup'
+    | 'vault:white-noise-recovery'
     | 'contacts:read'
     | (string & {})
   >

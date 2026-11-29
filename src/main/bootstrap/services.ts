@@ -255,6 +255,7 @@ export function createServices(
     identity: () => identity.provider(),
     relays: foundation.relayPool,
     contacts: foundation.contacts,
+    passwords: passwordService,
     store: new ExtensionStore({
       relays: foundation.relayPool,
       userRelays: () => foundation.config.getRelays(),

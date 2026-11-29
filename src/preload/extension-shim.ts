@@ -231,7 +231,13 @@ export const EXTENSION_SHIM = String.raw`
 
   var blossom = {
     groupImageRequest: function (request) { return bridge.invoke('blossom.groupImageRequest', [request]) },
-    mediaRequest: function (request) { return bridge.invoke('blossom.mediaRequest', [request]) }
+    mediaRequest: function (request) { return bridge.invoke('blossom.mediaRequest', [request]) },
+    backupRequest: function (request) { return bridge.invoke('blossom.backupRequest', [request]) }
+  }
+
+  var vault = {
+    getWhiteNoiseRecovery: function (pubkey) { return bridge.invoke('vault.whiteNoiseRecoveryGet', [pubkey]) },
+    setWhiteNoiseRecovery: function (pubkey, record) { return bridge.invoke('vault.whiteNoiseRecoverySet', [pubkey, record]) }
   }
 
   var contacts = {
@@ -243,6 +249,7 @@ export const EXTENSION_SHIM = String.raw`
     version: 1,
     nostr: nostr,
     blossom: blossom,
+    vault: vault,
     contacts: contacts,
     runtime: {
       getURL: runtime.getURL,
