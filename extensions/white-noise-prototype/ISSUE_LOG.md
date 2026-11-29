@@ -26,22 +26,28 @@ Use this file to record issues reported during prototype work. Move entries to
 
 ### Chat recovery backup and restore
 
-- **Status:** Implemented and packaged as White Noise Companion 0.1.8; live
-  backup/restore behavior check remains pending.
+- **Status:** Implemented in White Noise Companion 0.1.9; backup/restore was
+  round-trip checked in an isolated development profile.
 - **Change:** Added one-click **Back up chats** and **Restore chats** actions.
   The companion snapshots only the connected account's Marmot records,
   compresses and encrypts them with AES-GCM, uploads bounded encrypted parts to
   approved Blossom servers, and stores the decryption key and part index in a
   narrow account-bound NCC vault record. Restore validates every part and the
   account before replacing that account's local records, then reconnects.
-- **Safety and limits:** Restore explains that it replaces local chat data and
-  the previous install should be retired to avoid split state. This is cold
-  recovery, not live multi-device synchronization. Archives are limited to
-  60 MB, transferred in at most twelve 5 MB parts, and decrypted media cache is
-  not copied. Backup details stay out of the password manager's entry list.
-- **Build check:** Companion packaging, host typecheck, and `git diff --check`
-  passed. No live vault/Blossom transfer was exercised in this implementation
-  pass.
+- **Safety and limits:** Restore uses an in-panel acknowledgement that the
+  previous install has been retired before replacing local chat data. This is
+  cold recovery, not live multi-device synchronization. Archives are limited
+  to 60 MB, transferred in at most twelve 5 MB parts, and decrypted media cache
+  is not copied. Backup details stay out of the password manager's entry list.
+- **Packaging fix:** The packaging script now builds the companion bundle before
+  copying it into the package. Previously it could package a stale bundle that
+  omitted the recovery APIs even though the source contained them.
+- **Check:** The isolated dev profile successfully saved a backup to the
+  configured Blossom server and restored it from the NCC vault. This profile
+  had no joined group chats, so the round trip verified account Marmot records
+  and the recovery pipeline, not populated chat history. The in-panel restore
+  acknowledgement was also opened and inspected. Companion packaging and host
+  typecheck passed.
 
 ### Group creation adds an unexpected note-to-self message
 

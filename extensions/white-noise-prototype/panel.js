@@ -1598,8 +1598,6 @@ async function backupChats() {
 
 async function restoreChats() {
   if (!connection) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
-  const confirmed = window.confirm('Restore chats from your NCC vault? This replaces chat data on this install. Retire the old install and do not use both copies, or your chat state may split.')
-  if (!confirmed) return
   const button = $('restoreChatsButton')
   button.disabled = true
   const pubkey = connection.pubkey
@@ -1619,7 +1617,22 @@ async function restoreChats() {
 }
 
 $('backupChatsButton').addEventListener('click', () => { void backupChats() })
-$('restoreChatsButton').addEventListener('click', () => { void restoreChats() })
+$('restoreChatsButton').addEventListener('click', () => {
+  if (!connection) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
+  $('restoreOldInstallRetired').checked = false
+  $('confirmRestoreChats').disabled = true
+  $('restoreChatsDialog').classList.remove('hidden')
+  $('restoreOldInstallRetired').focus()
+})
+$('restoreOldInstallRetired').addEventListener('change', event => {
+  $('confirmRestoreChats').disabled = !event.currentTarget.checked
+})
+$('cancelRestoreChats').addEventListener('click', () => $('restoreChatsDialog').classList.add('hidden'))
+$('confirmRestoreChats').addEventListener('click', () => {
+  if ($('confirmRestoreChats').disabled) return
+  $('restoreChatsDialog').classList.add('hidden')
+  void restoreChats()
+})
 $('settingsButton').addEventListener('click', showSettings)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {

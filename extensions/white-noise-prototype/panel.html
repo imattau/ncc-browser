@@ -156,6 +156,14 @@
       </section>
       <button id="saveButton" class="primary full settings-save">Save settings</button>
     </section>
+    <div id="restoreChatsDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restoreChatsTitle" aria-describedby="restoreChatsDescription">
+      <section class="modal-card restore-confirm-card">
+        <h2 id="restoreChatsTitle">Restore chats from your vault?</h2>
+        <p id="restoreChatsDescription">Restoring replaces this install’s local chat data. Retire the previous install and don’t use both copies, or your chat state may split.</p>
+        <label class="restore-acknowledgement"><input id="restoreOldInstallRetired" type="checkbox"><span>I’ve retired the previous install and will use this copy.</span></label>
+        <div class="invite-actions"><button id="cancelRestoreChats" class="secondary" type="button">Cancel</button><button id="confirmRestoreChats" class="primary" type="button" disabled>Restore chats</button></div>
+      </section>
+    </div>
     <div id="adminHandoffDialog" class="modal-backdrop hidden">
       <form id="adminHandoffForm" class="modal-card">
         <h2>Transfer admin and leave</h2>

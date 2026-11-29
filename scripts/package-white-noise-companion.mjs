@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
+import { runNpm } from './npm-runner.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const source = join(root, 'extensions/white-noise-prototype')
@@ -13,6 +14,7 @@ const runtimeFiles = ['manifest.json', 'icon.svg', 'panel.css', 'panel.html', 'p
 const cli = join(root, 'packages/extension-sdk/bin/ncc-ext.mjs')
 
 try {
+  runNpm(source, ['run', 'build'])
   for (const file of runtimeFiles) cpSync(join(source, file), join(stage, file))
   mkdirSync(dirname(output), { recursive: true })
   execFileSync(process.execPath, [cli, 'validate', stage], { cwd: root, stdio: 'inherit' })
