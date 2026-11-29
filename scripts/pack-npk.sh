@@ -46,14 +46,16 @@ done
 # {{prefix}} is filled in by npack with the install location (listed in templates.txt).
 # Icon names are resolved by the theme (hicolor) into the sizes installed above;
 # both GTK/GNOME and COSMIC fall back to the closest size, so 256px alone would
-# work, and no icon-cache refresh is needed. Quote Exec because the user prefix
-# is under $HOME, which may contain spaces.
+# work, and no icon-cache refresh is needed. Exec is left unquoted: xdg-utils'
+# desktop_file_to_binary (used by xdg-settings, and omarchy-cmd-default-browser's
+# own installed() check) takes the first whitespace-separated token literally,
+# quotes included, so a quoted path fails command -v and is reported as missing.
 cat > "$SRC/share/applications/$APP_ID.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Nostr Navigator
 Comment=Browse Nostr identity services without DNS
-Exec="{{prefix}}/bin/$NAME" %U
+Exec={{prefix}}/bin/$NAME %U
 TryExec={{prefix}}/bin/$NAME
 Icon=$NAME
 Terminal=false
