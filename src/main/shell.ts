@@ -1098,6 +1098,7 @@ export class BrowserShell {
       programmatic: false,
       loading: false,
       favicon: null,
+      navEpoch: 0,
       audible: false,
       muted: false
     }

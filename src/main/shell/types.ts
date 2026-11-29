@@ -22,6 +22,9 @@ export interface Tab {
   programmatic: boolean
   loading: boolean
   favicon: string | null
+  /** Bumped on each main-frame navigation, so a late favicon fetch from the
+   *  page being left can tell it no longer applies and skip updating `favicon`. */
+  navEpoch: number
   audible: boolean
   muted: boolean
 }

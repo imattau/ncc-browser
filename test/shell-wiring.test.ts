@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { wireTab } from '../src/main/shell/wiring'
 import type { ShellInternals } from '../src/main/shell/internals'
 import type { Tab } from '../src/main/shell/types'
+import { fetchFavicon } from '../src/main/favicon'
+
+vi.mock('../src/main/favicon', () => ({ fetchFavicon: vi.fn() }))
 
 function fakeContents() {
   const emitter = new EventEmitter()
@@ -36,6 +39,7 @@ function fakeTab(contents: ReturnType<typeof fakeContents>): Tab {
     programmatic: false,
     loading: false,
     favicon: null,
+    navEpoch: 0,
     audible: false,
     muted: false
   }
@@ -43,7 +47,7 @@ function fakeTab(contents: ReturnType<typeof fakeContents>): Tab {
 
 function fakeInternals(tabs: Tab[]): ShellInternals {
   return {
-    deps: { httpPolicies: {} } as ShellInternals['deps'],
+    deps: { httpPolicies: {}, torGuard: { set: vi.fn() } } as unknown as ShellInternals['deps'],
     syncState: vi.fn(),
     scheduleSessionSave: vi.fn(),
     activateTab: vi.fn(),
@@ -84,5 +88,39 @@ describe('wireTab', () => {
     contents.emit('destroyed')
 
     expect(internals.closeTab).not.toHaveBeenCalled()
+  })
+
+  it('clears the favicon when a new main-frame navigation starts', () => {
+    const contents = fakeContents()
+    const tab = fakeTab(contents)
+    tab.favicon = 'data:image/png;base64,old'
+    const internals = fakeInternals([tab])
+
+    wireTab(internals, tab)
+    contents.emit('did-start-navigation', {}, 'https://example.com/', false, true)
+
+    expect(tab.favicon).toBeNull()
+  })
+
+  it('does not let a favicon fetch from the previous page overwrite a later navigation', async () => {
+    const contents = fakeContents()
+    const tab = fakeTab(contents)
+    const internals = fakeInternals([tab])
+    let resolveFetch: (value: string) => void = () => {}
+    vi.mocked(fetchFavicon).mockReturnValue(
+      new Promise((resolve) => {
+        resolveFetch = resolve
+      })
+    )
+
+    wireTab(internals, tab)
+    contents.emit('page-favicon-updated', {}, ['https://example.com/old-favicon.ico'])
+    // The user navigates away before the old page's favicon fetch resolves.
+    contents.emit('did-start-navigation', {}, 'https://other.example/', false, true)
+    resolveFetch('data:image/png;base64,stale')
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(tab.favicon).toBeNull()
   })
 })

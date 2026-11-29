@@ -37,6 +37,8 @@ export function wireTab(internals: ShellInternals, tab: Tab): void {
     if (!isMainFrame) return
     tab.failure = null
     tab.security = null
+    tab.favicon = null
+    tab.navEpoch++
     const onion = tab.kind === 'tor' || isOnionPageUrl(url)
     tab.tor = { onionAvailable: false, active: onion }
     if (tab.kind !== 'tor') internals.deps.torGuard.set(contents.id, onion)
@@ -85,8 +87,10 @@ export function wireTab(internals: ShellInternals, tab: Tab): void {
     // Tor-page allowlist here as well; a clearnet favicon would leak the IP.
     if (tab.tor.active && !isAllowedTorUrl(candidate)) return
     const referer = contents.getURL()
+    const epoch = tab.navEpoch
     void fetchFavicon(contents.session, candidate, referer).then((dataUrl) => {
-      if (!dataUrl || tab.favicon === dataUrl || !internals.hasTab(tab)) return
+      if (!dataUrl || tab.favicon === dataUrl || tab.navEpoch !== epoch) return
+      if (!internals.hasTab(tab)) return
       tab.favicon = dataUrl
       internals.syncState()
     })
