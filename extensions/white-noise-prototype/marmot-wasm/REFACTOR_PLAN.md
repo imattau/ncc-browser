@@ -1,0 +1,329 @@
+# Refactor plan: White Noise companion onto the Rust/wasm MDK
+
+**Goal:** replace `@internet-privacy/marmot-ts` (the TypeScript library the
+companion/extension uses today) with bindings to the same Rust MDK stack the
+mobile apps bind via `MarmotKit` (UniFFI), so the extension shares the
+mobile apps' actual protocol implementation rather than a separate
+JavaScript reimplementation of it.
+
+**Status at time of writing:** `marmot-wasm/` exists and proves the
+foundations — a complete `StorageProvider`, a real `cgka-engine` `Engine`
+that can create an MLS group, running inside this project's real Vite
+bundle. `marmot-entry.js` is untouched; `marmot-ts` is still what ships.
+Everything below is what's left, organized as phases with explicit
+go/no-go decision points, not a schedule with dates.
+
+---
+
+## 0. The decision this plan can't make for you
+
+**Mobile does not bind `cgka-engine` directly. It binds higher.**
+
+`MarmotKit` (the UniFFI bindings Android/iOS actually use) wraps
+`marmot-app`, which composes `marmot-session` (account-device runtime:
+publish, routing, KeyPackages), `marmot-account` (account homes, signing
+keys, secret storage), `nostr-directory` (KeyPackage/profile lookups), and
+`cgka-engine` underneath all of it. `marmot-wasm` today binds
+`cgka-engine` directly and hand-rolls a `TransportPeeler` +
+`AccountIdentityProofSigner` around it (see `engine_session.rs`).
+
+That gap is the single biggest strategic choice in this whole plan:
+
+- **Option A — bind `marmot-app` (or `marmot-session`), not `cgka-engine`.**
+  This is actual mobile parity: the extension would run the *same* account
+  runtime code mobile runs, not a second hand-assembled one. It very
+  likely eliminates most of what Phases 2–4 below would otherwise have to
+  build by hand (transport wiring, identity/signing integration, KeyPackage
+  publication, welcome handling) — `marmot-session`/`marmot-app` already do
+  this for mobile. The risk is `marmot-app`'s own wasm32-readiness is
+  unproven; nothing in this session's work has touched it, and it's a much
+  larger dependency graph (native file/socket/relay crates) than the three
+  crates (`cgka-traits`, `cgka-engine`, `transport-nostr-peeler`) upstream's
+  own `wasm-check` gate verifies.
+- **Option B — keep binding `cgka-engine` directly and build the
+  session/transport/identity layer ourselves in this crate**, as
+  `engine_session.rs` has started doing. This is more browser-native (full
+  control over what gets wasm-compiled) but means re-deriving, in Rust, a
+  second implementation of logic mobile already has in
+  `marmot-session`/`marmot-account` — exactly the kind of drift this
+  refactor exists to eliminate. It is *not* "like for like with mobile" in
+  any meaningful sense; it's "built on the same bottom layer as mobile."
+
+**Recommendation:** spend the first week of Phase 1 finding out whether
+`marmot-app` (or at minimum `marmot-session` + `marmot-account`) compiles
+for `wasm32-unknown-unknown` at all, the same way this session proved
+`cgka-engine` does. If yes, switch this crate to bind that layer instead —
+it's less total work, not more, despite looking like a detour. If no (or
+not within reach), proceed with Option B deliberately, with this tradeoff
+written down so nobody rediscovers it mid-project.
+
+Everything below assumes **Option A succeeds**, since it changes less
+total work; Option B's version of each phase is noted inline where it
+differs materially.
+
+---
+
+## 1. Current state (what exists, what doesn't)
+
+### What `marmot-wasm` has today
+- `WasmStubStorage`: a complete `impl StorageProvider` for `cgka-engine` —
+  every required sub-trait and all four optional accessors
+  (`MaintenanceStorage`, `PrivateKeyPackageStorage`, `RosterTagKeyStorage`,
+  `SiblingAddStorage`). Backed by an in-memory cache with a best-effort
+  async IndexedDB mirror, write-through and now read-back (`hydrate`) for
+  every store except two deliberately-unmirrored ones holding private key
+  material (`account_device_history_keys`, `key_package_bundles` — see
+  their field docs in `lib.rs`).
+- A real `cgka_engine::engine::Engine<WasmStubStorage>`, built via
+  `transport-nostr-peeler`'s `NostrMlsPeeler` and a throwaway
+  `EphemeralIdentityProofSigner`. Proven to create a real MLS group, both
+  natively (`cargo test`) and through the compiled wasm running in Node.
+- A standalone Vite bundle target (`vite.config.marmot-wasm-smoketest.mjs`)
+  proving the wasm output loads and runs in this project's real bundler.
+
+### What it doesn't have
+- No real transport (relay I/O) — `NostrMlsPeeler` only *peels* already-received
+  messages; `transport-nostr`/`transport-nostr-adapter` (the crates that
+  actually hold WebSocket connections to relays) are not vendored.
+- No real identity — `EphemeralIdentityProofSigner` generates and discards a
+  keypair every time. Nothing connects this to the account's actual Nostr
+  identity (the browser extension's own key management).
+- Only one `CgkaEngine` operation is exposed end to end (`create_group`).
+  `ingest`, `drain_events`, welcome acceptance, leave, disband, and
+  everything else the trait offers is untouched.
+- No encryption at rest. Mobile's storage (`storage-sqlite`) is
+  SQLCipher-backed; this crate's IndexedDB mirror is plain per-origin
+  browser storage. Two stores are excluded from mirroring specifically
+  because of this (see above) — that's a workaround, not a fix.
+- Packaging: the wasm binary is ~6.7MB and gets embedded as base64 text to
+  fit the extension's current single-JS-file bundle model. At that size
+  this is a blocker, not a minor inefficiency — see §5.
+- Zero coverage inside an actual browser. Every verification so far is
+  `cargo test` (native) or the compiled wasm executed in Node. IndexedDB
+  calls have never run against a real `indexedDB`.
+- `marmot-ts`'s actual application-facing surface (see the inventory below)
+  has no equivalent at any layer touched so far.
+
+### What `marmot-entry.js` actually uses from `marmot-ts` (the real surface area)
+
+873 lines, ~25 named imports across four subpaths. Grouping by what each
+does, since the replacement plan is organized around these groups, not the
+import list itself:
+
+| Group | Imports | What it's for |
+|---|---|---|
+| Session/account | `MarmotClient` | The whole client object — account identity, group lifecycle, send/receive. This is what Option A's `marmot-app`/`marmot-session` binding would replace most directly. |
+| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Durable per-group message history, backed by a pluggable KV store. No Rust/MDK equivalent found in this session's research. |
+| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage`, `encryptedMediaBlossomDefaultV2`, `getMediaAttachmentOutcomes`, `getMediaAttachments` | Blossom-hosted encrypted media attachments. `encrypted-media.md` is a real protocol feature (current v2); no Rust/MDK equivalent found. |
+| Invites/proposals | `createInviteIntent`, `Proposals` | JS-shaped helpers over MLS proposals/invites. `cgka-engine`'s equivalents are lower-level (`CreateGroupRequest`, raw proposal types) and not JS-ergonomic by design. |
+| Application messages | `createApplicationMessageIntent`, `createChatRumor`, `deserializeApplicationData` | Encoding/decoding the actual chat-message payloads carried inside MLS application messages. |
+| Transport/relay | `createInboxRelayListEvent`, `getInboxRelays` | NIP-65-style relay-list bookkeeping for account inboxes. Likely covered by `nostr-directory` if Option A is taken. |
+| Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
+
+The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,
+`existing-group-invites.js`, `message-reactions.js`, `key-package-selection.js`,
+`extension-store.js`, etc.) are **not** `marmot-ts` — they're this
+extension's own orchestration code on top of it, and mostly should survive
+a storage/engine swap underneath them with limited changes, *provided* the
+new binding's data shapes (groups, messages, KeyPackages) are translated to
+match what these modules currently expect from `marmot-ts`'s types. That
+translation layer is real work (§4) but is more tractable than rewriting
+these modules themselves.
+
+---
+
+## 2. Phased plan
+
+### Phase 0 — Option A/B decision (≈1 week)
+Covered in §0. Deliverable: a written answer (even a two-paragraph one) on
+whether `marmot-app`/`marmot-session` compiles for `wasm32-unknown-unknown`,
+and which option this plan proceeds under. Everything after this phase is
+sequenced differently depending on the answer; don't skip writing it down.
+
+### Phase 1 — Real identity and signing
+Replace `EphemeralIdentityProofSigner` with a signer backed by the
+extension's actual account key management (`account-bound-signer.js`
+already exists for this purpose against `marmot-ts` — its wasm-side
+counterpart is what this phase builds). Concretely:
+- An `AccountIdentityProofSigner` (or, under Option A, whatever
+  `marmot-account`/`marmot-session` expects for its signing callback) that
+  calls back into JS to sign with the account's real Nostr key, rather than
+  holding a Rust-side secret.
+- Decide where the account's actual secret key lives: if it's a NIP-07-style
+  external signer, the Rust side never sees it and only gets asked to sign
+  specific digests (closer to how `bindSignerToAccount` already works for
+  `marmot-ts`); if it's extension-managed, decide whether it's exposed to
+  the wasm boundary at all, or kept JS-side with all signing done via a
+  callback.
+- This phase blocks everything after it: every real engine operation
+  (`create_group` included) already calls into the signer during
+  `EngineBuilder::build()`, so "fake it for now" stops being viable the
+  moment any multi-user flow needs a verifiable identity.
+
+### Phase 2 — Real transport
+Wire actual relay I/O. Under Option A, this is largely `marmot-session`'s
+job already; under Option B, vendor `transport-nostr`/`transport-nostr-adapter`
+and confirm they compile for wasm32 (unlike `cgka-engine`/`cgka-traits`/
+`transport-nostr-peeler`, these were **not** part of upstream's own
+`wasm-check` gate — treat their wasm32-readiness as unverified until proven,
+the same way this session had to prove `cgka-engine`'s). The adapter crate's
+README describes it as "Relay I/O behind an injectable client" — the
+injection point is likely where this extension's existing relay machinery
+(`relay-wait.js`, `relay-live.js`) plugs in, via the browser's native
+`WebSocket`, not a ported socket stack.
+
+### Phase 3 — Engine surface: beyond `create_group`
+Expose the rest of `CgkaEngine` needed for a working chat: `ingest`,
+`drain_events`, accepting welcomes, leaving/disbanding, and whatever
+`marmot-session` needs if Option A. Each addition should get the same
+treatment `create_group` got — a native test proving the operation works
+against `WasmStubStorage`, then a wasm-bindgen method, then a Node or
+browser smoke-test call. Don't batch these; the ordering/sequencing bugs
+found in storage hydration this session (message/fanout arrival order) are
+exactly the class of bug that a real `ingest` path will surface, and they're
+much cheaper to isolate one operation at a time.
+
+### Phase 4 — Data-shape translation layer
+Build the mapping between the new binding's types (`Group`, `MessageRecord`,
+KeyPackages, etc., or `marmot-app`'s equivalents under Option A) and what
+the companion's existing JS modules (`direct-chat.js`, `group-watch.js`,
+`message-reactions.js`, `existing-group-invites.js`, ...) currently expect
+from `marmot-ts`. This is where `GroupRumorHistory`'s absence has to be
+resolved: either reimplement an equivalent on top of whatever message
+storage/listing the new binding exposes, or determine the companion's chat
+history should move to the browser side (IndexedDB queries over mirrored
+message rows) rather than wherever `marmot-ts` currently keeps it region.
+Media (Blossom transport) and invite/proposal helpers need the same
+treatment — there is no Rust/MDK equivalent to call into; these likely stay
+as this extension's own code, now built against the new engine's lower-level
+primitives instead of `marmot-ts`'s.
+
+### Phase 5 — Packaging
+The wasm binary cannot keep being base64-embedded in `marmot-entry.js`'s
+bundle at ~6.7MB (see §5 for the numbers and why). This phase:
+- Ships the `.wasm` as its own file, loaded via `fetch`/`WebAssembly.instantiate`
+  rather than inlined.
+- Updates the browser extension's manifest: a separate `.wasm` file needs a
+  `web_accessible_resources` entry (or to be bundled directly into the
+  extension package, not fetched cross-origin) and the extension's CSP needs
+  `'wasm-unsafe-eval'` (MV3) or equivalent — check this explicitly; a silent
+  CSP rejection of wasm instantiation is a realistic failure mode that won't
+  show up until loaded as a real extension, not in a Vite dev build.
+- Turns `wasm-opt` back on (`Cargo.toml` currently disables it — see
+  `marmot-wasm/README.md`) for a real build; it was disabled in this session
+  only because the sandbox couldn't reach the binaryen download host.
+- Adds a `wasm-pack build` step to `scripts/package-white-noise-companion.mjs`
+  (or an equivalent new script), and to CI: a Rust toolchain, the
+  `wasm32-unknown-unknown` target, and `wasm-pack` all need to be available
+  wherever this extension gets built, which today's pipeline doesn't assume.
+
+### Phase 6 — Real-browser verification
+Everything in this session was verified either natively (`cargo test`) or
+via the compiled wasm executed in Node — never inside an actual browser.
+Before this ships in any form:
+- Run the `wasm-bindgen-test` suite (scaffolded once already this session,
+  then abandoned specifically because of a chromedriver/Chromium version
+  mismatch in the sandbox — that blocker doesn't exist in a normal dev
+  machine or CI runner with a matched chromedriver) against a real
+  Chromium/Firefox.
+- Exercise `hydrate()`/the IndexedDB mirror against a real `indexedDB` —
+  every test so far either skips it (Node has no `window`) or asserts
+  against hand-built row data, never a real round trip through a real
+  browser's storage engine.
+- Load the extension unpacked in a real browser and exercise the actual UI
+  flows this refactor touches (not just call wasm methods from a console).
+
+### Phase 7 — Cutover
+Only once Phases 1–6 are solid for at least the single-device, single-group
+case: start replacing `marmot-ts` imports in `marmot-entry.js` one group
+(from the table in §1) at a time, behind a flag if the companion's packaging
+allows it, with the two implementations runnable side by side for a
+transition window rather than a single flag-day swap. Multi-device/account-
+devices support (the bug that originally motivated looking at this at all)
+should be treated as **out of scope for the cutover itself** — it's still
+draft upstream (`device-pairing.md`, `device-group.md`) regardless of which
+engine layer this extension binds, and chasing it here would conflate two
+different, independently risky pieces of work.
+
+---
+
+## 3. Cross-cutting: encryption at rest
+
+Mobile's storage is SQLCipher — encrypted at rest by construction. This
+crate's IndexedDB mirror is not, which is why `account_device_history_keys`
+and `key_package_bundles` are excluded from it today rather than fixed.
+That exclusion doesn't scale to "like for like with mobile": a real
+integration needs a real answer, likely one of:
+- Encrypt the IndexedDB-mirrored bytes with a key derived from something
+  the browser can't read back out as plaintext (the account's own key
+  material, which is circular — needs its own answer) or an OS-level
+  secret store the browser exposes (e.g., WebAuthn-backed, or the
+  browser extension platform's own secure storage if one exists for this
+  browser).
+- Or decide the threat model doesn't require it for a browser extension
+  (different from a mobile OS sandbox) and document that explicitly as a
+  considered trade-off, not a silent gap.
+
+This needs a decision before Phase 1 ships anything a real account depends
+on, not deferred to "later."
+
+---
+
+## 4. Cross-cutting: testing strategy
+
+- **Native (`cargo test`):** keep using this as the primary correctness
+  net for storage/engine logic — it's fast, and this session's bugs
+  (hydration ordering, the `Box::leak` growth, the `RosterTagKeyStorage`
+  prune/renew edge cases) were all caught here, not in a browser.
+- **Node-executed wasm:** useful for proving the compiled artifact loads
+  and runs without a browser's DOM, and for catching anything that only
+  breaks post-compilation (link errors, ABI mismatches) — keep the
+  `vite.config.marmot-wasm-smoketest.mjs` pattern, but treat it as a
+  compile/link smoke test, not a substitute for real-browser testing.
+- **Real browser (`wasm-bindgen-test`):** the missing tier. Needs a
+  chromedriver that actually matches whatever Chromium/Electron build runs
+  it — this session's attempt died on exactly that version mismatch.
+  Resolve this once, in CI, rather than per-session.
+- **Extension-loaded manual testing:** for CSP/manifest/packaging issues
+  that only surface when the extension is actually loaded by a browser
+  from its packaged form, not a dev server.
+
+---
+
+## 5. Why packaging is a real blocker, with numbers
+
+| Milestone | wasm size | bundle size (gzip) |
+|---|---|---|
+| Storage-only (`GroupStorage`+`MessageStorage`) | ~330KB | ~460KB (~155KB gzip) |
+| Full `StorageProvider` (all required + optional traits) | ~1.1MB | ~1.4MB (~380KB gzip) |
+| + real `cgka-engine` (OpenMLS ratchet tree, HPKE, ciphersuites) | ~6.7MB | ~9MB (~3.4MB gzip) |
+
+The jump from storage-only to a real engine is structural, not
+accidental: creating an MLS group needs the actual cryptographic machinery,
+which is a large, fixed cost that doesn't shrink with more careful Rust —
+`wasm-opt` (currently disabled in this sandbox) will help somewhat, but
+won't change this by an order of magnitude. Any plan that keeps assuming
+"one more optimization pass and this fits in the existing single-file
+bundle" is not going to get there; Phase 5 is not optional polish.
+
+---
+
+## 6. Open questions this plan deliberately leaves open
+
+- Does `marmot-app`/`marmot-session` actually compile for wasm32? (Phase 0
+  — this gates almost everything else's shape.)
+- Where does the account's real signing key live relative to the wasm
+  boundary, and does the browser extension's existing key-management code
+  need to change to support being called from Rust instead of only from
+  JS? (Phase 1.)
+- Is encryption-at-rest for the browser's IndexedDB mirror a hard
+  requirement, or an accepted gap for this platform? (§3 — needs a
+  decision-maker, not an engineering default.)
+- Does this browser's extension platform allow a `'wasm-unsafe-eval'`-class
+  CSP relaxation at all, and does the review process for that browser's
+  extension store treat a 6-7MB wasm binary differently from the current
+  all-JS bundle? (Phase 5 — worth checking before architecting around it.)
+- Multi-device/account-devices: tracked as explicitly out of scope for this
+  refactor's cutover (§2, Phase 7), but worth a standing decision that it
+  stays out of scope rather than silently expanding this plan's surface
+  later.
