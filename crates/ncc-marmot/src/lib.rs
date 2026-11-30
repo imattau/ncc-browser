@@ -425,6 +425,20 @@ impl MarmotHost {
                     .await?;
                 self.runtime.chat_list_row(account_ref, group_id_hex)?
             }
+            "accept_invite" => {
+                let group_id = GroupId::new(hex::decode(group_id_hex)?);
+                self.runtime
+                    .accept_group_invite(account_ref, &group_id)
+                    .await?;
+                return Ok(serde_json::json!({ "ok": true }));
+            }
+            "decline_invite" => {
+                let group_id = GroupId::new(hex::decode(group_id_hex)?);
+                self.runtime
+                    .decline_group_invite(account_ref, &group_id)
+                    .await?;
+                return Ok(serde_json::json!({ "ok": true }));
+            }
             _ => {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,

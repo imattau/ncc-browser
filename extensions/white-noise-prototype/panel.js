@@ -68,6 +68,7 @@ const MEDIA_URL_CACHE_LIMIT = 48 * 1024 * 1024
 let inviteRefreshTimer = null
 let signerWatchTimer = null
 let pendingInvites = []
+let pendingMarmotInvites = []
 let contactAction = 'invite'
 let replyTarget = null
 let retentionRefreshTimeout = null
@@ -687,6 +688,16 @@ async function loadInvites() {
     const invites = await window.MarmotCompanion.getInvites(current.client)
     if (connection !== current) return
     pendingInvites = invites
+    if (marmotAccountRef) {
+      try {
+        marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
+        if (connection !== current) return
+        pendingMarmotInvites = (marmotDeviceState.chats || []).filter(chat => chat.row?.pending_confirmation)
+      } catch (error) {
+        pendingMarmotInvites = []
+        console.warn('[white-noise] MarmotApp invitation refresh failed', error?.message || error)
+      }
+    } else pendingMarmotInvites = []
     renderInvites()
   } catch (error) {
     message(error?.message || String(error), true)
@@ -696,17 +707,19 @@ async function loadInvites() {
 function renderInvites() {
   const section = $('incomingInvites')
   section.replaceChildren()
-  section.classList.toggle('hidden', pendingInvites.length === 0)
-  if (!pendingInvites.length) return
+  const inviteCount = pendingInvites.length + pendingMarmotInvites.length
+  section.classList.toggle('hidden', inviteCount === 0)
+  if (!inviteCount) return
   const header = document.createElement('div')
   header.className = 'incoming-invite-header'
   const heading = document.createElement('strong')
   heading.className = 'incoming-heading'
-  heading.textContent = pendingInvites.length === 1 ? 'NEW INVITATION' : `${pendingInvites.length} NEW INVITATIONS`
+  heading.textContent = inviteCount === 1 ? 'NEW INVITATION' : `${inviteCount} NEW INVITATIONS`
   const dismissAll = document.createElement('button')
   dismissAll.type = 'button'
   dismissAll.className = 'text-button dismiss-all-invites'
   dismissAll.textContent = 'Dismiss all'
+  dismissAll.classList.toggle('hidden', pendingInvites.length === 0)
   dismissAll.addEventListener('click', () => void dismissAllInvites(dismissAll))
   header.append(heading, dismissAll)
   section.append(header)
@@ -746,6 +759,40 @@ function renderInvites() {
     card.append(title, detail, actions)
     section.append(card)
   }
+  for (const chat of pendingMarmotInvites) {
+    const row = chat.row
+    const groupId = row.group_id_hex
+    const card = document.createElement('article')
+    card.className = 'invite-card'
+    const title = document.createElement('strong')
+    title.textContent = marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation'
+    const detail = document.createElement('small')
+    const inviter = chat.presentation?.peer_id
+    detail.textContent = inviter ? `Invitation from ${window.MarmotCompanion.formatPubkey(inviter)}` : 'Review this authenticated White Noise group invitation.'
+    const actions = document.createElement('div')
+    actions.className = 'invite-card-actions'
+    const join = document.createElement('button')
+    join.className = 'primary'
+    join.textContent = 'Join'
+    join.addEventListener('click', () => void decideMarmotInvite(groupId, true))
+    const dismiss = document.createElement('button')
+    dismiss.className = 'secondary'
+    dismiss.textContent = 'Decline'
+    dismiss.addEventListener('click', () => void decideMarmotInvite(groupId, false))
+    actions.append(join, dismiss)
+    card.append(title, detail, actions)
+    section.append(card)
+  }
+}
+
+async function decideMarmotInvite(groupId, accept) {
+  if (!marmotAccountRef) return
+  try {
+    await ncc.marmot.chatAction(marmotAccountRef, groupId, accept ? 'accept_invite' : 'decline_invite')
+    await refreshGroups()
+    await refreshInvites()
+    message(accept ? 'Joined the encrypted group.' : 'Invitation dismissed.')
+  } catch (error) { message(error?.message || String(error), true) }
 }
 
 async function dismissAllInvites(button) {
@@ -944,6 +991,7 @@ async function disconnectCurrentAccount() {
   activeGroup = null
   groups = []
   pendingInvites = []
+  pendingMarmotInvites = []
   renderInvites()
   updateComposerAvailability()
   $('conversationView').classList.add('hidden')
