@@ -994,8 +994,9 @@ Work items:
   account selection, and extension permission boundaries.
 - Keep platform-specific behavior behind a small browser adapter for NCC
   signing, relay I/O, notifications, clipboard/file access, and account-bound
-  IndexedDB storage. The shared UI must consume the wasm-backed client facade;
-  it must not import or call `marmot-ts` directly.
+  IndexedDB storage. Active accounts consume the native MarmotApp sidecar
+  facade; only sessions without a MarmotApp account use the wasm compatibility
+  facade. Shared UI must not import or call `marmot-ts` directly.
 - Remove the prototype-only control hiding and one-off display projections as
   each shared screen becomes complete. Keep account recovery and browser-only
   affordances in the adapter/shell where the mobile UI has no equivalent.
@@ -1304,10 +1305,15 @@ returns an account reference, the sidebar now selects a lightweight
 started only when no MarmotApp account reference is available. This avoids
 opening the fallback engine and its group watcher for an account whose group
 list, inbox, messages, and updates are already served by the native Rust
-sidecar. The full companion test suite and panel syntax check pass. This
-specific session change still needs a freshly rebuilt NCC Browser dev check:
-verify the linked account's conversation and device views load and that no new
-compatibility watcher warning appears.
+sidecar. The full companion test suite, panel syntax check, and packaged build
+pass. In an isolated NCC Browser dev profile, the workspace extension was
+installed through the development directory hook and connected to the existing
+paired test account. The sidebar loaded its populated Rust-backed conversation
+and Android smoke message; Settings reported one conversation, both linked
+devices, and matching Nostr, MarmotApp account, and MarmotApp identity values.
+The identity is labeled `MarmotApp identity ID`, and the renderer log was
+empty. This confirms the selector on a populated account without resetting the
+paired-device profile.
 
 ---
 
