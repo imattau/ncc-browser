@@ -269,6 +269,9 @@ export const EXTENSION_SHIM = String.raw`
     removeGroupMember: function (accountRef, groupIdHex, memberIdHex) {
       return bridge.invoke('marmot.remove_group_member', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_id_hex: memberIdHex }])
     },
+    inviteGroupMembers: function (accountRef, groupIdHex, memberIdsHex) {
+      return bridge.invoke('marmot.invite_group_members', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_ids_hex: memberIdsHex || [] }])
+    },
     sendText: function (accountRef, groupIdHex, content, tags, replyToMessageId) {
       return bridge.invoke('marmot.send_text', [{ account_ref: accountRef, group_id_hex: groupIdHex, content: content, tags: tags || [], reply_to_message_id: replyToMessageId }])
     },

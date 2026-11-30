@@ -1520,6 +1520,11 @@ const api = {
       return decoded.type === 'npub' ? decoded.data.toLowerCase() : null
     } catch { return null }
   },
+  encodeContactNpub(pubkey) {
+    const value = String(pubkey || '').trim().toLowerCase()
+    if (!/^[0-9a-f]{64}$/.test(value)) throw new Error('Enter a valid 64-character public key.')
+    return nip19.npubEncode(value)
+  },
   async shareContact(client, groupId, input) {
     const address = input.trim()
     let pubkey = address

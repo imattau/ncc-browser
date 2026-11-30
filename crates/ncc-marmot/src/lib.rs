@@ -422,6 +422,23 @@ impl MarmotHost {
         Ok(())
     }
 
+    pub async fn invite_group_members(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        member_ids_hex: Vec<String>,
+    ) -> Result<serde_json::Value, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let result = self
+            .runtime
+            .invite_members(account_ref, &group_id, &member_ids_hex)
+            .await?;
+        Ok(serde_json::json!({
+            "operation": result.operation,
+            "member_outcomes": result.member_outcomes
+        }))
+    }
+
     pub async fn send_text(
         &self,
         account_ref: &str,

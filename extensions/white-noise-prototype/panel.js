@@ -2667,6 +2667,31 @@ $('inviteForm').addEventListener('submit', async event => {
   button.disabled = true
   try {
     let outcome
+    if (isMarmotAppGroup(activeGroup)) {
+      const pubkey = window.MarmotCompanion.decodeContactNpub($('contactAddress').value)
+      if (contactAction === 'share') {
+        const npub = window.MarmotCompanion.encodeContactNpub(pubkey)
+        await ncc.marmot.sendText(marmotAccountRef, activeGroup.idStr, `nostr:${npub}`, [['p', pubkey]])
+        $('inviteForm').classList.add('hidden')
+        $('contactAddress').value = ''
+        await showMessages()
+        message('Contact shared.')
+        return
+      }
+      message('Checking their White Noise devices and invitation route…')
+      outcome = await ncc.marmot.inviteGroupMembers(marmotAccountRef, activeGroup.idStr, [pubkey])
+      $('inviteForm').classList.add('hidden')
+      $('contactAddress').value = ''
+      const selected = (outcome.member_outcomes || []).filter(item => item.status === 'selected').length
+      if (!outcome.operation) {
+        const result = (outcome.member_outcomes || []).map(item => `${item.status.replaceAll('_', ' ')} (${item.selected_device_count} devices)`).join(', ')
+        message(result || 'No compatible White Noise device was found for this contact.', true)
+      } else {
+        message(`Invitation update submitted to MarmotApp; ${selected} compatible device${selected === 1 ? '' : 's'} selected.`)
+      }
+      await refreshGroups()
+      return
+    }
     if (contactAction === 'share') {
       message('Sharing the contact card…')
       outcome = await window.MarmotCompanion.shareContact(connection.client, activeGroup.id, $('contactAddress').value)

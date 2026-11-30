@@ -315,6 +315,24 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .map_err(display)?;
             Ok(json!({ "ok": true }))
         }
+        "invite_group_members" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let member_ids_hex = params
+                .get("member_ids_hex")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            host.invite_group_members(&account_ref, &group_id_hex, member_ids_hex)
+                .await
+                .map_err(display)
+        }
         "run_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
             let public_key = string_param(&params, "public_key")?;
