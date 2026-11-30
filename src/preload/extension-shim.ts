@@ -363,6 +363,13 @@ export const EXTENSION_SHIM = String.raw`
         return bridge.invoke('marmot.run_onboarding', [{ account_ref: accountRef, public_key: values[0] }])
       })
     },
+    acknowledgeOnboardingSingleDevice: function (accountRef, revision, recoveryEpoch) {
+      return bridge.invoke('marmot.acknowledge_onboarding_single_device', [{
+        account_ref: accountRef,
+        revision: revision,
+        recovery_epoch: recoveryEpoch || null
+      }])
+    },
     cancelOnboarding: function (accountRef) {
       return bridge.invoke('marmot.cancel_onboarding', [{ account_ref: accountRef }])
     }

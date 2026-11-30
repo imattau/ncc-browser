@@ -565,6 +565,7 @@ export class ExtensionService {
       case 'marmot.begin_external_signer_onboarding':
       case 'marmot.onboarding_snapshot':
       case 'marmot.run_onboarding':
+      case 'marmot.acknowledge_onboarding_single_device':
       case 'marmot.cancel_onboarding': {
         if (!this.deps.marmot) throw new Error('Marmot runtime is not configured')
         const params = args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])

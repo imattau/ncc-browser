@@ -933,6 +933,27 @@ impl MarmotHost {
             .await
     }
 
+    pub async fn acknowledge_onboarding_single_device(
+        &self,
+        account_ref: &str,
+        revision: u64,
+        recovery_epoch: Option<String>,
+    ) -> Result<marmot_app::OnboardingSnapshot, AppError> {
+        let setup = self.runtime.account_setup();
+        match recovery_epoch {
+            Some(epoch) => {
+                setup
+                    .acknowledge_onboarding_single_device_in_epoch(account_ref, revision, &epoch)
+                    .await
+            }
+            None => {
+                setup
+                    .acknowledge_onboarding_single_device(account_ref, revision)
+                    .await
+            }
+        }
+    }
+
     fn signer_for(&self, account_id: String, public_key: PublicKey) -> HostSigner {
         HostSigner {
             account_id,

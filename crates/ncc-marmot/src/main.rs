@@ -750,6 +750,27 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "acknowledge_onboarding_single_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let revision = params
+                .get("revision")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "revision must be a nonnegative integer".to_owned())?;
+            let recovery_epoch = params
+                .get("recovery_epoch")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            serde_json::to_value(
+                host.acknowledge_onboarding_single_device(
+                    &account_ref,
+                    revision,
+                    recovery_epoch,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "cancel_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
             host.cancel_onboarding(&account_ref)

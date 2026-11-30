@@ -1020,17 +1020,14 @@ function renderMarmotDeviceStatus() {
       !['Passed', 'Skipped'].includes(item.status) && item.status !== 'Pending'
     )
     const firstActionable = unresolved.find(item => Array.isArray(item.actions) && item.actions.length)
-    resume.textContent = firstActionable
-      ? firstActionable.step === 'SingleDevice' && firstActionable.actions.includes('ContinueAnyway')
-        ? 'Acknowledge single-device setup and continue'
-        : firstActionable.actions.includes('ApproveRepair')
-          ? 'Review and approve account repair'
-          : firstActionable.actions.includes('EditRelays') || firstActionable.actions.includes('UseRecommendedRelays')
-            ? 'Review relay setup'
-            : firstActionable.actions.includes('EditProfile') || firstActionable.actions.includes('EditFollows')
-              ? 'Review account setup'
-              : 'Retry account setup'
-      : 'Resume account setup'
+    const acknowledgeSingleDevice = firstActionable?.step === 'SingleDevice' && firstActionable.actions.includes('ContinueAnyway')
+    const retryChecks = firstActionable?.actions.includes('Retry') && !firstActionable.actions.some(action =>
+      ['ApproveRepair', 'EditRelays', 'UseRecommendedRelays', 'EditProfile', 'EditFollows'].includes(action)
+    )
+    resume.textContent = acknowledgeSingleDevice
+      ? 'Acknowledge single-device setup and continue'
+      : retryChecks ? 'Retry account setup checks' : 'Setup needs an action in White Noise'
+    resume.disabled = Boolean(firstActionable && !acknowledgeSingleDevice && !retryChecks)
     resume.title = firstActionable
       ? `The MarmotApp ${labels[firstActionable.step] || firstActionable.step} step needs attention.`
       : 'Continue MarmotApp account setup.'
@@ -3025,13 +3022,25 @@ $('resumeMarmotSetup').addEventListener('click', async event => {
   marmotAccountError = null
   renderMarmotDeviceStatus()
   try {
-    marmotOnboardingSnapshot = await ncc.marmot.runOnboarding(marmotAccountRef)
+    const singleDeviceStep = (marmotOnboardingSnapshot?.steps || []).find(item => item.step === 'SingleDevice')
+    if (singleDeviceStep?.actions?.includes('ContinueAnyway')) {
+      const confirmed = window.confirm('Continue with a single-device setup? This acknowledges that another device has not been confirmed yet. You can link another device later from Settings.')
+      if (!confirmed) return
+      marmotOnboardingSnapshot = await ncc.marmot.acknowledgeOnboardingSingleDevice(
+        marmotAccountRef,
+        marmotOnboardingSnapshot.revision,
+        marmotOnboardingSnapshot.recovery_epoch
+      )
+    } else {
+      marmotOnboardingSnapshot = await ncc.marmot.runOnboarding(marmotAccountRef)
+    }
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     if (marmotOnboardingPending) {
-      throw new Error('Account setup still needs attention. Review the remaining steps and resume again after correcting them.')
+      message('Account setup still needs attention. Review the updated steps in Settings.', true)
+    } else {
+      marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
+      message('MarmotApp account setup is complete. Connect the account to load chats.')
     }
-    marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
-    message('MarmotApp account setup is complete. Connect the account to load chats.')
   } catch (error) {
     marmotAccountError = error?.message || String(error)
     try { marmotOnboardingSnapshot = await ncc.marmot.onboardingSnapshot(marmotAccountRef) } catch {}

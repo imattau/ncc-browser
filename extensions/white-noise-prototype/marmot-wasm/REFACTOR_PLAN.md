@@ -745,13 +745,12 @@ message row heights change. Populated NCC Browser verification remains part of
 the outstanding live-flow gate.
 
 The first browser account connection now runs MarmotApp's pinned onboarding
-checks immediately, until completion or a Rust-reported user decision. When a
-check pauses with available actions, Settings names the step that needs
-attention (for example, acknowledging single-device setup or reviewing relay
-setup) instead of presenting only a generic resume label. MarmotApp's pinned
-public API does not expose the `ContinueAnyway` action for the single-device
-warning, and relay/profile repair proposals need dedicated review UI; those
-actions remain explicit follow-up work rather than being silently bypassed.
+checks immediately, until completion or a Rust-reported user decision. The
+sidebar routes the `ContinueAnyway` single-device decision through the pinned
+epoch/revision-aware Rust API after a clear confirmation. Retryable checks can
+be retried in place. Repair proposals and relay/profile edits that need user
+review stay disabled and explicitly direct the user to complete that action in
+White Noise; the browser does not claim those unsupported edits were applied.
 
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
