@@ -868,7 +868,6 @@ function renderInvites() {
   dismissAll.type = 'button'
   dismissAll.className = 'text-button dismiss-all-invites'
   dismissAll.textContent = 'Dismiss all'
-  dismissAll.classList.toggle('hidden', pendingInvites.length === 0)
   dismissAll.addEventListener('click', () => void dismissAllInvites(dismissAll))
   header.append(heading, dismissAll)
   section.append(header)
@@ -1013,19 +1012,32 @@ $('declineInviteReview').addEventListener('click', async () => {
 async function dismissAllInvites(button) {
   if (!connection) return
   const current = connection
-  const toDismiss = [...pendingInvites]
+  const accountRef = marmotAccountRef
+  const compatibilityInvites = [...pendingInvites]
+  const marmotAppInvites = [...pendingMarmotInvites]
+  const inviteCount = compatibilityInvites.length + marmotAppInvites.length
+  if (!inviteCount) return
   button.disabled = true
   try {
-    for (const item of toDismiss) await window.MarmotCompanion.dismissInvite(current.client, item.rumor)
-    if (connection !== current) return
-    const dismissedIds = new Set(toDismiss.map(item => item.rumor.id))
+    for (const item of compatibilityInvites) {
+      await window.MarmotCompanion.dismissInvite(current.client, item.rumor)
+      if (connection !== current || marmotAccountRef !== accountRef) return
+    }
+    for (const item of marmotAppInvites) {
+      await current.operations.chatAction(item.row.group_id_hex, 'decline_invite')
+      if (connection !== current || marmotAccountRef !== accountRef) return
+    }
+    const dismissedIds = new Set(compatibilityInvites.map(item => item.rumor.id))
+    const dismissedGroupIds = new Set(marmotAppInvites.map(item => String(item.row.group_id_hex).toLowerCase()))
     pendingInvites = pendingInvites.filter(item => !dismissedIds.has(item.rumor.id))
-    const count = toDismiss.length
+    pendingMarmotInvites = pendingMarmotInvites.filter(item => !dismissedGroupIds.has(String(item.row?.group_id_hex || '').toLowerCase()))
     renderInvites()
-    message(`${count} invitation${count === 1 ? '' : 's'} dismissed. They will not reappear unless the group sends a new Welcome.`)
+    message(`${inviteCount} invitation${inviteCount === 1 ? '' : 's'} dismissed.`)
   } catch (error) {
     message(error?.message || String(error), true)
     void refreshInvites()
+  } finally {
+    if (button.isConnected) button.disabled = false
   }
 }
 

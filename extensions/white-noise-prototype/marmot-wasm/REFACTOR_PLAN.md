@@ -937,6 +937,13 @@ device count, relays, retention, and media policy; the renderer log was empty.
 This verifies the detail read and UI projection. Chat mutations and invitation
 decisions still need live flows.
 
+The invitation screen's `Dismiss all` action now applies to both compatibility
+and MarmotApp invitation lists. MarmotApp declines use the active connection's
+account-scoped chat-action facade; the action stops if the account changes and
+refreshes both lists after a partial failure. This closes a desktop UI gap
+where the bulk action was hidden whenever only Rust-backed invitations were
+present. Live mixed-source and MarmotApp-only bulk-dismiss checks remain open.
+
 The facade now also owns shared group membership changes, group photo download
 and update, profile and retention edits, direct/group creation, text/media
 sends, and MarmotApp invitations. The panel passes group/session objects to
