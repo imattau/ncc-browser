@@ -777,11 +777,12 @@ cross-device account recognition.
 Group details now use the same member identity hierarchy on both Rust-backed
 and compatibility paths: profile name (or formatted-key fallback), public key,
 avatar, and role. Sidebar spacing keeps identity readable beside administration
-actions at narrow widths. This is a focused Compose pattern port; broader
-mobile group-details navigation and Android-specific notification
-sub-destinations remain outstanding. The desktop Muted chats notification
-destination is implemented below. The media library is now partially ported
-(see below).
+actions at narrow widths. Group details now open as an in-panel destination
+with a Back affordance, Escape handling, and focus return, matching the mobile
+navigation contract while preserving both data paths. Android-specific
+notification sub-destinations remain outstanding. The desktop Muted chats
+notification destination is implemented below. The media library is now
+partially ported (see below).
 
 The desktop Notifications settings now include a Muted chats destination. It
 lists muted conversations and unmutes through the existing host operation,

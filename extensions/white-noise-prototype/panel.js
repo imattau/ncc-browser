@@ -201,6 +201,19 @@ function showSettings() {
 }
 function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
 
+function openGroupDetailsView() {
+  $('groupDetailsView').classList.remove('hidden')
+  $('conversationView').classList.add('group-details-open')
+  $('groupDetailsView').focus()
+}
+
+function closeGroupDetailsView() {
+  if ($('groupDetailsView').classList.contains('hidden')) return
+  $('groupDetailsView').classList.add('hidden')
+  $('conversationView').classList.remove('group-details-open')
+  $('groupActions').focus()
+}
+
 function clearReplyTarget() {
   replyTarget = null
   $('replyPreview').classList.add('hidden')
@@ -2465,6 +2478,7 @@ $('clearMessageSearch').addEventListener('click', () => {
 })
 
 async function openGroup(group) {
+  if ($('conversationView').classList.contains('group-details-open')) closeGroupDetailsView()
   saveDraft()
   activeGroup = group
   showDraft(group.idStr)
@@ -2791,7 +2805,7 @@ function showGroupDetails(group) {
     }
     content.append(row)
   }
-  openModal('groupDetailsDialog')
+  openGroupDetailsView()
 }
 
 async function showMarmotAppGroupDetails(group) {
@@ -2863,7 +2877,7 @@ async function showMarmotAppGroupDetails(group) {
     }
     content.append(row)
   }
-  openModal('groupDetailsDialog')
+  openGroupDetailsView()
 }
 
 async function setMarmotAppMemberAdmin(group, member, isAdmin) {
@@ -3228,7 +3242,7 @@ $('folderAssignmentForm').addEventListener('submit', async event => {
   const folder = folders.find(item => item.id === folderId)
   message(folder ? `Chat moved to ${folder.name}.` : 'Chat removed from its folder.')
 })
-$('closeGroupDetails').addEventListener('click', () => closeModal('groupDetailsDialog'))
+$('closeGroupDetails').addEventListener('click', closeGroupDetailsView)
 $('closeSharedMedia').addEventListener('click', () => closeModal('sharedMediaDialog'))
 $('loadMoreSharedMedia').addEventListener('click', () => void loadSharedMediaPage(false))
 $('sharedMediaFilters').addEventListener('click', event => {
@@ -3376,6 +3390,11 @@ document.addEventListener('keydown', event => {
       event.preventDefault()
       first.focus()
     }
+    return
+  }
+  if (event.key === 'Escape' && $('conversationView').classList.contains('group-details-open')) {
+    event.preventDefault()
+    closeGroupDetailsView()
     return
   }
   if (event.key !== 'Escape') return
@@ -3830,6 +3849,10 @@ $('createGroupButton').addEventListener('click', async () => {
   finally { $('createGroupButton').disabled = false }
 })
 $('backConversation').addEventListener('click', () => {
+  if ($('conversationView').classList.contains('group-details-open')) {
+    closeGroupDetailsView()
+    return
+  }
   leaveComposer()
   $('conversationView').classList.add('hidden')
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
