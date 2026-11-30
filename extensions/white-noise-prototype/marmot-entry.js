@@ -17,7 +17,7 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { createInboxRelayListEvent, createKeyPackageEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, createInboxRelayListEvent, createKeyPackageEvent, deserializeApplicationData, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encryptedMediaBlossomDefaultV2, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 
@@ -874,6 +874,7 @@ const api = {
       }
     }
     const durableStorage = await durableMarmotStorage()
+    await migrateLegacyAccountData(pubkey, `account:${pubkey}:`)
     const accountStorageKey = await prepareAccountStorage(pubkey, provider, durableStorage)
     const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, durableStorage)
     let engine
@@ -1173,21 +1174,10 @@ const api = {
   },
   planGroupRelayUpdates,
   async renameGroup(client, groupId, name) {
-    const group = await client.groups.get(groupId)
     if (client.backend === 'marmot-wasm') {
-      const nextName = name.trim()
-      const result = await client.wasm.sendIntent(client.relays, {
-        UpdateGroupData: {
-          group_id: [...group.snapshot.id],
-          name: nextName,
-          description: group.snapshot.groupData?.description ?? null
-        }
-      })
-      if (result.variant === 'Queued') throw new Error('The rename was queued while this group converges. Reopen the group after the update completes.')
-      const updated = await client.groups.get(groupId)
-      if (updated.snapshot.groupData?.name !== nextName) throw new Error('The group rename was not applied.')
-      return updated
+      return this.updateGroupMetadata(client, groupId, { name })
     }
+    const group = await client.groups.get(groupId)
     await group.propose(Proposals.proposeUpdateMetadata({ name }))
     return client.groups.commit(groupId)
   },
@@ -1198,18 +1188,20 @@ const api = {
       throw new Error('Only a group admin can edit group details.')
     }
     if (client.backend === 'marmot-wasm') {
-      const update = {
-        UpdateGroupData: {
-          group_id: [...group.snapshot.id],
-          name: typeof metadata.name === 'string' ? metadata.name.trim() : null,
-          description: typeof metadata.description === 'string' ? metadata.description.trim() : null
-        }
-      }
-      const result = await client.wasm.sendIntent(client.relays, update)
+      const name = typeof metadata.name === 'string' ? metadata.name.trim() : undefined
+      const description = typeof metadata.description === 'string' ? metadata.description.trim() : undefined
+      const groupData = group.snapshot.groupData || {}
+      const changes = {}
+      if (name !== undefined && name !== groupData.name) changes.name = name
+      if (description !== undefined && description !== groupData.description) changes.description = description
+      if (!Object.keys(changes).length) return group
+      const result = await client.wasm.sendIntent(client.relays, {
+        UpdateGroupData: { group_id: [...group.snapshot.id], ...changes }
+      })
       if (result.variant === 'Queued') throw new Error('Group settings were queued while this group converges. Reopen the group details after the update completes.')
       const updated = await client.groups.get(groupId)
-      if (updated.snapshot.groupData.name !== update.UpdateGroupData.name ||
-          updated.snapshot.groupData.description !== update.UpdateGroupData.description) {
+      if ((name !== undefined && updated.snapshot.groupData.name !== name) ||
+          (description !== undefined && updated.snapshot.groupData.description !== description)) {
         throw new Error('The group details update was not applied.')
       }
       return updated
@@ -1293,6 +1285,20 @@ const api = {
     const group = await client.groups.get(groupId)
     const ownPubkey = await client.signer.getPublicKey()
     if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) throw new Error('Only a group admin can enable encrypted media.')
+    if (client.backend === 'marmot-wasm') {
+      const policy = encryptedMediaBlossomDefaultV2(normalizeBlossomServers(servers))
+      const result = await client.wasm.sendIntent(client.relays, {
+        UpdateAppComponents: {
+          group_id: [...group.snapshot.id],
+          updates: [
+            { component_id: APP_COMPONENTS_COMPONENT_ID, data: [...encodeComponentsList([GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID])] },
+            { component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, data: [...encodeEncryptedMediaPolicyV2(policy)] }
+          ]
+        }
+      })
+      if (result.variant === 'Queued') throw new Error('Encrypted media setup was queued while this group converges. Reopen the group details after the update completes.')
+      return client.groups.get(groupId)
+    }
     await group.propose(Proposals.proposeSetEncryptedMediaPolicy(encryptedMediaBlossomDefaultV2(normalizeBlossomServers(servers)), true))
     await client.groups.commit(groupId)
     return client.groups.get(groupId)
@@ -1308,6 +1314,23 @@ const api = {
     if (!currentAdmins.includes(ownPubkey)) throw new Error('You are no longer an admin of this group.')
     const nextAdmins = [...new Set([...currentAdmins.filter(pubkey => pubkey !== ownPubkey), successorPubkey])]
     if (!nextAdmins.length) throw new Error('The group must keep at least one admin.')
+    if (client.backend === 'marmot-wasm') {
+      const result = await client.wasm.sendIntent(client.relays, {
+        UpdateAppComponents: {
+          group_id: [...group.snapshot.id],
+          updates: [
+            { component_id: APP_COMPONENTS_COMPONENT_ID, data: [...encodeComponentsList([GROUP_ADMIN_POLICY_COMPONENT_ID])] },
+            { component_id: GROUP_ADMIN_POLICY_COMPONENT_ID, data: [...encodeAdminPolicyV1(nextAdmins)] }
+          ]
+        }
+      })
+      if (result.variant === 'Queued') throw new Error('Admin transfer was queued while this group converges. Reopen the group details after the update completes.')
+      const updated = await client.groups.get(groupId)
+      if (!updated.snapshot.groupData?.adminPubkeys?.includes(successorPubkey)) {
+        throw new Error('Admin transfer was not applied. The group was not left.')
+      }
+      return this.leaveGroup(client, groupId)
+    }
     await group.propose(Proposals.proposeUpdateMetadata({ adminPubkeys: nextAdmins }))
     await client.groups.commit(groupId)
     const updated = await client.groups.get(groupId)
