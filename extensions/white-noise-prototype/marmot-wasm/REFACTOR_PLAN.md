@@ -18,12 +18,12 @@ the exact MDK revision already pinned by this crate
 (`b2037171456ae5725de69a65aac5491040287f5d`). `marmot-app` does not compile
 for `wasm32-unknown-unknown`: its dependency graph enables Tokio networking,
 which pulls in `mio`, and `mio` emits a compile error for this target. A
-direct `marmot-session` check could not complete in this environment because
-the required wasm C compiler (`clang`) is absent; source inspection also
-shows `marmot-session` directly depends on `storage-sqlite`, whose backend is
-SQLCipher/rusqlite and is not the browser `StorageProvider` abstraction this
-crate needs. Therefore Option A is **not currently a viable drop-in**. This
-refactor proceeds with Option B unless upstream adds a browser-compatible
+direct `marmot-session` check, rerun after installing the wasm C compiler,
+also fails: `errno` rejects the target, via `fs4` → `media-store` →
+`storage-sqlite` → `marmot-session`. In addition, `marmot-session` directly
+depends on SQLCipher/rusqlite storage rather than this crate's browser
+`StorageProvider`. Therefore Option A is **not currently a viable drop-in**.
+This refactor proceeds with Option B unless upstream adds a browser-compatible
 storage/runtime boundary; the trade-off is explicit: this crate owns the
 session/transport integration and does not claim mobile-runtime parity.
 
@@ -149,12 +149,13 @@ these modules themselves.
 ## 2. Phased plan
 
 ### Phase 0 — Option A/B decision
-**Decision recorded above:** `marmot-app` is blocked by Tokio networking
-on `wasm32-unknown-unknown`; the standalone session's wasm check remains
-unproven because the environment lacks `clang`, and its current hard
-dependency on SQLCipher-backed `storage-sqlite` does not fit the browser
-storage provider. Proceed under Option B for this refactor, and revisit only
-if upstream introduces a browser-compatible session storage boundary.
+**Decision recorded above:** both `marmot-app` and `marmot-session` fail
+target checks on `wasm32-unknown-unknown` at the pinned revision (`mio` for
+the former, `errno` through `fs4`/`media-store`/`storage-sqlite` for the
+latter). The session also hard-depends on SQLCipher-backed `storage-sqlite`,
+which does not fit this crate's browser storage provider. Proceed under
+Option B for this refactor, and revisit only if upstream introduces a
+browser-compatible session storage boundary.
 
 ### Phase 1 — Real identity and signing
 Replace `EphemeralIdentityProofSigner` with a signer backed by the
