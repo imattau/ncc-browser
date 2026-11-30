@@ -1061,6 +1061,13 @@ unoffered, or target a different onboarding step; five focused unit tests cover
 action mapping plus the profile/follow/discovery, relay, and single-device
 action pairings, including stale revisions and recovery epochs.
 
+Retrying the Profile onboarding check now also invalidates a cached missing
+kind-0 result for the connected account and re-queries profile metadata after
+the Rust retry. This lets an account whose profile event was published after
+initial discovery recover its displayed profile without reconnecting. The
+companion suite (43 tests), `node --check panel.js`, and root TypeScript checks
+pass; live onboarding retry remains part of the pending NCC Browser flow gate.
+
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
   data contract from the pinned Android source. Current White Noise mobile UI

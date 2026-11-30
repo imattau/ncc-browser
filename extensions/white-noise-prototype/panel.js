@@ -3801,6 +3801,7 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   const action = button.dataset.onboardingAction
   const step = button.dataset.onboardingStep
   const revision = Number(button.dataset.onboardingRevision)
+  const retryingProfileDiscovery = action === 'Retry' && step === 'Profile'
   if (action === 'ContinueAnyway' && !window.confirm('Continue with a single-device setup? This acknowledges that another device has not been confirmed yet. You can link another device later from Settings.')) return
   if (action === 'ContinueWithout' && !window.confirm('Skip this optional account setup step?')) return
   if (action === 'ApproveRepair') {
@@ -3815,9 +3816,15 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   marmotAccountError = null
   renderMarmotDeviceStatus()
   try {
+    if (retryingProfileDiscovery && connection) profileCache.delete(connection.pubkey)
     marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
       marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
     )
+    if (retryingProfileDiscovery && connection) {
+      profileCache.delete(connection.pubkey)
+      const profile = await profileFor(connection.pubkey)
+      if (profile) renderAccountProfile(profile)
+    }
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     if (marmotOnboardingPending) {
       message(action.startsWith('Use') || action.startsWith('Remove') ? 'Relay repair preview updated. Review it before approving.' : 'Account setup updated. Review the remaining steps in Settings.', true)
