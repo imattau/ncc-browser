@@ -944,6 +944,17 @@ refreshes both lists after a partial failure. This closes a desktop UI gap
 where the bulk action was hidden whenever only Rust-backed invitations were
 present. Live mixed-source and MarmotApp-only bulk-dismiss checks remain open.
 
+The chat-list `Chat options` control previously opened a menu that lived inside
+the hidden conversation view, making the list menu invisible. The shared chat
+menu now lives at the sidebar-shell level and opens relative to either the
+chat-row or conversation-header trigger. Both triggers expose `aria-expanded`,
+and the menu supports arrow, Home/End, Escape, and Tab behavior with focus
+return on Escape. In the paired NCC Browser dev profile, the list menu opened
+at 380 px, ArrowDown/End/Escape closed it cleanly, and pin then unpin both
+completed through MarmotApp and restored the test chat's original state. No new
+renderer errors appeared; the bounded log retained only a slow chat-list
+refresh warning.
+
 The facade now also owns shared group membership changes, group photo download
 and update, profile and retention edits, direct/group creation, text/media
 sends, and MarmotApp invitations. The panel passes group/session objects to

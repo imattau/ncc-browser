@@ -74,6 +74,7 @@ let desktopNotifications = false
 const notifiedEventIds = new Set()
 let groups = []
 let activeGroup = null
+let groupMenuTrigger = null
 const observedGroupInstances = new WeakSet()
 let liveConnection = null
 let groupWatchStop = null
@@ -519,7 +520,7 @@ function renderGroups(filter = '') {
   for (const group of matching) {
     const row = document.createElement('div')
     row.className = `chat-row${group.unread ? ' unread' : ''}`
-    row.innerHTML = `<button type="button" class="chat-row-open"><span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><span class="chat-heading"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned" aria-label="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted" aria-label="Muted">🔕</span>' : ''}</span></strong><time class="chat-row-time"></time></span><span class="last-message"></span></span>${group.unread ? '<span class="unread-indicator" aria-hidden="true"></span>' : ''}</button><button type="button" class="row-menu icon-button" aria-label="Chat options">⋯</button>`
+    row.innerHTML = `<button type="button" class="chat-row-open"><span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><span class="chat-heading"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned" aria-label="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted" aria-label="Muted">🔕</span>' : ''}</span></strong><time class="chat-row-time"></time></span><span class="last-message"></span></span>${group.unread ? '<span class="unread-indicator" aria-hidden="true"></span>' : ''}</button><button type="button" class="row-menu icon-button" aria-label="Chat options" aria-haspopup="menu" aria-expanded="false">⋯</button>`
     const avatar = row.querySelector('.chat-avatar')
     const openButton = row.querySelector('.chat-row-open')
     openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
@@ -550,15 +551,11 @@ function renderGroups(filter = '') {
     rowMenu.classList.toggle('hidden', false)
     rowMenu.addEventListener('click', event => {
       event.stopPropagation()
-      activeGroup = group
-      updateGroupMenu(group)
-      $('groupMenu').classList.remove('hidden')
+      openGroupMenu(group, rowMenu)
     })
     row.addEventListener('contextmenu', event => {
       event.preventDefault()
-      activeGroup = group
-      updateGroupMenu(group)
-      $('groupMenu').classList.remove('hidden')
+      openGroupMenu(group, rowMenu)
     })
     list.append(row)
   }
@@ -2658,7 +2655,7 @@ async function markMarmotChatRead(group) {
 }
 
 async function manageGroup(group, action) {
-  $('groupMenu').classList.add('hidden')
+  closeGroupMenu()
   if (action === 'shared-media') {
     await showSharedMedia(group)
     return
@@ -2858,6 +2855,36 @@ function updateGroupMenu(group) {
       }).catch(error => console.debug('[white-noise] group menu capabilities unavailable:', error?.message || error))
     }
   }
+}
+
+function closeGroupMenu(restoreFocus = false) {
+  $('groupMenu').classList.add('hidden')
+  groupMenuTrigger?.setAttribute('aria-expanded', 'false')
+  $('groupActions').setAttribute('aria-expanded', 'false')
+  const trigger = groupMenuTrigger
+  groupMenuTrigger = null
+  if (restoreFocus && trigger?.isConnected && !trigger.closest('.hidden')) trigger.focus()
+}
+
+function openGroupMenu(group, trigger) {
+  if (groupMenuTrigger && groupMenuTrigger !== trigger) groupMenuTrigger.setAttribute('aria-expanded', 'false')
+  activeGroup = group
+  groupMenuTrigger = trigger
+  trigger.setAttribute('aria-expanded', 'true')
+  updateGroupMenu(group)
+  const menu = $('groupMenu')
+  menu.classList.remove('hidden')
+  const appRect = document.querySelector('.app').getBoundingClientRect()
+  const triggerRect = trigger.getBoundingClientRect()
+  const width = menu.offsetWidth || 190
+  const height = menu.offsetHeight
+  const maxLeft = Math.max(8, appRect.width - width - 8)
+  const left = Math.max(8, Math.min(maxLeft, triggerRect.right - appRect.left - width))
+  let top = triggerRect.bottom - appRect.top + 4
+  if (top + height > appRect.height - 8) top = Math.max(8, triggerRect.top - appRect.top - height - 4)
+  menu.style.left = `${left}px`
+  menu.style.top = `${top}px`
+  menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
 }
 
 async function setChatUiState(groupId, patch) {
@@ -3357,9 +3384,35 @@ $('manageNotificationsButton').addEventListener('click', () => openSettingsSubvi
 $('closeNotificationSettings').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
-  if (activeGroup) updateGroupMenu(activeGroup)
-  const open = $('groupMenu').classList.toggle('hidden') === false
-  $('groupActions').setAttribute('aria-expanded', String(open))
+  if (!activeGroup) return
+  if (!$('groupMenu').classList.contains('hidden') && groupMenuTrigger === $('groupActions')) {
+    closeGroupMenu()
+    return
+  }
+  openGroupMenu(activeGroup, $('groupActions'))
+})
+$('groupMenu').addEventListener('keydown', event => {
+  const menu = $('groupMenu')
+  const items = [...menu.querySelectorAll('[role="menuitem"]')]
+    .filter(item => !item.classList.contains('hidden') && !item.disabled)
+  const index = items.indexOf(document.activeElement)
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeGroupMenu(true)
+    return
+  }
+  if (event.key === 'Tab') {
+    closeGroupMenu()
+    return
+  }
+  let next = null
+  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
+  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = items.length - 1
+  if (next === null || !items.length) return
+  event.preventDefault()
+  items[next].focus()
 })
 $('groupMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-group-action]')?.dataset.groupAction
@@ -3522,8 +3575,7 @@ $('groupSettingsForm').addEventListener('submit', async event => {
 })
 document.addEventListener('click', event => {
   if (!event.target.closest('#groupMenu, #groupActions, .row-menu')) {
-    $('groupMenu').classList.add('hidden')
-    $('groupActions').setAttribute('aria-expanded', 'false')
+    closeGroupMenu()
   }
   if (!event.target.closest('#newChatMenu, #newChat')) {
     $('newChatMenu').classList.add('hidden')
@@ -3576,8 +3628,7 @@ document.addEventListener('keydown', event => {
     return
   }
   if (event.key !== 'Escape') return
-  $('groupMenu').classList.add('hidden')
-  $('groupActions').setAttribute('aria-expanded', 'false')
+  closeGroupMenu(true)
   $('newChatMenu').classList.add('hidden')
   $('newChat').setAttribute('aria-expanded', 'false')
   if (!$('createGroupButton').disabled) $('createGroupForm').classList.add('hidden')

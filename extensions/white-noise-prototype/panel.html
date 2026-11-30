@@ -56,21 +56,6 @@
       <div class="view-heading"><button id="backConversation" class="icon-button" aria-label="Back">←</button><h1 id="conversationTitle">Encrypted group</h1><button id="openMessageSearch" class="icon-button" aria-label="Search messages" title="Search messages" aria-controls="chatSearch" aria-expanded="false">⌕</button><button id="groupActions" class="icon-button" aria-label="Group options" aria-haspopup="menu" aria-expanded="false">⋯</button></div>
       <button id="latestMessagesButton" class="latest-messages-button hidden" type="button">Latest messages ↓</button>
       <div id="chatSearch" class="chat-search hidden"><input id="messageSearch" type="search" placeholder="Search this chat" aria-label="Search this chat"><button id="clearMessageSearch" class="icon-button" aria-label="Clear search">×</button></div>
-      <div id="groupMenu" class="group-menu hidden" role="menu">
-        <button data-group-action="details" role="menuitem">Group details</button>
-        <button data-group-action="shared-media" role="menuitem">Shared media</button>
-        <button data-group-action="rename" role="menuitem">Rename group</button>
-        <button data-group-action="pin" role="menuitem">Pin chat</button>
-        <button data-group-action="mute" role="menuitem">Mute notifications</button>
-        <button data-group-action="unread" role="menuitem">Mark as unread</button>
-        <button data-group-action="folder" role="menuitem">Move to folder</button>
-        <button data-group-action="move-up" role="menuitem">Move up</button>
-        <button data-group-action="move-down" role="menuitem">Move down</button>
-        <button data-group-action="archive" role="menuitem">Archive chat</button>
-        <button data-group-action="clear" role="menuitem">Clear local history</button>
-        <button data-group-action="delete" role="menuitem">Delete local chat</button>
-        <button data-group-action="leave" role="menuitem">Leave group</button>
-      </div>
       <section id="sharedMediaView" class="shared-media-view conversation-subview hidden" role="region" aria-labelledby="sharedMediaTitle" tabindex="-1">
         <header class="view-heading">
           <button id="closeSharedMedia" class="icon-button" type="button" aria-label="Back" title="Back">←</button>
@@ -133,6 +118,21 @@
         </form>
       </section>
     </section>
+    <div id="groupMenu" class="group-menu hidden" role="menu" aria-label="Chat options">
+      <button data-group-action="details" role="menuitem">Group details</button>
+      <button data-group-action="shared-media" role="menuitem">Shared media</button>
+      <button data-group-action="rename" role="menuitem">Rename group</button>
+      <button data-group-action="pin" role="menuitem">Pin chat</button>
+      <button data-group-action="mute" role="menuitem">Mute notifications</button>
+      <button data-group-action="unread" role="menuitem">Mark as unread</button>
+      <button data-group-action="folder" role="menuitem">Move to folder</button>
+      <button data-group-action="move-up" role="menuitem">Move up</button>
+      <button data-group-action="move-down" role="menuitem">Move down</button>
+      <button data-group-action="archive" role="menuitem">Archive chat</button>
+      <button data-group-action="clear" role="menuitem">Clear local history</button>
+      <button data-group-action="delete" role="menuitem">Delete local chat</button>
+      <button data-group-action="leave" role="menuitem">Leave group</button>
+    </div>
     <section id="settingsView" class="hidden">
       <div class="view-heading"><button id="backButton" class="icon-button" aria-label="Back">←</button><div><h1>Settings</h1><p>Manage your account and chats</p></div></div>
       <div class="settings-notice"><strong>Experimental messaging client</strong><p>Your browser account signs messages. Encrypted chat data is stored on this device.</p></div>
