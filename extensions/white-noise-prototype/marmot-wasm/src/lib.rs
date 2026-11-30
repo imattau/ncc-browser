@@ -2377,6 +2377,26 @@ impl MarmotEngineHandle {
         })
     }
 
+    /// Prepare a group's convergence pass and return the remaining timer delay
+    /// in milliseconds, or JSON `null` when no pass is active.
+    pub fn prepare_convergence_cutoff_delay_json(
+        &mut self,
+        group_id_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::types::GroupId;
+
+        let group_id: GroupId = serde_json::from_str(&group_id_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid group id: {error}"))
+        })?;
+        let delay = self
+            .0
+            .prepare_convergence_cutoff_delay_ms(&group_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&delay).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode convergence delay: {error}"))
+        })
+    }
+
     /// Confirm a published engine commit using its numeric pending reference.
     /// The engine applies the staged state only after this acknowledgement.
     pub async fn confirm_published_json(
@@ -2423,6 +2443,26 @@ impl MarmotEngineHandle {
         self.0
             .confirm_queued_outbound_intent(&intent_id)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
+
+    /// Re-arm a durable queued intent after it reached no transport endpoint.
+    /// Both ids use their JSON serde forms (byte arrays).
+    pub fn retry_queued_outbound_intent_json(
+        &mut self,
+        group_id_json: String,
+        intent_id_json: String,
+    ) -> Result<(), wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::types::{GroupId, MessageId};
+
+        let group_id: GroupId = serde_json::from_str(&group_id_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid group id: {error}"))
+        })?;
+        let intent_id: MessageId = serde_json::from_str(&intent_id_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid intent id: {error}"))
+        })?;
+        self.0.retry_queued_outbound_intent(&group_id, &intent_id);
+        Ok(())
     }
 
     /// Drain ordered engine events as serialized JSON. Call after ingesting
