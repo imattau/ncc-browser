@@ -1,5 +1,6 @@
 const defaults = { relays: ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 import { filesFromClipboard } from './clipboard-files.js'
+import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -706,7 +707,7 @@ async function loadGroups() {
     const uiState = (await chrome.storage.local.get(key))[key] || {}
     const lastChatMessage = history.find(rumor => rumor.kind === 9 || rumor.kind === 1068)
     const preview = lastChatMessage?.kind === 1068 ? `Poll: ${lastChatMessage.content}` : lastChatMessage?.content.startsWith('nostr:') ? 'Shared a contact' : lastChatMessage?.content
-    return { id: group.snapshot.id, idStr: group.idStr, name: group.snapshot.groupData?.name || 'Encrypted group', memberCount: group.snapshot.members?.length, epoch: String(group.snapshot.epoch ?? '—'), status: group.status || 'active', instance: group, last: lastChatMessage ? { ...lastChatMessage, content: preview } : null, archived: Boolean(uiState.archived), pinned: Boolean(uiState.pinned), muted: Boolean(uiState.muted), unread: Boolean(uiState.unread), folderId: typeof uiState.folderId === 'string' ? uiState.folderId : null, order: Number.isFinite(uiState.order) ? uiState.order : loaded.indexOf(group) }
+    return { id: group.snapshot.id, idStr: group.idStr, name: group.snapshot.groupData?.name || 'Encrypted group', memberCount: group.snapshot.members?.length, memberCountStable: Array.isArray(group.snapshot.members), epoch: String(group.snapshot.epoch ?? '—'), status: group.status || 'active', instance: group, last: lastChatMessage ? { ...lastChatMessage, content: preview } : null, archived: Boolean(uiState.archived), pinned: Boolean(uiState.pinned), muted: Boolean(uiState.muted), unread: Boolean(uiState.unread), folderId: typeof uiState.folderId === 'string' ? uiState.folderId : null, order: Number.isFinite(uiState.order) ? uiState.order : loaded.indexOf(group) }
   }))
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
@@ -721,6 +722,9 @@ async function loadGroups() {
         id: row.group_id_hex,
         idStr: row.group_id_hex,
         name: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group',
+        conversationKind: row.conversation_kind,
+        memberCount: Number.isSafeInteger(row.member_count) ? row.member_count : undefined,
+        memberCountStable: Number.isSafeInteger(row.member_count),
         status: row.disbanding ? 'leaving' : row.pending_confirmation ? 'pending confirmation' : 'active',
         instance: null,
         marmotApp: true,
@@ -1617,9 +1621,16 @@ async function renderMessages(group) {
     const day = new Date(rumor.created_at * 1000)
     const dayKey = localDayKey(day)
     if (dayKey !== previousDay) items.push(daySeparatorItem(day))
-    const startsRun = !previous || previous.pubkey !== rumor.pubkey || localDayKey(new Date(previous.created_at * 1000)) !== dayKey ||
-      rumor.created_at - previous.created_at > 5 * 60
-    items.push(messageItem(rumor, history, group, { startsRun }))
+    const next = orderedMatches[index + 1]
+    const sameSenderAsOlder = messagesShareSenderRun(previous, rumor)
+    const sameSenderAsNewer = messagesShareSenderRun(rumor, next)
+    const sender = transcriptSenderDecoration({
+      isDirect: usesDirectTranscriptChrome(group),
+      mine: rumor.pubkey.toLowerCase() === session.pubkey.toLowerCase(),
+      sameSenderAsOlder,
+      sameSenderAsNewer
+    })
+    items.push(messageItem(rumor, history, group, { ...sender, startsRun: !sameSenderAsOlder }))
     previousDay = dayKey
   }
   if (!query) items.push(...outbox.pending(group.idStr).map(pendingItem))
@@ -1887,10 +1898,6 @@ function createSharedMediaButton(item) {
   return button
 }
 
-function localDayKey(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
 function chatListTimestamp(date) {
   const today = new Date()
   const calendarDay = value => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
@@ -1931,18 +1938,23 @@ function daySeparatorItem(date) {
   }
 }
 
-function authorPart(pubkey) {
+function authorPart(pubkey, { showName = true, showAvatar = true } = {}) {
   const profile = knownProfile(pubkey)
   const name = pubkey === connection.pubkey ? (profile?.name || 'You') : (profile?.name || window.MarmotCompanion.formatPubkey(pubkey))
-  return { name: 'author', signature: `${name}|${profile?.pictureDataUrl?.length || 0}`, render: wrapper => {
+  return { name: 'author', signature: `${showName}|${showAvatar}|${name}|${profile?.pictureDataUrl?.length || 0}`, render: wrapper => {
     const header = document.createElement('div')
     header.className = 'message-author'
-    const avatar = document.createElement('span')
-    avatar.className = 'chat-avatar message-avatar'
-    setAvatar(avatar, profile, name.slice(0, 1).toUpperCase() || '•')
-    const author = document.createElement('strong')
-    author.textContent = name
-    header.append(avatar, author)
+    if (showAvatar) {
+      const avatar = document.createElement('span')
+      avatar.className = 'chat-avatar message-avatar'
+      setAvatar(avatar, profile, name.slice(0, 1).toUpperCase() || '•')
+      header.append(avatar)
+    }
+    if (showName) {
+      const author = document.createElement('strong')
+      author.textContent = name
+      header.append(author)
+    }
     wrapper.append(header)
   } }
 }
@@ -1955,8 +1967,8 @@ function timePart(createdAt) {
   } }
 }
 
-function messageItem(rumor, history, group, { startsRun = true } = {}) {
-  const parts = startsRun ? [authorPart(rumor.pubkey)] : []
+function messageItem(rumor, history, group, { startsRun = true, showName = false, showAvatar = false } = {}) {
+  const parts = showName || showAvatar ? [authorPart(rumor.pubkey, { showName, showAvatar })] : []
   if (rumor.kind === 1068) {
     const projection = isMarmotAppGroup(group) ? window.MarmotCompanion.projectMarmotPoll(rumor.marmotPoll) : null
     const results = projection || [...pollVotes(rumor, history, pollOptions(rumor))].map(([pubkey, entry]) => [pubkey, entry.responses])
@@ -2031,7 +2043,6 @@ function reactionSummaryFor(target, history, group) {
 function pendingItem(entry) {
   const failed = entry.status === 'failed'
   return { key: entry.key, className: `message-bubble own-message pending-message${failed ? ' failed' : ''}`, parts: [
-    authorPart(connection.pubkey),
     { name: 'content', signature: '', render: wrapper => {
       const content = document.createElement('p')
       content.textContent = entry.text || entry.attachments.map(file => file.name).join(', ')
@@ -2459,6 +2470,15 @@ async function openGroup(group) {
   showDraft(group.idStr)
   followLatest = true
   if (!isMarmotAppGroup(group)) await setChatUiState(group.idStr, { unread: false })
+  else if (group.memberCountStable !== true && group.conversationKind !== 'Direct') {
+    const selectedGroup = group
+    void ncc.marmot.groupDetails(marmotAccountRef, group.idStr).then(details => {
+      if (activeGroup !== selectedGroup || !Number.isSafeInteger(details.member_count)) return
+      selectedGroup.memberCount = details.member_count
+      selectedGroup.memberCountStable = true
+      void showMessages()
+    }).catch(error => console.debug('[white-noise] transcript member count unavailable:', error?.message || error))
+  }
   group.unread = false
   renderGroups($('search').value)
   $('messageSearch').value = ''

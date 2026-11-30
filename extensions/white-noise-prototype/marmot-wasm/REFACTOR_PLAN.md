@@ -666,7 +666,11 @@ automation endpoint still returns HTTP 401 because the clean profile has no
 Agent Control identity (`automation.json` reports zero agents). The emulator
 prerequisite is satisfied; the same-account gate remains pending until relay
 setup completes and the disposable desktop profile connects so both Marmot
-identities can be compared.
+identities can be compared. The emulator was then retried without accepting
+account changes; the same discovery timeout recurred. White Noise proposed
+adding `wss://relay.us.whitenoise.chat` as a read/write relay. The change was
+not saved because it persists to the account and can affect other Nostr apps.
+No Marmot identity has been read from the Android client yet.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -824,6 +828,17 @@ chat affordance without taking height from the sidebar's scrollable timeline,
 and stays hidden while searching. Media load events refresh its visibility as
 message row heights change. Populated NCC Browser verification remains part of
 the outstanding live-flow gate.
+
+Conversation sender presentation now follows the pinned Android rules: sender
+runs end after 180 seconds or a local calendar-day change; direct conversations
+and the local user's messages omit sender labels; received group runs show the
+sender name at the start and avatar at the end. MarmotApp chats use MDK's
+`conversation_kind`, and fetch the stable roster count when a group needs the
+two-member direct transcript treatment. This policy lives in the small
+`timeline-presentation.js` browser adapter and is covered by focused boundary
+tests. The companion packager includes the adapter in the `.nccx`; package,
+codec, and TypeScript checks pass. Populated live rendering still needs browser
+verification.
 
 The first browser account connection now runs MarmotApp's pinned onboarding
 checks immediately, until completion or a Rust-reported user decision. The

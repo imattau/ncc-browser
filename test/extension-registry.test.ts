@@ -361,7 +361,8 @@ describe('the White Noise package included with the app', () => {
       'mobile-ui.css',
       'panel.css',
       'panel.html',
-      'panel.js'
+      'panel.js',
+      'timeline-presentation.js'
     ])
   })
 })
