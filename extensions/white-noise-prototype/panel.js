@@ -504,8 +504,10 @@ async function timed(label, task) {
 
 function watchClient(client) {
   groupWatchStop?.()
-  groupWatchStop = window.MarmotCompanion.watchGroups(client, () => {
-    if (connection?.client === client) void refreshGroups()
+  groupWatchStop = window.MarmotCompanion.watchGroups(client, update => {
+    if (connection?.client !== client) return
+    void refreshGroups()
+    if (update?.type === 'invite-received') void refreshInvites()
   }, error => console.warn('[white-noise] group watcher failed', error))
   if (client.backend !== 'marmot-wasm') {
     client.invites.on('decrypted', () => void refreshInvites())
@@ -691,7 +693,7 @@ async function connect() {
     signerWatchTimer = setInterval(() => { void checkActiveSigner() }, 5000)
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
     setStatus(`Connected · ${relays.length} relays`, true)
-    message('Account connected. Basic encrypted chat is ready. You can publish an invite KeyPackage and invite members; joining incoming invitations and group settings are still being translated.')
+    message('Account connected. Basic encrypted chat, member invites, and incoming invitation review are ready. Group settings and media are still being translated.')
     void profileFor(runtime.pubkey)
   } catch (error) {
     setStatus('Connection failed')

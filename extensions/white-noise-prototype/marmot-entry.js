@@ -185,7 +185,13 @@ async function unsealWasmWelcome(event, engine, signer) {
     },
     origin: transport
   }
-  return engine.ingest_unsealed_json(JSON.stringify(transport), JSON.stringify(unsealed))
+  return {
+    transport,
+    unsealed,
+    rumorId: rumor.id,
+    inviter: seal.pubkey,
+    relays: relayTags[0].slice(1)
+  }
 }
 
 function randomGiftWrapTime() {
@@ -607,7 +613,7 @@ function formatPubkey(pubkey, { prefixLength = 12, suffixLength = 8 } = {}) {
   return suffixLength ? `${npub.slice(0, prefixLength)}…${npub.slice(-suffixLength)}` : `${npub.slice(0, prefixLength)}…`
 }
 
-function watchWasmEngine(engine, signer, pubkey, relays, observer) {
+function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelcome) {
   const targets = [...new Set(relays.map(relayUrl))]
   const timers = new Map()
   let active = true
@@ -664,10 +670,19 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer) {
     for (const groupId of JSON.parse(await engine.drain_pending_convergence_groups_json())) await armConvergence(groupId)
   }
   const processEvent = async event => {
-    let outcome = JSON.parse(await engine.ingest_nostr_event_json(JSON.stringify(event)))
-    if (event.kind === 1059 && (outcome === 'InboxSealed' || outcome?.InboxSealed !== undefined)) {
-      outcome = JSON.parse(await unsealWasmWelcome(event, engine, signer))
-    }
+    let outcome
+    if (event.kind === 1059) {
+      const prepared = await unsealWasmWelcome(event, engine, signer)
+      if (prepared.unsealed.content?.Welcome) {
+        await onPendingWelcome?.(prepared)
+        outcome = 'PendingUserApproval'
+      } else {
+        const sealed = JSON.parse(await engine.ingest_nostr_event_json(JSON.stringify(event)))
+        outcome = sealed === 'InboxSealed' || sealed?.InboxSealed !== undefined
+          ? JSON.parse(await engine.ingest_unsealed_json(JSON.stringify(prepared.transport), JSON.stringify(prepared.unsealed)))
+          : sealed
+      }
+    } else outcome = JSON.parse(await engine.ingest_nostr_event_json(JSON.stringify(event)))
     await drainPublishWork()
     await armPendingConvergence()
     await observer.next?.({ type: 'transport-event', eventId: event.id, kind: event.kind, outcome })
@@ -785,6 +800,7 @@ const api = {
     const accountPrefix = `account:${pubkey}:`
     const histories = new Map()
     const keyPackageStore = new ExtensionStore(`${accountPrefix}keypackages`, durableStorage)
+    const pendingWelcomeStore = new ExtensionStore(`${accountPrefix}wasm-invites`, durableStorage)
     const groupHandles = new Map()
     const historyFor = groupId => {
       const id = Uint8Array.from(groupId)
@@ -816,6 +832,7 @@ const api = {
       network,
       signer,
       keyPackageStore,
+      pendingWelcomeStore,
       wasm: {
         engine,
         sendIntent: async (targetRelays, intent) => {
@@ -858,6 +875,11 @@ const api = {
             observer.next?.(update)
           },
           error: error => observer.error?.(error)
+        }, async welcome => {
+          const dismissedKey = `dismissed:${welcome.rumorId}`
+          if (await pendingWelcomeStore.getItem(dismissedKey) || await pendingWelcomeStore.getItem(`joined:${welcome.rumorId}`)) return
+          await pendingWelcomeStore.setItem(`pending:${welcome.rumorId}`, welcome)
+          observer.next?.({ type: 'invite-received', inviteId: welcome.rumorId })
         })
       }
     }
@@ -997,7 +1019,14 @@ const api = {
     return { keyPackage, publication: lastKeyPackagePublication, inboxPublication }
   },
   async getInvites(client) {
-    if (client.backend === 'marmot-wasm') return []
+    if (client.backend === 'marmot-wasm') {
+      const entries = await client.pendingWelcomeStore.entries()
+      return entries.flatMap(([key, welcome]) => key.startsWith('pending:') ? [{
+        rumor: { id: welcome.rumorId, wasmPending: true },
+        preview: { group: { name: 'Encrypted group invitation', relays: welcome.relays }, relays: welcome.relays },
+        canJoin: true
+      }] : [])
+    }
     const suppressionStore = await inviteSuppressionStore(client)
     const invites = await discardInvitesForExistingGroups(client, await client.invites.getUnread(), suppressionStore)
     return Promise.all(invites.map(async rumor => ({
@@ -1007,11 +1036,25 @@ const api = {
     })))
   },
   async joinInvite(client, rumor) {
+    if (client.backend === 'marmot-wasm') {
+      const pendingKey = `pending:${rumor.id}`
+      const welcome = await client.pendingWelcomeStore.getItem(pendingKey)
+      if (!welcome) throw new Error('This invitation is no longer available. Refresh the invitation list and try again.')
+      const joined = await client.wasm.engine.join_welcome_json(JSON.stringify(welcome.transport), JSON.stringify(welcome.unsealed))
+      await client.pendingWelcomeStore.setItem(`joined:${rumor.id}`, true)
+      await client.pendingWelcomeStore.removeItem(pendingKey)
+      return JSON.parse(joined)
+    }
     const result = await client.joinGroupFromWelcome({ welcomeRumor: rumor })
     await client.invites.markAsRead(rumor.id)
     return result.group
   },
   async dismissInvite(client, rumor) {
+    if (client.backend === 'marmot-wasm') {
+      await client.pendingWelcomeStore.setItem(`dismissed:${rumor.id}`, true)
+      await client.pendingWelcomeStore.removeItem(`pending:${rumor.id}`)
+      return
+    }
     await persistInviteDismissal(client, await inviteSuppressionStore(client), rumor)
   },
   async createGroup(client, relays, name, description = '', messageRetention = 0, { seedNote = false } = {}) {
@@ -1147,7 +1190,7 @@ const api = {
   leaveGroup(client, groupId) { return client.groups.leave(groupId) },
   async listGroups(client) { return client.groups.loadAll() },
   watchGroups(client, onChange, onError) {
-    if (client.backend === 'marmot-wasm') return client.watch({ next: () => onChange(), error: onError })
+    if (client.backend === 'marmot-wasm') return client.watch({ next: update => onChange(update), error: onError })
     return watchGroups(client.groups, onChange, onError)
   },
   async history(group) { return group.history.queryRumors({ limit: 200 }) },
