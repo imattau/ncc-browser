@@ -458,6 +458,10 @@ live `connectWasm()` path. The package and CI work in this phase is in place:
 - Runs `wasm-pack build` from `scripts/package-white-noise-companion.mjs` and
   the CI package job with the Rust toolchain, wasm target, `wasm-pack`, clang,
   and Binaryen available.
+- Runs a generated-WASM codec parity suite during packaging. It compares Rust
+  output with MarmotTS canonical bytes for group profile, component list,
+  Nostr routing, encrypted-media policy, group image, admin policy, and message
+  retention, and checks rejection of malformed/noncanonical inputs.
 
 ### Phase 6 — Real-browser verification
 The encryption and hydration path passes `wasm-bindgen-test` in headless Chrome
@@ -486,6 +490,11 @@ optimized WASM binary, and MV3 CSP permission. The NCC Browser dev app also
 launched with an isolated `/tmp` profile and automation enabled, but its MCP
 endpoint returned HTTP 401 to the configured connector; this package has not
 yet been installed and exercised in that browser session.
+
+The package script now runs `test:wasm-codecs` immediately after generating
+the WASM package. The fresh package run passed that parity suite and produced
+`resources/extensions/white-noise-companion.nccx` (3.8 MB); the existing
+companion test suite also passes locally.
 
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both

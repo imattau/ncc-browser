@@ -17,6 +17,7 @@ const cli = join(root, 'packages/extension-sdk/bin/ncc-ext.mjs')
 try {
   runNpm(source, ['run', 'build'])
   runNpm(source, ['run', 'build:wasm'])
+  runNpm(source, ['run', 'test:wasm-codecs'])
   for (const file of runtimeFiles) cpSync(join(source, file), join(stage, file))
   const wasmStage = join(stage, 'marmot-wasm')
   mkdirSync(wasmStage, { recursive: true })
