@@ -2319,24 +2319,13 @@ pub fn encode_group_profile_v1_json(profile_json: String) -> Result<Vec<u8>, was
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn encode_group_blossom_image_v1_json(image_json: String) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+pub fn encode_group_blossom_image_v1(
+    image_hash: Vec<u8>, image_key: Vec<u8>, image_nonce: Vec<u8>,
+    image_upload_key: Vec<u8>, media_type: String,
+) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
     use cgka_traits::app_components::{encode_group_blossom_image_v1, GroupBlossomImageV1};
-    #[derive(Deserialize)]
-    struct ImageInput {
-        image_hash: Vec<u8>,
-        image_key: Vec<u8>,
-        image_nonce: Vec<u8>,
-        image_upload_key: Vec<u8>,
-        media_type: String,
-    }
-    let input: ImageInput = serde_json::from_str(&image_json)
-        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid group image: {error}")))?;
     let image = GroupBlossomImageV1 {
-        image_hash: input.image_hash,
-        image_key: input.image_key,
-        image_nonce: input.image_nonce,
-        image_upload_key: input.image_upload_key,
-        media_type: input.media_type,
+        image_hash, image_key, image_nonce, image_upload_key, media_type,
     };
     encode_group_blossom_image_v1(&image)
         .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
@@ -2344,20 +2333,18 @@ pub fn encode_group_blossom_image_v1_json(image_json: String) -> Result<Vec<u8>,
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub fn decode_group_blossom_image_v1_json(bytes: Vec<u8>) -> Result<String, wasm_bindgen::JsValue> {
+pub fn decode_group_blossom_image_v1(bytes: Vec<u8>) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue> {
     use cgka_traits::app_components::decode_group_blossom_image_v1;
     let image = decode_group_blossom_image_v1(&bytes)
         .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
-    let value = serde_json::json!({
-        "image_hash": image.image_hash,
-        "image_key": image.image_key,
-        "image_nonce": image.image_nonce,
-        "image_upload_key": image.image_upload_key,
-        "media_type": image.media_type,
-        "is_present": image.is_present(),
-    });
-    serde_json::to_string(&value)
-        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("could not encode group image: {error}")))
+    let result = js_sys::Array::new();
+    result.push(&wasm_bindgen::JsValue::from_bool(image.is_present()));
+    result.push(&js_sys::Uint8Array::from(image.image_hash.as_slice()).into());
+    result.push(&js_sys::Uint8Array::from(image.image_key.as_slice()).into());
+    result.push(&js_sys::Uint8Array::from(image.image_nonce.as_slice()).into());
+    result.push(&js_sys::Uint8Array::from(image.image_upload_key.as_slice()).into());
+    result.push(&wasm_bindgen::JsValue::from_str(&image.media_type));
+    Ok(result.into())
 }
 
 #[cfg(target_arch = "wasm32")]

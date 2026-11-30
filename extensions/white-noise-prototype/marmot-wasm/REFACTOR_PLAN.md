@@ -191,6 +191,8 @@ extension performs Blossom transport and decryption. The component wire codec
 has been removed from `group-image.js`; Rust's secret-bearing image type also
 zeroizes its key material on drop. A generated-wasm byte comparison matched
 MarmotTS, and the companion upload/read tests pass through the codec boundary.
+The wasm boundary passes image keys as byte arrays rather than serializing
+them into JSON strings; Rust zeroizes its owned image key material after use.
 
 ---
 
@@ -519,10 +521,9 @@ message-retention controls are now exposed in the panel; authenticated inbound
 application rumors are strictly decoded and id-verified by an
 extension-owned adapter rather than MarmotTS. Group details report
 the real encrypted-media policy and allow admins to enable it. WASM group-photo
-read, replace, and clear now use an extension-owned adapter: the Rust
-projection exposes the component data, and browser code encodes and validates
-it, encrypts/decrypts image bytes, and uses the scoped Blossom request
-permission for transfer. Newly created WASM groups seed an empty image
+read, replace, and clear now use an extension adapter over the Rust image
+component codec: browser code handles image encryption/decryption and uses
+the scoped Blossom request permission for transfer. Newly created WASM groups seed an empty image
 component so later updates have a negotiated slot. The populated-group photo
 wire format now has regression coverage against MarmotTS's canonical
 encoder/decoder and encryption helpers, including signed Blossom upload

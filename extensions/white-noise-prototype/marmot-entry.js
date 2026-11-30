@@ -1253,6 +1253,7 @@ const api = {
       const groupRelays = [...new Set(relays.map(relayUrl))]
       if (!groupRelays.length || groupRelays.length > 16) throw new Error('Choose between 1 and 16 group relays.')
       const mediaServers = await resolveBlossomServers(client.pubkey, groupRelays)
+      const module = client.wasm.module
       const appComponents = [
         { component_id: 0x8002, data: [...emptyGroupImageData(module)] },
         {

@@ -12,20 +12,19 @@ function encodeMetadata(metadata, wasm) {
     imageHash: new Uint8Array(), imageKey: new Uint8Array(), imageNonce: new Uint8Array(),
     imageUploadKey: new Uint8Array(), mediaType: ''
   } : metadata
-  return wasm.encode_group_blossom_image_v1_json(JSON.stringify({
-    image_hash: Array.from(image.imageHash), image_key: Array.from(image.imageKey),
-    image_nonce: Array.from(image.imageNonce), image_upload_key: Array.from(image.imageUploadKey),
-    media_type: metadata.kind === 'empty' ? '' : normalizeMediaType(image.mediaType)
-  }))
+  return wasm.encode_group_blossom_image_v1(
+    image.imageHash, image.imageKey, image.imageNonce, image.imageUploadKey,
+    metadata.kind === 'empty' ? '' : normalizeMediaType(image.mediaType)
+  )
 }
 
 function decodeMetadata(data, wasm) {
-  const image = JSON.parse(wasm.decode_group_blossom_image_v1_json(data))
-  if (!image.is_present) return { kind: 'empty' }
+  const image = wasm.decode_group_blossom_image_v1(data)
+  if (!image[0]) return { kind: 'empty' }
   return {
-    kind: 'present', imageHash: Uint8Array.from(image.image_hash), imageKey: Uint8Array.from(image.image_key),
-    imageNonce: Uint8Array.from(image.image_nonce), imageUploadKey: Uint8Array.from(image.image_upload_key),
-    mediaType: image.media_type
+    kind: 'present', imageHash: Uint8Array.from(image[1]), imageKey: Uint8Array.from(image[2]),
+    imageNonce: Uint8Array.from(image[3]), imageUploadKey: Uint8Array.from(image[4]),
+    mediaType: image[5]
   }
 }
 

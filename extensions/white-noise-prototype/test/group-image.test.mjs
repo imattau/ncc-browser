@@ -17,21 +17,17 @@ import {
 const server = 'https://images.example'
 const image = new TextEncoder().encode('small image fixture bytes')
 const rustCodecBridge = {
-  encode_group_blossom_image_v1_json(json) {
-    const value = JSON.parse(json)
-    const empty = !value.image_hash.length && !value.image_key.length && !value.image_nonce.length && !value.image_upload_key.length && !value.media_type
+  encode_group_blossom_image_v1(hash, key, nonce, uploadKey, mediaType) {
+    const empty = !hash.length && !key.length && !nonce.length && !uploadKey.length && !mediaType
     return encodeGroupBlossomImage(empty ? { kind: 'empty' } : {
-      kind: 'present', imageHash: Uint8Array.from(value.image_hash), imageKey: Uint8Array.from(value.image_key),
-      imageNonce: Uint8Array.from(value.image_nonce), imageUploadKey: Uint8Array.from(value.image_upload_key), mediaType: value.media_type
+      kind: 'present', imageHash: Uint8Array.from(hash), imageKey: Uint8Array.from(key),
+      imageNonce: Uint8Array.from(nonce), imageUploadKey: Uint8Array.from(uploadKey), mediaType
     })
   },
-  decode_group_blossom_image_v1_json(bytes) {
+  decode_group_blossom_image_v1(bytes) {
     const value = decodeGroupBlossomImage(bytes)
-    return JSON.stringify({
-      image_hash: [...(value.imageHash || [])], image_key: [...(value.imageKey || [])],
-      image_nonce: [...(value.imageNonce || [])], image_upload_key: [...(value.imageUploadKey || [])],
-      media_type: value.mediaType || '', is_present: value.kind === 'present'
-    })
+    return [value.kind === 'present', value.imageHash || new Uint8Array(), value.imageKey || new Uint8Array(),
+      value.imageNonce || new Uint8Array(), value.imageUploadKey || new Uint8Array(), value.mediaType || '']
   }
 }
 
