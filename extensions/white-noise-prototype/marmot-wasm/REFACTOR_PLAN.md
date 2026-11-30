@@ -915,9 +915,17 @@ facade instead of branching on backend inside the panel event handlers. The
 facade binds Rust calls to the active MarmotApp account, normalizes Rust poll
 inputs, and preserves the compatibility client's existing arguments. Six
 focused tests cover Rust and compatibility reaction add/remove and poll create
-and vote dispatch. The rebuilt workspace extension passed a live reaction
-add/remove round trip in the paired NCC Browser profile; the renderer reported
-no errors. Poll creation and voting still need a populated live poll flow.
+and vote dispatch. Timeline paging, paginated poll votes, and attachment
+downloads now also go through the facade; it preserves the compatibility
+history/download contract and binds Rust media reads to the account, source
+epoch, and attachment tag. Two focused tests cover account-scoped timeline and
+media arguments. The rebuilt workspace extension passed a live reaction
+add/remove round trip in the paired NCC Browser profile. A small encrypted
+text fixture was accepted by one relay, downloaded and decrypted in the
+conversation, then found in the Files tab through Rust timeline paging. The
+bounded renderer log showed only prior slow-refresh warnings and no new errors.
+Poll creation/voting, other media types, and relay recovery still need live
+flows.
 
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot

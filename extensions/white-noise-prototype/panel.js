@@ -1090,7 +1090,8 @@ async function connect() {
       fallbackRelays,
       operations: createMarmotUiOperations(runtime, {
         marmot: ncc.marmot,
-        compatibility: window.MarmotCompanion
+        compatibility: window.MarmotCompanion,
+        decodeBase64: base64ToBytes
       })
     }
     document.body.dataset.backend = runtime.backend
@@ -1719,9 +1720,7 @@ async function renderMessages(group) {
   const session = connection
   if (!session) return
   const fromMarmotApp = isMarmotAppGroup(group)
-  const runtimePage = fromMarmotApp
-    ? await ncc.marmot.timelineMessages(marmotAccountRef, group.idStr, { limit: 200 })
-    : null
+  const runtimePage = await session.operations.timelinePage(group, { limit: 200 })
   const timelineKey = fromMarmotApp ? `${marmotAccountRef}:${group.idStr.toLowerCase()}` : null
   const timelineState = timelineKey ? (marmotTimelineState.get(timelineKey) || { older: [], hasMoreBefore: false, loading: false }) : null
   if (timelineState && runtimePage) {
@@ -1832,7 +1831,7 @@ async function loadOlderMarmotTimeline(group) {
   const oldHeight = list.scrollHeight
   const oldTop = list.scrollTop
   try {
-    const page = await ncc.marmot.timelineMessages(accountRef, group.idStr, {
+    const page = await session.operations.timelinePage(group, {
       limit: 200,
       before: oldest.timeline_at,
       before_message_id: oldest.message_id_hex
@@ -1857,7 +1856,7 @@ async function showSharedMedia(group) {
   const accountRef = marmotAccountRef
   const list = $('sharedMediaList')
   list.replaceChildren()
-  sharedMediaViewState = { accountRef, groupId: group.idStr, group, category: 'Image', pages: new Map(), loading: false }
+  sharedMediaViewState = { accountRef, groupId: group.idStr, group, operations: connection.operations, category: 'Image', pages: new Map(), loading: false }
   $('sharedMediaTitle').textContent = `Shared media · ${group.name || 'Group'}`
   for (const tab of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
     const selected = tab.dataset.mediaFilter === 'Image'
@@ -1891,7 +1890,7 @@ async function loadSharedMediaPage(reset = false) {
   status.textContent = 'Loading…'
   if (reset) list.append(status)
   try {
-    const page = await ncc.marmot.timelineMessages(state.accountRef, state.groupId, {
+    const page = await state.operations.timelinePage(state.group, {
       limit: 50,
       before: pageState.cursor?.timeline_at,
       before_message_id: pageState.cursor?.message_id_hex,
@@ -2020,11 +2019,7 @@ function createSharedMediaButton(item) {
       button.disabled = true
       title.textContent = 'Downloading and decrypting…'
       try {
-        if (!Number.isSafeInteger(item.rumor.source_epoch)) throw new Error('The message source epoch is unavailable for this attachment.')
-        const tag = (item.rumor.tags || []).filter(row => row[0] === 'imeta')[item.index]
-        if (!tag) throw new Error('The attachment tag is unavailable in this message.')
-        const downloaded = await ncc.marmot.downloadMedia(state.accountRef, state.groupId, tag, item.rumor.source_epoch)
-        const data = base64ToBytes(downloaded.plaintext_base64)
+        const data = await state.operations.downloadAttachment(state.group, item.rumor, item.index)
         const key = `${connection.pubkey}:${state.groupId}:${item.rumor.id}:${item.index}:${item.attachment.url}`
         const url = rememberMediaUrl(key, item.attachment, data)
         data.fill(0)
@@ -2282,15 +2277,7 @@ function renderAttachments(area, row, rumor, group) {
       open.disabled = true
       open.textContent = 'Downloading and decrypting…'
       try {
-        const results = isMarmotAppGroup(group)
-          ? await Promise.all(acceptedOutcomes.map(async outcome => {
-            if (!Number.isSafeInteger(rumor.source_epoch)) throw new Error('The message source epoch is unavailable for this attachment.')
-            const tag = (rumor.tags || []).filter(item => item[0] === 'imeta')[outcome.attachmentIndex]
-            if (!tag) throw new Error('The attachment tag is unavailable in this message.')
-            const downloaded = await ncc.marmot.downloadMedia(marmotAccountRef, group.idStr, tag, rumor.source_epoch)
-            return { status: 'ready', attachment: outcome.attachment, data: base64ToBytes(downloaded.plaintext_base64) }
-          }))
-          : await window.MarmotCompanion.downloadMedia(connection.client, group.id, rumor, connection.mediaTransport)
+        const results = await connection.operations.downloadAttachments(group, rumor, acceptedOutcomes)
         mediaContent.replaceChildren()
         for (const [index, result] of results.entries()) {
           if (result.status !== 'ready') continue
@@ -2532,7 +2519,7 @@ function renderPoll(row, poll, history, group) {
       loadMore.disabled = true
       loadMore.textContent = state.cursor ? 'Loading…' : 'Loading votes…'
       try {
-        const page = await ncc.marmot.pollVotes(marmotAccountRef, group.idStr, poll.id, state.cursor, 200)
+        const page = await connection.operations.pollVotes(group, poll.id, state.cursor, 200)
         state.votes.push(...page.votes)
         state.hasMore = Boolean(page.has_more_after)
         const lastVote = page.votes.at(-1)
@@ -4308,7 +4295,7 @@ async function messageFailed(entry) {
   if (entry.rumorId && connection === entry.session) {
     try {
       if (isMarmotAppGroup(entry.group)) {
-        const page = await ncc.marmot.timelineMessages(marmotAccountRef, entry.group.idStr, { limit: 200 })
+        const page = await entry.session.operations.timelinePage(entry.group, { limit: 200 })
         saved = page.messages.some(row => row.message_id_hex === entry.rumorId)
       } else {
         saved = (await window.MarmotCompanion.history(entry.group.instance)).some(rumor => rumor.id === entry.rumorId)

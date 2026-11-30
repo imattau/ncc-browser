@@ -96,3 +96,52 @@ test('shared poll actions delegate compatibility calls without changing their in
     ['vote', client, group.id, 'poll-id', ['option-id']]
   ])
 })
+
+test('timeline and media reads bind Rust requests to the active account', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const group = { marmotApp: true, idStr: 'group-hex' }
+  const rumor = { source_epoch: 7, tags: [['imeta', 'first'], ['imeta', 'second']] }
+  const attachment = { filename: 'photo.png' }
+  const options = { limit: 50, attachment_type: 'image' }
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      timelineMessages: async (...args) => { calls.push(['timeline', ...args]); return { messages: [] } },
+      pollVotes: async (...args) => { calls.push(['votes', ...args]); return { votes: [] } },
+      downloadMedia: async (...args) => { calls.push(['download', ...args]); return { plaintext_base64: 'encoded' } }
+    },
+    compatibility: {},
+    decodeBase64: value => new Uint8Array([value.length])
+  })
+
+  assert.deepEqual(await operations.timelinePage(group, options), { messages: [] })
+  assert.deepEqual(await operations.pollVotes(group, 'poll-id', { voted_at: 12, voter: 'pubkey' }, 200), { votes: [] })
+  const results = await operations.downloadAttachments(group, rumor, [{ attachmentIndex: 1, attachment }])
+  assert.deepEqual(results, [{ status: 'ready', attachment, data: new Uint8Array([7]) }])
+  assert.deepEqual(calls, [
+    ['timeline', 'account-ref', 'group-hex', options],
+    ['votes', 'account-ref', 'group-hex', 'poll-id', { voted_at: 12, voter: 'pubkey' }, 200],
+    ['download', 'account-ref', 'group-hex', ['imeta', 'second'], 7]
+  ])
+})
+
+test('timeline and attachment reads preserve the compatibility client contract', async () => {
+  const client = { backend: 'marmot-wasm' }
+  const mediaTransport = { type: 'test' }
+  const session = { client, mediaTransport }
+  const group = { id: new Uint8Array([8]) }
+  const rumor = { id: 'event-id' }
+  const outcomes = [{ attachmentIndex: 0, attachment: { filename: 'file' } }]
+  const expected = [{ status: 'ready', data: new Uint8Array([1]) }]
+  let received
+  const operations = createMarmotUiOperations(session, {
+    marmot: {},
+    compatibility: {
+      downloadMedia: async (...args) => { received = args; return expected }
+    }
+  })
+
+  assert.equal(await operations.timelinePage(group, { limit: 50 }), null)
+  assert.equal(await operations.downloadAttachments(group, rumor, outcomes), expected)
+  assert.deepEqual(received, [client, group.id, rumor, mediaTransport])
+})
