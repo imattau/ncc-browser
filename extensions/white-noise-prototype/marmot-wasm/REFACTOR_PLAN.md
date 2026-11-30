@@ -200,6 +200,9 @@ canonical form enforced by the pinned `cgka-engine`, and encodes message
 retention as its fixed-width big-endian `u64`. Group projection applies strict
 Rust validation to those formats. The wasm outputs match MarmotTS for both
 formats; these two codec imports are no longer needed in the wasm path.
+The pinned engine's admin-policy codec is private (`pub(crate)`), so this
+wrapper mirrors its canonical wire rule at the WASM boundary; the engine still
+performs authoritative validation when applying updates.
 
 ---
 
