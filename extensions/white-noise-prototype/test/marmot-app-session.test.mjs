@@ -115,12 +115,12 @@ test('timeline and media reads bind Rust requests to the active account', async 
   })
 
   assert.deepEqual(await operations.timelinePage(group, options), { messages: [] })
-  assert.deepEqual(await operations.pollVotes(group, 'poll-id', { voted_at: 12, voter: 'pubkey' }, 200), { votes: [] })
+  assert.deepEqual(await operations.pollVotes(group, 'poll-id', { voted_at: 12, voter: 'pubkey' }, 100), { votes: [] })
   const results = await operations.downloadAttachments(group, rumor, [{ attachmentIndex: 1, attachment }])
   assert.deepEqual(results, [{ status: 'ready', attachment, data: new Uint8Array([7]) }])
   assert.deepEqual(calls, [
     ['timeline', 'account-ref', 'group-hex', options],
-    ['votes', 'account-ref', 'group-hex', 'poll-id', { voted_at: 12, voter: 'pubkey' }, 200],
+    ['votes', 'account-ref', 'group-hex', 'poll-id', { voted_at: 12, voter: 'pubkey' }, 100],
     ['download', 'account-ref', 'group-hex', ['imeta', 'second'], 7]
   ])
 })

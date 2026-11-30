@@ -2529,7 +2529,7 @@ function renderPoll(row, poll, history, group) {
       loadMore.disabled = true
       loadMore.textContent = state.cursor ? 'Loading…' : 'Loading votes…'
       try {
-        const page = await connection.operations.pollVotes(group, poll.id, state.cursor, 200)
+        const page = await connection.operations.pollVotes(group, poll.id, state.cursor, 100)
         state.votes.push(...page.votes)
         state.hasMore = Boolean(page.has_more_after)
         const lastVote = page.votes.at(-1)

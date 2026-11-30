@@ -924,8 +924,16 @@ add/remove round trip in the paired NCC Browser profile. A small encrypted
 text fixture was accepted by one relay, downloaded and decrypted in the
 conversation, then found in the Files tab through Rust timeline paging. The
 bounded renderer log showed only prior slow-refresh warnings and no new errors.
-Poll creation/voting, other media types, and relay recovery still need live
-flows.
+The paired NCC Browser dev build also posted a clearly labeled single-choice
+Rust-backed poll, cast a vote, and showed the resulting `1 participant` tally
+and selected option; no renderer errors were recorded. Other media types and
+relay recovery still need live flows.
+
+The first live `View votes` attempt found the UI requested 200 records while
+`ncc-marmot` enforces a maximum page size of 100. The panel now requests 100,
+matching the sidecar contract. After a dev reload, the poll vote page showed
+`Option A: You` and `Option B: No votes`, with no renderer errors. Focused
+adapter expectations were updated to the same page size.
 
 Group details and chat actions now use the same connection operation facade.
 Rust group-detail requests and actions (including chat options, read markers,
