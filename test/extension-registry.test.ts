@@ -355,7 +355,10 @@ describe('the White Noise package included with the app', () => {
       'clipboard-files.js',
       'icon.svg',
       'manifest.json',
+      'marmot-wasm/marmot_wasm.js',
+      'marmot-wasm/marmot_wasm_bg.wasm',
       'marmot.bundle.js',
+      'mobile-ui.css',
       'panel.css',
       'panel.html',
       'panel.js'

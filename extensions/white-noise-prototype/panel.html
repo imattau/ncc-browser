@@ -36,7 +36,7 @@
         <div id="contactsList" class="contacts-list" aria-live="polite"></div>
         <form id="directAddressForm" class="direct-address-form"><input id="directAddress" autocomplete="off" placeholder="Or enter an npub" aria-label="Contact npub"><button class="secondary" type="submit">Start chat</button></form>
       </section>
-      <div id="createGroupForm" class="create-group hidden"><input id="groupName" value="Note to self" aria-label="Group name"><textarea id="groupDescription" rows="2" placeholder="Description (optional)" aria-label="Group description"></textarea><select id="groupRetention" aria-label="Disappearing messages"><option value="0">Messages stay</option><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2419200">4 weeks</option></select><button id="cancelCreateGroup" class="secondary" type="button">Cancel</button><button id="createGroupButton" class="primary">Create group</button></div>
+      <div id="createGroupForm" class="create-group hidden"><input id="groupName" value="Note to self" aria-label="Group name"><textarea id="groupDescription" rows="2" placeholder="Description (optional)" aria-label="Group description"></textarea><label class="field-label" for="groupInitialImage">Group photo (optional)</label><input id="groupInitialImage" type="file" accept="image/*" aria-label="Initial group photo"><select id="groupRetention" aria-label="Disappearing messages"><option value="0">Messages stay</option><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2419200">4 weeks</option></select><button id="cancelCreateGroup" class="secondary" type="button">Cancel</button><button id="createGroupButton" class="primary">Create group</button></div>
       <div id="chatList" class="chat-list">
         <div class="empty"><div class="empty-icon">◌</div><strong>Connect to get started</strong><p>Connect your browser account to load your chats.</p><button id="setupButton" class="primary">Open settings</button></div>
       </div>
@@ -48,6 +48,7 @@
       <div id="chatSearch" class="chat-search hidden"><input id="messageSearch" type="search" placeholder="Search this chat" aria-label="Search this chat"><button id="clearMessageSearch" class="icon-button" aria-label="Clear search">×</button></div>
       <div id="groupMenu" class="group-menu hidden" role="menu">
         <button data-group-action="details" role="menuitem">Group details</button>
+        <button data-group-action="shared-media" role="menuitem">Shared media</button>
         <button data-group-action="rename" role="menuitem">Rename group</button>
         <button data-group-action="pin" role="menuitem">Pin chat</button>
         <button data-group-action="mute" role="menuitem">Mute notifications</button>
@@ -59,6 +60,21 @@
         <button data-group-action="clear" role="menuitem">Clear local history</button>
         <button data-group-action="delete" role="menuitem">Delete local chat</button>
         <button data-group-action="leave" role="menuitem">Leave group</button>
+      </div>
+      <div id="sharedMediaDialog" class="modal-backdrop hidden">
+        <section class="modal-card shared-media-card" role="dialog" aria-modal="true" aria-labelledby="sharedMediaTitle" tabindex="-1">
+          <h2 id="sharedMediaTitle">Shared media</h2>
+          <div id="sharedMediaFilters" class="shared-media-filters" role="tablist" aria-label="Shared media categories">
+            <button type="button" role="tab" data-media-filter="Image" aria-selected="true">Photos</button>
+            <button type="button" role="tab" data-media-filter="Video" aria-selected="false">Videos</button>
+            <button type="button" role="tab" data-media-filter="Audio" aria-selected="false">Audio</button>
+            <button type="button" role="tab" data-media-filter="File" aria-selected="false">Files</button>
+            <button type="button" role="tab" data-media-filter="Any" aria-selected="false">Links</button>
+          </div>
+          <div id="sharedMediaList" class="shared-media-list" aria-live="polite"></div>
+          <button id="loadMoreSharedMedia" type="button" class="secondary hidden">Load more</button>
+          <div class="invite-actions"><button id="closeSharedMedia" class="secondary" type="button">Close</button></div>
+        </section>
       </div>
       <div id="groupDetailsDialog" class="modal-backdrop hidden">
         <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="groupDetailsTitle" tabindex="-1">
@@ -89,6 +105,7 @@
           <button id="addMediaButton" class="menu-item" role="menuitem"><span>▧</span><span><strong>Photos &amp; videos</strong><small>Choose from your photo library</small></span></button>
           <button id="addFileButton" class="menu-item" role="menuitem"><span>▤</span><span><strong>Document</strong><small>Choose a file to send</small></span></button>
           <button id="createPollButton" class="menu-item" role="menuitem"><span>☷</span><span><strong>Create poll</strong><small>Single or multiple choice</small></span></button>
+          <p id="mediaUnavailableHint" class="composer-menu-hint hidden">This group’s settings allow text only.</p>
         </div>
         <input id="attachmentInput" type="file" multiple hidden>
         <div id="replyPreview" class="reply-preview hidden"><div><strong id="replyTitle">Replying</strong><small id="replyText"></small></div><button id="cancelReply" class="icon-button" type="button" aria-label="Cancel reply">×</button></div>
@@ -118,7 +135,12 @@
           <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
           <p id="marmotDeviceStatus" class="field-hint" aria-live="polite">MarmotApp account setup and linked-device status appear here after connecting.</p>
           <ol id="marmotOnboardingSteps" class="onboarding-steps hidden" aria-label="MarmotApp account setup steps"></ol>
-          <button id="resumeMarmotSetup" type="button" class="secondary settings-action hidden">Resume account setup</button>
+          <div id="marmotOnboardingProposal" class="device-link-state hidden"></div>
+          <form id="marmotOnboardingEditor" class="onboarding-editor hidden">
+            <div id="marmotOnboardingEditorFields"></div>
+            <div class="invite-actions"><button id="cancelMarmotOnboardingEdit" type="button" class="secondary">Cancel edit</button><button id="marmotOnboardingEditorSubmit" type="submit" class="secondary">Preview changes</button></div>
+          </form>
+          <div id="marmotOnboardingActions" class="onboarding-actions hidden" aria-label="Available account setup actions"></div>
           <div id="linkedDeviceList" class="device-link-state"></div>
           <div id="marmotDeviceLink" class="device-link-controls hidden" aria-live="polite">
             <label for="deviceLinkLabel">New device name</label><input id="deviceLinkLabel" maxlength="64" value="NCC Browser">
@@ -133,7 +155,7 @@
             <p class="field-hint">Compare these public values with White Noise on the other device.</p>
             <div class="identity-field"><strong>Nostr identity</strong><code id="nostrIdentity"></code></div>
             <div class="identity-field"><strong>MarmotApp account ID</strong><code id="marmotAccountId"></code></div>
-            <div class="identity-field"><strong>Compatibility engine ID</strong><code id="marmotIdentity"></code></div>
+            <div class="identity-field"><strong id="marmotIdentityLabel">Compatibility engine ID</strong><code id="marmotIdentity"></code></div>
           </details>
         </div>
       </section>

@@ -9,10 +9,10 @@ use cgka_traits::GroupId;
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppCreateGroupOptions, AppError,
-    MarmotApp, MarmotAppConfig, MarmotAppRuntime, MediaDownloadResult,
-    MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingOptions, OnboardingSnapshot,
-    RuntimeEventsSubscription, TimelineAttachmentType, TimelineMessageQuery, TimelinePage,
-    TimelinePagination,
+    AppInitialGroupImage, MarmotApp, MarmotAppConfig, MarmotAppRuntime, MediaDownloadResult,
+    MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingAction, OnboardingOptions,
+    OnboardingSnapshot, OnboardingStep, RuntimeEventsSubscription, TimelineAttachmentType,
+    TimelineMessageQuery, TimelinePage, TimelinePagination, UserProfileMetadata,
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,22 @@ use tokio::sync::{mpsc, oneshot};
 use transport_nostr_peeler::{MarmotNostrSigner, MarmotSignerError, SignerFuture};
 
 static NEXT_SIGNER_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn parse_timeline_attachment_type(value: Option<&str>) -> Result<TimelineAttachmentType, AppError> {
+    match value.unwrap_or("any") {
+        "any" => Ok(TimelineAttachmentType::Any),
+        "image" => Ok(TimelineAttachmentType::Image),
+        "video" => Ok(TimelineAttachmentType::Video),
+        "audio" => Ok(TimelineAttachmentType::Audio),
+        "file" => Ok(TimelineAttachmentType::File),
+        "attachment" => Ok(TimelineAttachmentType::Attachment),
+        _ => Err(AppError::Storage(
+            cgka_traits::storage::StorageError::Backend(
+                "unsupported timeline attachment type".to_owned(),
+            ),
+        )),
+    }
+}
 
 pub type HostFuture<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 
@@ -253,6 +269,7 @@ pub struct MarmotHost {
     runtime: MarmotAppRuntime,
     runtime_events: tokio::sync::Mutex<RuntimeEventsSubscription>,
     signer_requests: tokio::sync::Mutex<mpsc::UnboundedReceiver<SignerRequest>>,
+    onboarding_mutations: tokio::sync::Mutex<()>,
     _signer_request_tx: mpsc::UnboundedSender<SignerRequest>,
 }
 
@@ -274,6 +291,7 @@ impl MarmotHost {
             runtime,
             runtime_events: tokio::sync::Mutex::new(runtime_events),
             signer_requests: tokio::sync::Mutex::new(signer_requests),
+            onboarding_mutations: tokio::sync::Mutex::new(()),
             _signer_request_tx: signer_request_tx,
         })
     }
@@ -428,6 +446,9 @@ impl MarmotHost {
         let devices = self.runtime.linked_devices(account_ref).await?;
         Ok(serde_json::json!({
             "available": true,
+            // AccountHome keys accounts by the public Nostr identity. The
+            // account identity proof binds this key to Marmot's stable self ID.
+            "marmot_identity_hex": account_ref,
             "chat_count": chats.rows.len(),
             "group_ids": chats.rows.iter().map(|row| row.row.group_id_hex.clone()).collect::<Vec<_>>(),
             "chats": chats.rows,
@@ -457,10 +478,12 @@ impl MarmotHost {
         limit: usize,
         before: Option<u64>,
         before_message_id: Option<String>,
+        attachment_type: Option<&str>,
     ) -> Result<TimelinePage, AppError> {
+        let attachment_type = parse_timeline_attachment_type(attachment_type)?;
         let query = TimelineMessageQuery {
             group_id_hex: Some(group_id_hex.to_owned()),
-            attachment_type: TimelineAttachmentType::Any,
+            attachment_type,
             pagination: TimelinePagination {
                 before,
                 before_message_id,
@@ -686,6 +709,7 @@ impl MarmotHost {
         name: &str,
         description: String,
         disappearing_message_secs: u64,
+        initial_image: Option<AppInitialGroupImage>,
     ) -> Result<serde_json::Value, AppError> {
         let result = self
             .runtime
@@ -696,6 +720,7 @@ impl MarmotHost {
                 AppCreateGroupOptions {
                     description,
                     disappearing_message_secs,
+                    initial_image,
                     ..Default::default()
                 },
             )
@@ -897,6 +922,7 @@ impl MarmotHost {
         let parsed_key = PublicKey::parse(&public_key)
             .map_err(|_| AppError::from(AccountHomeError::InvalidPublicKey))?;
         let signer = self.signer_for(account_id, parsed_key);
+        let _mutation = self.onboarding_mutations.lock().await;
         self.runtime
             .account_setup()
             .begin_external_signer_onboarding(public_key, signer, options)
@@ -923,6 +949,7 @@ impl MarmotHost {
         }
         let parsed_key = PublicKey::parse(&public_key)
             .map_err(|_| AppError::from(AccountHomeError::InvalidPublicKey))?;
+        let _mutation = self.onboarding_mutations.lock().await;
         self.runtime
             .register_external_signer(account_ref, self.signer_for(account_id, parsed_key))
             .await?;
@@ -939,7 +966,20 @@ impl MarmotHost {
         revision: u64,
         recovery_epoch: Option<String>,
     ) -> Result<marmot_app::OnboardingSnapshot, AppError> {
+        let _mutation = self.onboarding_mutations.lock().await;
         let setup = self.runtime.account_setup();
+        let snapshot = setup
+            .onboarding_snapshot(account_ref)?
+            .ok_or(AppError::OnboardingActionUnavailable)?;
+        if !onboarding_action_matches_snapshot(
+            &snapshot,
+            "ContinueAnyway",
+            OnboardingStep::SingleDevice,
+            revision,
+            recovery_epoch.as_deref(),
+        ) {
+            return Err(AppError::OnboardingActionUnavailable);
+        }
         match recovery_epoch {
             Some(epoch) => {
                 setup
@@ -954,6 +994,149 @@ impl MarmotHost {
         }
     }
 
+    pub async fn onboarding_action(
+        &self,
+        account_ref: &str,
+        action: &str,
+        step: &str,
+        revision: u64,
+        recovery_epoch: Option<String>,
+        edit: Option<serde_json::Value>,
+    ) -> Result<OnboardingSnapshot, AppError> {
+        let _mutation = self.onboarding_mutations.lock().await;
+        let step = match step {
+            "Profile" => OnboardingStep::Profile,
+            "Follows" => OnboardingStep::Follows,
+            "Relays" => OnboardingStep::Relays,
+            "InboxRelays" => OnboardingStep::InboxRelays,
+            "SingleDevice" => OnboardingStep::SingleDevice,
+            "KeyPackage" => OnboardingStep::KeyPackage,
+            _ => return Err(AppError::OnboardingActionUnavailable),
+        };
+        let setup = self.runtime.account_setup();
+        let snapshot = setup
+            .onboarding_snapshot(account_ref)?
+            .ok_or(AppError::OnboardingActionUnavailable)?;
+        if !onboarding_action_matches_snapshot(
+            &snapshot,
+            action,
+            step,
+            revision,
+            recovery_epoch.as_deref(),
+        ) {
+            return Err(AppError::OnboardingActionUnavailable);
+        }
+        match action {
+            "Retry" | "ReconnectSigner" => setup.retry_onboarding_step(account_ref, step).await,
+            "ContinueWithout" => setup.continue_onboarding_without(account_ref, step).await,
+            "ContinueAnyway" => match recovery_epoch {
+                Some(epoch) => {
+                    setup
+                        .acknowledge_onboarding_single_device_in_epoch(
+                            account_ref,
+                            revision,
+                            &epoch,
+                        )
+                        .await
+                }
+                None => {
+                    setup
+                        .acknowledge_onboarding_single_device(account_ref, revision)
+                        .await
+                }
+            },
+            "ApproveRepair" => match recovery_epoch {
+                Some(epoch) => {
+                    setup
+                        .approve_onboarding_repair_in_epoch(account_ref, revision, &epoch)
+                        .await
+                }
+                None => setup.approve_onboarding_repair(account_ref, revision).await,
+            },
+            "CancelRepair" => setup.cancel_onboarding_repair(account_ref).await,
+            "UseRecommendedRelays" | "RemoveUnusableRelays" => {
+                setup
+                    .propose_onboarding_relay_repair(account_ref, step)
+                    .await
+            }
+            "EditProfile" => {
+                let edit = edit.ok_or(AppError::OnboardingActionUnavailable)?;
+                let profile = serde_json::from_value::<UserProfileMetadata>(edit)
+                    .map_err(|_| AppError::OnboardingActionUnavailable)?;
+                setup.propose_onboarding_profile(account_ref, profile).await
+            }
+            "EditRelays" => {
+                let selection = if let Some(edit) = edit {
+                    let read_relays = edit
+                        .get("read_relays")
+                        .and_then(serde_json::Value::as_array)
+                        .ok_or(AppError::OnboardingActionUnavailable)?
+                        .iter()
+                        .map(|value| {
+                            value
+                                .as_str()
+                                .map(str::to_owned)
+                                .ok_or(AppError::OnboardingActionUnavailable)
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let write_relays = edit
+                        .get("write_relays")
+                        .and_then(serde_json::Value::as_array)
+                        .ok_or(AppError::OnboardingActionUnavailable)?
+                        .iter()
+                        .map(|value| {
+                            value
+                                .as_str()
+                                .map(str::to_owned)
+                                .ok_or(AppError::OnboardingActionUnavailable)
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Some((read_relays, write_relays))
+                } else {
+                    None
+                };
+                setup
+                    .propose_onboarding_relays(account_ref, step, selection)
+                    .await
+            }
+            "EditDiscoveryRelays" => {
+                let edit = edit.ok_or(AppError::OnboardingActionUnavailable)?;
+                let relays = edit
+                    .get("discovery_relays")
+                    .and_then(serde_json::Value::as_array)
+                    .ok_or(AppError::OnboardingActionUnavailable)?
+                    .iter()
+                    .map(|value| {
+                        value
+                            .as_str()
+                            .map(str::to_owned)
+                            .ok_or(AppError::OnboardingActionUnavailable)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                setup
+                    .set_onboarding_discovery_relays(account_ref, relays)
+                    .await
+            }
+            "EditFollows" => {
+                let edit = edit.ok_or(AppError::OnboardingActionUnavailable)?;
+                let follows = edit
+                    .get("follows")
+                    .and_then(serde_json::Value::as_array)
+                    .ok_or(AppError::OnboardingActionUnavailable)?
+                    .iter()
+                    .map(|value| {
+                        value
+                            .as_str()
+                            .map(str::to_owned)
+                            .ok_or(AppError::OnboardingActionUnavailable)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                setup.propose_onboarding_follows(account_ref, follows).await
+            }
+            _ => Err(AppError::OnboardingActionUnavailable),
+        }
+    }
+
     fn signer_for(&self, account_id: String, public_key: PublicKey) -> HostSigner {
         HostSigner {
             account_id,
@@ -963,10 +1146,257 @@ impl MarmotHost {
     }
 
     pub async fn cancel_onboarding(&self, account_ref: &str) -> Result<(), AppError> {
+        let _mutation = self.onboarding_mutations.lock().await;
         self.runtime
             .account_setup()
             .cancel_onboarding(account_ref)
             .await
+    }
+}
+
+fn onboarding_action_step_is_valid(action: &str, step: OnboardingStep) -> bool {
+    match action {
+        "ContinueAnyway" | "EditDiscoveryRelays" => step == OnboardingStep::SingleDevice,
+        "EditProfile" => step == OnboardingStep::Profile,
+        "EditFollows" => step == OnboardingStep::Follows,
+        "EditRelays" | "UseRecommendedRelays" | "RemoveUnusableRelays" => {
+            matches!(step, OnboardingStep::Relays | OnboardingStep::InboxRelays)
+        }
+        _ => true,
+    }
+}
+
+fn onboarding_action_from_str(action: &str) -> Option<OnboardingAction> {
+    Some(match action {
+        "Retry" => OnboardingAction::Retry,
+        "ReconnectSigner" => OnboardingAction::ReconnectSigner,
+        "ContinueWithout" => OnboardingAction::ContinueWithout,
+        "ContinueAnyway" => OnboardingAction::ContinueAnyway,
+        "ApproveRepair" => OnboardingAction::ApproveRepair,
+        "CancelRepair" => OnboardingAction::CancelRepair,
+        "UseRecommendedRelays" => OnboardingAction::UseRecommendedRelays,
+        "RemoveUnusableRelays" => OnboardingAction::RemoveUnusableRelays,
+        "EditRelays" => OnboardingAction::EditRelays,
+        "EditProfile" => OnboardingAction::EditProfile,
+        "EditFollows" => OnboardingAction::EditFollows,
+        "EditDiscoveryRelays" => OnboardingAction::EditDiscoveryRelays,
+        _ => return None,
+    })
+}
+
+fn onboarding_action_matches_snapshot(
+    snapshot: &OnboardingSnapshot,
+    action: &str,
+    step: OnboardingStep,
+    revision: u64,
+    recovery_epoch: Option<&str>,
+) -> bool {
+    let Some(requested_action) = onboarding_action_from_str(action) else {
+        return false;
+    };
+    snapshot.revision == revision
+        && snapshot.recovery_epoch.as_deref() == recovery_epoch
+        && onboarding_action_step_is_valid(action, step)
+        && snapshot
+            .steps
+            .iter()
+            .any(|state| state.step == step && state.actions.contains(&requested_action))
+}
+
+#[cfg(test)]
+mod onboarding_action_tests {
+    use super::{
+        onboarding_action_from_str, onboarding_action_matches_snapshot,
+        onboarding_action_step_is_valid, OnboardingStep, TimelineAttachmentType,
+    };
+    use marmot_app::{OnboardingAction, OnboardingSnapshot, OnboardingStatus, OnboardingStepState};
+
+    fn snapshot(revision: u64, recovery_epoch: Option<&str>) -> OnboardingSnapshot {
+        OnboardingSnapshot {
+            account_id_hex: "account".into(),
+            recovery_epoch: recovery_epoch.map(str::to_owned),
+            revision,
+            ready: false,
+            steps: vec![OnboardingStepState {
+                step: OnboardingStep::Profile,
+                status: OnboardingStatus::NeedsInput,
+                findings: vec![],
+                actions: vec![OnboardingAction::EditProfile],
+                checked_at: None,
+            }],
+            proposal: None,
+            single_device_notice: None,
+            created_inbox_list: None,
+            cancellation_pending: false,
+        }
+    }
+
+    #[test]
+    fn onboarding_actions_require_current_revision_epoch_step_and_offer() {
+        let current = snapshot(9, Some("epoch-a"));
+        assert!(onboarding_action_matches_snapshot(
+            &current,
+            "EditProfile",
+            OnboardingStep::Profile,
+            9,
+            Some("epoch-a")
+        ));
+        assert!(!onboarding_action_matches_snapshot(
+            &current,
+            "EditProfile",
+            OnboardingStep::Profile,
+            8,
+            Some("epoch-a")
+        ));
+        assert!(!onboarding_action_matches_snapshot(
+            &current,
+            "EditProfile",
+            OnboardingStep::Profile,
+            9,
+            Some("epoch-b")
+        ));
+        assert!(!onboarding_action_matches_snapshot(
+            &current,
+            "Retry",
+            OnboardingStep::Profile,
+            9,
+            Some("epoch-a")
+        ));
+        assert!(!onboarding_action_matches_snapshot(
+            &current,
+            "EditProfile",
+            OnboardingStep::Follows,
+            9,
+            Some("epoch-a")
+        ));
+
+        let mut device_notice = snapshot(10, Some("epoch-b"));
+        device_notice.steps[0].step = OnboardingStep::SingleDevice;
+        device_notice.steps[0].actions = vec![OnboardingAction::ContinueAnyway];
+        assert!(onboarding_action_matches_snapshot(
+            &device_notice,
+            "ContinueAnyway",
+            OnboardingStep::SingleDevice,
+            10,
+            Some("epoch-b")
+        ));
+        assert!(!onboarding_action_matches_snapshot(
+            &device_notice,
+            "ContinueAnyway",
+            OnboardingStep::SingleDevice,
+            10,
+            None
+        ));
+    }
+
+    #[test]
+    fn action_names_map_only_to_supported_marmotapp_actions() {
+        let cases = [
+            ("Retry", Some(OnboardingAction::Retry)),
+            ("ReconnectSigner", Some(OnboardingAction::ReconnectSigner)),
+            ("ContinueWithout", Some(OnboardingAction::ContinueWithout)),
+            ("ContinueAnyway", Some(OnboardingAction::ContinueAnyway)),
+            ("ApproveRepair", Some(OnboardingAction::ApproveRepair)),
+            ("CancelRepair", Some(OnboardingAction::CancelRepair)),
+            (
+                "UseRecommendedRelays",
+                Some(OnboardingAction::UseRecommendedRelays),
+            ),
+            (
+                "RemoveUnusableRelays",
+                Some(OnboardingAction::RemoveUnusableRelays),
+            ),
+            ("EditRelays", Some(OnboardingAction::EditRelays)),
+            ("EditProfile", Some(OnboardingAction::EditProfile)),
+            ("EditFollows", Some(OnboardingAction::EditFollows)),
+            (
+                "EditDiscoveryRelays",
+                Some(OnboardingAction::EditDiscoveryRelays),
+            ),
+            ("CancelOnboarding", None),
+            ("anything-else", None),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(onboarding_action_from_str(name), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn profile_follow_and_discovery_edits_are_bound_to_their_steps() {
+        let cases = [
+            ("EditProfile", OnboardingStep::Profile, true),
+            ("EditProfile", OnboardingStep::Follows, false),
+            ("EditFollows", OnboardingStep::Follows, true),
+            ("EditFollows", OnboardingStep::Profile, false),
+            ("EditDiscoveryRelays", OnboardingStep::SingleDevice, true),
+            ("EditDiscoveryRelays", OnboardingStep::Relays, false),
+        ];
+
+        for (action, step, expected) in cases {
+            assert_eq!(
+                onboarding_action_step_is_valid(action, step),
+                expected,
+                "{action} at {step:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn relay_edits_and_repairs_are_limited_to_relay_steps() {
+        for action in ["EditRelays", "UseRecommendedRelays", "RemoveUnusableRelays"] {
+            assert!(onboarding_action_step_is_valid(
+                action,
+                OnboardingStep::Relays
+            ));
+            assert!(onboarding_action_step_is_valid(
+                action,
+                OnboardingStep::InboxRelays
+            ));
+            assert!(!onboarding_action_step_is_valid(
+                action,
+                OnboardingStep::Profile
+            ));
+            assert!(!onboarding_action_step_is_valid(
+                action,
+                OnboardingStep::SingleDevice
+            ));
+        }
+    }
+
+    #[test]
+    fn single_device_acknowledgement_is_limited_to_its_step() {
+        assert!(onboarding_action_step_is_valid(
+            "ContinueAnyway",
+            OnboardingStep::SingleDevice
+        ));
+        assert!(!onboarding_action_step_is_valid(
+            "ContinueAnyway",
+            OnboardingStep::KeyPackage
+        ));
+    }
+
+    #[test]
+    fn timeline_attachment_filters_are_allowlisted() {
+        use super::parse_timeline_attachment_type;
+
+        for (name, expected) in [
+            ("any", TimelineAttachmentType::Any),
+            ("image", TimelineAttachmentType::Image),
+            ("video", TimelineAttachmentType::Video),
+            ("audio", TimelineAttachmentType::Audio),
+            ("file", TimelineAttachmentType::File),
+            ("attachment", TimelineAttachmentType::Attachment),
+        ] {
+            assert_eq!(
+                parse_timeline_attachment_type(Some(name)).unwrap(),
+                expected
+            );
+        }
+        assert_eq!(
+            parse_timeline_attachment_type(None).unwrap(),
+            TimelineAttachmentType::Any
+        );
+        assert!(parse_timeline_attachment_type(Some("sql")).is_err());
     }
 }
 

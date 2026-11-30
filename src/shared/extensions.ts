@@ -294,6 +294,19 @@ export function hasPermission(manifest: ExtensionManifest, permission: string): 
   return manifest.permissions.includes(permission)
 }
 
+export function marmotMethodRequiresMediaPermission(
+  method: string,
+  params: Record<string, unknown>
+): boolean {
+  if (
+    method === 'marmot.upload_media' ||
+    method === 'marmot.download_media' ||
+    method === 'marmot.update_group_image' ||
+    method === 'marmot.download_group_image'
+  ) return true
+  return method === 'marmot.create_group' && params.initial_image != null
+}
+
 export function normalizeExtensionManifest(input: unknown): NormalizedManifest {
   if (!input || typeof input !== 'object') throw new Error('manifest.json must be an object')
   const raw = input as Record<string, unknown>

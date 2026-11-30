@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { verifyEvent, type Event, type EventTemplate } from 'nostr-tools'
 import {
   matchesAny,
+  marmotMethodRequiresMediaPermission,
   type ExtensionInstallResult,
   type ExtensionPrepareResult,
   type ExtensionUpdateResult,
@@ -566,13 +567,13 @@ export class ExtensionService {
       case 'marmot.onboarding_snapshot':
       case 'marmot.run_onboarding':
       case 'marmot.acknowledge_onboarding_single_device':
+      case 'marmot.onboarding_action':
       case 'marmot.cancel_onboarding': {
         if (!this.deps.marmot) throw new Error('Marmot runtime is not configured')
         const params = args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])
           ? args[0] as Record<string, unknown>
           : {}
-        if (method === 'marmot.upload_media' || method === 'marmot.download_media' ||
-            method === 'marmot.update_group_image' || method === 'marmot.download_group_image') this.require(manifest, 'blossom:media')
+        if (marmotMethodRequiresMediaPermission(method, params)) this.require(manifest, 'blossom:media')
         return this.deps.marmot.invoke(method, params, sender, manifest)
       }
       default:

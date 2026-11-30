@@ -287,6 +287,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .get("before_message_id")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
+            let attachment_type = params.get("attachment_type").and_then(Value::as_str);
             serde_json::to_value(
                 host.timeline_messages(
                     &account_ref,
@@ -294,6 +295,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                     limit,
                     before,
                     before_message_id,
+                    attachment_type,
                 )
                 .await
                 .map_err(display)?,
@@ -502,9 +504,52 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .get("disappearing_message_secs")
                 .and_then(Value::as_u64)
                 .unwrap_or_default();
-            host.create_group(&account_ref, &name, description, disappearing_message_secs)
-                .await
-                .map_err(display)
+            let initial_image = match params.get("initial_image") {
+                None | Some(Value::Null) => None,
+                Some(image) => {
+                    let encoded = image
+                        .get("plaintext_base64")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| "initial image plaintext_base64 is required".to_owned())?;
+                    if encoded.len() > MAX_GROUP_IMAGE_BASE64_BYTES {
+                        return Err("group image exceeds the 5 MB limit".into());
+                    }
+                    let plaintext = STANDARD.decode(encoded).map_err(display)?;
+                    if plaintext.is_empty() || plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+                        return Err("group image must be between 1 byte and 5 MB".into());
+                    }
+                    let media_type = image
+                        .get("media_type")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned();
+                    if !matches!(
+                        media_type.as_str(),
+                        "image/jpeg" | "image/png" | "image/webp"
+                    ) {
+                        return Err("initial group image must be JPEG, PNG, or WebP".into());
+                    }
+                    Some(marmot_app::AppInitialGroupImage {
+                        plaintext,
+                        media_type,
+                        source_url: None,
+                        dim: image.get("dim").and_then(Value::as_str).map(str::to_owned),
+                        thumbhash: image
+                            .get("thumbhash")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned),
+                    })
+                }
+            };
+            host.create_group(
+                &account_ref,
+                &name,
+                description,
+                disappearing_message_secs,
+                initial_image,
+            )
+            .await
+            .map_err(display)
         }
         "start_direct_conversation" => {
             let account_ref = string_param(&params, "account_ref")?;
@@ -761,10 +806,33 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .and_then(Value::as_str)
                 .map(str::to_owned);
             serde_json::to_value(
-                host.acknowledge_onboarding_single_device(
+                host.acknowledge_onboarding_single_device(&account_ref, revision, recovery_epoch)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "onboarding_action" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let action = string_param(&params, "action")?;
+            let step = string_param(&params, "step")?;
+            let revision = params
+                .get("revision")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "revision must be a nonnegative integer".to_owned())?;
+            let recovery_epoch = params
+                .get("recovery_epoch")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let edit = params.get("edit").cloned();
+            serde_json::to_value(
+                host.onboarding_action(
                     &account_ref,
+                    &action,
+                    &step,
                     revision,
                     recovery_epoch,
+                    edit,
                 )
                 .await
                 .map_err(display)?,

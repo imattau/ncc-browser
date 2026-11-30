@@ -63,6 +63,7 @@ let marmotDeviceState = null
 let marmotDeviceLinkState = null
 let marmotDeviceLinkRefreshTimer = null
 const marmotTimelineState = new Map()
+let sharedMediaDialogState = null
 let marmotAccountError = null
 let marmotOnboardingPending = false
 let marmotOnboardingSnapshot = null
@@ -156,7 +157,7 @@ function updateComposerAvailability() {
   const appGroup = isMarmotAppGroup(activeGroup)
   $('composer').disabled = !enabled
   $('sendButton').disabled = !enabled
-  $('plusButton').disabled = !enabled || appGroup
+  $('plusButton').disabled = !enabled
   $('groupActions').disabled = !enabled
   $('composer').placeholder = appGroup ? 'Message with MarmotApp' : enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
 }
@@ -267,11 +268,12 @@ async function load() {
   nostrIdentity.textContent = connection?.pubkey || ''
   nostrIdentity.title = connection?.pubkey || ''
   const identity = $('marmotIdentity')
-  identity.textContent = connection?.marmotIdentity || ''
-  identity.title = connection?.marmotIdentity || ''
+  identity.textContent = connection?.client?.marmotIdentity || marmotDeviceState?.marmot_identity_hex || ''
+  identity.title = identity.textContent
+  $('marmotIdentityLabel').textContent = connection?.client ? 'Compatibility engine ID' : 'MarmotApp identity ID'
   const accountId = $('marmotAccountId')
-  accountId.textContent = marmotAccountRef || ''
-  accountId.title = marmotAccountRef || ''
+  accountId.textContent = marmotDeviceState?.marmot_identity_hex || marmotAccountRef || ''
+  accountId.title = accountId.textContent
   $('identityDetails').classList.toggle('hidden', !connection?.pubkey || !marmotAccountRef)
   $('marmotDeviceLink').classList.toggle('hidden', !connection || !marmotAccountRef)
   renderDeviceLinkState()
@@ -623,6 +625,7 @@ async function timed(label, task) {
 
 function watchClient(client) {
   groupWatchStop?.()
+  if (!client) return
   groupWatchStop = window.MarmotCompanion.watchGroups(client, update => {
     if (connection?.client !== client) return
     void refreshGroups().then(updateComposerAvailability)
@@ -647,7 +650,9 @@ async function loadGroups() {
     try { marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef) }
     catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
   }
-  const loaded = await window.MarmotCompanion.listGroups(connection.client)
+  const loaded = connection.client
+    ? await window.MarmotCompanion.listGroups(connection.client)
+    : []
   const loadedGroups = await Promise.all(loaded.map(async group => {
     const history = retainedHistory(group, await window.MarmotCompanion.history(group))
     if (!observedGroupInstances.has(group)) {
@@ -729,7 +734,9 @@ async function loadInvites() {
   const current = connection
   if (!current) return
   try {
-    const invites = await window.MarmotCompanion.getInvites(current.client)
+    const invites = current.client
+      ? await window.MarmotCompanion.getInvites(current.client)
+      : []
     if (connection !== current) return
     pendingInvites = invites
     if (marmotAccountRef) {
@@ -897,7 +904,24 @@ async function connect() {
     catch (error) { console.warn('[white-noise] MarmotApp device-link snapshot failed', error?.message || error) }
     renderMarmotDeviceStatus()
     renderDeviceLinkState()
-    const runtime = await window.MarmotCompanion.connectWasm(relays, null, stage => setStatus(stage))
+    let runtime
+    try {
+      runtime = await window.MarmotCompanion.connectWasm(relays, null, stage => setStatus(stage))
+    } catch (error) {
+      const signerKeyAfterFailure = await ncc.nostr.getPublicKey()
+      if (signerKeyAfterFailure.toLowerCase() !== publicKey.toLowerCase()) {
+        throw new Error('The active browser account changed during connection. Connect again with the intended account.')
+      }
+      console.warn('[white-noise] compatibility engine unavailable; using MarmotApp account runtime', error?.message || error)
+      runtime = {
+        backend: 'marmot-app',
+        pubkey: publicKey,
+        marmotIdentity: marmotDeviceState?.marmot_identity_hex || marmotAccountRef,
+        client: null,
+        live: null,
+        blossomReady: Promise.resolve([])
+      }
+    }
     connection = { ...runtime, relays, fallbackRelays }
     document.body.dataset.backend = runtime.backend
     updateComposerAvailability()
@@ -905,7 +929,7 @@ async function connect() {
     watchClient(runtime.client)
     useBlossomServers(connection)
     setStatus('Loading your chats…')
-    await loadUnconfirmed(connection)
+    if (connection.client) await loadUnconfirmed(connection)
     await refreshGroups()
     await refreshInvites()
     void watchMarmotAppUpdates(connection)
@@ -997,11 +1021,16 @@ function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
   const steps = $('marmotOnboardingSteps')
-  const resume = $('resumeMarmotSetup')
+  const actionsTarget = $('marmotOnboardingActions')
+  const proposalTarget = $('marmotOnboardingProposal')
+  const editor = $('marmotOnboardingEditor')
   const hasSetup = Boolean(marmotAccountRef && marmotOnboardingSnapshot)
   steps.replaceChildren()
+  actionsTarget.replaceChildren()
+  proposalTarget.replaceChildren()
   steps.classList.toggle('hidden', !hasSetup)
-  resume.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef || connectionAttempt)
+  actionsTarget.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef || connectionAttempt)
+  proposalTarget.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
   if (hasSetup) {
     const labels = { Profile: 'Profile', Follows: 'Follow list', Relays: 'Relays', InboxRelays: 'Inbox relays', SingleDevice: 'Device setup', KeyPackage: 'Encryption keys' }
     for (const item of marmotOnboardingSnapshot.steps || []) {
@@ -1016,21 +1045,84 @@ function renderMarmotDeviceStatus() {
       row.append(name, status)
       steps.append(row)
     }
-    const unresolved = (marmotOnboardingSnapshot.steps || []).filter(item =>
-      !['Passed', 'Skipped'].includes(item.status) && item.status !== 'Pending'
+    const notice = marmotOnboardingSnapshot.single_device_notice
+    if (notice) {
+      const row = document.createElement('li')
+      row.className = 'onboarding-device-notice'
+      const title = document.createElement('strong')
+      title.textContent = 'Device discovery'
+      const detail = document.createElement('span')
+      const finding = notice.discovery === 'OtherInstallationPossible'
+        ? 'Another installation may exist.'
+        : notice.discovery === 'NoneFound'
+          ? 'No other installation was found.'
+          : 'The relay search did not confirm another installation.'
+      detail.textContent = `${finding}${notice.discovery_complete ? ' Search completed.' : ' Search was incomplete.'}`
+      row.append(title, detail)
+      if (Array.isArray(notice.other_packages) && notice.other_packages.length) {
+        const packages = document.createElement('ul')
+        for (const item of notice.other_packages) {
+          const packageRow = document.createElement('li')
+          const client = typeof item.client === 'string' && item.client ? item.client : 'Unidentified client'
+          const ref = typeof item.key_package_ref_hex === 'string' ? item.key_package_ref_hex : 'package reference unavailable'
+          packageRow.textContent = `${client} · ${ref}${item.usable === true ? ' · usable' : ' · usability not confirmed'}`
+          packages.append(packageRow)
+        }
+        row.append(packages)
+      }
+      steps.append(row)
+    }
+    renderMarmotOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
+    const firstActionable = (marmotOnboardingSnapshot.steps || []).find(item =>
+      !['Passed', 'Skipped', 'Pending'].includes(item.status) && Array.isArray(item.actions) && item.actions.length
     )
-    const firstActionable = unresolved.find(item => Array.isArray(item.actions) && item.actions.length)
-    const acknowledgeSingleDevice = firstActionable?.step === 'SingleDevice' && firstActionable.actions.includes('ContinueAnyway')
-    const retryChecks = firstActionable?.actions.includes('Retry') && !firstActionable.actions.some(action =>
-      ['ApproveRepair', 'EditRelays', 'UseRecommendedRelays', 'EditProfile', 'EditFollows'].includes(action)
-    )
-    resume.textContent = acknowledgeSingleDevice
-      ? 'Acknowledge single-device setup and continue'
-      : retryChecks ? 'Retry account setup checks' : 'Setup needs an action in White Noise'
-    resume.disabled = Boolean(firstActionable && !acknowledgeSingleDevice && !retryChecks)
-    resume.title = firstActionable
-      ? `The MarmotApp ${labels[firstActionable.step] || firstActionable.step} step needs attention.`
-      : 'Continue MarmotApp account setup.'
+    const supported = ['Retry', 'ReconnectSigner', 'ContinueWithout', 'ContinueAnyway', 'ApproveRepair', 'CancelRepair', 'UseRecommendedRelays', 'RemoveUnusableRelays', 'EditRelays', 'EditProfile', 'EditFollows', 'EditDiscoveryRelays']
+    const actionLabels = {
+      Retry: 'Retry this setup check',
+      ReconnectSigner: 'Retry with the browser account',
+      ContinueWithout: 'Continue without this optional step',
+      ContinueAnyway: 'Continue with single-device setup',
+      ApproveRepair: 'Approve the reviewed update',
+      CancelRepair: 'Discard the proposed update',
+      UseRecommendedRelays: 'Preview recommended relay repair',
+      RemoveUnusableRelays: 'Preview removal of unusable relays',
+      EditRelays: 'Edit relay list', EditProfile: 'Edit profile', EditFollows: 'Edit follow list', EditDiscoveryRelays: 'Change device discovery relays'
+    }
+    if (firstActionable) {
+      const offered = firstActionable.actions.filter(action => supported.includes(action))
+      for (const action of offered) {
+        if (action === 'EditRelays' || action === 'EditProfile' || action === 'EditFollows' || action === 'EditDiscoveryRelays') {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'secondary'
+          button.dataset.onboardingEdit = action
+          button.dataset.onboardingStep = firstActionable.step
+          button.textContent = actionLabels[action]
+          actionsTarget.append(button)
+          continue
+        }
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = action === 'ApproveRepair' || action === 'ContinueAnyway' ? 'primary' : 'secondary'
+        button.dataset.onboardingAction = action
+        button.dataset.onboardingStep = firstActionable.step
+        button.dataset.onboardingRevision = String(
+          action === 'ApproveRepair' && marmotOnboardingSnapshot.proposal?.step === firstActionable.step
+            ? marmotOnboardingSnapshot.proposal.revision
+            : marmotOnboardingSnapshot.revision
+        )
+        button.textContent = actionLabels[action]
+        button.disabled = connectionAttempt
+        actionsTarget.append(button)
+      }
+      if (!offered.length) {
+        const note = document.createElement('p')
+        note.className = 'field-hint'
+        note.textContent = `${labels[firstActionable.step] || firstActionable.step} needs an edit that is not available in this sidebar yet.`
+        actionsTarget.append(note)
+      }
+      actionsTarget.title = `Actions for ${labels[firstActionable.step] || firstActionable.step}.`
+    }
   }
   renderLinkedDevices()
   $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
@@ -1059,6 +1151,116 @@ function renderMarmotDeviceStatus() {
     return device.is_this_device ? `${label} (this device)` : label
   })
   target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
+}
+
+function renderMarmotOnboardingProposal(target, proposal) {
+  if (!proposal) return
+  const card = document.createElement('section')
+  card.className = 'device-link-card onboarding-proposal'
+  const heading = document.createElement('strong')
+  heading.textContent = 'Review account setup change'
+  const description = document.createElement('p')
+  description.textContent = proposal.inconclusive
+    ? 'Relay discovery was inconclusive. Review this proposal carefully before approving it.'
+    : 'MarmotApp prepared this change for review. It will not publish until you approve it.'
+  card.append(heading, description)
+  const details = document.createElement('pre')
+  details.className = 'onboarding-proposal-details'
+  const lines = []
+  if (proposal.profile) {
+    for (const key of ['name', 'display_name', 'about', 'picture', 'banner', 'nip05', 'lud16']) {
+      if (typeof proposal.profile[key] === 'string' && proposal.profile[key]) lines.push(`${key}: ${proposal.profile[key]}`)
+    }
+  }
+  if (Array.isArray(proposal.read_relays) && proposal.read_relays.length) lines.push(`Read relays:\n${proposal.read_relays.join('\n')}`)
+  if (Array.isArray(proposal.write_relays) && proposal.write_relays.length) lines.push(`Write relays:\n${proposal.write_relays.join('\n')}`)
+  if (Array.isArray(proposal.follows)) lines.push(`Followed public keys (${proposal.follows.length}):\n${proposal.follows.join('\n')}`)
+  if (proposal.relay_repair) {
+    lines.push(`Relay repair: ${proposal.relay_repair.mode || 'review'}`)
+    for (const change of proposal.relay_repair.changes || []) {
+      lines.push(`${change.disposition || 'Changed'} · ${change.endpoint || 'relay'}${change.role ? ` · ${change.role}` : ''}`)
+    }
+  }
+  details.textContent = lines.join('\n\n') || 'Review the proposed account update.'
+  card.append(details)
+  target.append(card)
+}
+
+function openMarmotOnboardingEditor(action, step) {
+  const editor = $('marmotOnboardingEditor')
+  const fields = $('marmotOnboardingEditorFields')
+  $('marmotOnboardingEditorSubmit').textContent = action === 'EditDiscoveryRelays' ? 'Search again' : 'Preview changes'
+  fields.replaceChildren()
+  editor.dataset.action = action
+  editor.dataset.step = step
+  const proposal = marmotOnboardingSnapshot?.proposal
+  if (action === 'EditProfile') {
+    const profile = proposal?.profile || {}
+    for (const [key, label] of [['name', 'Name'], ['display_name', 'Display name'], ['about', 'About'], ['picture', 'Picture URL'], ['banner', 'Banner URL'], ['nip05', 'NIP-05'], ['lud16', 'Lightning address']]) {
+      const input = document.createElement(key === 'about' ? 'textarea' : 'input')
+      input.dataset.profileField = key
+      input.value = profile[key] || ''
+      input.setAttribute('aria-label', label)
+      const wrapper = document.createElement('label')
+      wrapper.textContent = label
+      wrapper.append(input)
+      fields.append(wrapper)
+    }
+  } else if (action === 'EditDiscoveryRelays') {
+    const relays = document.createElement('textarea')
+    relays.dataset.discoveryRelays = 'discovery_relays'
+    relays.rows = 3
+    relays.setAttribute('aria-label', 'Device discovery relays')
+    relays.value = ''
+    const label = document.createElement('label')
+    label.textContent = 'Device discovery relays'
+    label.append(relays)
+    fields.append(label)
+    const hint = document.createElement('p')
+    hint.className = 'field-hint'
+    hint.textContent = 'Enter one wss:// relay per line. These relays are queried for device records and do not become your published read or write relays.'
+    fields.append(hint)
+  } else if (action === 'EditFollows') {
+    const follows = document.createElement('textarea')
+    follows.dataset.followList = 'follows'
+    follows.rows = 5
+    follows.setAttribute('aria-label', 'Followed public keys')
+    follows.value = (proposal?.follows || []).join('\n')
+    const label = document.createElement('label')
+    label.textContent = 'Followed public keys (64 character hex, one per line)'
+    label.append(follows)
+    fields.append(label)
+    const hint = document.createElement('p')
+    hint.className = 'field-hint'
+    hint.textContent = 'Each key is checked by MarmotApp. The preview does not publish until you approve it.'
+    fields.append(hint)
+  } else {
+    const read = document.createElement('textarea')
+    read.dataset.relayRole = 'read_relays'
+    read.rows = 3
+    read.setAttribute('aria-label', step === 'InboxRelays' ? 'Inbox relays' : 'Read relays')
+    read.value = (proposal?.read_relays || []).join('\n')
+    const readLabel = document.createElement('label')
+    readLabel.textContent = step === 'InboxRelays' ? 'Inbox relays' : 'Read relays'
+    readLabel.append(read)
+    fields.append(readLabel)
+    if (step === 'Relays') {
+      const write = document.createElement('textarea')
+      write.dataset.relayRole = 'write_relays'
+      write.rows = 3
+      write.setAttribute('aria-label', 'Write relays')
+      write.value = (proposal?.write_relays || []).join('\n')
+      const writeLabel = document.createElement('label')
+      writeLabel.textContent = 'Write relays'
+      writeLabel.append(write)
+      fields.append(writeLabel)
+    }
+    const hint = document.createElement('p')
+    hint.className = 'field-hint'
+    hint.textContent = 'Use one wss:// relay per line. Preview keeps the existing event details intact; MarmotApp validates the proposed relay roles.'
+    fields.append(hint)
+  }
+  editor.classList.remove('hidden')
 }
 
 function renderLinkedDevices() {
@@ -1437,6 +1639,222 @@ async function loadOlderMarmotTimeline(group) {
     state.loading = false
     message(error?.message || String(error), true)
   }
+}
+
+async function showSharedMedia(group) {
+  if (!isMarmotAppGroup(group) || !marmotAccountRef) return
+  const accountRef = marmotAccountRef
+  const session = connection
+  const modalId = 'sharedMediaDialog'
+  const list = $('sharedMediaList')
+  list.replaceChildren()
+  sharedMediaDialogState = { accountRef, groupId: group.idStr, group, category: 'Image', pages: new Map(), loading: false }
+  $('sharedMediaTitle').textContent = `Shared media · ${group.name || 'Group'}`
+  for (const tab of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) tab.setAttribute('aria-selected', String(tab.dataset.mediaFilter === 'Image'))
+  openModal(modalId)
+  await loadSharedMediaPage(true)
+}
+
+async function loadSharedMediaPage(reset = false) {
+  const state = sharedMediaDialogState
+  if (!state || state.loading || !isMarmotAppGroup(state.group)) return
+  const category = state.category
+  const pageState = state.pages.get(category) || { items: [], cursor: null, hasMore: true }
+  if (!reset && !pageState.hasMore) return
+  state.loading = true
+  const list = $('sharedMediaList')
+  const loadMore = $('loadMoreSharedMedia')
+  loadMore.disabled = true
+  loadMore.classList.remove('hidden')
+  loadMore.textContent = 'Loading…'
+  if (reset) {
+    pageState.items = []
+    pageState.cursor = null
+    pageState.hasMore = true
+    list.replaceChildren()
+  }
+  const status = document.createElement('p')
+  status.className = 'field-hint'
+  status.textContent = 'Loading…'
+  if (reset) list.append(status)
+  try {
+    const page = await ncc.marmot.timelineMessages(state.accountRef, state.groupId, {
+      limit: 50,
+      before: pageState.cursor?.timeline_at,
+      before_message_id: pageState.cursor?.message_id_hex,
+      attachment_type: category.toLowerCase()
+    })
+    if (sharedMediaDialogState !== state || connection?.pubkey == null || marmotAccountRef !== state.accountRef) return
+    const seen = new Set(pageState.items.map(item => `${item.rumor.id}:${item.index}`))
+    for (const row of page.messages) {
+      const rumor = { id: row.message_id_hex, pubkey: row.sender, kind: row.kind, content: row.plaintext, tags: row.tags || [], created_at: row.timeline_at, source_epoch: row.source_epoch, deleted: row.deleted, invalidated: Boolean(row.invalidation_status) }
+      if (rumor.deleted || rumor.invalidated) continue
+      if (category === 'Any') {
+        for (const tag of rumor.tags) if (tag[0] === 'r' && /^https?:\/\//i.test(tag[1] || '')) {
+          const key = `${rumor.id}:link:${tag[1]}`
+          if (!seen.has(key)) pageState.items.push({ rumor, index: key, label: tag[1], category: 'Links' })
+          seen.add(key)
+        }
+        continue
+      }
+      for (const outcome of window.MarmotCompanion.mediaAttachmentOutcomes(rumor)) {
+        if (outcome.kind !== 'accepted') continue
+        const attachment = outcome.attachment
+        const mime = String(attachment.mediaType || '').toLowerCase()
+        const key = `${rumor.id}:${outcome.attachmentIndex}`
+        if (!seen.has(key)) pageState.items.push({ rumor, index: outcome.attachmentIndex, attachment, label: attachment.filename || 'Attachment', mime })
+        seen.add(key)
+      }
+    }
+    pageState.cursor = page.messages[0] ? { timeline_at: page.messages[0].timeline_at, message_id_hex: page.messages[0].message_id_hex } : pageState.cursor
+    pageState.hasMore = page.has_more_before
+    state.pages.set(category, pageState)
+    if (state.category === category) renderSharedMediaItems(pageState.items)
+  } catch (error) {
+    if (sharedMediaDialogState === state) {
+      list.replaceChildren()
+      const failure = document.createElement('p')
+      failure.className = 'field-hint'
+      failure.textContent = error?.message || String(error)
+      list.append(failure)
+    }
+  } finally {
+    state.loading = false
+    loadMore.disabled = false
+    const visiblePage = state.pages.get(state.category)
+    loadMore.classList.toggle('hidden', !visiblePage?.hasMore)
+    loadMore.textContent = 'Load more'
+    if (sharedMediaDialogState === state && state.category !== category && !visiblePage) void loadSharedMediaPage(true)
+  }
+}
+
+function renderSharedMediaItems(items) {
+  const list = $('sharedMediaList')
+  list.replaceChildren()
+  const category = sharedMediaDialogState?.category
+  if (!items.length) {
+    const empty = document.createElement('p')
+    empty.className = 'field-hint'
+    empty.textContent = 'No shared items in this category.'
+    list.append(empty)
+    return
+  }
+  if (category === 'Image' || category === 'Video') {
+    for (const section of sharedMediaMonthSections(items)) {
+      const heading = document.createElement('h3')
+      heading.textContent = section.label
+      list.append(heading)
+      const grid = document.createElement('div')
+      grid.className = 'shared-media-grid'
+      for (const item of section.items) {
+        const button = createSharedMediaButton(item)
+        const key = `${connection.pubkey}:${sharedMediaDialogState.groupId}:${item.rumor.id}:${item.index}:${item.attachment?.url || ''}`
+        const cached = item.attachment && cachedMedia(key)
+        if (cached && item.mime.startsWith('image/')) {
+          const image = document.createElement('img')
+          image.src = cached.url
+          image.alt = item.label
+          image.loading = 'lazy'
+          button.prepend(image)
+        } else {
+          const placeholder = document.createElement('span')
+          placeholder.className = 'shared-media-placeholder'
+          placeholder.textContent = item.mime?.startsWith('video/') ? '▶' : '▧'
+          button.prepend(placeholder)
+        }
+        grid.append(button)
+      }
+      list.append(grid)
+    }
+  } else {
+    for (const section of sharedMediaMonthSections(items)) {
+      const heading = document.createElement('h3')
+      heading.textContent = section.label
+      list.append(heading)
+      for (const item of section.items) list.append(createSharedMediaButton(item))
+    }
+  }
+  const label = document.createElement('p')
+  label.className = 'field-hint'
+  label.textContent = `${items.length} loaded`
+  list.append(label)
+}
+
+function sharedMediaMonthSections(items) {
+  const sections = new Map()
+  for (const item of items) {
+    const date = new Date(item.rumor.created_at * 1000)
+    const key = `${date.getFullYear()}-${date.getMonth()}`
+    if (!sections.has(key)) sections.set(key, { label: date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), items: [] })
+    sections.get(key).items.push(item)
+  }
+  return [...sections.values()]
+}
+
+function createSharedMediaButton(item) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'shared-media-item'
+  button.title = 'Show in conversation'
+  const title = document.createElement('strong')
+  title.textContent = item.label
+  const detail = document.createElement('small')
+  detail.textContent = `${new Date(item.rumor.created_at * 1000).toLocaleString()} · ${window.MarmotCompanion.formatPubkey(item.rumor.pubkey)}`
+  button.append(title, detail)
+  button.addEventListener('click', async () => {
+    const state = sharedMediaDialogState
+    if (item.attachment && !item.previewLoaded && (item.mime.startsWith('image/') || item.mime.startsWith('video/'))) {
+      button.disabled = true
+      title.textContent = 'Downloading and decrypting…'
+      try {
+        if (!Number.isSafeInteger(item.rumor.source_epoch)) throw new Error('The message source epoch is unavailable for this attachment.')
+        const tag = (item.rumor.tags || []).filter(row => row[0] === 'imeta')[item.index]
+        if (!tag) throw new Error('The attachment tag is unavailable in this message.')
+        const downloaded = await ncc.marmot.downloadMedia(state.accountRef, state.groupId, tag, item.rumor.source_epoch)
+        const data = base64ToBytes(downloaded.plaintext_base64)
+        const key = `${connection.pubkey}:${state.groupId}:${item.rumor.id}:${item.index}:${item.attachment.url}`
+        const url = rememberMediaUrl(key, item.attachment, data)
+        data.fill(0)
+        if (url && button.isConnected) {
+          const preview = item.mime.startsWith('video/') ? document.createElement('video') : document.createElement('img')
+          preview.src = url
+          if (preview instanceof HTMLVideoElement) { preview.controls = true; preview.preload = 'metadata' }
+          else { preview.alt = item.label; preview.loading = 'lazy' }
+          preview.className = 'shared-media-preview'
+          button.querySelector('.shared-media-placeholder')?.remove()
+          button.prepend(preview)
+          button.classList.add('shared-media-preview-loaded')
+          item.previewLoaded = true
+          title.textContent = `${item.label} · Open message`
+        }
+      } catch (error) {
+        if (button.isConnected) title.textContent = 'Retry preview'
+        message(error?.message || String(error), true)
+      } finally {
+        if (button.isConnected) button.disabled = false
+      }
+      return
+    }
+    closeModal('sharedMediaDialog')
+    $('messageSearch').value = ''
+    await showMessages()
+    let target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
+    const timelineKey = `${state.accountRef}:${state.groupId.toLowerCase()}`
+    while (!target) {
+      const timeline = marmotTimelineState.get(timelineKey)
+      if (!timeline?.hasMoreBefore || timeline.loading) break
+      const oldest = timeline.older[0] || timeline.latest?.[0]
+      if (!oldest || oldest.timeline_at < item.rumor.created_at) break
+      await loadOlderMarmotTimeline(state.group)
+      target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
+    }
+    if (target) {
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      target.classList.add('shared-media-highlight')
+      setTimeout(() => target.classList.remove('shared-media-highlight'), 1400)
+    } else message('That message is outside the loaded history. Load older messages and try again.', true)
+  })
+  return button
 }
 
 function localDayKey(date) {
@@ -2034,6 +2452,10 @@ async function markMarmotChatRead(group) {
 
 async function manageGroup(group, action) {
   $('groupMenu').classList.add('hidden')
+  if (action === 'shared-media') {
+    await showSharedMedia(group)
+    return
+  }
   if (isMarmotAppGroup(group)) {
     try {
       if (action === 'details') {
@@ -2202,6 +2624,8 @@ async function manageGroup(group, action) {
 }
 
 function updateGroupMenu(group) {
+  const sharedMedia = $('groupMenu').querySelector('[data-group-action="shared-media"]')
+  if (sharedMedia) sharedMedia.classList.toggle('hidden', !isMarmotAppGroup(group))
   const labels = {
     pin: group.pinned ? 'Unpin chat' : 'Pin chat',
     mute: group.muted ? 'Unmute notifications' : 'Mute notifications',
@@ -2750,6 +3174,21 @@ $('folderAssignmentForm').addEventListener('submit', async event => {
   message(folder ? `Chat moved to ${folder.name}.` : 'Chat removed from its folder.')
 })
 $('closeGroupDetails').addEventListener('click', () => closeModal('groupDetailsDialog'))
+$('closeSharedMedia').addEventListener('click', () => closeModal('sharedMediaDialog'))
+$('loadMoreSharedMedia').addEventListener('click', () => void loadSharedMediaPage(false))
+$('sharedMediaFilters').addEventListener('click', event => {
+  const tab = event.target.closest('[data-media-filter]')
+  if (!tab || !sharedMediaDialogState) return
+  sharedMediaDialogState.category = tab.dataset.mediaFilter
+  for (const candidate of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
+    candidate.setAttribute('aria-selected', String(candidate === tab))
+  }
+  const cached = sharedMediaDialogState.pages.get(sharedMediaDialogState.category)
+  if (cached) {
+    renderSharedMediaItems(cached.items)
+    $('loadMoreSharedMedia').classList.toggle('hidden', !cached.hasMore)
+  } else void loadSharedMediaPage(true)
+})
 $('cancelGroupSettings').addEventListener('click', () => closeModal('groupSettingsDialog'))
 $('clearGroupPhoto').addEventListener('click', async () => {
   const group = groups.find(item => item.idStr === $('groupSettingsForm').dataset.groupId)
@@ -2890,8 +3329,10 @@ document.addEventListener('keydown', event => {
   $('newChatMenu').classList.add('hidden')
   $('newChat').setAttribute('aria-expanded', 'false')
   if (!$('createGroupButton').disabled) $('createGroupForm').classList.add('hidden')
+  const composerMenuHadFocus = !$('composerMenu').classList.contains('hidden') && $('composerMenu').contains(document.activeElement)
   $('composerMenu').classList.add('hidden')
   $('plusButton').setAttribute('aria-expanded', 'false')
+  if (composerMenuHadFocus) $('plusButton').focus()
   if (!$('contactsPicker').classList.contains('hidden')) closeContactsPicker()
 })
 $('closeButton').addEventListener('click', () => void ncc.runtime.closePanel())
@@ -3014,29 +3455,57 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
     button.disabled = false
   }
 })
-$('resumeMarmotSetup').addEventListener('click', async event => {
-  const button = event.currentTarget
-  if (!marmotAccountRef || !marmotOnboardingPending || connectionAttempt) return
+$('marmotOnboardingActions').addEventListener('click', async event => {
+  const editButton = event.target.closest('[data-onboarding-edit]')
+  if (editButton) {
+    const action = editButton.dataset.onboardingEdit
+    const step = editButton.dataset.onboardingStep
+    if (action !== 'EditRelays' || marmotOnboardingSnapshot?.proposal?.step === step) {
+      openMarmotOnboardingEditor(action, step)
+      return
+    }
+    connectionAttempt = true
+    renderMarmotDeviceStatus()
+    try {
+      marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
+        marmotAccountRef, action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch
+      )
+      renderMarmotDeviceStatus()
+      openMarmotOnboardingEditor(action, step)
+    } catch (error) {
+      marmotAccountError = error?.message || String(error)
+      message(marmotAccountError, true)
+    } finally {
+      connectionAttempt = false
+      renderMarmotDeviceStatus()
+    }
+    return
+  }
+  const button = event.target.closest('[data-onboarding-action]')
+  if (!button || !marmotAccountRef || !marmotOnboardingPending || connectionAttempt) return
+  const action = button.dataset.onboardingAction
+  const step = button.dataset.onboardingStep
+  const revision = Number(button.dataset.onboardingRevision)
+  if (action === 'ContinueAnyway' && !window.confirm('Continue with a single-device setup? This acknowledges that another device has not been confirmed yet. You can link another device later from Settings.')) return
+  if (action === 'ContinueWithout' && !window.confirm('Skip this optional account setup step?')) return
+  if (action === 'ApproveRepair') {
+    const proposal = marmotOnboardingSnapshot.proposal
+    const prompt = proposal?.inconclusive
+      ? 'Relay discovery was inconclusive because a lookup source failed or no declared relay answered. A newer record may exist on a source that did not answer. Approve this change at your own risk?'
+      : 'Publish the reviewed account setup change?'
+    if (!window.confirm(prompt)) return
+  }
   button.disabled = true
   connectionAttempt = true
   marmotAccountError = null
   renderMarmotDeviceStatus()
   try {
-    const singleDeviceStep = (marmotOnboardingSnapshot?.steps || []).find(item => item.step === 'SingleDevice')
-    if (singleDeviceStep?.actions?.includes('ContinueAnyway')) {
-      const confirmed = window.confirm('Continue with a single-device setup? This acknowledges that another device has not been confirmed yet. You can link another device later from Settings.')
-      if (!confirmed) return
-      marmotOnboardingSnapshot = await ncc.marmot.acknowledgeOnboardingSingleDevice(
-        marmotAccountRef,
-        marmotOnboardingSnapshot.revision,
-        marmotOnboardingSnapshot.recovery_epoch
-      )
-    } else {
-      marmotOnboardingSnapshot = await ncc.marmot.runOnboarding(marmotAccountRef)
-    }
+    marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
+      marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
+    )
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     if (marmotOnboardingPending) {
-      message('Account setup still needs attention. Review the updated steps in Settings.', true)
+      message(action.startsWith('Use') || action.startsWith('Remove') ? 'Relay repair preview updated. Review it before approving.' : 'Account setup updated. Review the remaining steps in Settings.', true)
     } else {
       marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
       message('MarmotApp account setup is complete. Connect the account to load chats.')
@@ -3049,6 +3518,45 @@ $('resumeMarmotSetup').addEventListener('click', async event => {
   } finally {
     connectionAttempt = false
     button.disabled = false
+    renderMarmotDeviceStatus()
+  }
+})
+$('cancelMarmotOnboardingEdit').addEventListener('click', () => $('marmotOnboardingEditor').classList.add('hidden'))
+$('marmotOnboardingEditor').addEventListener('submit', async event => {
+  event.preventDefault()
+  if (!marmotAccountRef || !marmotOnboardingSnapshot || connectionAttempt) return
+  const editor = event.currentTarget
+  const action = editor.dataset.action
+  const step = editor.dataset.step
+  const edit = action === 'EditProfile'
+    ? Object.fromEntries([...editor.querySelectorAll('[data-profile-field]')].map(input => [input.dataset.profileField, input.value.trim() || null]))
+    : action === 'EditFollows'
+      ? { follows: editor.querySelector('[data-follow-list]').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
+      : action === 'EditDiscoveryRelays'
+        ? { discovery_relays: editor.querySelector('[data-discovery-relays]').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
+      : Object.fromEntries([...editor.querySelectorAll('[data-relay-role]')].map(input => [input.dataset.relayRole, input.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)]))
+  connectionAttempt = true
+  marmotAccountError = null
+  if (action === 'EditDiscoveryRelays' && !window.confirm('Changing discovery sources reruns account setup now. MarmotApp may publish setup records for other steps that become ready. Review any repair proposal before approving it.')) {
+    connectionAttempt = false
+    renderMarmotDeviceStatus()
+    return
+  }
+  renderMarmotDeviceStatus()
+  try {
+    marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
+      marmotAccountRef, action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch, edit
+    )
+    marmotOnboardingPending = !marmotOnboardingSnapshot.ready
+    editor.classList.add('hidden')
+    message('Proposal prepared. Review every field below before approving it.')
+  } catch (error) {
+    marmotAccountError = error?.message || String(error)
+    try { marmotOnboardingSnapshot = await ncc.marmot.onboardingSnapshot(marmotAccountRef) } catch {}
+    marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
+    message(marmotAccountError, true)
+  } finally {
+    connectionAttempt = false
     renderMarmotDeviceStatus()
   }
 })
@@ -3214,26 +3722,55 @@ $('cancelCreateGroup').addEventListener('click', () => {
   $('groupName').value = 'Note to self'
   $('groupDescription').value = ''
   $('groupRetention').value = '0'
+  $('groupInitialImage').value = ''
   message('')
 })
 $('createGroupButton').addEventListener('click', async () => {
   if (!connection) { message('Connect your browser account first.', true); return }
   const name = $('groupName').value.trim()
   if (!name) { message('Enter a group name.', true); return }
+  const initialPhoto = $('groupInitialImage').files?.[0]
+  if (initialPhoto && (!['image/jpeg', 'image/png', 'image/webp'].includes(initialPhoto.type) || initialPhoto.size > 5 * 1024 * 1024)) {
+    message('Choose a JPEG, PNG or WebP image smaller than 5 MB.', true)
+    return
+  }
   $('createGroupButton').disabled = true
+  let photoWarning = ''
   try {
     message(`Creating “${name}”.`)
-    const groupId = marmotAccountRef
-      ? (await ncc.marmot.createGroup(marmotAccountRef, name, $('groupDescription').value, Number($('groupRetention').value))).group_id_hex
-      : (await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value), { seedNote: false })).snapshot.id
+    let groupId
+    if (marmotAccountRef) {
+      let initialImage = null
+      if (initialPhoto) {
+        const bytes = new Uint8Array(await initialPhoto.arrayBuffer())
+        try { initialImage = { plaintext_base64: bytesToBase64(bytes), media_type: initialPhoto.type } }
+        finally { bytes.fill(0) }
+      }
+      groupId = (await ncc.marmot.createGroup(marmotAccountRef, name, $('groupDescription').value, Number($('groupRetention').value), initialImage)).group_id_hex
+    } else {
+      const created = await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value), { seedNote: false })
+      groupId = created.snapshot.id
+      if (initialPhoto) {
+        try {
+          await connection.blossomReady
+          const bytes = new Uint8Array(await initialPhoto.arrayBuffer())
+          try {
+            await window.MarmotCompanion.replaceGroupImage(connection.client, groupId, bytes, initialPhoto.type, connection.blossomServers)
+          } finally { bytes.fill(0) }
+        } catch (error) {
+          photoWarning = error?.message || String(error)
+        }
+      }
+    }
     if (!groupId) throw new Error('MarmotApp did not create the group. Check member readiness and try again.')
     $('createGroupForm').classList.add('hidden')
     $('groupDescription').value = ''
     $('groupRetention').value = '0'
+    $('groupInitialImage').value = ''
     await refreshGroups()
     const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
     if (entry) await openGroup(entry)
-    message('Group created.')
+    message(photoWarning ? `Group created, but its photo could not be set: ${photoWarning}. You can retry in group settings.` : 'Group created.', Boolean(photoWarning))
   } catch (error) { message(error?.message || String(error), true) }
   finally { $('createGroupButton').disabled = false }
 })
@@ -3246,10 +3783,64 @@ $('backConversation').addEventListener('click', () => {
   clearReplyTarget()
   showMain()
 })
-$('plusButton').addEventListener('click', () => {
+$('plusButton').addEventListener('click', async () => {
   const menu = $('composerMenu')
   const open = menu.classList.toggle('hidden') === false
   $('plusButton').setAttribute('aria-expanded', String(open))
+  const mediaActions = [$('addMediaButton'), $('addFileButton')]
+  const mediaHint = $('mediaUnavailableHint')
+  mediaHint.textContent = 'This group’s settings allow text only.'
+  mediaHint.classList.add('hidden')
+  if (!open) return
+  if (!activeGroup || !isMarmotAppGroup(activeGroup)) {
+    mediaActions.forEach(button => button.classList.remove('hidden'))
+    menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
+    return
+  }
+  mediaActions.forEach(button => button.classList.add('hidden'))
+  menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
+  const session = connection
+  const group = activeGroup
+  try {
+    const details = await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+    if (connection !== session || activeGroup !== group || menu.classList.contains('hidden')) return
+    if (details.media_enabled) mediaActions.forEach(button => button.classList.remove('hidden'))
+    else mediaHint.classList.remove('hidden')
+  } catch (error) {
+    if (connection === session && activeGroup === group && !menu.classList.contains('hidden')) {
+      mediaHint.textContent = 'Could not check this group’s media settings.'
+      mediaHint.classList.remove('hidden')
+    }
+    console.debug('[white-noise] MarmotApp media capability unavailable:', error?.message || error)
+  }
+})
+$('composerMenu').addEventListener('keydown', event => {
+  const menu = $('composerMenu')
+  const items = [...menu.querySelectorAll('[role="menuitem"]')]
+    .filter(item => !item.classList.contains('hidden') && !item.disabled)
+  const index = items.indexOf(document.activeElement)
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    menu.classList.add('hidden')
+    $('plusButton').setAttribute('aria-expanded', 'false')
+    $('plusButton').focus()
+    return
+  }
+  if (event.key === 'Tab') {
+    menu.classList.add('hidden')
+    $('plusButton').setAttribute('aria-expanded', 'false')
+    return
+  }
+  if (!items.length) return
+  let next = null
+  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
+  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = items.length - 1
+  if (next === null) return
+  event.preventDefault()
+  items[next].focus()
 })
 $('inviteContactButton').addEventListener('click', () => {
   $('composerMenu').classList.add('hidden')
@@ -3495,6 +4086,11 @@ $('saveButton').addEventListener('click', async () => {
   await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, desktopNotifications, keyPackageEncoding })
   selectedRelays = normalizedRelays
   if (connection) {
+    if (connection.backend === 'marmot-app') {
+      connection = { ...connection, relays: selectedRelays, fallbackRelays: withWhiteNoiseFallbacks(selectedRelays) }
+      message('Settings saved. Restart NCC Browser to apply the relay list to the MarmotApp runtime.')
+      return
+    }
     if (connection.backend === 'marmot-wasm') {
       connection.client.relays = selectedRelays
       connection = { ...connection, relays: selectedRelays, fallbackRelays: withWhiteNoiseFallbacks(selectedRelays) }

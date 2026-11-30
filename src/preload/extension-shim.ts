@@ -287,8 +287,8 @@ export const EXTENSION_SHIM = String.raw`
     downloadMedia: function (accountRef, groupIdHex, tag, sourceEpoch) {
       return bridge.invoke('marmot.download_media', [{ account_ref: accountRef, group_id_hex: groupIdHex, tag: tag || [], source_epoch: sourceEpoch }])
     },
-    createGroup: function (accountRef, name, description, disappearingMessageSecs) {
-      return bridge.invoke('marmot.create_group', [{ account_ref: accountRef, name: name, description: description || '', disappearing_message_secs: disappearingMessageSecs || 0 }])
+    createGroup: function (accountRef, name, description, disappearingMessageSecs, initialImage) {
+      return bridge.invoke('marmot.create_group', [{ account_ref: accountRef, name: name, description: description || '', disappearing_message_secs: disappearingMessageSecs || 0, initial_image: initialImage || null }])
     },
     startDirectConversation: function (accountRef, peerAccountId) {
       return bridge.invoke('marmot.start_direct_conversation', [{ account_ref: accountRef, peer_account_id: peerAccountId }])
@@ -326,7 +326,7 @@ export const EXTENSION_SHIM = String.raw`
     },
     timelineMessages: function (accountRef, groupIdHex, page) {
       var options = page || {}
-      return bridge.invoke('marmot.timeline_messages', [{ account_ref: accountRef, group_id_hex: groupIdHex, limit: options.limit, before: options.before, before_message_id: options.before_message_id }])
+      return bridge.invoke('marmot.timeline_messages', [{ account_ref: accountRef, group_id_hex: groupIdHex, limit: options.limit, before: options.before, before_message_id: options.before_message_id, attachment_type: options.attachment_type }])
     },
     groupDetails: function (accountRef, groupIdHex) {
       return bridge.invoke('marmot.group_details', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
@@ -368,6 +368,16 @@ export const EXTENSION_SHIM = String.raw`
         account_ref: accountRef,
         revision: revision,
         recovery_epoch: recoveryEpoch || null
+      }])
+    },
+    onboardingAction: function (accountRef, action, step, revision, recoveryEpoch, edit) {
+      return bridge.invoke('marmot.onboarding_action', [{
+        account_ref: accountRef,
+        action: action,
+        step: step,
+        revision: revision,
+        recovery_epoch: recoveryEpoch || null,
+        edit: edit || null
       }])
     },
     cancelOnboarding: function (accountRef) {

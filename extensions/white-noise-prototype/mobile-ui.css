@@ -2,15 +2,16 @@
    Keep the same monochrome hierarchy and interaction roles while using
    sidebar-sized browser controls. Source: whitenoise-android@9429e6ab. */
 :root {
-  --wn-primary: #1b1b1b;
+  --wn-primary: #171717;
   --wn-on-primary: #fff;
   --wn-background: #f7f7f7;
-  --wn-surface: #fff;
-  --wn-surface-container: #f0f0f0;
-  --wn-outline: #777;
-  --wn-outline-variant: #dedede;
-  --wn-on-surface: #1b1b1b;
-  --wn-on-surface-variant: #5f5f5f;
+  --wn-surface: #f7f7f7;
+  --wn-surface-bright: #fff;
+  --wn-surface-container: #efefef;
+  --wn-outline: #737373;
+  --wn-outline-variant: #c7c7c7;
+  --wn-on-surface: #171717;
+  --wn-on-surface-variant: #4d4d4d;
   --wn-error: #ba1a1a;
   --wn-warning: #f6d98a;
   --wn-success: #27734b;
@@ -33,15 +34,16 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --wn-primary: #f2f2f2;
+    --wn-primary: #f5f5f5;
     --wn-on-primary: #171717;
     --wn-background: #101010;
-    --wn-surface: #191919;
-    --wn-surface-container: #262626;
-    --wn-outline: #aaa;
-    --wn-outline-variant: #393939;
-    --wn-on-surface: #f2f2f2;
-    --wn-on-surface-variant: #c4c4c4;
+    --wn-surface: #101010;
+    --wn-surface-bright: #383838;
+    --wn-surface-container: #1e1e1e;
+    --wn-outline: #999;
+    --wn-outline-variant: #4d4d4d;
+    --wn-on-surface: #f5f5f5;
+    --wn-on-surface-variant: #d4d4d4;
     --wn-error: #ffb4ab;
     --wn-warning: #f0ca69;
     --wn-success: #83d6a2;
@@ -465,6 +467,18 @@ textarea:focus {
   background: var(--wn-surface-container);
 }
 
+.composer-menu .menu-item:focus-visible {
+  outline: 2px solid var(--wn-primary);
+  outline-offset: 1px;
+}
+
+.composer-menu-hint {
+  margin: 4px 10px 8px;
+  color: var(--wn-on-surface-variant);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .modal-card {
   border-color: var(--wn-outline-variant);
   border-radius: 24px;
@@ -500,6 +514,36 @@ textarea:focus {
   margin-top: 8px;
 }
 
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.onboarding-editor {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-medium);
+  background: var(--wn-surface-container);
+}
+
+.onboarding-editor label { display: grid; gap: 4px; }
+.onboarding-editor textarea, .onboarding-editor input { width: 100%; }
+
+#marmotOnboardingProposal {
+  padding: 12px;
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-medium);
+  background: var(--wn-surface-container);
+}
+
+#marmotOnboardingProposal p { margin: 4px 0; }
+#marmotOnboardingProposal ul { margin: 4px 0 0; padding-left: 20px; }
+
 .onboarding-steps {
   display: grid;
   gap: 6px;
@@ -532,6 +576,16 @@ textarea:focus {
 .onboarding-steps strong {
   color: var(--wn-on-surface);
   font-weight: 600;
+}
+
+.onboarding-device-notice { flex-wrap: wrap; }
+.onboarding-device-notice ul { flex-basis: 100%; margin: 0; padding-left: 20px; }
+
+.onboarding-proposal-details {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .device-link-card {
@@ -607,6 +661,122 @@ textarea:focus {
   flex: 0 0 auto;
   font-size: 10px;
   white-space: nowrap;
+}
+
+.shared-media-card {
+  display: flex;
+  width: min(100%, 480px);
+  flex-direction: column;
+}
+
+.shared-media-list {
+  min-height: 80px;
+  max-height: 62vh;
+  overflow: auto;
+}
+
+.shared-media-list > h3 {
+  margin: var(--wn-space-4) 0 var(--wn-space-2);
+  color: var(--wn-on-surface-variant);
+  font-size: 12px;
+}
+
+.shared-media-filters {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 var(--wn-space-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.shared-media-filters [role="tab"] {
+  min-height: 36px;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-full);
+  background: transparent;
+  color: var(--wn-on-surface-variant);
+  font-size: 11px;
+}
+
+.shared-media-filters [role="tab"][aria-selected="true"] {
+  border-color: var(--wn-primary);
+  background: var(--wn-primary);
+  color: var(--wn-on-primary);
+}
+
+.shared-media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.shared-media-grid .shared-media-item {
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1;
+  align-items: stretch;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding: 5px;
+  border-radius: var(--wn-corner-small);
+  background: var(--wn-surface-container);
+}
+
+.shared-media-grid .shared-media-item img,
+.shared-media-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shared-media-grid .shared-media-item .shared-media-preview {
+  z-index: 0;
+}
+
+.shared-media-grid .shared-media-item { position: relative; }
+.shared-media-grid .shared-media-item strong,
+.shared-media-grid .shared-media-item small { position: relative; z-index: 1; color: white; text-shadow: 0 1px 3px #000; }
+.shared-media-placeholder { display: grid; place-items: center; color: var(--wn-on-surface-variant); font-size: 28px; }
+
+.shared-media-item {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: var(--wn-space-2) var(--wn-space-3);
+  border: 0;
+  border-radius: var(--wn-corner-medium);
+  background: transparent;
+  color: var(--wn-on-surface);
+  text-align: left;
+}
+
+.shared-media-item:hover,
+.shared-media-item:focus-visible {
+  background: var(--wn-surface-container);
+}
+
+.shared-media-item strong {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-media-item small {
+  color: var(--wn-on-surface-variant);
+  font-size: 10px;
+}
+
+.shared-media-highlight {
+  outline: 2px solid var(--wn-primary);
+  outline-offset: 2px;
 }
 
 .member-row .text-button {

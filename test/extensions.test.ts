@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isValidMatchPattern,
+  marmotMethodRequiresMediaPermission,
   matchPattern,
   normalizeExtensionManifest,
   permissionWarnings
@@ -37,6 +38,15 @@ describe('extension match patterns', () => {
 })
 
 describe('manifest normalization', () => {
+  it('requires media permission only when a group is created with an image', () => {
+    expect(marmotMethodRequiresMediaPermission('marmot.create_group', {})).toBe(false)
+    expect(marmotMethodRequiresMediaPermission('marmot.create_group', { initial_image: null })).toBe(false)
+    expect(marmotMethodRequiresMediaPermission('marmot.create_group', { initial_image: {} })).toBe(true)
+    expect(marmotMethodRequiresMediaPermission('marmot.update_group_image', {})).toBe(true)
+    expect(marmotMethodRequiresMediaPermission('marmot.upload_media', {})).toBe(true)
+    expect(marmotMethodRequiresMediaPermission('marmot.create_poll', { initial_image: {} })).toBe(false)
+  })
+
   it('ignores malformed relay events without hiding engine or storage failures', () => {
     expect(isMalformedMarmotRelayEventError(new Error('malformed Nostr event: invalid h tag'))).toBe(true)
     expect(isMalformedMarmotRelayEventError(new Error('storage write failed'))).toBe(false)
