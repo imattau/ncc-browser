@@ -27,6 +27,14 @@ This refactor proceeds with Option B unless upstream adds a browser-compatible
 storage/runtime boundary; the trade-off is explicit: this crate owns the
 session/transport integration and does not claim mobile-runtime parity.
 
+**Implementation progress (2026-11-30):** the wasm handle now exposes
+verified Nostr event ingestion, generic inbound ingestion, Welcome
+acceptance, intent submission, convergence scheduling, publication
+confirmation/failure, and engine lifecycle drains. The release wasm is also
+built as a separate `.wasm` asset and included in the `.nccx` package by the
+package script. These are enabling layers only: `marmot-entry.js` still uses
+`marmot-ts`, and the asset is not loaded by the live companion yet.
+
 ---
 
 ## 0. The decision this plan can't make for you
@@ -106,8 +114,8 @@ claim mobile-runtime parity.
 - `CgkaEngine` exposes group creation, Nostr-signature-verified JSON inbound
   ingestion, Welcome acceptance, JSON outbound intents, convergence, publish
   confirmation/failure, and drains for ordered events and engine-generated
-  lifecycle work. Remaining trait operations still need review for the
-  application flows that depend on them.
+  lifecycle work. Not every trait operation is wrapped yet; complete surface
+  audit and application flow mapping remain.
 - No encryption at rest. Mobile's storage (`storage-sqlite`) is
   SQLCipher-backed; this crate's IndexedDB mirror is plain per-origin
   browser storage. Two stores are excluded from mirroring specifically
@@ -328,6 +336,14 @@ on, not deferred to "later."
 | Storage-only (`GroupStorage`+`MessageStorage`) | ~330KB | ~460KB (~155KB gzip) |
 | Full `StorageProvider` (all required + optional traits) | ~1.1MB | ~1.4MB (~380KB gzip) |
 | + real `cgka-engine` (OpenMLS ratchet tree, HPKE, ciphersuites) | ~6.7MB | ~9MB (~3.4MB gzip) |
+
+**Current release build measurement (2026-11-30):** `wasm-pack build
+--target web --release` produced a 10,546,963-byte `.wasm`. A full `.nccx`
+probe package with the binary as a separate file was 3,858,834 bytes. The
+package script now builds and stages `marmot-wasm/marmot_wasm.js` and
+`marmot-wasm/marmot_wasm_bg.wasm` separately, and the MV3 extension-page CSP
+includes `'wasm-unsafe-eval'`. `marmot-entry.js` does not load this asset yet;
+the package increase remains until the cutover actually uses it.
 
 The jump from storage-only to a real engine is structural, not
 accidental: creating an MLS group needs the actual cryptographic machinery,

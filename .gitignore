@@ -6,6 +6,7 @@ out/
 dist/
 release/
 target/
+extensions/white-noise-prototype/marmot-wasm/pkg/
 src-tauri/gen/android/**/.gradle/
 src-tauri/gen/android/**/build/
 src-tauri/gen/android/app/src/main/assets/

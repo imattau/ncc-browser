@@ -16,6 +16,13 @@
       "type": "array",
       "items": { "type": "string" }
     },
+    "content_security_policy": {
+      "type": "object",
+      "properties": {
+        "extension_pages": { "type": "string" },
+        "sandbox": { "type": "string" }
+      }
+    },
     "background": {
       "type": "object",
       "required": ["service_worker"],

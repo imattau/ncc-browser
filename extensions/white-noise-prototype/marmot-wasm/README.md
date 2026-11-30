@@ -53,18 +53,21 @@ uses `marmot-ts` exclusively.
 
 ```sh
 rustup target add wasm32-unknown-unknown   # once
-cd marmot-wasm
-CC_wasm32_unknown_unknown=clang wasm-pack build --target web --out-dir pkg
-node -e "
-const fs = require('fs');
-const b64 = fs.readFileSync('pkg/marmot_wasm_bg.wasm').toString('base64');
-fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
-  'export const MARMOT_WASM_BASE64 = ' + JSON.stringify(b64) + ';\n');
-"
+cargo install wasm-pack                    # once
+cd extensions/white-noise-prototype
+npm run build:wasm
 ```
 
-`pkg/` and `target/` are gitignored (regenerate as above, same spirit as
-`marmot.bundle.js` being generated from source rather than committed).
+The companion package script runs `build:wasm` and copies the generated glue
+module plus `.wasm` into the `.nccx` as separate files under `marmot-wasm/`.
+The module loads from the extension's own origin; no cross-origin
+`web_accessible_resources` entry is needed. The MV3 manifest enables only
+`'wasm-unsafe-eval'` for extension pages, the CSP source required for
+WebAssembly compilation. The smoke-test bundle still uses its old base64 path
+until it is migrated to the separate asset loader.
+
+`pkg/` and Cargo's `target/` are gitignored (regenerate as above, same spirit
+as `marmot.bundle.js` being generated from source rather than committed).
 
 ## Known gaps before this could replace anything real
 

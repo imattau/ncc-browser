@@ -29,6 +29,10 @@ export interface NccManifest {
     | (string & {})
   >
   host_permissions?: string[]
+  content_security_policy?: {
+    extension_pages?: string
+    sandbox?: string
+  }
   background?: { service_worker: string; type?: 'module' | 'classic' }
   content_scripts?: Array<{
     matches: string[]

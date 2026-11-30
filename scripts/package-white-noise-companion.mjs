@@ -11,11 +11,18 @@ const version = JSON.parse(readFileSync(join(source, 'manifest.json'), 'utf8')).
 const output = resolve(process.argv[2] ?? join(root, `extensions/white-noise-companion-${version}.nccx`))
 const stage = mkdtempSync(join(tmpdir(), 'ncc-white-noise-companion-'))
 const runtimeFiles = ['manifest.json', 'icon.svg', 'panel.css', 'panel.html', 'panel.js', 'clipboard-files.js', 'marmot.bundle.js']
+const wasmRuntimeFiles = ['marmot_wasm.js', 'marmot_wasm_bg.wasm']
 const cli = join(root, 'packages/extension-sdk/bin/ncc-ext.mjs')
 
 try {
   runNpm(source, ['run', 'build'])
+  runNpm(source, ['run', 'build:wasm'])
   for (const file of runtimeFiles) cpSync(join(source, file), join(stage, file))
+  const wasmStage = join(stage, 'marmot-wasm')
+  mkdirSync(wasmStage, { recursive: true })
+  for (const file of wasmRuntimeFiles) {
+    cpSync(join(source, 'marmot-wasm/pkg', file), join(wasmStage, file))
+  }
   mkdirSync(dirname(output), { recursive: true })
   execFileSync(process.execPath, [cli, 'validate', stage], { cwd: root, stdio: 'inherit' })
   execFileSync(process.execPath, [cli, 'pack', stage, output], { cwd: root, stdio: 'inherit' })
