@@ -2185,6 +2185,10 @@ impl WasmStubStorage {
     /// starts from an empty cache regardless of what IndexedDB holds.
     #[cfg(target_arch = "wasm32")]
     pub async fn hydrate(&self) -> Result<(), wasm_bindgen::JsValue> {
+        // Same-session reconnects must wait for earlier fire-and-forget
+        // writes before reading the mirror, or a fresh engine can restore a
+        // stale group/message snapshot.
+        idb::flush(&self.idb_namespace).await?;
         let mut rows_by_store = HashMap::with_capacity(MIRRORED_STORES.len());
         for store in MIRRORED_STORES {
             rows_by_store.insert(*store, idb::get_all(&self.idb_namespace, store).await?);

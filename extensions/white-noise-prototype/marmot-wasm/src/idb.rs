@@ -7,6 +7,9 @@
 //! storage call that triggered it.
 
 use js_sys::Promise;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
@@ -22,6 +25,11 @@ const DB_NAME: &str = "marmot-wasm-stub";
 // throw "object store not found" at runtime. Bump again, every time
 // `MIRRORED_STORES` gains an entry.
 const DB_VERSION: u32 = 3;
+
+thread_local! {
+    static WRITE_QUEUES: RefCell<HashMap<(String, String), Rc<RefCell<Promise>>>> = RefCell::new(HashMap::new());
+    static WRITE_ERRORS: RefCell<HashMap<(String, String), JsValue>> = RefCell::new(HashMap::new());
+}
 
 /// Wrap an `IdbRequest`'s onsuccess/onerror callbacks as a `Promise`, since
 /// web-sys does not do this for us the way it does for fetch.
@@ -145,17 +153,115 @@ pub async fn get_all(namespace: &str, store: &str) -> Result<Vec<(Vec<u8>, Vec<u
 }
 
 pub fn mirror_put(namespace: String, store: &'static str, key: Vec<u8>, value: Vec<u8>) {
-    wasm_bindgen_futures::spawn_local(async move {
-        if let Err(error) = put(&namespace, store, key, value).await {
-            web_sys::console::error_2(&JsValue::from_str("idb mirror_put failed"), &error);
-        }
-    });
+    enqueue_write(
+        namespace,
+        store,
+        move |namespace| async move { put(&namespace, store, key, value).await },
+        "idb mirror_put failed",
+    );
 }
 
 pub fn mirror_delete(namespace: String, store: &'static str, key: Vec<u8>) {
-    wasm_bindgen_futures::spawn_local(async move {
-        if let Err(error) = delete(&namespace, store, key).await {
-            web_sys::console::error_2(&JsValue::from_str("idb mirror_delete failed"), &error);
+    enqueue_write(
+        namespace,
+        store,
+        move |namespace| async move { delete(&namespace, store, key).await },
+        "idb mirror_delete failed",
+    );
+}
+
+fn enqueue_write<F, Fut>(
+    namespace: String,
+    store: &'static str,
+    operation: F,
+    error_label: &'static str,
+) where
+    F: FnOnce(String) -> Fut + 'static,
+    Fut: std::future::Future<Output = Result<(), JsValue>> + 'static,
+{
+    let queue_key = (namespace.clone(), store.to_owned());
+    let queue = WRITE_QUEUES.with(|queues| {
+        queues
+            .borrow_mut()
+            .entry(queue_key)
+            .or_insert_with(|| Rc::new(RefCell::new(Promise::resolve(&JsValue::UNDEFINED))))
+            .clone()
+    });
+    let operation = operation(namespace.clone());
+    let error_key = (namespace, store.to_owned());
+    let previous = queue.borrow().clone();
+    let task = wasm_bindgen_futures::future_to_promise(async move {
+        // A failed earlier write must not prevent later writes from running.
+        let _ = JsFuture::from(previous).await;
+        match operation.await {
+            Ok(()) => Ok(JsValue::UNDEFINED),
+            Err(error) => {
+                WRITE_ERRORS.with(|errors| {
+                    errors.borrow_mut().insert(error_key, error.clone());
+                });
+                Err(error)
+            }
         }
     });
+    let observed = task.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(error) = JsFuture::from(observed).await {
+            web_sys::console::error_2(&JsValue::from_str(error_label), &error);
+        }
+    });
+    *queue.borrow_mut() = task;
+}
+
+pub async fn flush(namespace: &str) -> Result<(), JsValue> {
+    loop {
+        let pending: Vec<(String, Promise)> = WRITE_QUEUES.with(|queues| {
+            queues
+                .borrow()
+                .iter()
+                .filter(|((queued_namespace, _), _)| queued_namespace == namespace)
+                .map(|((_, store), promise)| (store.clone(), promise.borrow().clone()))
+                .collect()
+        });
+        for (store, promise) in &pending {
+            if let Err(error) = JsFuture::from(promise.clone()).await {
+                web_sys::console::error_2(
+                    &JsValue::from_str(&format!("idb mirror write queue failed for {store}")),
+                    &error,
+                );
+            }
+        }
+        let settled = WRITE_QUEUES.with(|queues| {
+            let queues = queues.borrow();
+            pending.iter().all(|(store, promise)| {
+                queues
+                    .get(&(namespace.to_owned(), store.clone()))
+                    .is_some_and(|current| {
+                        js_sys::Object::is(
+                            &current.borrow().clone().into(),
+                            &promise.clone().into(),
+                        )
+                    })
+            })
+        });
+        if settled {
+            break;
+        }
+    }
+    let errors = WRITE_ERRORS.with(|errors| {
+        let mut errors = errors.borrow_mut();
+        let keys: Vec<_> = errors
+            .keys()
+            .filter(|(queued_namespace, _)| queued_namespace == namespace)
+            .cloned()
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| errors.remove(&key).map(|error| (key.1, error)))
+            .collect::<Vec<_>>()
+    });
+    if let Some((store, error)) = errors.into_iter().next() {
+        return Err(JsValue::from_str(&format!(
+            "IndexedDB mirror write failed in {store}: {error:?}"
+        )));
+    }
+    Ok(())
 }
