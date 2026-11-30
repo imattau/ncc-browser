@@ -900,6 +900,7 @@ async function connect() {
     await loadUnconfirmed(connection)
     await refreshGroups()
     await refreshInvites()
+    void watchMarmotAppUpdates(connection)
     if (groupRefreshTimer) clearInterval(groupRefreshTimer)
     // Changes arrive as events. These slow timers cover what nothing announces, such
     // as a message passing its disappearing-message time.
@@ -919,6 +920,25 @@ async function connect() {
   } finally {
     connectionAttempt = false
     await load()
+  }
+}
+
+async function watchMarmotAppUpdates(session) {
+  const accountRef = marmotAccountRef
+  if (!accountRef) return
+  while (connection === session && marmotAccountRef === accountRef) {
+    try {
+      const result = await ncc.marmot.waitForUpdate()
+      if (connection !== session || marmotAccountRef !== accountRef) return
+      if (!result.updated) continue
+      void refreshGroups()
+      void refreshInvites()
+      if (activeGroup && isMarmotAppGroup(activeGroup)) void showMessages()
+    } catch (error) {
+      if (connection !== session || marmotAccountRef !== accountRef) return
+      console.warn('[white-noise] MarmotApp update stream failed:', error?.message || error)
+      await new Promise(resolve => setTimeout(resolve, 1000))
+    }
   }
 }
 

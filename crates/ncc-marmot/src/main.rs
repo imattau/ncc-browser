@@ -300,6 +300,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "wait_for_update" => Ok(json!({ "updated": host.wait_for_update().await })),
         "send_text" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

@@ -507,6 +507,11 @@ The empty chat state now directs users to the implemented MarmotApp device-link
 flow for selecting chats and history to sync, rather than saying linked-device
 support is still in development.
 
+The sidecar now exposes a bounded wait on the MarmotApp runtime event stream.
+The sidebar refreshes chat rows, invites, and an open MarmotApp timeline when
+Rust reports a runtime update; the 60-second refresh remains as a fallback for
+expiry and events not represented in the current projection.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event

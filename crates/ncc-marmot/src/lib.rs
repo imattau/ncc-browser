@@ -11,7 +11,8 @@ use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppCreateGroupOptions, AppError,
     MarmotApp, MarmotAppConfig, MarmotAppRuntime, MediaDownloadResult,
     MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingOptions, OnboardingSnapshot,
-    TimelineAttachmentType, TimelineMessageQuery, TimelinePage, TimelinePagination,
+    RuntimeEventsSubscription, TimelineAttachmentType, TimelineMessageQuery, TimelinePage,
+    TimelinePagination,
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
@@ -250,6 +251,7 @@ impl AccountIdentityProofSigner for HostSigner {
 pub struct MarmotHost {
     _app: MarmotApp,
     runtime: MarmotAppRuntime,
+    runtime_events: tokio::sync::Mutex<RuntimeEventsSubscription>,
     signer_requests: tokio::sync::Mutex<mpsc::UnboundedReceiver<SignerRequest>>,
     _signer_request_tx: mpsc::UnboundedSender<SignerRequest>,
 }
@@ -265,10 +267,12 @@ impl MarmotHost {
             config,
         )?;
         let runtime = app.runtime();
+        let runtime_events = runtime.subscribe_events();
         let (signer_request_tx, signer_requests) = mpsc::unbounded_channel();
         Ok(Self {
             _app: app,
             runtime,
+            runtime_events: tokio::sync::Mutex::new(runtime_events),
             signer_requests: tokio::sync::Mutex::new(signer_requests),
             _signer_request_tx: signer_request_tx,
         })
@@ -280,6 +284,14 @@ impl MarmotHost {
 
     pub async fn shutdown(&self) {
         let _ = self.runtime.shutdown_and_close().await;
+    }
+
+    pub async fn wait_for_update(&self) -> bool {
+        let mut events = self.runtime_events.lock().await;
+        matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(10), events.recv()).await,
+            Ok(Some(_))
+        )
     }
 
     pub fn list_accounts(&self) -> Result<Vec<marmot_app::ManagedAccount>, AppError> {

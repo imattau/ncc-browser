@@ -321,6 +321,9 @@ export const EXTENSION_SHIM = String.raw`
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },
+    waitForUpdate: function () {
+      return bridge.invoke('marmot.wait_for_update', [{}])
+    },
     timelineMessages: function (accountRef, groupIdHex, page) {
       var options = page || {}
       return bridge.invoke('marmot.timeline_messages', [{ account_ref: accountRef, group_id_hex: groupIdHex, limit: options.limit, before: options.before, before_message_id: options.before_message_id }])
