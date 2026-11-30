@@ -1094,6 +1094,20 @@ const api = {
   planGroupRelayUpdates,
   async renameGroup(client, groupId, name) {
     const group = await client.groups.get(groupId)
+    if (client.backend === 'marmot-wasm') {
+      const nextName = name.trim()
+      const result = await client.wasm.sendIntent(client.relays, {
+        UpdateGroupData: {
+          group_id: [...group.snapshot.id],
+          name: nextName,
+          description: group.snapshot.groupData?.description ?? null
+        }
+      })
+      if (result.variant === 'Queued') throw new Error('The rename was queued while this group converges. Reopen the group after the update completes.')
+      const updated = await client.groups.get(groupId)
+      if (updated.snapshot.groupData?.name !== nextName) throw new Error('The group rename was not applied.')
+      return updated
+    }
     await group.propose(Proposals.proposeUpdateMetadata({ name }))
     return client.groups.commit(groupId)
   },

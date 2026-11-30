@@ -86,7 +86,6 @@ body[data-backend="marmot-wasm"] #addMediaButton,
 body[data-backend="marmot-wasm"] #addFileButton,
 body[data-backend="marmot-wasm"] [data-wasm-feature="media"],
 body[data-backend="marmot-wasm"] [data-wasm-feature="retention"],
-body[data-backend="marmot-wasm"] #groupMenu [data-group-action="rename"],
 body[data-backend="marmot-wasm"] #groupMenu [data-group-action="clear"],
 body[data-backend="marmot-wasm"] #groupMenu [data-group-action="delete"],
 body[data-backend="marmot-wasm"] #groupMenu [data-group-action="leave"]{display:none}
