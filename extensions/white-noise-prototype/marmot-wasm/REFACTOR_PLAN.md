@@ -71,9 +71,10 @@ it's less total work, not more, despite looking like a detour. If no (or
 not within reach), proceed with Option B deliberately, with this tradeoff
 written down so nobody rediscovers it mid-project.
 
-Everything below assumes **Option A succeeds**, since it changes less
-total work; Option B's version of each phase is noted inline where it
-differs materially.
+**Current branch direction:** Phase 0 ruled out Option A at the pinned
+upstream revision, so the remaining work here follows Option B. Items below
+that say “under Option A” are reference points only; the extension does not
+claim mobile-runtime parity.
 
 ---
 
@@ -102,9 +103,10 @@ differs materially.
 - No real identity — `EphemeralIdentityProofSigner` generates and discards a
   keypair every time. Nothing connects this to the account's actual Nostr
   identity (the browser extension's own key management).
-- Only one `CgkaEngine` operation is exposed end to end (`create_group`).
-  `ingest`, `drain_events`, welcome acceptance, leave, disband, and
-  everything else the trait offers is untouched.
+- `CgkaEngine` exposes group creation, JSON inbound ingestion, and JSON
+  drains for ordered events and engine-generated lifecycle work. The
+  outbound send/publish confirmation path, Welcome acceptance, leave,
+  disband, and remaining trait surface are still untouched.
 - No encryption at rest. Mobile's storage (`storage-sqlite`) is
   SQLCipher-backed; this crate's IndexedDB mirror is plain per-origin
   browser storage. Two stores are excluded from mirroring specifically
@@ -176,6 +178,17 @@ counterpart is what this phase builds). Concretely:
   (`create_group` included) already calls into the signer during
   `EngineBuilder::build()`, so "fake it for now" stops being viable the
   moment any multi-user flow needs a verifiable identity.
+
+**Upstream API blocker:** at the pinned MDK revision,
+`AccountIdentityProofSigner::sign_account_identity_proof` is synchronous,
+while the extension's account provider exposes `signEvent` as an async
+Promise (`packages/extension-sdk/types.d.ts`). A direct Rust→JS call cannot
+wait for that signer. Do not replace the ephemeral key with a local secret
+copy or an invalid placeholder signature. The proper cutover needs an
+upstream async signer/build boundary (including persisted/retry semantics)
+or a supported synchronous signer capability from the host. Until that
+boundary exists, multi-user features remain gated and this smoke-test
+identity must not be presented as account-backed.
 
 ### Phase 2 — Real transport
 Wire actual relay I/O. Under Option A, this is largely `marmot-session`'s

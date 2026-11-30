@@ -17,7 +17,9 @@
 //! prove, not a deliberately modest stopping point.
 
 use crate::WasmStubStorage;
-use cgka_engine::account_identity_proof::{AccountIdentityProofRequest, AccountIdentityProofSigner};
+use cgka_engine::account_identity_proof::{
+    AccountIdentityProofRequest, AccountIdentityProofSigner,
+};
 use cgka_engine::engine::{Engine, EngineBuilder};
 use cgka_traits::maintenance::{EntropySource, OsEntropy, SystemWallClock, WallClock};
 use secp256k1::{Keypair, Secp256k1};

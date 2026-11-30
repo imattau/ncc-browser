@@ -2228,9 +2228,9 @@ impl MarmotStorageHandle {
 }
 
 /// Second JS-facing surface: a real MLS engine, not just its storage layer.
-/// Deliberately minimal — `create_group` is the only engine operation
-/// exposed, as proof the engine itself works end to end over
-/// `WasmStubStorage`, not a usable session API.
+/// Transport messages and engine events cross this boundary as JSON so the
+/// browser-side transport can own relay I/O without duplicating engine
+/// decisions or depending on Rust-specific value layouts.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub struct MarmotEngineHandle(cgka_engine::engine::Engine<WasmStubStorage>);
@@ -2267,6 +2267,80 @@ impl MarmotEngineHandle {
             .await
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
         Ok(group_id.to_string())
+    }
+
+    /// Ingest a serialized `cgka_traits::transport::TransportMessage` and
+    /// return the serialized `IngestOutcome`. The engine peels and validates
+    /// the transport envelope; callers must not treat successful JSON parsing
+    /// as message acceptance.
+    pub async fn ingest_json(
+        &mut self,
+        message_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::transport::TransportMessage;
+
+        let message: TransportMessage = serde_json::from_str(&message_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid transport message: {error}"))
+        })?;
+        let outcome = self
+            .0
+            .ingest(message)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&outcome).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode ingest outcome: {error}"))
+        })
+    }
+
+    /// Drain ordered engine events as serialized JSON. Call after ingesting
+    /// relay batches and process every event before draining again.
+    pub fn drain_events_json(&mut self) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        serde_json::to_string(&self.0.drain_events()).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode engine events: {error}"))
+        })
+    }
+
+    /// Drain publish-before-apply obligations produced by inbound processing.
+    /// The host must publish each returned message and report its outcome with
+    /// `confirm_published` or `publish_failed` before treating its commit as
+    /// locally applied.
+    pub fn drain_auto_publish_json(&mut self) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        serde_json::to_string(&self.0.drain_auto_publish()).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode automatic publishes: {error}"
+            ))
+        })
+    }
+
+    /// Drain standalone proposals generated as a side effect of lifecycle
+    /// repair. These messages have no pending reference and only need relay
+    /// publication.
+    pub fn drain_auto_proposals_json(&mut self) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        serde_json::to_string(&self.0.drain_auto_proposals()).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode automatic proposals: {error}"
+            ))
+        })
+    }
+
+    /// Drain group ids that need a scheduled convergence tick.
+    pub fn drain_pending_convergence_groups_json(
+        &mut self,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        serde_json::to_string(&self.0.drain_pending_convergence_groups()).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode convergence groups: {error}"
+            ))
+        })
     }
 }
 
