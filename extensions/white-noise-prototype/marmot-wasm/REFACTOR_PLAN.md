@@ -503,6 +503,10 @@ Group profile changes, member removal, and admin changes now preserve MDK
 completion-unknown outcomes instead of claiming that a group change has
 already propagated.
 
+The empty chat state now directs users to the implemented MarmotApp device-link
+flow for selecting chats and history to sync, rather than saying linked-device
+support is still in development.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event

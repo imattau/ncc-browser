@@ -432,7 +432,7 @@ function renderGroups(filter = '') {
     const empty = document.createElement('div')
     empty.className = 'empty'
     const title = query ? 'No chats match your search' : !showArchived && selectedFolderId !== 'all' ? 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
-    const description = query ? 'Try a different name.' : !showArchived && selectedFolderId !== 'all' ? 'Move a chat here from its chat options.' : connection ? 'Chats and group state are saved on each device. Groups this account already joined on another device cannot be restored here yet; linked-device support is still in development.' : 'Connect your browser account to load your chats.'
+    const description = query ? 'Try a different name.' : !showArchived && selectedFolderId !== 'all' ? 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
     empty.innerHTML = `<div class="empty-icon">◌</div><strong>${title}</strong><p>${description}</p>`
     if (!query) {
       const button = document.createElement('button')
