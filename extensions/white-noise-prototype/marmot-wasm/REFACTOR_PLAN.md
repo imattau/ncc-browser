@@ -1278,6 +1278,16 @@ the discovered record; it does not publish or overwrite profile metadata.
 Verify both no-kind-0-at-first and kind-0-published-later cases in the NCC
 Browser dev profile, including the subsequent kind-3 import.
 
+**Profile retry UI follow-up (2026-12-01):** the source and package checks pass,
+including the six Rust onboarding action tests, companion suite, generated-WASM
+codec parity, and `.nccx` build. A live follow-up did not reach onboarding: the
+isolated profile was already owned by a long-running `electron-vite dev`
+instance, so a second launch did not load the development signer. The panel
+stayed on `Connecting account…`; this is not a successful or failed discovery
+result. Leave the existing browser process intact and use a separately
+registered isolated profile or coordinate with that running instance before
+repeating the kind-0/kind-3 import check.
+
 ---
 
 ## 8. Cross-device identity gate (2026-11-30): what's actually verified, and a structural gap
