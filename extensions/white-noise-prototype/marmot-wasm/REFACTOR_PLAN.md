@@ -6,11 +6,12 @@ mobile apps bind via `MarmotKit` (UniFFI), so the extension shares the
 mobile apps' actual protocol implementation rather than a separate
 JavaScript reimplementation of it.
 
-**Status at time of writing:** the implementation progress below records
-completed foundations and the first basic live UI translation. `marmot-ts`
-still supplies legacy-only features; the wasm path is not yet browser-verified
-or a complete replacement. Everything below is organized as phases with
-explicit go/no-go decision points, not a schedule with dates.
+**Status (2026-11-30):** the implementation progress below records completed
+foundations and the first live UI translation. The wasm path passes a real
+Chrome IndexedDB hydration test, but is not yet verified inside an NCC Browser
+dev build and is not a complete replacement. `marmot-ts` still supplies
+legacy-only features. Everything below is organized as phases with explicit
+go/no-go decision points, not a schedule with dates.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -43,7 +44,8 @@ smoke-only. The account-bound JS helper snapshots OpenMLS private state into
 AES-GCM ciphertext with its key wrapped by account-self NIP-44, restores it
 before engine construction, and awaits a new encrypted snapshot after each
 mutating engine call. The general IndexedDB mirror is also account-encrypted
-(§3).
+(§3). The account-bound wasm engine is used by the panel connection flow,
+while the parallel legacy MarmotClient remains for unported flows.
 
 **Engine surface progress (2026-11-30):** the wasm API now also completes a
 sealed inbox ingestion after the host unseals it, and exposes member and epoch

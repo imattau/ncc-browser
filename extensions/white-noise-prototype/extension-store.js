@@ -52,22 +52,28 @@ export class IndexedDbStorageArea {
     const store = tx.objectStore(OBJECT_STORE_NAME)
     const done = transactionDone(tx)
     let result
+    let storageKeys
     if (keys === null) {
       const [allKeys, values] = await Promise.all([requestResult(store.getAllKeys()), requestResult(store.getAll())])
+      storageKeys = allKeys
       result = Object.fromEntries(allKeys.map((key, index) => [key, values[index]]))
     } else if (typeof keys === 'string') {
       const value = await requestResult(store.get(keys))
+      storageKeys = [keys]
       result = value === undefined ? {} : { [keys]: value }
     } else if (Array.isArray(keys)) {
       const values = await Promise.all(keys.map(key => requestResult(store.get(key))))
+      storageKeys = keys
       result = Object.fromEntries(keys.flatMap((key, index) => values[index] === undefined ? [] : [[key, values[index]]]))
     } else {
       const allKeys = Object.keys(keys)
       const values = await Promise.all(allKeys.map(key => requestResult(store.get(key))))
+      storageKeys = allKeys
       result = Object.fromEntries(allKeys.map((key, index) => [key, values[index] === undefined ? keys[key] : values[index]]))
     }
     await done
-    return this.#decryptEntries(result)
+    const keyAccounts = new Map(storageKeys.map(key => [key, accountForStorageKey(key) || (key.startsWith('marmot:') ? this.defaultEncryptionAccount : null)]))
+    return this.#decryptEntries(result, keyAccounts)
   }
 
   async set(items) {
@@ -119,7 +125,8 @@ export class IndexedDbStorageArea {
     const store = tx.objectStore(OBJECT_STORE_NAME)
     const [keys, values] = await Promise.all([requestResult(store.getAllKeys(range)), requestResult(store.getAll(range))])
     await done
-    const decoded = await this.#decryptEntries(Object.fromEntries(keys.map((key, index) => [key, values[index]])))
+    const keyAccounts = new Map(keys.map(key => [key, accountForStorageKey(key) || (key.startsWith('marmot:') ? this.defaultEncryptionAccount : null)]))
+    const decoded = await this.#decryptEntries(Object.fromEntries(keys.map((key, index) => [key, values[index]])), keyAccounts)
     return keys.map(key => [key, decoded[key]])
   }
 
@@ -142,12 +149,17 @@ export class IndexedDbStorageArea {
     if (verified.length !== entries.length) throw new Error('Could not verify encrypted account storage migration.')
   }
 
-  async #decryptEntries(entries) {
+  async #decryptEntries(entries, keyAccounts = new Map()) {
     const decoded = {}
     for (const [key, value] of Object.entries(entries)) {
-      decoded[key] = value?.__nccEncrypted === STORAGE_ENCRYPTION_FORMAT
-        ? await this.#decrypt(value.account || accountForStorageKey(key), key, value)
-        : value
+      const account = keyAccounts.get(key) || accountForStorageKey(key) || value?.account
+      if (value?.__nccEncrypted === STORAGE_ENCRYPTION_FORMAT && !account) {
+        throw new Error(`Encrypted Marmot storage account is missing: ${key}`)
+      }
+      if (value?.__nccEncrypted === STORAGE_ENCRYPTION_FORMAT && account !== value.account) {
+        throw new Error(`Encrypted Marmot storage account does not match its key: ${key}`)
+      }
+      decoded[key] = value?.__nccEncrypted === STORAGE_ENCRYPTION_FORMAT ? await this.#decrypt(account, key, value) : value
     }
     return decoded
   }
@@ -156,7 +168,7 @@ export class IndexedDbStorageArea {
     const key = this.encryptionKeys.get(account)
     if (!key) throw new Error(`Encrypted Marmot storage key is unavailable for account ${account}.`)
     const iv = crypto.getRandomValues(new Uint8Array(12))
-    const plaintext = new TextEncoder().encode(JSON.stringify(value))
+    const plaintext = new TextEncoder().encode(JSON.stringify(packStoredValue(value)))
     const ciphertext = await crypto.subtle.encrypt({
       name: 'AES-GCM', iv, additionalData: storageAad(account, storageKey)
     }, key, plaintext)
@@ -177,7 +189,7 @@ export class IndexedDbStorageArea {
     const plaintext = await crypto.subtle.decrypt({
       name: 'AES-GCM', iv: base64ToBytes(envelope.iv), additionalData: storageAad(account, storageKey)
     }, key, base64ToBytes(envelope.ciphertext))
-    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)) }
+    try { return restoreStoredValue(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext))) }
     catch { throw new Error('Encrypted Marmot storage record could not be decoded.') }
   }
 
