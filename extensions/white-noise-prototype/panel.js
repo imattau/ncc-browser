@@ -48,6 +48,7 @@ let connectionAttempt = false
 let marmotAccountRef = null
 let marmotDeviceState = null
 let marmotDeviceLinkState = null
+let marmotDeviceLinkRefreshTimer = null
 const marmotTimelineState = new Map()
 let marmotAccountError = null
 let marmotOnboardingPending = false
@@ -169,7 +170,18 @@ function shortPubkey(pubkey) {
   return `${String(pubkey || '').slice(0, 10)}…${String(pubkey || '').slice(-6)}`
 }
 
-function showSettings() { mainView.classList.add('hidden'); settingsView.classList.remove('hidden') }
+function showSettings() {
+  mainView.classList.add('hidden')
+  settingsView.classList.remove('hidden')
+  void refreshDeviceLinkState().catch(error => console.warn('[white-noise] MarmotApp device-link refresh failed', error?.message || error))
+  if (!marmotDeviceLinkRefreshTimer) {
+    marmotDeviceLinkRefreshTimer = setInterval(() => {
+      if (!settingsView.classList.contains('hidden') && marmotAccountRef) {
+        void refreshDeviceLinkState().catch(error => console.warn('[white-noise] MarmotApp device-link refresh failed', error?.message || error))
+      }
+    }, 5000)
+  }
+}
 function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
 
 function clearReplyTarget() {
@@ -1064,6 +1076,8 @@ async function disconnectCurrentAccount() {
   marmotAccountRef = null
   marmotDeviceState = null
   marmotDeviceLinkState = null
+  if (marmotDeviceLinkRefreshTimer) clearInterval(marmotDeviceLinkRefreshTimer)
+  marmotDeviceLinkRefreshTimer = null
   marmotAccountError = null
   marmotOnboardingPending = false
   profileCache.clear()
