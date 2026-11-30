@@ -803,6 +803,7 @@ function createWasmGroupHandle(record, history) {
       groupData: {
         name: record.name || '', description: record.description || '',
         adminPubkeys: record.admin_pubkeys || [], relays: record.relays || [],
+        nostrGroupId: record.nostr_group_id?.length === 32 ? Uint8Array.from(record.nostr_group_id) : null,
         messageRetention: BigInt(record.message_retention || 0),
         requiredComponents: record.required_components || []
       }
@@ -918,6 +919,7 @@ const api = {
           group.snapshot.groupData.description = record.description || ''
           group.snapshot.groupData.adminPubkeys = record.admin_pubkeys || []
           group.snapshot.groupData.relays = record.relays || []
+          group.snapshot.groupData.nostrGroupId = record.nostr_group_id?.length === 32 ? Uint8Array.from(record.nostr_group_id) : null
           group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
           group.snapshot.groupData.requiredComponents = record.required_components || []
           group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
@@ -1192,11 +1194,13 @@ const api = {
     if (client.backend === 'marmot-wasm') {
       const ownPubkey = await client.signer.getPublicKey()
       if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) throw new Error('Only a group admin can update its relay list.')
+      const nostrGroupId = group.snapshot.groupData.nostrGroupId
+      if (!(nostrGroupId instanceof Uint8Array) || nostrGroupId.length !== 32) throw new Error('This group has no valid Nostr routing id, so its relays cannot be changed safely.')
       const normalized = [...new Set(relays.map(relayUrl))]
       if (!normalized.length || normalized.length > 16) throw new Error('Choose between 1 and 16 group relays.')
       if (sameRelayList(group.snapshot.groupData.relays, normalized)) return group
       const updated = await updateWasmGroupComponents(client, group.snapshot.id, [
-        { component_id: NOSTR_ROUTING_COMPONENT_ID, data: [...encodeNostrRoutingV1({ nostrGroupId: group.snapshot.id, relays: normalized })] }
+        { component_id: NOSTR_ROUTING_COMPONENT_ID, data: [...encodeNostrRoutingV1({ nostrGroupId, relays: normalized })] }
       ], [...new Set([...(group.snapshot.groupData.relays || []), ...normalized])])
       if (!sameRelayList(updated.snapshot.groupData.relays, normalized)) throw new Error('The group relay update was not applied.')
       return updated

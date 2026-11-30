@@ -2497,6 +2497,7 @@ struct WasmGroupProjection {
     group: Group,
     admin_pubkeys: Vec<String>,
     relays: Vec<String>,
+    nostr_group_id: Vec<u8>,
     message_retention: u64,
     required_components: Vec<u16>,
 }
@@ -2559,16 +2560,18 @@ impl MarmotEngineHandle {
                 }
                 admins.extend(data[prefix..].chunks_exact(32).map(hex::encode));
             }
-            let relays = components.get(2).and_then(Option::as_ref).map(|data| {
-                decode_nostr_routing_v1(data).map(|routing| routing.relays)
+            let routing = components.get(2).and_then(Option::as_ref).map(|data| {
+                decode_nostr_routing_v1(data)
                     .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
-            }).transpose()?.unwrap_or_default();
+            }).transpose()?;
+            let relays = routing.as_ref().map(|routing| routing.relays.clone()).unwrap_or_default();
+            let nostr_group_id = routing.map(|routing| routing.nostr_group_id.to_vec()).unwrap_or_default();
             let message_retention = match components.get(3).and_then(Option::as_ref) {
                 None => 0,
                 Some(data) if data.len() == 8 => u64::from_be_bytes(data.as_slice().try_into().unwrap()),
                 Some(_) => return Err(wasm_bindgen::JsValue::from_str("malformed group message-retention data")),
             };
-            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, message_retention, required_components });
+            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components });
         }
         serde_json::to_string(&projections).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))
