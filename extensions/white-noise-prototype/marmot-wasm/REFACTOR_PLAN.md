@@ -658,12 +658,15 @@ clients report the same Nostr public key and the same Marmot identity. Run this
 before Phase 7 cutover; the current disposable browser profile is not enough
 to satisfy it. The repo-local `.android-toolchain` AVD
 `ncc-api-37-x86_64` is now booted with software emulation (`/dev/kvm` is
-absent), and the pinned White Noise Dev `devPlayDebug` APK is installed at
-fresh onboarding. The NCC Browser automation endpoint still returns HTTP 401
-because the clean profile has no Agent Control identity. The emulator
-prerequisite is satisfied; the same-account gate remains pending until the
-disposable desktop profile connects and both apps are signed into the same
-controlled test identity.
+absent), and the pinned White Noise Dev `devPlayDebug` APK is installed. The
+disposable test Nostr key was accepted by White Noise and reached account
+setup, but relay discovery stopped with a `nos.lol` timeout and offers retry
+or suggested relay changes; no Marmot identity was captured. The NCC Browser
+automation endpoint still returns HTTP 401 because the clean profile has no
+Agent Control identity (`automation.json` reports zero agents). The emulator
+prerequisite is satisfied; the same-account gate remains pending until relay
+setup completes and the disposable desktop profile connects so both Marmot
+identities can be compared.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -1064,11 +1067,13 @@ account in a White Noise Android emulator and NCC Browser, confirm both
 report the same Nostr pubkey and Marmot identity — and marks it pending. The
 repo-local `.android-toolchain` now provides the booted
 `ncc-api-37-x86_64` AVD; the pinned White Noise Dev APK is installed at fresh
-onboarding. `/dev/kvm` is absent, so this uses software emulation. The NCC
-Browser automation endpoint still returns HTTP 401 because its clean profile
-has no Agent Control identity. The remaining gate is to connect the disposable
-NCC dev profile and sign in to both apps with the same controlled test account.
-To
+onboarding. The disposable test key was accepted and reached account setup, but
+relay discovery timed out on `nos.lol`; no Marmot identity is available yet.
+`/dev/kvm` is absent, so this uses software emulation. The NCC Browser
+automation endpoint still returns HTTP 401 because its clean profile has zero
+Agent Control agents. The remaining gate is to complete relay setup, connect
+the disposable NCC dev profile, and compare both Marmot identities for the
+same controlled test account. To
 inspect the mobile implementation and runtime pin, I cloned the
 Phase 8 source revision
 [`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
