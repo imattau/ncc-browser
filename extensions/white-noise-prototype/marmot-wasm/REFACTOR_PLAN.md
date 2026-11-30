@@ -743,6 +743,123 @@ group exists at all.
 
 ---
 
+## 8. Cross-device identity gate (2026-11-30): what's actually verified, and a structural gap
+
+Phase 6 lists a **required cross-device identity gate** — install the same
+account in a White Noise Android emulator and NCC Browser, confirm both
+report the same Nostr pubkey and Marmot identity — and marks it pending
+because this checkout has no Android SDK, `adb`, or emulator binary. That's
+still true: no `adb`/`emulator`/`sdkmanager` on this machine, no
+`ANDROID_HOME`, and spinning one up needs hardware virtualization (KVM) this
+sandboxed container doesn't have. **The literal gate as written cannot be run
+here.** Rather than leave it at that, I cloned
+[`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
+(latest default branch, `e4dde3bb8f...`) and the full
+[`marmot-protocol/mdk`](https://github.com/marmot-protocol/mdk) history and
+did the equivalent check by reading real code on both sides.
+
+### Checked and ruled out: MDK version skew
+
+Android pins MDK via `app/src/main/marmotkit/MARMOT_VERSION`:
+`mdk-sha=1b5dbc47111a046752daa1cfa20da724768af63b` (`marmotkit-v0.20.0-rc.5`,
+branch `canary`). `marmot-wasm/Cargo.toml` pins `b2037171456ae...`, which is
+**3 commits ahead** of Android's pin on the same history (confirmed with
+`git log 1b5dbc47..b203717` in a full clone of `mdk`). If those 3 commits had
+touched identity-proof, KeyPackage, or app-component code, the two platforms
+could genuinely be running incompatible protocol logic. They don't:
+
+```
+$ git diff --stat 1b5dbc47...b203717 -- crates/cgka-engine crates/traits crates/transport-nostr-peeler
+ crates/cgka-engine/src/group_lifecycle.rs      |  30 +++++
+ crates/traits/src/transport_adapter.rs         | 129 +++++++++++++++++++++
+ 3 files changed (162 insertions, 0 deletions — nothing removed or modified)
+```
+
+The `group_lifecycle.rs` change is a pure addition
+(`has_retryable_rejoin_offers`, a new query method with no effect on existing
+behavior) and `transport_adapter.rs` is a new, unused trait neither platform
+calls yet. **Version skew between the two pins is not a source of
+cross-device incompatibility right now** — this can drift again on a future
+bump, so re-check this diff whenever either pin moves, but as of today it's
+clean.
+
+### Checked and looks correct: the browser's own identity-proof round trip
+
+Traced the full path `marmot-entry.js` → `account-bound-signer.js` →
+`engine_session.rs`: `ncc.nostr.getPublicKey()` (NIP-07, hex x-only Nostr
+pubkey) is passed as `account` into
+`storage.prepare_account_identity_proof(account, ...)`, which decodes it with
+`hex::decode` and validates it with `nostr::prelude::PublicKey::from_slice`
+— the same x-only pubkey format every Nostr client uses, so there's no
+format mismatch to begin with. The returned proof-event JSON is signed with
+the real account signer (`ncc.nostr.signEvent`, same NIP-07 path), the
+signed event's `pubkey` is checked against `account` before acceptance, and
+`complete_account_identity_proof` verifies the schnorr signature over the
+exact proof event before retaining it. This round trip is internally
+consistent on the browser side alone.
+
+### The actual gap: Android integrates one layer higher than the browser does
+
+This crate's own doc comment already flags it:
+
+> `cgka-engine` itself has no `create_group`/group-creation entry point...
+> Group creation appears to live one layer up, in `marmot-session`/
+> `marmot-app`... which this crate does not depend on.
+
+Reading `whitenoise-android`'s actual integration code
+(`app/src/main/java/.../onboarding/setup/AccountSetupClient.kt`) confirms
+what that comment implies: Android never touches identity-proof mechanics
+directly. It calls `marmot.runOnboarding(account)`,
+`marmot.onboardingSnapshot(account)`, `marmot.subscribeOnboarding(account)`
+— a whole native onboarding/account state machine (relay repair, profile
+proposals, recovery epochs, and notably
+`OnboardingActionFfi.CONTINUE_ANYWAY` → `marmot.acknowledgeSetupSingleDevice(account, revision, recoveryEpoch)`,
+which implies MDK's own onboarding flow has explicit single-vs-multi-device
+semantics). That whole state machine lives in `marmot-app`
+(`crates/marmot-app/src/lib.rs`, the real `MarmotApp` struct Android's
+UniFFI bindings wrap) and `marmot-session`.
+
+`engine_session.rs`, by contrast, builds a bare `cgka_engine::Engine`
+directly and hand-rolls its own ~160-line identity-proof lifecycle
+(`prepare_account_identity_proof` / `complete_account_identity_proof` /
+`validate_retained_proof`) that never goes near `marmot-app`'s onboarding
+state machine at all. Both are nominally producing "an account identity
+proof for the same Nostr pubkey," but one goes through MDK's own
+device/account bookkeeping and the other bypasses it entirely. **Whether the
+ad hoc proof the browser retains is recognized by `marmot-app`'s real
+onboarding flow as a valid, non-duplicate second device for that account —
+or whether Android's onboarding would flag it as something to repair or
+reject — is not something reading code can settle.** That's the real content
+of the "cross-device identity gate," and it's still open.
+
+### Proposed path, in order of what's actually runnable here
+
+1. **Buildable in this container, no Android needed:** `marmot-app` is pure
+   Rust (`MarmotApp::with_relay(root, relay_url)` takes a filesystem path and
+   a relay URL — no Android dependency). Write a native integration test
+   (`cargo test`, not wasm) that builds a `MarmotApp` account the way Android
+   really does (through its onboarding API) and, separately, drives
+   `engine_session.rs`'s exact `prepare_account_identity_proof` /
+   `complete_account_identity_proof` path over the *same* test Nostr keypair
+   and relay, then asserts the two interoperate — e.g. that `marmot-app`'s
+   onboarding snapshot for that account recognizes the browser-produced
+   device/proof as valid rather than flagging a repair. This tests the real
+   question directly, in CI, without an emulator.
+2. **The gate as originally written** (same account literally open in a
+   White Noise Android emulator and NCC Browser side by side) still needs a
+   machine with hardware virtualization (KVM) — propose running it on the
+   user's own machine or a CI runner with Android emulator support, not in
+   this sandboxed container.
+3. **Before Phase 7 cutover**, consider whether `marmot-wasm` should
+   integrate at the `marmot-app`/`marmot-session` layer instead of
+   `cgka-engine` directly — matching what Android actually does — rather
+   than maintaining a second, hand-rolled identity/device lifecycle that can
+   drift from MDK's own semantics the way the Phase 6 bug (§7 above) already
+   did once. This is a structural question, not a one-line fix, so it's
+   listed here rather than pushed to a patch.
+
+---
+
 ## 6. Open questions this plan deliberately leaves open
 
 - Does `marmot-app`/`marmot-session` actually compile for wasm32? (Phase 0
