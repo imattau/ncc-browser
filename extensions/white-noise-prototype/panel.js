@@ -1283,7 +1283,7 @@ function renderMarmotDeviceStatus() {
         && offered.includes('Retry')) {
         const note = document.createElement('p')
         note.className = 'field-hint'
-        note.textContent = 'No profile metadata was found for this account. Publish its Nostr profile, then retry discovery here.'
+        note.textContent = 'No Nostr profile (kind 0) was found for this account. A newly connected npub may not have published one yet. Publish profile metadata from that account, then retry discovery here; this does not publish or overwrite it for you.'
         actionsTarget.append(note)
       }
       for (const action of offered) {
