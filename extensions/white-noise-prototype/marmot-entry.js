@@ -884,13 +884,16 @@ const api = {
   formatPubkey,
   createRecoveryBackup,
   restoreRecoveryBackup,
-  async connectWasm(relaysOrExpectedPubkey, maybeExpectedPubkey) {
+  async connectWasm(relaysOrExpectedPubkey, maybeExpectedPubkey, onProgress) {
     const relays = Array.isArray(relaysOrExpectedPubkey) ? relaysOrExpectedPubkey : DEFAULT_RELAYS
     const expectedPubkey = Array.isArray(relaysOrExpectedPubkey) ? maybeExpectedPubkey : relaysOrExpectedPubkey
+    const reportProgress = stage => { if (typeof onProgress === 'function') onProgress(stage) }
+    reportProgress('Checking active browser account…')
     const pubkey = await ncc.nostr.getPublicKey()
     if (expectedPubkey && pubkey !== expectedPubkey) throw new Error('The active NCC account has changed. Select the previous account to reopen its chats.')
     activeSignerPubkey = pubkey
     relayConfig = relays
+    reportProgress('Loading secure messaging engine…')
     const module = await loadMarmotWasmModule()
     const storage = new module.MarmotStorageHandle(pubkey)
     const provider = {
@@ -901,11 +904,14 @@ const api = {
         decrypt: (peer, ciphertext) => ncc.nostr.nip44.decrypt(peer, ciphertext)
       }
     }
+    reportProgress('Opening encrypted local storage…')
     const durableStorage = await durableMarmotStorage()
     await migrateLegacyAccountData(pubkey, `account:${pubkey}:`)
+    reportProgress('Protecting account data…')
     const accountStorageKey = await prepareAccountStorage(pubkey, provider, durableStorage)
     const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, durableStorage)
     let engine
+    reportProgress('Restoring encrypted messaging state…')
     try { engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey, accountStorageKey) }
     finally { accountStorageKey.fill(0) }
     const signer = bindSignerToAccount(provider, pubkey)
@@ -1080,7 +1086,9 @@ const api = {
       await keyStore.setItem('local-signature-key', pair)
       return pair
     }, inviteStore: new ExtensionStore(`${accountPrefix}invites`, storage), ingestStateStore: new ExtensionStore(`${accountPrefix}ingest`, storage) })
+    reportProgress('Loading saved chats…')
     await client.groups.loadAll()
+    reportProgress('Connecting to relays…')
     const live = client.groups.connectAll({ fallbackRelays })
     const inviteListener = await client.invites.listen(relays)
     const mediaTransport = createBlossomMediaTransport({ signer, fetch: blossomMediaFetch })
@@ -1162,7 +1170,7 @@ const api = {
   async getInvites(client) {
     if (client.backend === 'marmot-wasm') {
       const entries = await client.pendingWelcomeStore.entries()
-      return entries.flatMap(([key, welcome]) => key.startsWith('pending:') ? [{
+      return [...entries].flatMap(([key, welcome]) => key.startsWith('pending:') ? [{
         rumor: { id: welcome.rumorId, wasmPending: true },
         preview: { group: { name: 'Encrypted group invitation', relays: welcome.relays }, relays: welcome.relays },
         canJoin: true

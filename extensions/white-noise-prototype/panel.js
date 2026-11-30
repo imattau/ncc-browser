@@ -725,13 +725,14 @@ async function connect() {
       return url.toString().replace(/\/$/, '')
     }))]
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
-    const runtime = await window.MarmotCompanion.connectWasm(relays, null)
+    const runtime = await window.MarmotCompanion.connectWasm(relays, null, stage => setStatus(stage))
     connection = { ...runtime, relays, fallbackRelays }
     document.body.dataset.backend = runtime.backend
     updateComposerAvailability()
     liveConnection = runtime.live
     watchClient(runtime.client)
     useBlossomServers(connection)
+    setStatus('Loading your chats…')
     await loadUnconfirmed(connection)
     await refreshGroups()
     await refreshInvites()
@@ -745,7 +746,7 @@ async function connect() {
     signerWatchTimer = setInterval(() => { void checkActiveSigner() }, 5000)
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
     setStatus(`Connected · ${relays.length} relays`, true)
-    message('Account connected. Basic encrypted chat, member invites, and incoming invitation review are ready. Some group administration and media features are still being translated.')
+    message('Account connected. Your encrypted chats and invitation inbox are ready.')
     void profileFor(runtime.pubkey)
   } catch (error) {
     setStatus('Connection failed')

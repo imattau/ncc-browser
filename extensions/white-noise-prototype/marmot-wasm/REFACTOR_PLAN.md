@@ -394,20 +394,19 @@ live `connectWasm()` path. The package and CI work in this phase is in place:
 The encryption and hydration path passes `wasm-bindgen-test` in headless Chrome
 using actual IndexedDB, including the ordering-prefix format used by message
 and outbound-fanout records. The NCC Browser host build and `.nccx` package also
-pass. A real host run now uses `NCC_DEV_USER_DATA_DIR=/tmp/ncc-browser-refactor-dev`
-with `NCC_AUTOMATION=1` and the loopback MCP endpoint. In that clean profile,
-the packaged companion was installed and opened at the 380 px sidebar width;
-the account-bound WASM bootstrap initialized and connected using a disposable
-local identity. That run found and fixed the host dropping the manifest's
-`'wasm-unsafe-eval'` declaration and a JS-number-to-WASM-`u64` conversion error.
-It also exposed invalid kind-445 relay events. The adapter now classifies only
-the engine's `malformed Nostr event:` errors as ignorable for kind 445, while
-propagating unrelated failures. The updated package contains this filter, but
-the restarted host was blocked by the environment's Electron sandbox/DRM
-restrictions, so the updated filter has not been confirmed against live relay
-traffic. Full reload/hydration and single-group invite, message, and media
-flows still need live verification; the test identity has no groups, and this
-environment reports intermittent relay connection failures.
+pass. The current packaged companion was installed, replaced, reloaded, and
+opened in a clean NCC Browser development profile at the 380 px sidebar width.
+Using a disposable local identity, the account-bound WASM bootstrap connected
+and the panel reported an active relay session. This confirmed that the host
+preserves the manifest's `'wasm-unsafe-eval'` declaration and that JS-to-WASM
+integer conversion works in the current package. The profile has no groups, so
+reload/hydration and single-group invite, message, group-administration, and
+media flows remain unverified. The live run exposed a `Map`/array mismatch in
+WASM invitation enumeration; that is fixed, and the latest package now
+connects, refreshes the empty invitation store, and reports no renderer errors.
+Live diagnostics still show intermittent relay connection failures, malformed
+kind-445 events, and relay rate limits; the adapter ignores only the engine's
+`malformed Nostr event:` errors and propagates unrelated failures.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -457,11 +456,14 @@ editing stays hidden on WASM until its image adapter is ported.
 Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
 focus into the active dialog, contain keyboard tab movement, close on Escape,
 and restore focus when dismissed.
-The built `.nccx` was installed in an isolated NCC Browser development profile
-and opened at the supported 380 px sidebar width. The disconnected shell
-rendered without renderer console errors. This profile has no browser account
-or chat history, so populated list/conversation and invite flows are not yet
-live-verified. This is a foundation, not the completed UI migration.
+Account connection announces signer, WASM, storage, MLS-restore, relay, and
+chat-loading stages through a polite status region instead of a single
+indeterminate label. The built `.nccx` was installed in an isolated NCC Browser
+development profile and opened at the supported 380 px sidebar width. The
+disposable account connected and the invitation refresh completed without
+renderer errors. This profile has no group history, so populated list,
+conversation, and invite flows remain unverified. This is a foundation, not
+the completed UI migration.
 
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
