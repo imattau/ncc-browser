@@ -1331,12 +1331,18 @@ async function manageGroup(group, action) {
     } else if (action === 'leave') {
       const ownPubkey = connection.pubkey
       const admins = group.instance.snapshot.groupData?.adminPubkeys || []
-      if (admins.includes(ownPubkey)) {
+      const isAdmin = admins.includes(ownPubkey)
+      if (isAdmin && connection.client.backend !== 'marmot-wasm') {
         openAdminHandoff(group)
         return
       }
-      if (!confirm(`Leave “${group.name}”? Its chat data will be removed from this device after the request is delivered.`)) return
-      await window.MarmotCompanion.leaveGroup(connection.client, group.id)
+      const confirmation = connection.client.backend === 'marmot-wasm'
+        ? isAdmin
+          ? `Request to leave “${group.name}”? The group engine will step down your admin role and block the request if you are the last active admin.`
+          : `Leave “${group.name}”? The group engine will publish your removal request.`
+        : `Leave “${group.name}”? Its chat data will be removed from this device after the request is delivered.`
+      if (!confirm(confirmation)) return
+      const leaveResult = await window.MarmotCompanion.leaveGroup(connection.client, group.id)
       drafts.delete(group.idStr)
       if (composerChatId === group.idStr) composerChatId = null
       if (activeGroup?.idStr === group.idStr) {
@@ -1345,7 +1351,13 @@ async function manageGroup(group, action) {
         mainView.classList.remove('hidden')
       }
       await refreshGroups()
-      message('Leave request acknowledged. Local group data removed.')
+      message(connection.client.backend === 'marmot-wasm'
+        ? leaveResult.variant === 'Queued'
+          ? 'Leave request queued behind the group update.'
+          : leaveResult.variant === 'LeaveRequested'
+            ? 'Leave request recorded. The group engine will complete it when the group converges.'
+            : 'Leave request sent.'
+        : 'Leave request acknowledged. Local group data removed.')
     }
   } catch (error) {
     message(error?.message || String(error), true)

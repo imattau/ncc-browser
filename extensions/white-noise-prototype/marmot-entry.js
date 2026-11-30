@@ -1236,7 +1236,16 @@ const api = {
     }
     return client.groups.leave(groupId)
   },
-  leaveGroup(client, groupId) { return client.groups.leave(groupId) },
+  async leaveGroup(client, groupId) {
+    if (client.backend === 'marmot-wasm') {
+      const group = await client.groups.get(groupId)
+      const isAdmin = (group.snapshot.groupData?.adminPubkeys || []).includes(client.pubkey)
+      return client.wasm.sendIntent(client.relays, {
+        [isAdmin ? 'StepDownAndLeave' : 'Leave']: { group_id: [...group.snapshot.id] }
+      })
+    }
+    return client.groups.leave(groupId)
+  },
   async listGroups(client) { return client.groups.loadAll() },
   watchGroups(client, onChange, onError) {
     if (client.backend === 'marmot-wasm') return client.watch({ next: update => onChange(update), error: onError })
