@@ -8,15 +8,23 @@ const MAX_PLAINTEXT_BYTES = MAX_IMAGE_BYTES - 16
 const DOMAIN = new TextEncoder().encode('marmot-group-image-v1\0')
 
 function opaque(bytes) {
-  if (bytes.length > 0xffff) throw new Error('Group photo metadata is too large.')
-  const length = new Uint8Array([bytes.length >> 8, bytes.length & 0xff])
+  if (bytes.length >= 16384) throw new Error('Group photo metadata is too large.')
+  const length = bytes.length < 64
+    ? Uint8Array.of(bytes.length)
+    : Uint8Array.of(0x40 | (bytes.length >> 8), bytes.length & 0xff)
   return concatBytes(length, bytes)
 }
 
 function readOpaque(data, offset, expectedLength) {
-  if (offset + 2 > data.length) throw new Error('Group photo metadata is truncated.')
-  const length = data[offset] * 256 + data[offset + 1]
-  const start = offset + 2
+  if (offset >= data.length) throw new Error('Group photo metadata is truncated.')
+  const prefixBits = data[offset] >> 6
+  const prefixLength = 1 << prefixBits
+  if (offset + prefixLength > data.length) throw new Error('Group photo metadata is truncated.')
+  let length = data[offset] & 0x3f
+  for (let index = 1; index < prefixLength; index++) length = length * 256 + data[offset + index]
+  const minimum = [0, 64, 16384, 1073741824][prefixBits]
+  if (length < minimum || !Number.isSafeInteger(length)) throw new Error('Group photo metadata has a non-canonical length.')
+  const start = offset + prefixLength
   const end = start + length
   if (end > data.length || (expectedLength !== null && length !== expectedLength)) {
     throw new Error('Group photo metadata has an invalid field length.')
@@ -25,7 +33,7 @@ function readOpaque(data, offset, expectedLength) {
 }
 
 function encodeMetadata(metadata) {
-  if (metadata.kind === 'empty') return new Uint8Array(10)
+  if (metadata.kind === 'empty') return new Uint8Array(5)
   const mime = normalizeMediaType(metadata.mediaType)
   return concatBytes(
     opaque(metadata.imageHash), opaque(metadata.imageKey), opaque(metadata.imageNonce),

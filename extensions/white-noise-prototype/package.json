@@ -2,9 +2,11 @@
   "name": "ncc-white-noise-companion",
   "private": true,
   "version": "0.1.0",
+  "type": "module",
   "scripts": {
     "build": "node apply-marmot-compat.mjs && vite build --config vite.config.mjs && node build.mjs",
-    "build:wasm": "node build-wasm.mjs"
+    "build:wasm": "node build-wasm.mjs",
+    "test": "node test/group-image.test.mjs"
   },
   "dependencies": {
     "@internet-privacy/marmot-ts": "0.9.0"

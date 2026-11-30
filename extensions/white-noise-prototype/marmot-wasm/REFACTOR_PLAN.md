@@ -465,7 +465,9 @@ projection exposes the component data, and browser code encodes and validates
 it, encrypts/decrypts image bytes, and uses the scoped Blossom request
 permission for transfer. Newly created WASM groups seed an empty image
 component so later updates have a negotiated slot. The populated-group photo
-flow still needs live verification.
+wire format now has regression coverage against MarmotTS's canonical
+encoder/decoder and encryption helpers, including signed Blossom upload
+authorization. The populated-group photo UI flow still needs live verification.
 Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
 focus into the active dialog, contain keyboard tab movement, close on Escape,
 and restore focus when dismissed.
