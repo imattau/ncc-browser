@@ -671,6 +671,20 @@ still returned HTTP 401 because no Agent Control identity was registered in
 that disposable profile. The app was stopped without installing or inspecting
 the new bundle; this is build evidence only, not browser-flow verification.
 
+**Clean-profile install retry (2026-12-01):** rebuilt the WASM package and
+native MarmotApp sidecar using workspace-local Cargo/temp directories, then
+launched the existing clean `/tmp/ncc-marmot-parity-clean-03` profile. Its
+registered Agent Control credential connected successfully to MCP (HTTP 200).
+The profile already contained two test installs of White Noise Companion; the
+active staged install opened at 380 px, but the current source copy failed with
+OS error `-122` while NCC was staging the extension. Global `/tmp` still had
+3.2 GB free, so this is likely a profile/user quota limit rather than overall
+filesystem exhaustion. The app also logged `RuntimeBusy` from a sidecar left by
+the prior test run and `-122` while saving browser session state. The stale
+sidecar was stopped; no current-source UI behavior or onboarding flow was
+verified. Try the supported in-app bundled-package update in a clean profile
+with adequate profile quota before relying on the older installed copy.
+
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
