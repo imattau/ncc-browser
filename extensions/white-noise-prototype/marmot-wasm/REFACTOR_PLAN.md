@@ -446,6 +446,8 @@ runs, keeping the author at the start of each run and breaking runs on author,
 day, or five-minute boundaries. `panel.html` loads this layer after the
 prototype stylesheet, and package staging includes it. Existing event
 handlers and the wasm-backed client facade remain the integration boundary.
+Chat rows now use separate, named open and options buttons, expose unread state
+to assistive technology, and omit the MLS epoch from the list summary.
 This is a foundation, not the completed UI migration.
 
 Work items:

@@ -368,10 +368,12 @@ function renderGroups(filter = '') {
     return
   }
   for (const group of matching) {
-    const row = document.createElement('button')
+    const row = document.createElement('div')
     row.className = `chat-row${group.unread ? ' unread' : ''}`
-    row.innerHTML = `<span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted">🔕</span>' : ''}</span></strong><small>${group.memberCount || 1} members · epoch ${group.epoch ?? '—'}${group.status !== 'active' ? ` · ${escapeHtml(group.status)}` : ''}${group.unread ? ' · Unread' : ''}</small><span class="last-message"></span></span><span class="row-menu" role="button" tabindex="0" aria-label="Chat options">⋯</span>`
+    row.innerHTML = `<button type="button" class="chat-row-open"><span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned" aria-label="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted" aria-label="Muted">🔕</span>' : ''}</span></strong><small>${group.memberCount || 1} members${group.status !== 'active' ? ` · ${escapeHtml(group.status)}` : ''}</small><span class="last-message"></span></span>${group.unread ? '<span class="unread-indicator" aria-hidden="true"></span>' : ''}</button><button type="button" class="row-menu icon-button" aria-label="Chat options">⋯</button>`
     const avatar = row.querySelector('.chat-avatar')
+    const openButton = row.querySelector('.chat-row-open')
+    openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
     const otherMembers = (group.instance.snapshot.members || []).filter(pubkey => pubkey !== connection?.pubkey).slice(0, 2)
     void Promise.all([loadGroupPhoto(group, avatar), Promise.all(otherMembers.map(profileFor))]).then(([hasGroupPhoto, profiles]) => {
       if (!row.isConnected) return
@@ -381,14 +383,12 @@ function renderGroups(filter = '') {
       if (!hasGroupPhoto && otherMembers.length === 1) setAvatar(avatar, profiles[0], (group.name || profiles[0]?.name || 'W').slice(0, 1).toUpperCase())
     })
     if (group.last) row.querySelector('.last-message').textContent = group.last.content.slice(0, 48)
-    row.addEventListener('click', event => {
-      if (event.target.closest('.row-menu')) {
-        activeGroup = group
-        updateGroupMenu(group)
-        $('groupMenu').classList.remove('hidden')
-        return
-      }
-      openGroup(group)
+    openButton.addEventListener('click', () => openGroup(group))
+    row.querySelector('.row-menu').addEventListener('click', event => {
+      event.stopPropagation()
+      activeGroup = group
+      updateGroupMenu(group)
+      $('groupMenu').classList.remove('hidden')
     })
     row.addEventListener('contextmenu', event => { event.preventDefault(); activeGroup = group; updateGroupMenu(group); $('groupMenu').classList.remove('hidden') })
     list.append(row)
