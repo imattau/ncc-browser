@@ -1165,12 +1165,26 @@ const api = {
   },
   async createGroup(client, relays, name, description = '', messageRetention = 0, { seedNote = false } = {}) {
     if (client.backend === 'marmot-wasm') {
-      const created = await client.wasm.createGroup(relays, { name, description: description.trim() })
-      let group = await client.groups.get(created.groupId)
+      const groupRelays = [...new Set(relays.map(relayUrl))]
+      if (!groupRelays.length || groupRelays.length > 16) throw new Error('Choose between 1 and 16 group relays.')
+      const mediaServers = await resolveBlossomServers(client.pubkey, groupRelays)
+      const appComponents = [
+        {
+          component_id: NOSTR_ROUTING_COMPONENT_ID,
+          data: [...encodeNostrRoutingV1({ nostrGroupId: crypto.getRandomValues(new Uint8Array(32)), relays: groupRelays })]
+        },
+        {
+          component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
+          data: [...encodeEncryptedMediaPolicyV2(encryptedMediaBlossomDefaultV2(mediaServers))]
+        }
+      ]
       if (Number.isSafeInteger(messageRetention) && messageRetention > 0) {
-        group = await updateWasmGroupComponents(client, group.snapshot.id, [
-          { component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeMessageRetentionV1(messageRetention)] }
-        ], relays)
+        appComponents.push({ component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeMessageRetentionV1(messageRetention)] })
+      }
+      const created = await client.wasm.createGroup(groupRelays, { name, description: description.trim(), app_components: appComponents })
+      const group = await client.groups.get(created.groupId)
+      if (seedNote) {
+        await sendWasmRumor(client, groupRelays, group.snapshot.id, createWasmRumor(client.pubkey, 9, 'This is a private note to self.'))
       }
       return group
     }

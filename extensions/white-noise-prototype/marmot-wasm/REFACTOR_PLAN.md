@@ -86,7 +86,10 @@ member removal, encrypted-media policy setup, and leave now use the wasm
 engine. The adapter projects the group's required component ids from engine
 state and preserves that list when enabling encrypted media; admin policy
 updates do not rewrite it. Removed, unrecoverable, and disbanded groups are
-projected as read-only. Media payload upload/download and group-image
+projected as read-only. Group creation now seeds Nostr routing (with a fresh
+transport id), encrypted-media policy, and optional message retention in its
+initial engine request; subsequent relay changes preserve that independent
+transport id. Media payload upload/download and group-image
 operations, other group administration, and live browser verification remain
 outstanding. General IndexedDB mirror values now use account-bound encryption,
 and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
