@@ -2249,6 +2249,35 @@ impl MarmotEngineHandle {
             .collect()
     }
 
+    /// Ingest a signed Nostr kind-445 event or NIP-59 gift wrap directly from
+    /// a relay subscription. The event is authenticated and converted to the
+    /// canonical transport envelope before it reaches the engine.
+    pub async fn ingest_nostr_event_json(
+        &mut self,
+        event_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        let event: transport_nostr_peeler::NostrTransportEvent =
+            serde_json::from_str(&event_json).map_err(|error| {
+                wasm_bindgen::JsValue::from_str(&format!("invalid Nostr event: {error}"))
+            })?;
+        event
+            .to_verified_nostr_event()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        let message = event
+            .to_transport_message()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        let outcome = self
+            .0
+            .ingest(message)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&outcome).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode ingest outcome: {error}"))
+        })
+    }
+
     /// Creates a bare MLS group (no invitees, no required features or app
     /// components) and returns its id, hex-encoded.
     pub async fn create_group(&mut self, name: String) -> Result<String, wasm_bindgen::JsValue> {

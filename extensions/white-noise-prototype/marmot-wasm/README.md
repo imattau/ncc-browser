@@ -29,8 +29,9 @@ uses `marmot-ts` exclusively.
   `Engine<S>` elsewhere in the workspace. Exposed to JS as `MarmotEngineHandle`
   (`MarmotStorageHandle::into_engine()` consumes the storage handle to build
   it — `Engine<S>` owns its storage, so the two can't coexist over the same
-  instance). The wasm handle now also exposes JSON-based inbound transport
-  ingestion (including Nostr signature verification), Welcome acceptance,
+  instance). The wasm handle now also exposes inbound Nostr event ingestion
+  (including signature verification and transport conversion), JSON-based
+  inbound transport ingestion, Welcome acceptance,
   outbound intents, convergence, publish confirmation/failure, and drains for
   ordered events and engine-generated lifecycle work. It still lacks relay
   I/O, an account-backed signer, and browser verification, so it is not yet a
