@@ -44,13 +44,25 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
 
 ## Known gaps before this could replace anything real
 
-- `hydrate()` / `hydrate_from_rows` only read back `groups`, `messages` and
-  `rosters` on startup. Every store added since (leave/disband requests,
-  welcomes, capability requirements, convergence policy/pass, device-group
-  welcome expectations, ...) mirrors its writes to IndexedDB but is **not**
-  yet included in hydration — so today those stores are write-only: durable
-  against inspection, not yet against a reload. Extending `hydrate_from_rows`
-  to cover them is the natural next step.
+- `hydrate()` / `hydrate_from_rows` now read back every store
+  `mirror_put`/`mirror_delete` write to (see `MIRRORED_STORES`), except the
+  two deliberately-unmirrored sensitive ones. Two real wrinkles surfaced
+  doing that, both still open:
+  - **Ordering.** `messages` and `outbound_fanouts` are order-sensitive in
+    their owning traits (arrival/staging order), but `get_all`'s `IDBCursor`
+    returns rows in ascending *key* (id) order, not arrival order, and
+    neither record type carries a timestamp to sort by instead. A restored
+    session can replay history out of order. Fixing it needs an explicit
+    sequence number recorded alongside each mirrored row, independent of
+    the id-based IndexedDB key — not done here.
+  - **`Feature`/`CapabilityRequirement`'s `&'static str` fields.**
+    `Feature(&'static str)` and `CapabilityRequirement.description:
+    &'static str` can't be produced from an owned runtime byte buffer the
+    normal way — `serde`'s derived `Deserialize` for `&'static str`
+    requires `'de: 'static`, which `Vec<u8>` from IndexedDB never
+    satisfies. Worked around with `Box::leak`, justified by the set of
+    distinct feature names being small and bounded, not by it being a
+    great pattern.
 - `cgka_traits::types::Backend` (at this pinned commit) has exactly one
   variant, `Sqlite` — there is no way for `StorageProvider::backend()` to
   honestly report an in-memory/IndexedDB-backed provider. `backend()`
@@ -68,10 +80,14 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
   media transport, invite-intent/proposal helpers) has no Rust/MDK
   equivalent shaped for JS consumption; MDK's nearest analog
   (`marmot-session`/`marmot-app`) targets native apps via UniFFI.
-- The wasm binary is currently embedded as ~460KB of base64 text to fit this
-  project's single-file bundle model. A real integration should probably
-  ship it as its own web-accessible resource instead and pay a one-time
-  fetch/compile cost rather than inflating every load of the main bundle.
+- The wasm binary is currently embedded as base64 text to fit this project's
+  single-file bundle model — now ~1.1MB of bundle output (up from ~460KB
+  before this round's stores; the serde-based (de)serialization code for
+  ~15 more types is most of the growth, not the hand-written logic). A real
+  integration should probably ship it as its own web-accessible resource
+  instead and pay a one-time fetch/compile cost rather than inflating every
+  load of the main bundle — this growth curve makes that more urgent, not
+  less.
 - IndexedDB calls have been verified to compile/link against real
   `web-sys` bindings, but have not yet been exercised inside an actual
   browser (see the `WasmStubStorage`/`idb.rs` doc comments for specifics).

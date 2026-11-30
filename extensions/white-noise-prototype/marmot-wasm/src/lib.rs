@@ -25,7 +25,7 @@
 //! same write-through/read-back split that `hydrate_from_rows` already
 //! established for groups/messages/rosters needs extending to them next.
 
-use cgka_traits::capabilities::{CapabilityRequirement, Feature};
+use cgka_traits::capabilities::{Capability, CapabilityRequirement, Feature, RequirementLevel};
 use cgka_traits::convergence_pass::DurableConvergencePass;
 use cgka_traits::engine::GroupEvent;
 use cgka_traits::group::{DisbandTombstone, Group, InvitationAdmission};
@@ -98,6 +98,32 @@ impl From<StoredRoster> for CommittedRoster {
             members: CommittedMembers::from_ids(
                 stored.member_ids.into_iter().map(MemberId::new),
             ),
+        }
+    }
+}
+
+/// Deserialize-only shadow for `CapabilityRequirement`: its `description`
+/// field is `&'static str`, not `&str` — serde's derived `Deserialize` for
+/// that type requires `'de: 'static`, which an owned runtime `Vec<u8>` (what
+/// `get_all` hands back) can never satisfy. `#[derive(Deserialize)]` on the
+/// real struct would reject every byte buffer read back from IndexedDB, not
+/// just reject this one call site — there's no way to deserialize
+/// `CapabilityRequirement` directly from persisted bytes at all. This shadow
+/// holds an owned `String` instead, then `Box::leak`s it into a `&'static
+/// str` once, same reasoning as `Feature`'s reconstruction just below.
+#[derive(Deserialize)]
+struct StoredCapabilityRequirement {
+    requires: Capability,
+    level: RequirementLevel,
+    description: String,
+}
+
+impl From<StoredCapabilityRequirement> for CapabilityRequirement {
+    fn from(stored: StoredCapabilityRequirement) -> Self {
+        CapabilityRequirement {
+            requires: stored.requires,
+            level: stored.level,
+            description: Box::leak(stored.description.into_boxed_str()),
         }
     }
 }
@@ -1181,26 +1207,69 @@ fn composite_key(group_id: &GroupId, message_id: &MessageId) -> Vec<u8> {
     key
 }
 
+/// Every IndexedDB store this crate's `mirror_put`/`mirror_delete` calls
+/// write to, except `account_device_history_keys` and `key_package_bundles`
+/// (never mirrored — see their field docs on `WasmStubStorage`). `hydrate`
+/// fetches exactly this list; `hydrate_from_rows` dispatches each by name.
+/// Adding a new mirrored store means adding it here and to the `match` in
+/// `hydrate_from_rows` — nothing else needs to change.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+const MIRRORED_STORES: &[&str] = &[
+    "groups",
+    "messages",
+    "rosters",
+    "queued_outbound_intents",
+    "own_commit_intents",
+    "changes_not_delivered",
+    "outbound_fanouts",
+    "leave_requests",
+    "disband_requests",
+    "disband_candidates",
+    "disband_tombstones",
+    "welcomes",
+    "capability_requirements",
+    "convergence_policies",
+    "convergence_passes",
+    "deferred_peel_generations",
+    "member_validation_markers",
+    "account_device_signers",
+    "device_group_welcome_expectations",
+];
+
 impl WasmStubStorage {
-    /// Pure hydration core: given each store's rows as raw `(key, value)`
-    /// IndexedDB bytes, repopulate the in-memory cache. Kept separate from
-    /// the actual IndexedDB fetch (`hydrate`, wasm32-only, unverifiable
-    /// without a browser) so this — the part most likely to have bugs — runs
-    /// under `cargo test` on a normal host.
+    /// Pure hydration core: given every mirrored store's rows as raw
+    /// `(key, value)` IndexedDB bytes, keyed by store name, repopulate the
+    /// in-memory cache. Kept separate from the actual IndexedDB fetch
+    /// (`hydrate`, wasm32-only, unverifiable without a browser) so this —
+    /// the part most likely to have bugs — runs under `cargo test` on a
+    /// normal host.
     ///
     /// Restores `next_roster_revision` to one past the highest persisted
     /// revision, not zero: the trait requires a `(group, revision)` pair
     /// never repeat, including across a reload, so resuming the counter
     /// where it left off is load-bearing, not an optimization.
+    ///
+    /// **Known ordering gap:** `messages` and `outbound_fanouts` are
+    /// order-sensitive in their owning traits (`MessageStorage`'s doc:
+    /// "every message listing ... MUST return rows in insertion (arrival)
+    /// order"; `OutboundFanoutStorage` similarly for staging order), but
+    /// rows come back from `get_all`'s `IDBCursor` in ascending *key* order,
+    /// which is message/fanout id order — unrelated to arrival order.
+    /// Neither `MessageRecord` nor `OutboundFanout` carries a timestamp this
+    /// stub could sort by instead. This is a real correctness gap, not
+    /// cosmetic: a restored session can replay history out of order. Fixing
+    /// it needs a sequence number recorded alongside each mirrored row (an
+    /// explicit ordering key, independent of the id-based IndexedDB key),
+    /// which is a bigger change than this pass makes.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     fn hydrate_from_rows(
         &self,
-        group_rows: Vec<(Vec<u8>, Vec<u8>)>,
-        message_rows: Vec<(Vec<u8>, Vec<u8>)>,
-        roster_rows: Vec<(Vec<u8>, Vec<u8>)>,
+        mut rows_by_store: HashMap<&'static str, Vec<(Vec<u8>, Vec<u8>)>>,
     ) -> Result<(), serde_json::Error> {
+        let mut take = |store: &'static str| rows_by_store.remove(store).unwrap_or_default();
+
         let mut groups = self.groups.write().unwrap();
-        for (_, bytes) in group_rows {
+        for (_, bytes) in take("groups") {
             let group: Group = serde_json::from_slice(&bytes)?;
             groups.insert(group.id.clone(), group);
         }
@@ -1208,7 +1277,7 @@ impl WasmStubStorage {
 
         let mut messages = self.messages.write().unwrap();
         let mut order = self.message_order.write().unwrap();
-        for (_, bytes) in message_rows {
+        for (_, bytes) in take("messages") {
             let record: MessageRecord = serde_json::from_slice(&bytes)?;
             if !messages.contains_key(&record.id) {
                 order.push(record.id.clone());
@@ -1220,7 +1289,7 @@ impl WasmStubStorage {
 
         let mut rosters = self.committed_rosters.write().unwrap();
         let mut max_revision = 0u64;
-        for (key, bytes) in roster_rows {
+        for (key, bytes) in take("rosters") {
             let stored: StoredRoster = serde_json::from_slice(&bytes)?;
             max_revision = max_revision.max(stored.revision);
             let roster: CommittedRoster = stored.into();
@@ -1230,20 +1299,168 @@ impl WasmStubStorage {
         self.next_roster_revision
             .fetch_max(max_revision.saturating_add(1), Ordering::SeqCst);
 
+        let mut queued = self.queued_outbound_intents.write().unwrap();
+        for (_, bytes) in take("queued_outbound_intents") {
+            let record: QueuedOutboundIntent = serde_json::from_slice(&bytes)?;
+            queued.insert(record.id.clone(), record);
+        }
+        drop(queued);
+
+        let mut own_commits = self.own_commit_intents.write().unwrap();
+        for (_, bytes) in take("own_commit_intents") {
+            let record: OwnCommitIntent = serde_json::from_slice(&bytes)?;
+            own_commits.insert(record.commit_id.clone(), record);
+        }
+        drop(own_commits);
+
+        // The value carries its own `(group_id, commit_id)` already, so the
+        // raw IndexedDB key (`composite_key`'s bytes) is redundant here —
+        // decoding it back would be strictly more work for no benefit.
+        let mut changes = self.changes_not_delivered.write().unwrap();
+        for (_, bytes) in take("changes_not_delivered") {
+            let record: ChangeNotDelivered = serde_json::from_slice(&bytes)?;
+            changes.insert((record.group_id.clone(), record.commit_id.clone()), record);
+        }
+        drop(changes);
+
+        let mut fanouts = self.outbound_fanouts.write().unwrap();
+        let mut fanout_order = self.fanout_order.write().unwrap();
+        for (_, bytes) in take("outbound_fanouts") {
+            let fanout: OutboundFanout = serde_json::from_slice(&bytes)?;
+            if !fanouts.contains_key(fanout.message_id()) {
+                fanout_order.push(fanout.message_id().clone());
+            }
+            fanouts.insert(fanout.message_id().clone(), fanout);
+        }
+        drop(fanouts);
+        drop(fanout_order);
+
+        let mut leave_requests = self.leave_requests.write().unwrap();
+        for (_, bytes) in take("leave_requests") {
+            let request: LeaveRequest = serde_json::from_slice(&bytes)?;
+            leave_requests.insert(request.group_id.clone(), request);
+        }
+        drop(leave_requests);
+
+        let mut disband_requests = self.disband_requests.write().unwrap();
+        for (_, bytes) in take("disband_requests") {
+            let request: DisbandRequest = serde_json::from_slice(&bytes)?;
+            disband_requests.insert(request.group_id.clone(), request);
+        }
+        drop(disband_requests);
+
+        let mut disband_candidates = self.disband_candidates.write().unwrap();
+        for (_, bytes) in take("disband_candidates") {
+            let candidate: DisbandCandidate = serde_json::from_slice(&bytes)?;
+            disband_candidates.insert(
+                (candidate.group_id.clone(), candidate.commit_id.clone()),
+                candidate,
+            );
+        }
+        drop(disband_candidates);
+
+        // `DisbandTombstone` has no `group_id` field of its own (see its
+        // doc: it deliberately carries no foreign key), so this is the one
+        // non-roster store where the raw IndexedDB key *is* the only source
+        // of the group id.
+        let mut tombstones = self.disband_tombstones.write().unwrap();
+        for (key, bytes) in take("disband_tombstones") {
+            let tombstone: DisbandTombstone = serde_json::from_slice(&bytes)?;
+            tombstones.insert(GroupId::new(key), tombstone);
+        }
+        drop(tombstones);
+
+        let mut welcomes = self.welcomes.write().unwrap();
+        for (_, bytes) in take("welcomes") {
+            let welcome: PendingWelcome = serde_json::from_slice(&bytes)?;
+            welcomes.insert(welcome.message_id.clone(), welcome);
+        }
+        drop(welcomes);
+
+        // `Feature` is `Feature(&'static str)` — "callers construct these
+        // as constants at registry population time" (its own doc comment).
+        // There is no registry of every `Feature` this crate could ever see
+        // to match persisted bytes against (feature strings are defined
+        // ad hoc, per consumer crate, all over the MDK codebase — e.g.
+        // `Feature("self-remove")`, `Feature("marmot.feature....")`), so
+        // there is no way to hand back an existing `&'static str` for an
+        // arbitrary persisted name. `Box::leak` mints one at runtime
+        // instead: safe here because the set of distinct feature names a
+        // running session ever registers is small and bounded (it's a
+        // fixed, known set the app code defines), so leaking each unique
+        // name once is a deliberate, bounded tradeoff — not a growing leak.
+        // `CapabilityRequirement` itself can't be deserialized directly from
+        // owned bytes either — see `StoredCapabilityRequirement`'s doc.
+        let mut capabilities = self.capability_requirements.write().unwrap();
+        for (key, bytes) in take("capability_requirements") {
+            let stored: StoredCapabilityRequirement = serde_json::from_slice(&bytes)?;
+            let requirement: CapabilityRequirement = stored.into();
+            let name: String = String::from_utf8_lossy(&key).into_owned();
+            let feature = Feature(Box::leak(name.into_boxed_str()));
+            capabilities.insert(feature, requirement);
+        }
+        drop(capabilities);
+
+        // Opaque bytes with no self-identifying group id inside the value
+        // (same shape as `rosters`): the raw key is the only source of it.
+        let mut policies = self.convergence_policies.write().unwrap();
+        for (key, bytes) in take("convergence_policies") {
+            let policy: Vec<u8> = serde_json::from_slice(&bytes)?;
+            policies.insert(GroupId::new(key), policy);
+        }
+        drop(policies);
+
+        let mut passes = self.convergence_passes.write().unwrap();
+        for (_, bytes) in take("convergence_passes") {
+            let pass: DurableConvergencePass = serde_json::from_slice(&bytes)?;
+            passes.insert(pass.group_id.clone(), pass);
+        }
+        drop(passes);
+
+        let mut generations = self.deferred_peel_generations.write().unwrap();
+        for (_, bytes) in take("deferred_peel_generations") {
+            let generation: DeferredPeelGeneration = serde_json::from_slice(&bytes)?;
+            generations.insert(generation.group_id.clone(), generation);
+        }
+        drop(generations);
+
+        // Same shape as `convergence_policies`: opaque bytes, key-derived id.
+        let mut markers = self.member_validation_markers.write().unwrap();
+        for (key, bytes) in take("member_validation_markers") {
+            let marker: Vec<u8> = serde_json::from_slice(&bytes)?;
+            markers.insert(GroupId::new(key), marker);
+        }
+        drop(markers);
+
+        let mut signers = self.account_device_signers.write().unwrap();
+        for (_, bytes) in take("account_device_signers") {
+            let binding: AccountDeviceSignerBinding = serde_json::from_slice(&bytes)?;
+            signers.insert(binding.marmot_identity.clone(), binding);
+        }
+        drop(signers);
+
+        let mut expectations = self.device_group_welcome_expectations.write().unwrap();
+        for (_, bytes) in take("device_group_welcome_expectations") {
+            let expectation: DeviceGroupWelcomeExpectation = serde_json::from_slice(&bytes)?;
+            expectations.insert(expectation.group_id.clone(), expectation);
+        }
+        drop(expectations);
+
         Ok(())
     }
 
-    /// Load every persisted group, message and committed-roster row from
-    /// IndexedDB into the in-memory cache. Must be called — and awaited —
-    /// before this storage is handed to `EngineBuilder`; without it, a fresh
-    /// page load starts from an empty cache regardless of what IndexedDB
-    /// holds (the gap flagged in this module's earlier version).
+    /// Load every persisted row from IndexedDB into the in-memory cache,
+    /// for every store `mirror_put`/`mirror_delete` ever write to (see
+    /// `MIRRORED_STORES`). Must be called — and awaited — before this
+    /// storage is handed to `EngineBuilder`; without it, a fresh page load
+    /// starts from an empty cache regardless of what IndexedDB holds.
     #[cfg(target_arch = "wasm32")]
     pub async fn hydrate(&self) -> Result<(), wasm_bindgen::JsValue> {
-        let group_rows = idb::get_all("groups").await?;
-        let message_rows = idb::get_all("messages").await?;
-        let roster_rows = idb::get_all("rosters").await?;
-        self.hydrate_from_rows(group_rows, message_rows, roster_rows)
+        let mut rows_by_store = HashMap::with_capacity(MIRRORED_STORES.len());
+        for store in MIRRORED_STORES {
+            rows_by_store.insert(*store, idb::get_all(store).await?);
+        }
+        self.hydrate_from_rows(rows_by_store)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
     }
 }
@@ -1455,23 +1672,28 @@ mod tests {
             members: CommittedMembers::from_ids(vec![MemberId::new(vec![9])]),
         };
 
-        let group_rows = vec![(
-            id.as_slice().to_vec(),
-            serde_json::to_vec(&group).unwrap(),
-        )];
-        let message_rows = vec![(
-            record.id.as_slice().to_vec(),
-            serde_json::to_vec(&record).unwrap(),
-        )];
-        let roster_rows = vec![(
-            id.as_slice().to_vec(),
-            serde_json::to_vec(&StoredRoster::from(&roster)).unwrap(),
-        )];
+        let mut rows_by_store = HashMap::new();
+        rows_by_store.insert(
+            "groups",
+            vec![(id.as_slice().to_vec(), serde_json::to_vec(&group).unwrap())],
+        );
+        rows_by_store.insert(
+            "messages",
+            vec![(
+                record.id.as_slice().to_vec(),
+                serde_json::to_vec(&record).unwrap(),
+            )],
+        );
+        rows_by_store.insert(
+            "rosters",
+            vec![(
+                id.as_slice().to_vec(),
+                serde_json::to_vec(&StoredRoster::from(&roster)).unwrap(),
+            )],
+        );
 
         let storage = WasmStubStorage::default();
-        storage
-            .hydrate_from_rows(group_rows, message_rows, roster_rows)
-            .unwrap();
+        storage.hydrate_from_rows(rows_by_store).unwrap();
 
         assert_eq!(storage.get_group(&id).unwrap(), group);
         assert_eq!(storage.get_message(&record.id).unwrap(), record);
@@ -1486,6 +1708,103 @@ mod tests {
             CommittedRosterWrite::Replaced(revision) => assert!(revision.0 > 41),
             other => panic!("expected Replaced, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn hydrate_from_rows_restores_every_new_mirrored_store() {
+        use cgka_traits::storage::{
+            AccountDeviceSignerStorage, CapabilityStorage, ConvergencePolicyStorage,
+            DeviceGroupWelcomeStorage, DisbandTombstoneStorage, LeaveRequestStorage,
+        };
+
+        let id = group_id(3);
+
+        // Value-keyed store (the common case): the record carries its own
+        // `group_id`, no raw-key decoding needed.
+        let leave_request = LeaveRequest {
+            group_id: id.clone(),
+            requested_at_ms: 1,
+            last_proposed_epoch: None,
+            blocked: None,
+        };
+
+        // Raw-key-keyed store: `DisbandTombstone` has no `group_id` field of
+        // its own, so the IndexedDB key is the only source of it.
+        let tombstone = DisbandTombstone {
+            epoch: EpochId(0),
+            actor: MemberId::new(vec![1]),
+            origin_commit_id: None,
+            commit_digest: [0u8; 32],
+            local_was_committer_leaf: false,
+            former_members: Vec::new(),
+            announced: true,
+        };
+
+        // Opaque-bytes store, also raw-key-keyed.
+        let policy_bytes = vec![1, 2, 3];
+
+        // `Feature(&'static str)`'s `Box::leak` reconstruction path.
+        use cgka_traits::capabilities::{Capability, RequirementLevel};
+        let requirement = CapabilityRequirement {
+            requires: Capability::Proposal(1),
+            level: RequirementLevel::Required,
+            description: "test",
+        };
+
+        let mut rows_by_store = HashMap::new();
+        rows_by_store.insert(
+            "leave_requests",
+            vec![(
+                id.as_slice().to_vec(),
+                serde_json::to_vec(&leave_request).unwrap(),
+            )],
+        );
+        rows_by_store.insert(
+            "disband_tombstones",
+            vec![(
+                id.as_slice().to_vec(),
+                serde_json::to_vec(&tombstone).unwrap(),
+            )],
+        );
+        rows_by_store.insert(
+            "convergence_policies",
+            vec![(
+                id.as_slice().to_vec(),
+                serde_json::to_vec(&policy_bytes).unwrap(),
+            )],
+        );
+        rows_by_store.insert(
+            "capability_requirements",
+            vec![(
+                b"hydrated-feature".to_vec(),
+                serde_json::to_vec(&requirement).unwrap(),
+            )],
+        );
+
+        let storage = WasmStubStorage::default();
+        storage.hydrate_from_rows(rows_by_store).unwrap();
+
+        assert_eq!(storage.leave_request(&id).unwrap(), Some(leave_request));
+        assert_eq!(storage.disband_tombstone(&id).unwrap(), Some(tombstone));
+        assert_eq!(storage.convergence_policy(&id).unwrap(), Some(policy_bytes));
+        assert_eq!(
+            storage
+                .feature_requirement(&Feature("hydrated-feature"))
+                .unwrap(),
+            Some(requirement)
+        );
+
+        // Device-group welcome expectations and account-device signers are
+        // untouched by this hydration call — a store with no rows for it
+        // must come back empty, not panic (`unwrap_or_default` inside `take`).
+        assert_eq!(
+            storage.device_group_welcome_expectation(&id).unwrap(),
+            None
+        );
+        assert_eq!(
+            storage.account_device_signer(&MemberId::new(vec![1])).unwrap(),
+            None
+        );
     }
 
     #[test]

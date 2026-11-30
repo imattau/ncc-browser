@@ -13,7 +13,15 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{IdbCursorWithValue, IdbDatabase, IdbRequest, IdbTransactionMode};
 
 const DB_NAME: &str = "marmot-wasm-stub";
-const DB_VERSION: u32 = 1;
+// Bumped from 1: the schema gained every store in `crate::MIRRORED_STORES`
+// beyond the original three (groups/messages/rosters). `onupgradeneeded`
+// only fires when a browser's already-open database is at a lower version
+// than this one, so this bump is load-bearing, not cosmetic — without it, a
+// profile with an existing v1 database would never get the new object
+// stores created, and every `mirror_put`/`get_all` on one of them would
+// throw "object store not found" at runtime. Bump again, every time
+// `MIRRORED_STORES` gains an entry.
+const DB_VERSION: u32 = 2;
 
 /// Wrap an `IdbRequest`'s onsuccess/onerror callbacks as a `Promise`, since
 /// web-sys does not do this for us the way it does for fetch.
@@ -53,7 +61,9 @@ async fn open_db() -> Result<IdbDatabase, JsValue> {
     let onupgradeneeded = Closure::once(Box::new(move |_event: web_sys::Event| {
         if let Ok(result) = upgrade_target.result() {
             if let Ok(db) = result.dyn_into::<IdbDatabase>() {
-                for store in ["groups", "messages", "rosters"] {
+                // Single source of truth with `hydrate`/`hydrate_from_rows`:
+                // every store either of them touches is listed once, here.
+                for store in crate::MIRRORED_STORES {
                     if !db.object_store_names().contains(store) {
                         let _ = db.create_object_store(store);
                     }
