@@ -47,6 +47,7 @@ let connection = null
 let connectionAttempt = false
 let marmotAccountRef = null
 let marmotDeviceState = null
+const marmotTimelineState = new Map()
 let marmotAccountError = null
 let marmotOnboardingPending = false
 let desktopNotifications = false
@@ -994,8 +995,23 @@ async function renderMessages(group) {
   const runtimePage = fromMarmotApp
     ? await ncc.marmot.timelineMessages(marmotAccountRef, group.idStr, { limit: 200 })
     : null
-  const allHistory = runtimePage
-    ? runtimePage.messages.map(row => ({
+  const timelineKey = fromMarmotApp ? `${marmotAccountRef}:${group.idStr.toLowerCase()}` : null
+  const timelineState = timelineKey ? (marmotTimelineState.get(timelineKey) || { older: [], hasMoreBefore: false, loading: false }) : null
+  if (timelineState && runtimePage) {
+    timelineState.latest = runtimePage.messages
+    if (!timelineState.older.length) timelineState.hasMoreBefore = runtimePage.has_more_before
+    marmotTimelineState.set(timelineKey, timelineState)
+  }
+  const seenTimelineIds = new Set()
+  const runtimeRows = runtimePage
+    ? [...(timelineState?.older || []), ...runtimePage.messages].filter(row => {
+      if (seenTimelineIds.has(row.message_id_hex)) return false
+      seenTimelineIds.add(row.message_id_hex)
+      return true
+    })
+    : null
+  const allHistory = runtimeRows
+    ? runtimeRows.map(row => ({
       id: row.message_id_hex,
       pubkey: row.sender,
       kind: row.kind,
@@ -1063,6 +1079,40 @@ async function renderMessages(group) {
   }
   messageRows.sync(items)
   if (followLatest) list.scrollTop = list.scrollHeight
+}
+
+async function loadOlderMarmotTimeline(group) {
+  if (!isMarmotAppGroup(group) || !marmotAccountRef) return
+  const session = connection
+  const accountRef = marmotAccountRef
+  const key = `${accountRef}:${group.idStr.toLowerCase()}`
+  const state = marmotTimelineState.get(key)
+  if (!state?.hasMoreBefore || state.loading) return
+  const oldest = state.older[0] || state.latest?.[0]
+  if (!oldest) return
+  state.loading = true
+  const list = $('messageList')
+  const oldHeight = list.scrollHeight
+  const oldTop = list.scrollTop
+  try {
+    const page = await ncc.marmot.timelineMessages(accountRef, group.idStr, {
+      limit: 200,
+      before: oldest.timeline_at,
+      before_message_id: oldest.message_id_hex
+    })
+    if (connection !== session || marmotAccountRef !== accountRef || activeGroup?.idStr !== group.idStr) {
+      state.loading = false
+      return
+    }
+    state.older = [...page.messages, ...state.older]
+    state.hasMoreBefore = page.has_more_before
+    state.loading = false
+    await renderMessages(group)
+    list.scrollTop = oldTop + list.scrollHeight - oldHeight
+  } catch (error) {
+    state.loading = false
+    message(error?.message || String(error), true)
+  }
 }
 
 function localDayKey(date) {
@@ -1516,6 +1566,7 @@ function debounce(run, delay = 150) {
 $('messageList').addEventListener('scroll', () => {
   const list = $('messageList')
   followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 80
+  if (list.scrollTop < 60 && activeGroup && isMarmotAppGroup(activeGroup)) void loadOlderMarmotTimeline(activeGroup)
 }, { passive: true })
 // Images and videos grow the list after it is drawn.
 for (const loaded of ['load', 'loadedmetadata']) {
