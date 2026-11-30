@@ -486,10 +486,21 @@ kind-445 events, and relay rate limits; the adapter ignores only the engine's
 **Latest package verification (2026-11-30):** `npm run companion:package`
 completed with the wasm-bindgen and Binaryen tools available on PATH. The
 resulting `.nccx` contains the regenerated companion bundle, wasm-bindgen glue,
-optimized WASM binary, and MV3 CSP permission. The NCC Browser dev app also
-launched with an isolated `/tmp` profile and automation enabled, but its MCP
-endpoint returned HTTP 401 to the configured connector; this package has not
-yet been installed and exercised in that browser session.
+optimized WASM binary, and MV3 CSP permission. The actual NCC Browser dev app
+was launched with `NCC_AUTOMATION=1` and a clean `/tmp` profile. The first MCP
+connection attempt returned HTTP 401 because the profile had no named
+automation agents. Adding a temporary agent through Settings → Agent control
+made the localhost MCP endpoint authenticate successfully. The generated
+`.nccx` was installed from the browser's bundled package entry and its panel
+opened at the supported 380 px width. Connecting the disposable browser
+identity completed the WASM/account bootstrap, and the panel reported an active
+relay session with an empty chat store. The Settings identity disclosure
+showed matching Nostr and Rust Marmot public values for this single browser
+profile; this is not evidence of cross-device parity. The panel renderer log
+contained zero error-level entries, but 197 repeated warnings during the
+observation window: relay connection failures, malformed remote kind-445
+events, and relay read-bandwidth rate limits. No populated group, conversation,
+invitation, administration, or media flow was exercised.
 
 The package script now runs `test:wasm-codecs` immediately after generating
 the WASM package. The fresh package run passed that parity suite and produced
