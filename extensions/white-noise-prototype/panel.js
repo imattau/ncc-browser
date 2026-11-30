@@ -667,26 +667,30 @@ async function loadGroups() {
   }))
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
-  const runtimeGroups = runtimeChats.flatMap((chat, index) => {
+  const runtimeGroups = await Promise.all(runtimeChats.flatMap((chat, index) => {
     const row = chat.row
     if (!row?.group_id_hex || legacyIds.has(String(row.group_id_hex).toLowerCase())) return []
-    const last = row.last_message
-    return [{
-      id: row.group_id_hex,
-      idStr: row.group_id_hex,
-      name: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group',
-      status: row.disbanding ? 'leaving' : row.pending_confirmation ? 'pending confirmation' : 'active',
-      instance: null,
-      marmotApp: true,
-      last: last ? { id: last.message_id_hex, content: last.deleted ? 'Message deleted' : last.plaintext, created_at: last.timeline_at } : null,
-      archived: Boolean(row.archived),
-      pinned: Boolean(row.pinned),
-      muted: Boolean(row.muted),
-      unread: Boolean(row.has_unread),
-      folderId: null,
-      order: index
+    return [async () => {
+      const key = `marmot:chat-ui:${current.pubkey}:${row.group_id_hex}`
+      const saved = (await chrome.storage.local.get(key))[key] || {}
+      const last = row.last_message
+      return {
+        id: row.group_id_hex,
+        idStr: row.group_id_hex,
+        name: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group',
+        status: row.disbanding ? 'leaving' : row.pending_confirmation ? 'pending confirmation' : 'active',
+        instance: null,
+        marmotApp: true,
+        last: last ? { id: last.message_id_hex, content: last.deleted ? 'Message deleted' : last.plaintext, created_at: last.timeline_at } : null,
+        archived: Boolean(row.archived),
+        pinned: Boolean(row.pinned),
+        muted: Boolean(row.muted),
+        unread: Boolean(row.has_unread),
+        folderId: typeof saved.folderId === 'string' ? saved.folderId : null,
+        order: Number.isFinite(saved.order) ? saved.order : index
+      }
     }]
-  })
+  }).map(load => load()))
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
   groups = [...runtimeGroups, ...loadedGroups]
@@ -1968,6 +1972,23 @@ async function manageGroup(group, action) {
       } else if (action === 'rename') {
         await openMarmotAppGroupSettings(group)
         return
+      } else if (action === 'folder') {
+        openFolderAssignment(group)
+        return
+      } else if (action === 'move-up' || action === 'move-down') {
+        const peers = groups
+          .filter(item => item.archived === group.archived && item.pinned === group.pinned)
+          .sort((a, b) => a.order - b.order)
+        const index = peers.findIndex(item => item.idStr === group.idStr)
+        const other = peers[index + (action === 'move-up' ? -1 : 1)]
+        if (!other) return
+        await Promise.all([
+          setChatUiState(group.idStr, { order: other.order }),
+          setChatUiState(other.idStr, { order: group.order })
+        ])
+        await refreshGroups()
+        message('Chat order updated.')
+        return
       } else if (action === 'pin' || action === 'mute' || action === 'archive') {
         await ncc.marmot.chatAction(marmotAccountRef, group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
       } else if (action === 'unread') {
@@ -2121,7 +2142,7 @@ function updateGroupMenu(group) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.textContent = label
   }
-  for (const action of ['folder', 'move-up', 'move-down', 'clear']) {
+  for (const action of ['clear']) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.classList.toggle('hidden', isMarmotAppGroup(group))
   }
