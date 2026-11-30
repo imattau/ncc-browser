@@ -1270,10 +1270,13 @@ reruns the onboarding from that step, while the host validates the action
 against the current revision, recovery epoch, step, and offered-action list.
 The sidebar now labels this action `Retry profile discovery` and explains that
 a newly connected npub may not have published kind 0 yet. After the user
-publishes profile metadata from that account, retry reruns discovery. This path
-only imports the discovered record; it does not publish or overwrite profile
-metadata. Verify both no-kind-0-at-first and kind-0-published-later cases in
-the NCC Browser dev profile, including the subsequent kind-3 import.
+publishes profile metadata from that account, retry reruns discovery. When
+MarmotApp offers `EditProfile` for the missing record, the sidebar also labels
+it `Set profile metadata` and explains that the proposed profile is reviewed
+and published only after explicit approval. The retry path itself only imports
+the discovered record; it does not publish or overwrite profile metadata.
+Verify both no-kind-0-at-first and kind-0-published-later cases in the NCC
+Browser dev profile, including the subsequent kind-3 import.
 
 ---
 

@@ -1283,7 +1283,7 @@ function renderMarmotDeviceStatus() {
         && offered.includes('Retry')) {
         const note = document.createElement('p')
         note.className = 'field-hint'
-        note.textContent = 'No Nostr profile (kind 0) was found for this account. A newly connected npub may not have published one yet. Publish profile metadata from that account, then retry discovery here; this does not publish or overwrite it for you.'
+        note.textContent = 'No Nostr profile (kind 0) was found for this account. A newly connected npub may not have published one yet. You can publish profile metadata from that account and retry discovery, or enter it here for review. Nothing is published until you approve the proposed profile.'
         actionsTarget.append(note)
       }
       for (const action of offered) {
@@ -1293,7 +1293,9 @@ function renderMarmotDeviceStatus() {
           button.className = 'secondary'
           button.dataset.onboardingEdit = action
           button.dataset.onboardingStep = firstActionable.step
-          button.textContent = actionLabels[action]
+          button.textContent = action === 'EditProfile' && firstActionable.step === 'Profile'
+            ? 'Set profile metadata'
+            : actionLabels[action]
           actionsTarget.append(button)
           continue
         }
