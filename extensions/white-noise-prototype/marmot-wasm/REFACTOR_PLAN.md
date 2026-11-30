@@ -71,8 +71,12 @@ restore. Its IndexedDB mirror is partitioned by account public key, as is the
 encrypted private-state vault. The bootstrap can create a configured group,
 publish engine-produced kind-445 events, seal and publish NIP-59 Welcomes, and
 confirm or roll back pending commits from relay acknowledgements. It is
-available for side-by-side integration work; the existing UI connection still
-uses `marmot-ts` until its full relay, group and history flows are translated.
+available for side-by-side integration work. The wasm session now watches
+kind-445 and account-addressed kind-1059 events, serializes ingestion, host-
+unseals NIP-59 Welcomes, schedules convergence, publishes automatic lifecycle
+work, and emits ordered engine events. The existing UI connection still uses
+`marmot-ts` until its group, history and application-message flows are
+translated.
 
 ---
 

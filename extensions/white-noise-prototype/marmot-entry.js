@@ -152,6 +152,42 @@ function transportMessageEvent(message) {
   return event
 }
 
+function hexBytes(value) {
+  if (typeof value !== 'string' || !/^(?:[0-9a-f]{2})+$/.test(value)) throw new Error('Malformed Nostr transport id.')
+  return Array.from({ length: value.length / 2 }, (_, index) => Number.parseInt(value.slice(index * 2, index * 2 + 2), 16))
+}
+
+async function unsealWasmWelcome(event, engine, signer) {
+  const transport = JSON.parse(await engine.transport_message_json(JSON.stringify(event)))
+  const seal = JSON.parse(await signer.nip44.decrypt(event.pubkey, event.content))
+  if (seal?.kind !== 13 || !verifyEvent(seal) || !Array.isArray(seal.tags) || seal.tags.length !== 0) {
+    throw new Error('The account inbox gift wrap contains an invalid NIP-59 seal.')
+  }
+  const rumor = JSON.parse(await signer.nip44.decrypt(seal.pubkey, seal.content))
+  if (rumor?.kind !== 444 || rumor.pubkey !== seal.pubkey || rumor.id !== getEventHash(rumor) || !Array.isArray(rumor.tags)) {
+    throw new Error('The NIP-59 seal does not contain a valid Welcome rumor.')
+  }
+  const keyPackageTags = rumor.tags.filter(tag => tag[0] === 'e')
+  const relayTags = rumor.tags.filter(tag => tag[0] === 'relays')
+  if (keyPackageTags.length !== 1 || keyPackageTags[0].length !== 2 || relayTags.length !== 1 || relayTags[0].length < 2 || relayTags[0].length > 17) {
+    throw new Error('The Welcome rumor is missing its key-package or relay routing metadata.')
+  }
+  const unsealed = {
+    id: hexBytes(event.id),
+    group_id: null,
+    sender: hexBytes(seal.pubkey),
+    content: {
+      Welcome: {
+        bytes: [...recoveryBytes(rumor.content)],
+        created_at: rumor.created_at,
+        key_package_event_id: hexBytes(keyPackageTags[0][1])
+      }
+    },
+    origin: transport
+  }
+  return engine.ingest_unsealed_json(JSON.stringify(transport), JSON.stringify(unsealed))
+}
+
 function randomGiftWrapTime() {
   return Math.round(Date.now() / 1000 - Math.random() * 2 * 24 * 60 * 60)
 }
@@ -171,13 +207,14 @@ async function sealWasmWelcome(welcome, signer) {
   }
   const relays = metadata.relays.map(endpoint => relayUrl(endpoint))
   const account = await signer.getPublicKey()
-  const rumor = JSON.stringify({
+  const unsignedRumor = {
     pubkey: account,
     created_at: Math.floor(Date.now() / 1000),
     kind: 444,
     tags: [['e', keyPackageEventId], ['relays', ...relays]],
     content: recoveryBase64(Uint8Array.from(welcome.payload.ciphertext))
-  })
+  }
+  const rumor = JSON.stringify({ ...unsignedRumor, id: getEventHash(unsignedRumor) })
   const seal = await signer.signEvent({
     kind: 13,
     created_at: randomGiftWrapTime(),
@@ -570,6 +607,93 @@ function formatPubkey(pubkey, { prefixLength = 12, suffixLength = 8 } = {}) {
   return suffixLength ? `${npub.slice(0, prefixLength)}…${npub.slice(-suffixLength)}` : `${npub.slice(0, prefixLength)}…`
 }
 
+function watchWasmEngine(engine, signer, pubkey, relays, observer) {
+  const targets = [...new Set(relays.map(relayUrl))]
+  const timers = new Map()
+  let active = true
+  let queue = Promise.resolve()
+  const enqueue = operation => {
+    queue = queue.catch(() => {}).then(async () => {
+      if (!active) return
+      try { await operation() }
+      catch (error) { observer.error?.(error instanceof Error ? error : new Error(String(error))) }
+    })
+  }
+  const emitEngineEvents = async () => {
+    const events = JSON.parse(await engine.drain_events_json())
+    if (events.length) observer.next?.({ type: 'engine-events', events })
+  }
+  const drainPublishWork = async () => {
+    try {
+      for (const publish of JSON.parse(await engine.drain_auto_publish_json())) {
+        try { await publishWasmSendResult(engine, targets, JSON.stringify({ GroupEvolution: publish }), signer) }
+        catch (error) { observer.error?.(error instanceof Error ? error : new Error(String(error))) }
+      }
+      for (const proposal of JSON.parse(await engine.drain_auto_proposals_json())) {
+        const event = transportMessageEvent(proposal)
+        const responses = await network.publish(targets, event)
+        if (!Object.values(responses).some(response => response.ok)) observer.error?.(new Error('No relay accepted an engine-generated proposal.'))
+      }
+    } finally {
+      await emitEngineEvents()
+    }
+  }
+  const groupIdJson = groupId => JSON.stringify(groupId)
+  let armPendingConvergence
+  const armConvergence = async groupId => {
+    const json = groupIdJson(groupId)
+    const key = groupId.join(',')
+    if (timers.has(key)) return
+    const delay = JSON.parse(await engine.prepare_convergence_cutoff_delay_json(json))
+    if (!Number.isFinite(delay) || delay < 0) return
+    const timer = setTimeout(() => {
+      timers.delete(key)
+      enqueue(async () => {
+        const results = JSON.parse(await engine.advance_convergence_json(json))
+        for (const result of results) {
+          try { await publishWasmSendResult(engine, targets, result, signer) }
+          catch (error) { observer.error?.(error instanceof Error ? error : new Error(String(error))) }
+        }
+        await drainPublishWork()
+        await armPendingConvergence()
+      })
+    }, Math.min(delay, 2_147_000_000))
+    timers.set(key, timer)
+  }
+  armPendingConvergence = async () => {
+    for (const groupId of JSON.parse(await engine.drain_pending_convergence_groups_json())) await armConvergence(groupId)
+  }
+  const processEvent = async event => {
+    let outcome = JSON.parse(await engine.ingest_nostr_event_json(JSON.stringify(event)))
+    if (event.kind === 1059 && (outcome === 'InboxSealed' || outcome?.InboxSealed !== undefined)) {
+      outcome = JSON.parse(await unsealWasmWelcome(event, engine, signer))
+    }
+    await drainPublishWork()
+    await armPendingConvergence()
+    observer.next?.({ type: 'transport-event', eventId: event.id, kind: event.kind, outcome })
+  }
+  const subscription = network.subscription(targets, [
+    { kinds: [445] },
+    { kinds: [1059], '#p': [pubkey] }
+  ]).subscribe({
+    next: event => enqueue(() => processEvent(event)),
+    error: error => { if (active) observer.error?.(error) }
+  })
+  enqueue(async () => {
+    await drainPublishWork()
+    await armPendingConvergence()
+  })
+  return {
+    unsubscribe() {
+      if (!active) return
+      active = false
+      subscription.unsubscribe()
+      for (const timer of timers.values()) clearTimeout(timer)
+      timers.clear()
+    }
+  }
+}
+
 const api = {
   quickReactions: QUICK_REACTIONS,
   reactionLabel,
@@ -580,6 +704,8 @@ const api = {
   async connectWasm(expectedPubkey) {
     const pubkey = await ncc.nostr.getPublicKey()
     if (expectedPubkey && pubkey !== expectedPubkey) throw new Error('The active NCC account has changed. Select the previous account to reopen its chats.')
+    activeSignerPubkey = pubkey
+    relayConfig = DEFAULT_RELAYS
     const module = await loadMarmotWasmModule()
     const storage = new module.MarmotStorageHandle(pubkey)
     const provider = {
@@ -603,6 +729,7 @@ const api = {
         const result = await engine.send_json(json)
         return publishWasmSendResult(engine, relays, result, signer)
       },
+      watch: (relays, observer) => watchWasmEngine(engine, signer, pubkey, relays, observer),
       async createGroup(relays, request) {
         const json = await engine.create_group_json(JSON.stringify(request))
         const created = JSON.parse(json)

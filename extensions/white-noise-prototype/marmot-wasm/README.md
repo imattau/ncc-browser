@@ -1,10 +1,10 @@
 # marmot-wasm
 
 Experimental: the Rust MDK (`cgka-engine`/`cgka-traits`, pinned via git to a
-specific commit) compiled to WebAssembly, as a possible future replacement
-for the `@internet-privacy/marmot-ts` TypeScript library this extension uses
-today. **Not wired into the real extension yet** — `marmot-entry.js` still
-uses `marmot-ts` exclusively.
+specific commit) compiled to WebAssembly as the engine path for this
+extension refactor. The real UI remains on `marmot-ts`; the wasm bootstrap and
+relay watcher are available for side-by-side integration while group and
+history translation is completed.
 
 ## What's here
 
@@ -37,9 +37,12 @@ uses `marmot-ts` exclusively.
   inbound transport ingestion, Welcome acceptance,
   outbound intents, convergence, publish confirmation/failure, and drains for
   ordered events and engine-generated lifecycle work. The account-proof
-  preflight helper is in `account-bound-signer.js`, but the live companion
-  still uses `marmot-ts` and the wasm session has no relay I/O or encrypted
-  OpenMLS persistence, so it is not yet a usable replacement session API.
+  preflight helper is in `account-bound-signer.js`. `connectWasm()` also
+  provides an inbound relay watcher for kind-445 events and account-addressed
+  kind-1059 Welcomes; it serializes ingestion, unseals Welcomes through the
+  async account signer, schedules convergence, publishes automatic lifecycle
+  work, and emits engine events. Relay subscriptions remain host-owned so the
+  extension can use its browser WebSocket/auth/retry behavior.
 - `../marmot-wasm-smoketest.mjs` + `../vite.config.marmot-wasm-smoketest.mjs`:
   a standalone bundle target (parallel to the real `vite.config.mjs`) that
   proves this crate's wasm output can run through this project's real Vite

@@ -2405,6 +2405,28 @@ impl MarmotEngineHandle {
             .collect()
     }
 
+    /// Validate a signed Nostr transport event and return the canonical
+    /// `TransportMessage` envelope without ingesting it. The browser uses
+    /// this only to hand a host-unsealed NIP-59 Welcome back to the engine.
+    pub fn transport_message_json(
+        &self,
+        event_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        let event: transport_nostr_peeler::NostrTransportEvent =
+            serde_json::from_str(&event_json).map_err(|error| {
+                wasm_bindgen::JsValue::from_str(&format!("invalid Nostr event: {error}"))
+            })?;
+        event
+            .to_verified_nostr_event()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        let message = event
+            .to_transport_message()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&message).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode transport message: {error}"))
+        })
+    }
+
     /// Ingest a signed Nostr kind-445 event or NIP-59 gift wrap directly from
     /// a relay subscription. The event is authenticated and converted to the
     /// canonical transport envelope before it reaches the engine.
