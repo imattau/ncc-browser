@@ -21,7 +21,7 @@ import { watchGroups } from './group-watch.js'
 import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissal } from './existing-group-invites.js'
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
-import { summarizeMarmotReactions } from './marmot-reactions.js'
+import { projectMarmotPoll, summarizeMarmotReactions } from './marmot-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
 import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
@@ -931,6 +931,7 @@ const api = {
   reactionLabel,
   summarizeReactions,
   summarizeMarmotReactions,
+  projectMarmotPoll,
   formatPubkey,
   createRecoveryBackup,
   restoreRecoveryBackup,

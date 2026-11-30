@@ -707,6 +707,23 @@ impl MarmotHost {
             .await
     }
 
+    pub fn poll_votes(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        poll_event_id: &str,
+        after: Option<(u64, String)>,
+        limit: usize,
+    ) -> Result<marmot_app::PollVotePage, AppError> {
+        self.runtime.poll_votes(
+            account_ref,
+            group_id_hex,
+            poll_event_id,
+            after,
+            limit.clamp(1, 200),
+        )
+    }
+
     pub async fn chat_action(
         &self,
         account_ref: &str,

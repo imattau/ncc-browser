@@ -547,6 +547,7 @@ export class ExtensionService {
       case 'marmot.cast_poll_vote':
       case 'marmot.react_to_message':
       case 'marmot.unreact_from_message':
+      case 'marmot.poll_votes':
       case 'marmot.account_overview':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':

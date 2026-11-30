@@ -1277,7 +1277,8 @@ async function renderMessages(group) {
       retention_expires_at: row.retention_expires_at,
       deleted: row.deleted,
       invalidated: Boolean(row.invalidation_status),
-      marmotReactions: row.reactions || null
+      marmotReactions: row.reactions || null,
+      marmotPoll: row.poll || null
     }))
     : await window.MarmotCompanion.history(group.instance)
   // The chat or account may have changed while the history was loading.
@@ -1442,10 +1443,10 @@ function timePart(createdAt) {
 function messageItem(rumor, history, group, { startsRun = true } = {}) {
   const parts = startsRun ? [authorPart(rumor.pubkey)] : []
   if (rumor.kind === 1068) {
-    const options = pollOptions(rumor)
-    const votes = [...pollVotes(rumor, history, options)].map(([pubkey, entry]) => [pubkey, entry.responses])
-    const ended = Boolean((rumor.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
-    parts.push({ name: 'poll', signature: JSON.stringify([votes, ended]), render: wrapper => renderPoll(wrapper, rumor, history, group) })
+    const projection = isMarmotAppGroup(group) ? window.MarmotCompanion.projectMarmotPoll(rumor.marmotPoll) : null
+    const results = projection || [...pollVotes(rumor, history, pollOptions(rumor))].map(([pubkey, entry]) => [pubkey, entry.responses])
+    const ended = projection ? !projection.open : Boolean((rumor.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
+    parts.push({ name: 'poll', signature: JSON.stringify([results, ended]), render: wrapper => renderPoll(wrapper, rumor, history, group) })
   } else {
     const replyTag = (rumor.tags || []).find(tag => tag[0] === 'q')
     if (replyTag) {
@@ -1776,8 +1777,9 @@ function pollVotes(poll, history, options) {
 }
 
 function renderPoll(row, poll, history, group) {
-  const options = pollOptions(poll)
-  const type = (poll.tags || []).find(tag => tag[0] === 'polltype')?.[1] === 'multiplechoice' ? 'multiplechoice' : 'singlechoice'
+  const projection = isMarmotAppGroup(group) ? window.MarmotCompanion.projectMarmotPoll(poll.marmotPoll) : null
+  const options = projection?.options || pollOptions(poll)
+  const type = projection?.type || ((poll.tags || []).find(tag => tag[0] === 'polltype')?.[1] === 'multiplechoice' ? 'multiplechoice' : 'singlechoice')
   const heading = document.createElement('p')
   heading.className = 'poll-question'
   heading.textContent = poll.content
@@ -1789,10 +1791,10 @@ function renderPoll(row, poll, history, group) {
     row.append(invalid)
     return
   }
-  const latestVotes = pollVotes(poll, history, options)
-  const myVote = latestVotes.get(connection.pubkey)?.responses || []
-  const totals = new Map(options.map(option => [option.id, 0]))
-  for (const { responses } of latestVotes.values()) for (const id of responses) totals.set(id, (totals.get(id) || 0) + 1)
+  const latestVotes = projection ? null : pollVotes(poll, history, options)
+  const myVote = projection?.myVote || latestVotes.get(connection.pubkey)?.responses || []
+  const totals = new Map(options.map(option => [option.id, projection ? option.votes : 0]))
+  if (latestVotes) for (const { responses } of latestVotes.values()) for (const id of responses) totals.set(id, (totals.get(id) || 0) + 1)
   const choices = document.createElement('div')
   choices.className = 'poll-choices'
   for (const option of options) {
@@ -1800,7 +1802,7 @@ function renderPoll(row, poll, history, group) {
     choice.type = 'button'
     choice.className = `poll-choice${myVote.includes(option.id) ? ' selected' : ''}`
     choice.textContent = `${myVote.includes(option.id) ? '✓ ' : ''}${option.label} · ${totals.get(option.id) || 0}`
-    choice.disabled = Boolean((poll.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
+    choice.disabled = projection ? !projection.open : Boolean((poll.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
     choice.addEventListener('click', async () => {
       let next = myVote
       if (type === 'multiplechoice') {
@@ -1827,17 +1829,62 @@ function renderPoll(row, poll, history, group) {
   }
   const summary = document.createElement('small')
   summary.className = 'poll-summary'
-  summary.textContent = `${latestVotes.size} ${latestVotes.size === 1 ? 'vote' : 'votes'} · ${type === 'singlechoice' ? 'Single choice' : 'Multiple choice'} · Votes are visible to group members`
+  const participantCount = projection ? projection.participants : latestVotes.size
+  summary.textContent = `${participantCount} ${participantCount === 1 ? 'participant' : 'participants'} · ${type === 'singlechoice' ? 'Single choice' : 'Multiple choice'} · Votes are visible to group members`
   const viewVotes = document.createElement('details')
   viewVotes.className = 'poll-voters'
   const viewTitle = document.createElement('summary')
   viewTitle.textContent = 'View votes'
   viewVotes.append(viewTitle)
-  for (const option of options) {
-    const voters = [...latestVotes.entries()].filter(([, entry]) => entry.responses.includes(option.id)).map(([pubkey]) => pubkey === connection.pubkey ? 'You' : window.MarmotCompanion.formatPubkey(pubkey))
-    const line = document.createElement('p')
-    line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : 'No votes'}`
-    viewVotes.append(line)
+  if (projection) {
+    const results = document.createElement('div')
+    results.className = 'poll-voter-results'
+    const state = { votes: [], cursor: null, loading: false, hasMore: true }
+    const loadMore = document.createElement('button')
+    loadMore.type = 'button'
+    loadMore.className = 'text-button'
+    loadMore.textContent = 'Load votes'
+    const loadPage = async () => {
+      if (state.loading || !state.hasMore) return
+      state.loading = true
+      loadMore.disabled = true
+      loadMore.textContent = state.cursor ? 'Loading…' : 'Loading votes…'
+      try {
+        const page = await ncc.marmot.pollVotes(marmotAccountRef, group.idStr, poll.id, state.cursor, 200)
+        state.votes.push(...page.votes)
+        state.hasMore = Boolean(page.has_more_after)
+        const lastVote = page.votes.at(-1)
+        if (lastVote) state.cursor = { voted_at: lastVote.voted_at, voter: lastVote.voter }
+        results.replaceChildren()
+        for (const option of options) {
+          const voters = state.votes.filter(vote => vote.option_ids.includes(option.id))
+            .map(vote => vote.voter.toLowerCase() === connection.pubkey.toLowerCase() ? 'You' : window.MarmotCompanion.formatPubkey(vote.voter))
+          const line = document.createElement('p')
+          line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : (state.hasMore ? 'No votes on this page' : 'No votes')}`
+          results.append(line)
+        }
+        loadMore.textContent = state.hasMore ? 'Load more votes' : 'All votes loaded'
+        loadMore.hidden = !state.hasMore
+      } catch (error) {
+        loadMore.textContent = state.cursor ? 'Retry loading votes' : 'Retry loading votes'
+        message(error?.message || String(error), true)
+      } finally {
+        state.loading = false
+        loadMore.disabled = false
+      }
+    }
+    loadMore.addEventListener('click', () => void loadPage())
+    viewVotes.addEventListener('toggle', () => {
+      if (viewVotes.open && !state.votes.length) void loadPage()
+    })
+    viewVotes.append(results, loadMore)
+  } else {
+    for (const option of options) {
+      const voters = [...latestVotes.entries()].filter(([, entry]) => entry.responses.includes(option.id)).map(([pubkey]) => pubkey === connection.pubkey ? 'You' : window.MarmotCompanion.formatPubkey(pubkey))
+      const line = document.createElement('p')
+      line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : 'No votes'}`
+      viewVotes.append(line)
+    }
   }
   row.append(choices, summary, viewVotes)
 }

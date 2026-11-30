@@ -540,6 +540,31 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             .map_err(display)?;
             serde_json::to_value(summary).map_err(display)
         }
+        "poll_votes" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let poll_event_id = string_param(&params, "poll_event_id")?;
+            let after_voted_at = params.get("after_voted_at").and_then(Value::as_u64);
+            let after_voter = params
+                .get("after_voter")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let after = match (after_voted_at, after_voter) {
+                (Some(voted_at), Some(voter)) => Some((voted_at, voter)),
+                (None, None) => None,
+                _ => {
+                    return Err(
+                        "poll vote cursor requires both after_voted_at and after_voter".into(),
+                    )
+                }
+            };
+            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
+            serde_json::to_value(
+                host.poll_votes(&account_ref, &group_id_hex, &poll_event_id, after, limit)
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "chat_action" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

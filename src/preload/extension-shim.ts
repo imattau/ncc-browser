@@ -305,6 +305,10 @@ export const EXTENSION_SHIM = String.raw`
     unreactFromMessage: function (accountRef, groupIdHex, targetMessageId, emoji) {
       return bridge.invoke('marmot.unreact_from_message', [{ account_ref: accountRef, group_id_hex: groupIdHex, target_message_id: targetMessageId, emoji: emoji }])
     },
+    pollVotes: function (accountRef, groupIdHex, pollEventId, after, limit) {
+      var cursor = after || {}
+      return bridge.invoke('marmot.poll_votes', [{ account_ref: accountRef, group_id_hex: groupIdHex, poll_event_id: pollEventId, after_voted_at: cursor.voted_at, after_voter: cursor.voter, limit: limit || 200 }])
+    },
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },

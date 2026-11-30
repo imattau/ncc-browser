@@ -448,6 +448,12 @@ projection. The sidebar sends add/remove actions through
 covers Rust projection-to-sidebar counts and viewer state. These actions still
 need live verification in a populated conversation.
 
+MarmotApp poll cards now use MDK's projected tally, participant count, local
+selection, and open/closed state instead of recomputing them from raw event
+history. Expanding “View votes” reads MDK's cursor-paginated voter records in
+pages of 200. Focused adapter tests cover the projection mapping; the live
+sidebar flow remains unverified.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event
