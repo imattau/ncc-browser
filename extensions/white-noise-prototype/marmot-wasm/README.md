@@ -38,16 +38,12 @@ uses `marmot-ts` exclusively.
   usable session API.
 - `../marmot-wasm-smoketest.mjs` + `../vite.config.marmot-wasm-smoketest.mjs`:
   a standalone bundle target (parallel to the real `vite.config.mjs`) that
-  proves this crate's wasm output actually loads and runs inside this
-  project's real Vite/IIFE bundling pipeline. Verified: `npx vite build
-  --config vite.config.marmot-wasm-smoketest.mjs` succeeds; the bundled
-  output, executed in Node, constructs a real `MarmotStorageHandle`, and
-  (`runMarmotEngineSmokeTest`) consumes it into a real `Engine`, creates an
-  actual MLS group through it, and gets that group id back from
-  `live_group_ids_hex()` — a real engine operation running end to end
-  outside a browser entirely, with only the (expected, already-flagged)
-  IndexedDB mirror calls failing harmlessly in the background for lack of
-  a `window`.
+  proves this crate's wasm output can run through this project's real Vite
+  bundling pipeline. It initializes from the separate `.wasm` file beside the
+  matching the extension package layout instead of importing an obsolete
+  generated base64 module. The storage and engine entry points remain
+  available for the smoke harness; browser IndexedDB behavior still needs a
+  real browser.
 
 ## Building
 

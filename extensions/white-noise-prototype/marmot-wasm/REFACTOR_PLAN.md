@@ -120,9 +120,12 @@ claim mobile-runtime parity.
   SQLCipher-backed; this crate's IndexedDB mirror is plain per-origin
   browser storage. Two stores are excluded from mirroring specifically
   because of this (see above) — that's a workaround, not a fix.
-- Packaging: the wasm binary is ~6.7MB and gets embedded as base64 text to
-  fit the extension's current single-JS-file bundle model. At that size
-  this is a blocker, not a minor inefficiency — see §5.
+- Packaging: the wasm binary is ~6.7MB and is now staged as a separate
+  extension asset; the live companion still does not load it. The standalone
+  Vite smoke target was updated to load the separate `.wasm` asset through
+  wasm-pack's generated JavaScript glue.
+  The extension package now has an appropriate asset layout; integration
+  into the actual companion runtime remains work in Phases 6–7.
 - Zero coverage inside an actual browser. Every verification so far is
   `cargo test` (native) or the compiled wasm executed in Node. IndexedDB
   calls have never run against a real `indexedDB`.
