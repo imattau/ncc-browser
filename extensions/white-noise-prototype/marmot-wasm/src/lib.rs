@@ -2333,6 +2333,60 @@ pub fn encode_group_blossom_image_v1(
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
+pub fn encode_admin_policy_v1_json(admins_json: String) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::encode_quic_varint;
+    let admins: Vec<String> = serde_json::from_str(&admins_json)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid admin policy: {error}")))?;
+    let mut keys = admins.into_iter().map(|key| {
+        let bytes = hex::decode(&key)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid admin public key: {error}")))?;
+        <[u8; 32]>::try_from(bytes.as_slice())
+            .map_err(|_| wasm_bindgen::JsValue::from_str("admin public keys must contain 32 bytes"))
+    }).collect::<Result<Vec<_>, _>>()?;
+    keys.sort_unstable();
+    keys.dedup();
+    if keys.is_empty() {
+        return Err(wasm_bindgen::JsValue::from_str("admin policy must contain at least one admin"));
+    }
+    let mut key_bytes = Vec::with_capacity(keys.len() * 32);
+    for key in keys { key_bytes.extend_from_slice(&key); }
+    let mut encoded = Vec::with_capacity(key_bytes.len() + 2);
+    encode_quic_varint(key_bytes.len() as u64, &mut encoded);
+    encoded.extend_from_slice(&key_bytes);
+    Ok(encoded)
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn encode_message_retention_v1_json(value_json: String) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    let seconds: u64 = serde_json::from_str(&value_json)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid message-retention value: {error}")))?;
+    Ok(seconds.to_be_bytes().to_vec())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn decode_admin_policy_component(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let (length, prefix) = decode_quic_varint(bytes)?;
+    let length = usize::try_from(length).map_err(|_| "admin policy length overflow")?;
+    if length == 0 || length % 32 != 0 || prefix.checked_add(length) != Some(bytes.len()) {
+        return Err("malformed group admin policy".into());
+    }
+    let keys: Vec<&[u8]> = bytes[prefix..].chunks_exact(32).collect();
+    if keys.windows(2).any(|pair| pair[0] >= pair[1]) {
+        return Err("group admin policy keys are not sorted and unique".into());
+    }
+    Ok(keys.into_iter().map(hex::encode).collect())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn decode_message_retention_component(bytes: &[u8]) -> Result<u64, String> {
+    let encoded: [u8; 8] = bytes.try_into()
+        .map_err(|_| "malformed group message-retention data")?;
+    Ok(u64::from_be_bytes(encoded))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
 pub fn decode_group_blossom_image_v1(bytes: Vec<u8>) -> Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue> {
     use cgka_traits::app_components::decode_group_blossom_image_v1;
     let image = decode_group_blossom_image_v1(&bytes)
@@ -2661,12 +2715,8 @@ impl MarmotEngineHandle {
             }
             let mut admins = Vec::new();
             if let Some(data) = components.get(1).and_then(Option::as_ref) {
-                let (length, prefix) = decode_quic_varint(data).map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
-                let length = usize::try_from(length).map_err(|_| wasm_bindgen::JsValue::from_str("admin policy length overflow"))?;
-                if length % 32 != 0 || prefix.checked_add(length) != Some(data.len()) {
-                    return Err(wasm_bindgen::JsValue::from_str("malformed group admin policy"));
-                }
-                admins.extend(data[prefix..].chunks_exact(32).map(hex::encode));
+                admins = decode_admin_policy_component(data)
+                    .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
             }
             let routing = components.get(2).and_then(Option::as_ref).map(|data| {
                 decode_nostr_routing_v1(data)
@@ -2674,11 +2724,10 @@ impl MarmotEngineHandle {
             }).transpose()?;
             let relays = routing.as_ref().map(|routing| routing.relays.clone()).unwrap_or_default();
             let nostr_group_id = routing.map(|routing| routing.nostr_group_id.to_vec()).unwrap_or_default();
-            let message_retention = match components.get(3).and_then(Option::as_ref) {
-                None => 0,
-                Some(data) if data.len() == 8 => u64::from_be_bytes(data.as_slice().try_into().unwrap()),
-                Some(_) => return Err(wasm_bindgen::JsValue::from_str("malformed group message-retention data")),
-            };
+            let message_retention = components.get(3).and_then(Option::as_ref)
+                .map(|data| decode_message_retention_component(data)
+                    .map_err(|error| wasm_bindgen::JsValue::from_str(&error)))
+                .transpose()?.unwrap_or_default();
             let encrypted_media_policy_data = components.get(4).and_then(Clone::clone);
             let group_image_data = components.get(5).and_then(Clone::clone);
             projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components, encrypted_media_policy_data, group_image_data });

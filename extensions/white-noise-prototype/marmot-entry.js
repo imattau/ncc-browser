@@ -22,7 +22,7 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, encodeAdminPolicyV1, encodeMessageRetentionV1, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -841,6 +841,14 @@ function encodeWasmGroupProfile(module, profile) {
   return module.encode_group_profile_v1_json(JSON.stringify(profile))
 }
 
+function encodeWasmAdminPolicy(module, admins) {
+  return module.encode_admin_policy_v1_json(JSON.stringify(admins))
+}
+
+function encodeWasmMessageRetention(module, seconds) {
+  return module.encode_message_retention_v1_json(JSON.stringify(seconds))
+}
+
 function createWasmGroupHandle(record, history, mediaSources, module) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
@@ -1266,7 +1274,7 @@ const api = {
         }
       ]
       if (Number.isSafeInteger(messageRetention) && messageRetention > 0) {
-        appComponents.push({ component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeMessageRetentionV1(messageRetention)] })
+        appComponents.push({ component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeWasmMessageRetention(module, messageRetention)] })
       }
       const created = await client.wasm.createGroup(groupRelays, { name, description: description.trim(), app_components: appComponents })
       const group = await client.groups.get(created.groupId)
@@ -1341,7 +1349,7 @@ const api = {
         })] })
       }
       if (retentionChanged) {
-        updates.push({ component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeMessageRetentionV1(metadata.messageRetention)] })
+        updates.push({ component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeWasmMessageRetention(client.wasm.module, metadata.messageRetention)] })
       }
       const updated = await updateWasmGroupComponents(client, group.snapshot.id, updates)
       if ((name !== undefined && updated.snapshot.groupData.name !== name) ||
@@ -1469,7 +1477,7 @@ const api = {
       const result = await client.wasm.sendIntent(client.relays, {
         UpdateAppComponents: {
           group_id: [...group.snapshot.id],
-          updates: [{ component_id: GROUP_ADMIN_POLICY_COMPONENT_ID, data: [...encodeAdminPolicyV1(nextAdmins)] }]
+          updates: [{ component_id: GROUP_ADMIN_POLICY_COMPONENT_ID, data: [...encodeWasmAdminPolicy(client.wasm.module, nextAdmins)] }]
         }
       })
       if (result.variant === 'Queued') throw new Error('Admin transfer was queued while this group converges. Reopen the group details after the update completes.')

@@ -194,6 +194,13 @@ MarmotTS, and the companion upload/read tests pass through the codec boundary.
 The wasm boundary passes image keys as byte arrays rather than serializing
 them into JSON strings; Rust zeroizes its owned image key material after use.
 
+**Admin and retention codec progress (2026-11-30):** the wasm adapter now
+encodes admin policy keys with the same sorted, deduplicated, non-empty
+canonical form enforced by the pinned `cgka-engine`, and encodes message
+retention as its fixed-width big-endian `u64`. Group projection applies strict
+Rust validation to those formats. The wasm outputs match MarmotTS for both
+formats; these two codec imports are no longer needed in the wasm path.
+
 ---
 
 ## 0. The decision this plan can't make for you
