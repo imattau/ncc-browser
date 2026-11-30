@@ -309,6 +309,12 @@ export const EXTENSION_SHIM = String.raw`
       var cursor = after || {}
       return bridge.invoke('marmot.poll_votes', [{ account_ref: accountRef, group_id_hex: groupIdHex, poll_event_id: pollEventId, after_voted_at: cursor.voted_at, after_voter: cursor.voter, limit: limit || 200 }])
     },
+    updateGroupImage: function (accountRef, groupIdHex, plaintextBase64, mediaType) {
+      return bridge.invoke('marmot.update_group_image', [{ account_ref: accountRef, group_id_hex: groupIdHex, plaintext_base64: plaintextBase64 || '', media_type: mediaType || '' }])
+    },
+    downloadGroupImage: function (accountRef, groupIdHex) {
+      return bridge.invoke('marmot.download_group_image', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
+    },
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },

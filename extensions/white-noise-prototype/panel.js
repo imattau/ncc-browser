@@ -114,6 +114,7 @@ async function setUnconfirmed(session, id, value) {
 }
 
 const photoFailures = new Map()
+const marmotGroupPhotoCache = new Map()
 const PHOTO_RETRY = 60_000
 // Whether new messages should scroll into view. False while older ones are being read.
 let followLatest = true
@@ -456,7 +457,9 @@ function renderGroups(filter = '') {
     const openButton = row.querySelector('.chat-row-open')
     openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
     const otherMembers = (group.instance?.snapshot.members || []).filter(pubkey => pubkey !== connection?.pubkey).slice(0, 2)
-    const photo = group.instance ? loadGroupPhoto(group, avatar) : Promise.resolve(false)
+    const photo = group.instance
+      ? loadGroupPhoto(group, avatar)
+      : isMarmotAppGroup(group) ? loadMarmotAppGroupPhoto(group, avatar) : Promise.resolve(false)
     void Promise.all([photo, Promise.all(otherMembers.map(profileFor))]).then(([hasGroupPhoto, profiles]) => {
       if (!row.isConnected) return
       const unnamed = !group.name || group.name === 'Encrypted group'
@@ -2285,11 +2288,14 @@ async function openMarmotAppGroupSettings(group) {
   const details = await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
   $('groupSettingsForm').dataset.backend = 'marmot-app'
-  document.querySelector('[data-wasm-feature="group-image"]').classList.add('hidden')
+  document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
   $('editGroupRetention').parentElement.classList.add('hidden')
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
   $('editGroupPhoto').value = ''
+  $('editGroupPhotoPreview').classList.add('hidden')
+  $('clearGroupPhoto').disabled = !details.image_present
+  if (details.image_present) await loadMarmotAppGroupPhoto(group, $('editGroupPhotoPreview'), details)
   $('groupSettingsForm').dataset.groupId = group.idStr
   openModal('groupSettingsDialog')
 }
@@ -2316,6 +2322,49 @@ async function loadGroupPhoto(group, image) {
     console.debug('[white-noise] group image unavailable:', error?.message || error)
   }
   return false
+}
+
+async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
+  if (!marmotAccountRef || !image) return false
+  try {
+    const details = knownDetails || await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+    if (!details.image_present) {
+      invalidateMarmotGroupPhoto(group.idStr)
+      return false
+    }
+    const cached = marmotGroupPhotoCache.get(group.idStr.toLowerCase())
+    if (cached?.hash === details.image_hash_hex) {
+      image.dataset.imageUrl = cached.url
+      if (image instanceof HTMLImageElement) image.src = cached.url
+      else image.style.backgroundImage = `url("${cached.url}")`
+      image.classList.remove('hidden')
+      if (image.classList.contains('chat-avatar')) image.textContent = ''
+      return true
+    }
+    const downloaded = await ncc.marmot.downloadGroupImage(marmotAccountRef, group.idStr)
+    const bytes = base64ToBytes(downloaded.plaintext_base64)
+    try {
+      const url = URL.createObjectURL(new Blob([bytes], { type: details.image_media_type || 'image/png' }))
+      if (cached?.url) URL.revokeObjectURL(cached.url)
+      marmotGroupPhotoCache.set(group.idStr.toLowerCase(), { hash: details.image_hash_hex, url })
+      image.dataset.imageUrl = url
+      if (image instanceof HTMLImageElement) image.src = url
+      else image.style.backgroundImage = `url("${url}")`
+      image.classList.remove('hidden')
+      if (image.classList.contains('chat-avatar')) image.textContent = ''
+      return true
+    } finally { bytes.fill(0) }
+  } catch (error) {
+    console.debug('[white-noise] MarmotApp group photo unavailable:', error?.message || error)
+    return false
+  }
+}
+
+function invalidateMarmotGroupPhoto(groupId) {
+  const key = String(groupId).toLowerCase()
+  const cached = marmotGroupPhotoCache.get(key)
+  if (cached?.url) URL.revokeObjectURL(cached.url)
+  marmotGroupPhotoCache.delete(key)
 }
 
 async function enableGroupMedia(group) {
@@ -2523,7 +2572,12 @@ $('clearGroupPhoto').addEventListener('click', async () => {
   const button = $('clearGroupPhoto')
   button.disabled = true
   try {
-    await window.MarmotCompanion.clearGroupImage(connection.client, group.id)
+    if (isMarmotAppGroup(group)) {
+      await ncc.marmot.updateGroupImage(marmotAccountRef, group.idStr, '', '')
+      invalidateMarmotGroupPhoto(group.idStr)
+    } else {
+      await window.MarmotCompanion.clearGroupImage(connection.client, group.id)
+    }
     $('editGroupPhotoPreview').classList.add('hidden')
     await refreshGroups()
     message('Group photo removed.')
@@ -2539,6 +2593,15 @@ $('groupSettingsForm').addEventListener('submit', async event => {
   submit.disabled = true
   try {
     if (isMarmotAppGroup(group)) {
+      const photo = $('editGroupPhoto').files?.[0]
+      if (photo) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
+        const bytes = new Uint8Array(await photo.arrayBuffer())
+        try {
+          await ncc.marmot.updateGroupImage(marmotAccountRef, group.idStr, bytesToBase64(bytes), photo.type)
+        } finally { bytes.fill(0) }
+        invalidateMarmotGroupPhoto(group.idStr)
+      }
       await ncc.marmot.updateGroupProfile(
         marmotAccountRef,
         group.idStr,

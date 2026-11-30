@@ -541,6 +541,8 @@ export class ExtensionService {
       case 'marmot.remove_linked_device':
       case 'marmot.upload_media':
       case 'marmot.download_media':
+      case 'marmot.update_group_image':
+      case 'marmot.download_group_image':
       case 'marmot.create_group':
       case 'marmot.start_direct_conversation':
       case 'marmot.create_poll':
@@ -564,7 +566,8 @@ export class ExtensionService {
         const params = args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])
           ? args[0] as Record<string, unknown>
           : {}
-        if (method === 'marmot.upload_media' || method === 'marmot.download_media') this.require(manifest, 'blossom:media')
+        if (method === 'marmot.upload_media' || method === 'marmot.download_media' ||
+            method === 'marmot.update_group_image' || method === 'marmot.download_group_image') this.require(manifest, 'blossom:media')
         return this.deps.marmot.invoke(method, params, sender, manifest)
       }
       default:

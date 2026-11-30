@@ -494,6 +494,9 @@ impl MarmotHost {
             "group_id_hex": snapshot.group.group_id_hex,
             "name": snapshot.group.profile.name,
             "description": snapshot.group.profile.description,
+            "image_present": snapshot.group.image.present,
+            "image_hash_hex": snapshot.group.image.image_hash_hex,
+            "image_media_type": snapshot.group.image.media_type,
             "relays": snapshot.group.nostr_routing.relays,
             "retention_seconds": snapshot.group.message_retention.disappearing_message_secs,
             "media_enabled": snapshot.group.encrypted_media.required,
@@ -503,6 +506,30 @@ impl MarmotHost {
             "member_count": roster.member_count,
             "members": members
         }))
+    }
+
+    pub async fn update_group_image(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        plaintext: Vec<u8>,
+        media_type: String,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .update_group_image(account_ref, &group_id, plaintext, media_type)
+            .await
+    }
+
+    pub async fn download_group_image(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+    ) -> Result<Vec<u8>, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .download_group_blossom_image(account_ref, &group_id)
+            .await
     }
 
     pub async fn update_group_profile(

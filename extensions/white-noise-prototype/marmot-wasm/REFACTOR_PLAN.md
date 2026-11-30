@@ -454,6 +454,13 @@ history. Expanding “View votes” reads MDK's cursor-paginated voter records i
 pages of 200. Focused adapter tests cover the projection mapping; the live
 sidebar flow remains unverified.
 
+MarmotApp-backed group photos now use Rust's encrypted `update_group_image`
+and `download_group_blossom_image` operations for replace, read, and clear.
+Only presence, hash, and media type leave Rust in group details; image keys
+remain inside the MDK component. The sidecar bounds image bytes to 5 MB and
+the extension bridge requires `blossom:media` for photo transfer. Populated
+group photo behavior still needs live browser verification.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event
@@ -610,7 +617,9 @@ the scoped Blossom request permission for transfer. Newly created WASM groups se
 component so later updates have a negotiated slot. The populated-group photo
 wire format now has regression coverage against MarmotTS's canonical
 encoder/decoder and encryption helpers, including signed Blossom upload
-authorization. The populated-group photo UI flow still needs live verification.
+authorization. MarmotApp-backed groups use MDK's Rust image upload, download,
+and clear operations instead. Both photo paths still need live verification
+in a populated group.
 Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
 focus into the active dialog, contain keyboard tab movement, close on Escape,
 and restore focus when dismissed.

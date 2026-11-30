@@ -12,6 +12,8 @@ use tokio::{
 
 const MAX_COMPANION_MEDIA_BYTES: usize = 25 * 1024 * 1024;
 const MAX_COMPANION_MEDIA_BASE64_BYTES: usize = 36 * 1024 * 1024;
+const MAX_GROUP_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+const MAX_GROUP_IMAGE_BASE64_BYTES: usize = 7 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -446,6 +448,46 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 "media_type": result.media_type,
                 "size_bytes": result.size_bytes
             }))
+        }
+        "update_group_image" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let media_type = params
+                .get("media_type")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let encoded = params
+                .get("plaintext_base64")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "plaintext_base64 is required".to_owned())?;
+            if encoded.len() > MAX_GROUP_IMAGE_BASE64_BYTES {
+                return Err("group image exceeds the 5 MB limit".into());
+            }
+            let plaintext = STANDARD.decode(encoded).map_err(display)?;
+            if plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+                return Err("group image exceeds the 5 MB limit".into());
+            }
+            let result = host
+                .update_group_image(&account_ref, &group_id_hex, plaintext, media_type)
+                .await
+                .map_err(display);
+            serde_json::to_value(result?).map_err(display)
+        }
+        "download_group_image" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let mut plaintext = host
+                .download_group_image(&account_ref, &group_id_hex)
+                .await
+                .map_err(display)?;
+            if plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+                plaintext.fill(0);
+                return Err("downloaded group image exceeds the 5 MB limit".into());
+            }
+            let plaintext_base64 = STANDARD.encode(&plaintext);
+            plaintext.fill(0);
+            Ok(json!({ "plaintext_base64": plaintext_base64 }))
         }
         "create_group" => {
             let account_ref = string_param(&params, "account_ref")?;
