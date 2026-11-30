@@ -1,6 +1,7 @@
 import { GroupRumorHistory } from '@internet-privacy/marmot-ts/client'
 import { KeyValueRumorHistoryBackend } from '@internet-privacy/marmot-ts/extra'
 import { createMediaCache, legacyMediaKeys } from './media-cache.js'
+import { createBlossomMediaTransport as createWasmBlossomMediaTransport } from './blossom-media-transport.js'
 import { canonicalizeMediaType, encodeMediaImetaTag, getMediaAttachmentOutcomes, getMediaAttachments } from './media-attachments.js'
 import { decryptMediaFile, deriveMediaFileKey, encryptMediaFile } from './media-crypto.js'
 import { coalesce } from './refresh-queue.js'
@@ -921,7 +922,7 @@ const api = {
     finally { accountStorageKey.fill(0) }
     const signer = bindSignerToAccount(provider, pubkey)
     const blossomReady = resolveBlossomServers(pubkey, relays)
-    const mediaTransport = createBlossomMediaTransport({ signer, fetch: blossomMediaFetch })
+    const mediaTransport = createWasmBlossomMediaTransport({ signer, fetch: blossomMediaFetch })
     const accountPrefix = `account:${pubkey}:`
     const histories = new Map()
     const keyPackageStore = new ExtensionStore(`${accountPrefix}keypackages`, durableStorage)

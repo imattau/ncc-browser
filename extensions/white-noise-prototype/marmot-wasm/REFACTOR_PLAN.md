@@ -148,7 +148,11 @@ wire tags, accepted attachments, rejection categories, and MIME behavior.
 The WASM path's v2 media key derivation, encryption, and decryption now also
 live in extension-owned code. Interop tests prove identical derived keys and
 cross-decryption in both directions, and cover ciphertext integrity and wrong
-keys. The parallel legacy client still retains its MarmotTS media helpers.
+keys. The WASM path's bounded Blossom BUD-01/02 transport is now
+extension-owned as well, using the scoped NCC media request bridge, signed
+upload authorization, destination checks, bounded streaming, and descriptor
+validation. Its tests cover those request and response rules. The parallel
+legacy client still retains its MarmotTS media helpers.
 
 ---
 
@@ -245,8 +249,11 @@ claim mobile-runtime parity.
 - The account mirror encryption/hydration path now runs against real
   `indexedDB` in headless Chrome. Packaged NCC Browser integration and UI
   verification remain outstanding (Phase 6).
-- `marmot-ts`'s actual application-facing surface (see the inventory below)
-  has no equivalent at any layer touched so far.
+- The remaining `marmot-ts` surface is concentrated in the legacy client and
+  unported UI flows, plus component codecs and policy helpers still used by
+  the WASM adapter (see the inventory below). WASM application-rumor
+  validation and encrypted-media v2 tags, crypto, and Blossom transport now
+  have extension-owned implementations.
 
 ### What `marmot-entry.js` actually uses from `marmot-ts` (the real surface area)
 
@@ -258,7 +265,7 @@ import list itself:
 |---|---|---|
 | Session/account | `MarmotClient` | The whole client object — account identity, group lifecycle, send/receive. This is what Option A's `marmot-app`/`marmot-session` binding would replace most directly. |
 | Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Durable per-group message history, backed by a pluggable KV store. No Rust/MDK equivalent found in this session's research. |
-| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage`, `encryptedMediaBlossomDefaultV2`, `getMediaAttachmentOutcomes`, `getMediaAttachments` | Blossom-hosted encrypted media attachments. `encrypted-media.md` is a real protocol feature (current v2); no Rust/MDK equivalent found. |
+| Media | `encryptedMediaBlossomDefaultV2` and encrypted-media policy codecs; `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` on the legacy client path | The WASM path owns v2 `imeta` tags, MIME canonicalization, file crypto, and bounded Blossom BUD-01/02 transport. The legacy MarmotClient path still uses MarmotTS media helpers. `encrypted-media.md` remains the wire contract. |
 | Invites/proposals | `createInviteIntent`, `Proposals` | JS-shaped helpers over MLS proposals/invites. `cgka-engine`'s equivalents are lower-level (`CreateGroupRequest`, raw proposal types) and not JS-ergonomic by design. |
 | Application messages | `createApplicationMessageIntent`, `createChatRumor`, `deserializeApplicationData` | Encoding/decoding the actual chat-message payloads carried inside MLS application messages. |
 | Transport/relay | `createInboxRelayListEvent`, `getInboxRelays` | NIP-65-style relay-list bookkeeping for account inboxes. Likely covered by `nostr-directory` if Option A is taken. |
