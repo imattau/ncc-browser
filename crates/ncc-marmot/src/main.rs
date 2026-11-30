@@ -170,6 +170,24 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let account_ref = string_param(&params, "account_ref")?;
             serde_json::to_value(host.account_overview(&account_ref).await.map_err(display)?).map_err(display)
         }
+        "timeline_messages" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
+            let before = params.get("before").and_then(Value::as_u64);
+            let before_message_id = params.get("before_message_id").and_then(Value::as_str).map(str::to_owned);
+            serde_json::to_value(host.timeline_messages(&account_ref, &group_id_hex, limit, before, before_message_id).await.map_err(display)?).map_err(display)
+        }
+        "send_text" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let content = string_param(&params, "content")?;
+            let reply_to_message_id = params.get("reply_to_message_id").and_then(Value::as_str).map(str::to_owned);
+            let tags = params.get("tags").and_then(Value::as_array).map(|rows| {
+                rows.iter().filter_map(Value::as_array).map(|row| row.iter().filter_map(Value::as_str).map(str::to_owned).collect()).collect()
+            }).unwrap_or_default();
+            serde_json::to_value(host.send_text(&account_ref, &group_id_hex, content, tags, reply_to_message_id).await.map_err(display)?).map_err(display)
+        }
         "begin_external_signer_onboarding" => {
             let public_key = string_param(&params, "public_key")?;
             let options: OnboardingOptions = serde_json::from_value(

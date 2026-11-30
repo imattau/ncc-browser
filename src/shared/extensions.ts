@@ -232,6 +232,7 @@ const PERMISSION_WARNINGS: Record<string, string> = {
   'blossom:backup': 'Store encrypted White Noise recovery backups on approved Blossom servers',
   'vault:white-noise-recovery': 'Save and retrieve White Noise recovery details in your encrypted NCC vault',
   'contacts:read': 'Read the active profile’s public contact list',
+  'marmot:runtime': 'Use White Noise accounts, conversations, and linked devices',
   'nostr:pubkey': 'Read your public key',
   'nostr:profile': 'Read public profile names and photos',
   'nostr:sign': 'Ask you to sign Nostr events',

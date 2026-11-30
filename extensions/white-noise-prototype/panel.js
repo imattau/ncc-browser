@@ -134,10 +134,12 @@ function leaveComposer() {
 function updateComposerAvailability() {
   const status = activeGroup?.instance?.status || 'active'
   const enabled = Boolean(connection && activeGroup && status === 'active')
+  const appGroup = isMarmotAppGroup(activeGroup)
   $('composer').disabled = !enabled
   $('sendButton').disabled = !enabled
-  $('plusButton').disabled = !enabled
-  $('composer').placeholder = enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
+  $('plusButton').disabled = !enabled || appGroup
+  $('groupActions').disabled = appGroup
+  $('composer').placeholder = appGroup ? 'Message with MarmotApp' : enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
 }
 
 function forgetDrafts() {
@@ -442,13 +444,21 @@ function renderGroups(filter = '') {
       }
     } else preview.textContent = group.status === 'active' ? 'No messages yet' : group.status
     openButton.addEventListener('click', () => openGroup(group))
-    row.querySelector('.row-menu').addEventListener('click', event => {
+    const rowMenu = row.querySelector('.row-menu')
+    rowMenu.classList.toggle('hidden', isMarmotAppGroup(group))
+    rowMenu.addEventListener('click', event => {
       event.stopPropagation()
       activeGroup = group
       updateGroupMenu(group)
       $('groupMenu').classList.remove('hidden')
     })
-    row.addEventListener('contextmenu', event => { event.preventDefault(); activeGroup = group; updateGroupMenu(group); $('groupMenu').classList.remove('hidden') })
+    row.addEventListener('contextmenu', event => {
+      event.preventDefault()
+      if (isMarmotAppGroup(group)) return
+      activeGroup = group
+      updateGroupMenu(group)
+      $('groupMenu').classList.remove('hidden')
+    })
     list.append(row)
   }
 }
@@ -946,13 +956,30 @@ async function publishKeyPackage() {
 async function renderMessages(group) {
   const session = connection
   if (!session) return
-  const allHistory = await window.MarmotCompanion.history(group.instance)
+  const fromMarmotApp = isMarmotAppGroup(group)
+  const runtimePage = fromMarmotApp
+    ? await ncc.marmot.timelineMessages(marmotAccountRef, group.idStr, { limit: 200 })
+    : null
+  const allHistory = runtimePage
+    ? runtimePage.messages.map(row => ({
+      id: row.message_id_hex,
+      pubkey: row.sender,
+      kind: row.kind,
+      content: row.plaintext,
+      tags: row.tags || [],
+      created_at: row.timeline_at,
+      source_epoch: row.source_epoch,
+      retention_expires_at: row.retention_expires_at,
+      deleted: row.deleted,
+      invalidated: Boolean(row.invalidation_status)
+    }))
+    : await window.MarmotCompanion.history(group.instance)
   // The chat or account may have changed while the history was loading.
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
-  const history = retainedHistory(group.instance, allHistory)
+  const history = fromMarmotApp ? allHistory : retainedHistory(group.instance, allHistory)
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
   retentionRefreshTimeout = null
-  const retention = Number(group.instance.snapshot.groupData?.messageRetention ?? 0n)
+  const retention = fromMarmotApp ? 0 : Number(group.instance.snapshot.groupData?.messageRetention ?? 0n)
   if (Number.isSafeInteger(retention) && retention > 0) {
     const now = Math.floor(Date.now() / 1000)
     const nextExpiry = allHistory
@@ -1086,6 +1113,20 @@ function messageItem(rumor, history, group, { startsRun = true } = {}) {
       parts.push({ name: 'quote', signature: String(found), render: wrapper => renderReplyContext(wrapper, rumor, history) })
     }
     parts.push({ name: 'content', signature: '', render: wrapper => {
+      if (rumor.deleted) {
+        const deleted = document.createElement('p')
+        deleted.className = 'message-state'
+        deleted.textContent = 'Message deleted'
+        wrapper.append(deleted)
+        return
+      }
+      if (rumor.invalidated) {
+        const invalidated = document.createElement('p')
+        invalidated.className = 'message-state'
+        invalidated.textContent = 'This message did not reach the group.'
+        wrapper.append(invalidated)
+        return
+      }
       if (renderContactCard(wrapper, rumor)) return
       const content = document.createElement('p')
       content.textContent = visibleChatContent(rumor.content)
@@ -1101,7 +1142,7 @@ function messageItem(rumor, history, group, { startsRun = true } = {}) {
       wrapper.append(status)
     } })
   }
-  if (rumor.kind === 9) {
+  if (rumor.kind === 9 && !rumor.deleted && !rumor.invalidated) {
     parts.push({ name: 'reply', signature: '', render: wrapper => {
       const reply = document.createElement('button')
       reply.type = 'button'
@@ -1111,12 +1152,14 @@ function messageItem(rumor, history, group, { startsRun = true } = {}) {
       wrapper.append(reply)
     } })
   }
-  if (window.MarmotCompanion.mediaAttachmentOutcomes(rumor).length) {
+  if (!rumor.deleted && !rumor.invalidated && window.MarmotCompanion.mediaAttachmentOutcomes(rumor).length) {
     // Never rebuilt, so a download or a playing video is not interrupted.
     parts.push({ name: 'media', signature: '', render: (wrapper, row) => renderAttachments(wrapper, row, rumor, group) })
   }
-  const reactions = window.MarmotCompanion.summarizeReactions(history, rumor.id, connection.pubkey)
-  parts.push({ name: 'reactions', signature: JSON.stringify(reactions), render: wrapper => renderReactions(wrapper, rumor, history, group) })
+  if (!rumor.deleted && !rumor.invalidated) {
+    const reactions = window.MarmotCompanion.summarizeReactions(history, rumor.id, connection.pubkey)
+    parts.push({ name: 'reactions', signature: JSON.stringify(reactions), render: wrapper => renderReactions(wrapper, rumor, history, group) })
+  }
   return {
     key: rumor.id,
     className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}${startsRun ? '' : ' message-grouped'}`,
@@ -1294,6 +1337,11 @@ function retainedHistory(group, history) {
   const retention = Number(group.snapshot.groupData?.messageRetention ?? 0n)
   if (!Number.isSafeInteger(retention) || retention <= 0) return history
   return history.filter(rumor => rumorIsRetained(group, rumor))
+}
+
+function isMarmotAppGroup(group) {
+  return Boolean(marmotAccountRef && marmotDeviceState?.available &&
+    (marmotDeviceState.group_ids || []).some(id => String(id).toLowerCase() === String(group?.idStr || '').toLowerCase()))
 }
 
 function rumorIsRetained(group, rumor, now = Math.floor(Date.now() / 1000)) {
@@ -2360,6 +2408,10 @@ $('inviteForm').addEventListener('submit', async event => {
 $('sendButton').addEventListener('click', () => {
   const text = $('composer').value.trim()
   if ((!text && !pendingAttachments.length) || !activeGroup || !connection) return
+  if (isMarmotAppGroup(activeGroup) && pendingAttachments.length) {
+    message('Encrypted attachment sending for this chat is still being moved to MarmotApp.', true)
+    return
+  }
   // Everything the message needs is taken now, because the open chat can change
   // before sending finishes.
   const chat = activeGroup
@@ -2376,6 +2428,12 @@ $('sendButton').addEventListener('click', () => {
 async function deliverMessage(entry) {
   const { session, group, text, reply, attachments } = entry
   if (connection !== session) throw new Error('The account changed before this could be sent.')
+  if (isMarmotAppGroup(group)) {
+    if (attachments.length) throw new Error('Encrypted attachment sending is not yet connected to the MarmotApp runtime for this group.')
+    const result = await ncc.marmot.sendText(marmotAccountRef, group.idStr, text, [], reply?.id)
+    entry.rumorId = result.message_ids?.[0] || null
+    return { saved: Boolean(entry.rumorId) }
+  }
   const onPrepared = id => { entry.rumorId = id }
   const rumor = attachments.length
     ? await window.MarmotCompanion.sendMedia(session.client, group.id, attachments.map(file => ({ blob: file, metadata: { filename: file.name, type: file.type || 'application/octet-stream' } })), text, session.mediaTransport, reply, onPrepared)
@@ -2403,8 +2461,13 @@ async function messageFailed(entry) {
   let saved = false
   if (entry.rumorId && connection === entry.session) {
     try {
-      saved = (await window.MarmotCompanion.history(entry.group.instance)).some(rumor => rumor.id === entry.rumorId)
-      if (saved) await setUnconfirmed(entry.session, entry.rumorId, true)
+      if (isMarmotAppGroup(entry.group)) {
+        const page = await ncc.marmot.timelineMessages(marmotAccountRef, entry.group.idStr, { limit: 200 })
+        saved = page.messages.some(row => row.message_id_hex === entry.rumorId)
+      } else {
+        saved = (await window.MarmotCompanion.history(entry.group.instance)).some(rumor => rumor.id === entry.rumorId)
+        if (saved) await setUnconfirmed(entry.session, entry.rumorId, true)
+      }
     } catch (error) { console.warn('[white-noise] could not check a failed message', error) }
     if (connection !== entry.session) return
   }

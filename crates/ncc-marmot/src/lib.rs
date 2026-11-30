@@ -14,7 +14,9 @@ use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppError, MarmotApp,
     MarmotAppConfig, MarmotAppRuntime, OnboardingOptions, OnboardingSnapshot,
+    TimelineAttachmentType, TimelineMessageQuery, TimelinePage, TimelinePagination,
 };
+use cgka_traits::GroupId;
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
@@ -325,6 +327,52 @@ impl MarmotHost {
                 "removal_pending": device.removal_pending
             })).collect::<Vec<_>>()
         }))
+    }
+
+    pub async fn timeline_messages(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        limit: usize,
+        before: Option<u64>,
+        before_message_id: Option<String>,
+    ) -> Result<TimelinePage, AppError> {
+        let query = TimelineMessageQuery {
+            group_id_hex: Some(group_id_hex.to_owned()),
+            attachment_type: TimelineAttachmentType::Any,
+            pagination: TimelinePagination {
+                before,
+                before_message_id,
+                limit: Some(limit.clamp(1, 200)),
+                ..TimelinePagination::default()
+            },
+            ..TimelineMessageQuery::default()
+        };
+        self.runtime.timeline_messages_with_query(account_ref, query)
+    }
+
+    pub async fn send_text(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        content: String,
+        tags: Vec<Vec<String>>,
+        reply_to_message_id: Option<String>,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let bytes = hex::decode(group_id_hex)?;
+        if bytes.is_empty() {
+            return Err(AppError::UnknownGroup(group_id_hex.to_owned()));
+        }
+        let group_id = GroupId::new(bytes);
+        if let Some(parent) = reply_to_message_id {
+            self.runtime
+                .reply_to_message(account_ref, &group_id, &parent, &content)
+                .await
+        } else {
+            self.runtime
+                .send_tagged_text(account_ref, &group_id, content, tags)
+                .await
+        }
     }
 
     pub async fn next_signer_request(&self) -> Option<SignerRequest> {

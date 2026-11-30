@@ -4308,6 +4308,8 @@ dependencies = [
 name = "ncc-marmot"
 version = "0.1.0"
 dependencies = [
+ "cgka-traits",
+ "hex",
  "marmot-account",
  "marmot-app",
  "nostr 0.45.7",

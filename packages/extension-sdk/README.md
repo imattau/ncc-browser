@@ -58,13 +58,16 @@ const manifest: NccManifest = {
   manifest_version: 3,
   name: 'Example',
   version: '1.0.0',
-  permissions: ['storage', 'nostr:sign'],
+  permissions: ['storage', 'nostr:sign', 'marmot:runtime'],
   host_permissions: ['ncc://*/*'],
   content_scripts: [{ matches: ['ncc://*/*'], js: ['content.js'] }]
 }
 ```
 
 The global `chrome`, `browser` and `ncc` objects are declared by `types.d.ts`.
+
+White Noise integrations that use the MarmotApp account and conversation runtime
+must request the `marmot:runtime` permission.
 
 ## Porting notes
 

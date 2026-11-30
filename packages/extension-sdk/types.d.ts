@@ -236,6 +236,8 @@ export interface NccApi {
     attachExternalSigner(publicKey: string): Promise<string>
     linkedDevices(accountRef: string): Promise<{ available: boolean; devices: Array<{ slot_id_hex: string; is_this_device: boolean; label: string; client: string; platform: string; linked_at: number; status: string; inactive: boolean; removal_pending: boolean }>; error?: string }>
     accountOverview(accountRef: string): Promise<{ available: boolean; chat_count: number; group_ids: string[]; devices: Array<{ slot_id_hex: string; is_this_device: boolean; label: string; client: string; platform: string; linked_at: number; status: string; inactive: boolean; removal_pending: boolean }> }>
+    timelineMessages(accountRef: string, groupIdHex: string, page?: { limit?: number; before?: number; before_message_id?: string }): Promise<{ messages: Array<{ message_id_hex: string; sender: string; plaintext: string; kind: number; tags: string[][]; timeline_at: number; source_epoch: number | null; retention_expires_at: number | null; deleted: boolean; invalidation_status: string | null }>; has_more_before: boolean; has_more_after: boolean }>
+    sendText(accountRef: string, groupIdHex: string, content: string, tags?: string[][], replyToMessageId?: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     beginExternalSignerOnboarding(publicKey: string, options: Record<string, unknown>): Promise<Record<string, unknown>>
     onboardingSnapshot(accountRef: string): Promise<Record<string, unknown> | null>
     runOnboarding(accountRef: string): Promise<Record<string, unknown>>
