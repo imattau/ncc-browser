@@ -797,6 +797,11 @@ visual items download/decrypt through the Rust runtime and can jump to their
 source message. URL links are projected from Rust timeline rows. The dedicated
 gallery pages all timeline rows for links because MDK currently filters media
 attachments rather than URL tags.
+The gallery now opens as an in-panel destination instead of a modal, with Back
+and Escape returning to the conversation. Its category tabs support arrow,
+Home, and End keyboard navigation, and selecting a media item returns to its
+source message. This matches the mobile page-navigation contract while keeping
+MarmotApp's Rust timeline and encrypted download operations as the data layer.
 
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot

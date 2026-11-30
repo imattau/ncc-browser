@@ -64,7 +64,7 @@ let marmotDeviceState = null
 let marmotDeviceLinkState = null
 let marmotDeviceLinkRefreshTimer = null
 const marmotTimelineState = new Map()
-let sharedMediaDialogState = null
+let sharedMediaViewState = null
 let marmotAccountError = null
 let marmotOnboardingPending = false
 let marmotOnboardingSnapshot = null
@@ -201,16 +201,17 @@ function showSettings() {
 }
 function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
 
-function openGroupDetailsView() {
-  $('groupDetailsView').classList.remove('hidden')
-  $('conversationView').classList.add('group-details-open')
-  $('groupDetailsView').focus()
+function openConversationSubview(id) {
+  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
+  $(id).classList.remove('hidden')
+  $('conversationView').classList.add('conversation-subview-open')
+  $(id).focus()
 }
 
-function closeGroupDetailsView() {
-  if ($('groupDetailsView').classList.contains('hidden')) return
-  $('groupDetailsView').classList.add('hidden')
-  $('conversationView').classList.remove('group-details-open')
+function closeConversationSubview() {
+  if (!$('conversationView').classList.contains('conversation-subview-open')) return
+  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
+  $('conversationView').classList.remove('conversation-subview-open')
   $('groupActions').focus()
 }
 
@@ -1698,19 +1699,21 @@ async function loadOlderMarmotTimeline(group) {
 async function showSharedMedia(group) {
   if (!isMarmotAppGroup(group) || !marmotAccountRef) return
   const accountRef = marmotAccountRef
-  const session = connection
-  const modalId = 'sharedMediaDialog'
   const list = $('sharedMediaList')
   list.replaceChildren()
-  sharedMediaDialogState = { accountRef, groupId: group.idStr, group, category: 'Image', pages: new Map(), loading: false }
+  sharedMediaViewState = { accountRef, groupId: group.idStr, group, category: 'Image', pages: new Map(), loading: false }
   $('sharedMediaTitle').textContent = `Shared media · ${group.name || 'Group'}`
-  for (const tab of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) tab.setAttribute('aria-selected', String(tab.dataset.mediaFilter === 'Image'))
-  openModal(modalId)
+  for (const tab of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
+    const selected = tab.dataset.mediaFilter === 'Image'
+    tab.setAttribute('aria-selected', String(selected))
+    tab.tabIndex = selected ? 0 : -1
+  }
+  openConversationSubview('sharedMediaView')
   await loadSharedMediaPage(true)
 }
 
 async function loadSharedMediaPage(reset = false) {
-  const state = sharedMediaDialogState
+  const state = sharedMediaViewState
   if (!state || state.loading || !isMarmotAppGroup(state.group)) return
   const category = state.category
   const pageState = state.pages.get(category) || { items: [], cursor: null, hasMore: true }
@@ -1738,7 +1741,7 @@ async function loadSharedMediaPage(reset = false) {
       before_message_id: pageState.cursor?.message_id_hex,
       attachment_type: category.toLowerCase()
     })
-    if (sharedMediaDialogState !== state || connection?.pubkey == null || marmotAccountRef !== state.accountRef) return
+    if (sharedMediaViewState !== state || connection?.pubkey == null || marmotAccountRef !== state.accountRef) return
     const seen = new Set(pageState.items.map(item => `${item.rumor.id}:${item.index}`))
     for (const row of page.messages) {
       const rumor = { id: row.message_id_hex, pubkey: row.sender, kind: row.kind, content: row.plaintext, tags: row.tags || [], created_at: row.timeline_at, source_epoch: row.source_epoch, deleted: row.deleted, invalidated: Boolean(row.invalidation_status) }
@@ -1765,7 +1768,7 @@ async function loadSharedMediaPage(reset = false) {
     state.pages.set(category, pageState)
     if (state.category === category) renderSharedMediaItems(pageState.items)
   } catch (error) {
-    if (sharedMediaDialogState === state) {
+    if (sharedMediaViewState === state) {
       list.replaceChildren()
       const failure = document.createElement('p')
       failure.className = 'field-hint'
@@ -1778,14 +1781,14 @@ async function loadSharedMediaPage(reset = false) {
     const visiblePage = state.pages.get(state.category)
     loadMore.classList.toggle('hidden', !visiblePage?.hasMore)
     loadMore.textContent = 'Load more'
-    if (sharedMediaDialogState === state && state.category !== category && !visiblePage) void loadSharedMediaPage(true)
+    if (sharedMediaViewState === state && state.category !== category && !visiblePage) void loadSharedMediaPage(true)
   }
 }
 
 function renderSharedMediaItems(items) {
   const list = $('sharedMediaList')
   list.replaceChildren()
-  const category = sharedMediaDialogState?.category
+  const category = sharedMediaViewState?.category
   if (!items.length) {
     const empty = document.createElement('p')
     empty.className = 'field-hint'
@@ -1802,7 +1805,7 @@ function renderSharedMediaItems(items) {
       grid.className = 'shared-media-grid'
       for (const item of section.items) {
         const button = createSharedMediaButton(item)
-        const key = `${connection.pubkey}:${sharedMediaDialogState.groupId}:${item.rumor.id}:${item.index}:${item.attachment?.url || ''}`
+        const key = `${connection.pubkey}:${sharedMediaViewState.groupId}:${item.rumor.id}:${item.index}:${item.attachment?.url || ''}`
         const cached = item.attachment && cachedMedia(key)
         if (cached && item.mime.startsWith('image/')) {
           const image = document.createElement('img')
@@ -1856,7 +1859,7 @@ function createSharedMediaButton(item) {
   detail.textContent = `${new Date(item.rumor.created_at * 1000).toLocaleString()} · ${window.MarmotCompanion.formatPubkey(item.rumor.pubkey)}`
   button.append(title, detail)
   button.addEventListener('click', async () => {
-    const state = sharedMediaDialogState
+    const state = sharedMediaViewState
     if (item.attachment && !item.previewLoaded && (item.mime.startsWith('image/') || item.mime.startsWith('video/'))) {
       button.disabled = true
       title.textContent = 'Downloading and decrypting…'
@@ -1889,7 +1892,7 @@ function createSharedMediaButton(item) {
       }
       return
     }
-    closeModal('sharedMediaDialog')
+    closeConversationSubview()
     $('messageSearch').value = ''
     await showMessages()
     let target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
@@ -2478,7 +2481,7 @@ $('clearMessageSearch').addEventListener('click', () => {
 })
 
 async function openGroup(group) {
-  if ($('conversationView').classList.contains('group-details-open')) closeGroupDetailsView()
+  closeConversationSubview()
   saveDraft()
   activeGroup = group
   showDraft(group.idStr)
@@ -2805,7 +2808,7 @@ function showGroupDetails(group) {
     }
     content.append(row)
   }
-  openGroupDetailsView()
+  openConversationSubview('groupDetailsView')
 }
 
 async function showMarmotAppGroupDetails(group) {
@@ -2877,7 +2880,7 @@ async function showMarmotAppGroupDetails(group) {
     }
     content.append(row)
   }
-  openGroupDetailsView()
+  openConversationSubview('groupDetailsView')
 }
 
 async function setMarmotAppMemberAdmin(group, member, isAdmin) {
@@ -3242,22 +3245,42 @@ $('folderAssignmentForm').addEventListener('submit', async event => {
   const folder = folders.find(item => item.id === folderId)
   message(folder ? `Chat moved to ${folder.name}.` : 'Chat removed from its folder.')
 })
-$('closeGroupDetails').addEventListener('click', closeGroupDetailsView)
-$('closeSharedMedia').addEventListener('click', () => closeModal('sharedMediaDialog'))
+$('closeGroupDetails').addEventListener('click', closeConversationSubview)
+$('closeSharedMedia').addEventListener('click', closeConversationSubview)
 $('loadMoreSharedMedia').addEventListener('click', () => void loadSharedMediaPage(false))
 $('sharedMediaFilters').addEventListener('click', event => {
   const tab = event.target.closest('[data-media-filter]')
-  if (!tab || !sharedMediaDialogState) return
-  sharedMediaDialogState.category = tab.dataset.mediaFilter
+  selectSharedMediaCategory(tab)
+})
+$('sharedMediaFilters').addEventListener('keydown', event => {
+  const tabs = [...$('sharedMediaFilters').querySelectorAll('[data-media-filter]')]
+  const current = tabs.indexOf(document.activeElement)
+  if (current < 0) return
+  let next = null
+  if (event.key === 'ArrowRight') next = (current + 1) % tabs.length
+  else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = tabs.length - 1
+  if (next == null) return
+  event.preventDefault()
+  tabs[next].focus()
+  tabs[next].click()
+})
+
+function selectSharedMediaCategory(tab) {
+  if (!tab || !sharedMediaViewState) return
+  sharedMediaViewState.category = tab.dataset.mediaFilter
   for (const candidate of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
-    candidate.setAttribute('aria-selected', String(candidate === tab))
+    const selected = candidate === tab
+    candidate.setAttribute('aria-selected', String(selected))
+    candidate.tabIndex = selected ? 0 : -1
   }
-  const cached = sharedMediaDialogState.pages.get(sharedMediaDialogState.category)
+  const cached = sharedMediaViewState.pages.get(sharedMediaViewState.category)
   if (cached) {
     renderSharedMediaItems(cached.items)
     $('loadMoreSharedMedia').classList.toggle('hidden', !cached.hasMore)
   } else void loadSharedMediaPage(true)
-})
+}
 $('cancelGroupSettings').addEventListener('click', () => closeModal('groupSettingsDialog'))
 $('clearGroupPhoto').addEventListener('click', async () => {
   const group = groups.find(item => item.idStr === $('groupSettingsForm').dataset.groupId)
@@ -3392,9 +3415,9 @@ document.addEventListener('keydown', event => {
     }
     return
   }
-  if (event.key === 'Escape' && $('conversationView').classList.contains('group-details-open')) {
+  if (event.key === 'Escape' && $('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
-    closeGroupDetailsView()
+    closeConversationSubview()
     return
   }
   if (event.key !== 'Escape') return
@@ -3849,8 +3872,8 @@ $('createGroupButton').addEventListener('click', async () => {
   finally { $('createGroupButton').disabled = false }
 })
 $('backConversation').addEventListener('click', () => {
-  if ($('conversationView').classList.contains('group-details-open')) {
-    closeGroupDetailsView()
+  if ($('conversationView').classList.contains('conversation-subview-open')) {
+    closeConversationSubview()
     return
   }
   leaveComposer()

@@ -414,7 +414,7 @@ textarea:focus {
   font-weight: 600;
 }
 
-#conversationView.group-details-open > :not(#groupDetailsView) {
+#conversationView.conversation-subview-open > :not(.conversation-subview) {
   display: none !important;
 }
 
@@ -445,6 +445,35 @@ textarea:focus {
 #groupDetailsContent {
   max-height: none;
   overflow: visible;
+}
+
+.shared-media-view {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: auto;
+  padding: 0 var(--wn-space-4) var(--wn-space-4);
+  background: var(--wn-background);
+}
+
+.shared-media-view .view-heading {
+  flex: 0 0 auto;
+  margin: 0 calc(-1 * var(--wn-space-4)) var(--wn-space-3);
+  padding-inline: var(--wn-space-2);
+  border-bottom: 1px solid var(--wn-outline-variant);
+  background: var(--wn-surface);
+}
+
+.shared-media-view .view-heading h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.shared-media-view .shared-media-list {
+  flex: 1;
+  max-height: none;
 }
 
 .composer-wrap {
@@ -694,12 +723,6 @@ textarea:focus {
   flex: 0 0 auto;
   font-size: 10px;
   white-space: nowrap;
-}
-
-.shared-media-card {
-  display: flex;
-  width: min(100%, 480px);
-  flex-direction: column;
 }
 
 .shared-media-list {
