@@ -46,8 +46,8 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
 
 - `hydrate()` / `hydrate_from_rows` now read back every store
   `mirror_put`/`mirror_delete` write to (see `MIRRORED_STORES`), except the
-  two deliberately-unmirrored sensitive ones. One real wrinkle from doing
-  that is now fixed, one is still open:
+  two deliberately-unmirrored sensitive ones. Two real wrinkles surfaced
+  doing that; both are now fixed:
   - **Ordering — fixed.** `messages` and `outbound_fanouts` are
     order-sensitive in their owning traits (arrival/staging order), but
     `get_all`'s `IDBCursor` returns rows in ascending *key* (id) order, not
@@ -58,14 +58,21 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
     can't move a row in this order) — and sorting by it on hydrate instead
     of trusting `IDBCursor`'s row order. See `message_sequences`'s doc
     comment for the full reasoning.
-  - **`Feature`/`CapabilityRequirement`'s `&'static str` fields.**
-    `Feature(&'static str)` and `CapabilityRequirement.description:
-    &'static str` can't be produced from an owned runtime byte buffer the
-    normal way — `serde`'s derived `Deserialize` for `&'static str`
-    requires `'de: 'static`, which `Vec<u8>` from IndexedDB never
-    satisfies. Worked around with `Box::leak`, justified by the set of
-    distinct feature names being small and bounded, not by it being a
-    great pattern.
+  - **`Feature`/`CapabilityRequirement`'s `&'static str` fields — bounded,
+    not eliminated.** `Feature(&'static str)` and
+    `CapabilityRequirement.description: &'static str` can't be produced
+    from an owned runtime byte buffer the normal way — `serde`'s derived
+    `Deserialize` for `&'static str` requires `'de: 'static`, which
+    `Vec<u8>` from IndexedDB never satisfies. `Box::leak` is still the only
+    way to mint one at runtime at all — that's unavoidable, not a choice —
+    but it used to happen on every single hydration call, growing without
+    bound across repeated hydrates of the same feature. `intern_static_str`
+    now dedups by content first: the same name reuses the same leaked
+    allocation forever, so the leak is bounded by the count of *distinct*
+    names this process has ever seen, not by how many times it has seen
+    them. Still a leak, now a properly bounded one with a test
+    (`hydrating_the_same_feature_twice_does_not_leak_a_second_allocation`)
+    proving the bound actually holds rather than just asserting it does.
 - `cgka_traits::types::Backend` (at this pinned commit) has exactly one
   variant, `Sqlite` — there is no way for `StorageProvider::backend()` to
   honestly report an in-memory/IndexedDB-backed provider. `backend()`

@@ -113,23 +113,14 @@ impl From<StoredRoster> for CommittedRoster {
 /// real struct would reject every byte buffer read back from IndexedDB, not
 /// just reject this one call site — there's no way to deserialize
 /// `CapabilityRequirement` directly from persisted bytes at all. This shadow
-/// holds an owned `String` instead, then `Box::leak`s it into a `&'static
-/// str` once, same reasoning as `Feature`'s reconstruction just below.
+/// holds an owned `String` instead; turning it into the real struct needs
+/// `WasmStubStorage::intern_static_str` (instance state), so unlike
+/// `StoredRoster` there is no plain `From` impl here.
 #[derive(Deserialize)]
 struct StoredCapabilityRequirement {
     requires: Capability,
     level: RequirementLevel,
     description: String,
-}
-
-impl From<StoredCapabilityRequirement> for CapabilityRequirement {
-    fn from(stored: StoredCapabilityRequirement) -> Self {
-        CapabilityRequirement {
-            requires: stored.requires,
-            level: stored.level,
-            description: Box::leak(stored.description.into_boxed_str()),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -200,6 +191,15 @@ pub struct WasmStubStorage {
     disband_tombstones: RwLock<HashMap<GroupId, DisbandTombstone>>,
     welcomes: RwLock<HashMap<MessageId, PendingWelcome>>,
     capability_requirements: RwLock<HashMap<Feature, CapabilityRequirement>>,
+    /// Backs `intern_static_str`: every distinct `&'static str` this
+    /// process has ever minted from persisted bytes for `Feature` or
+    /// `CapabilityRequirement::description`, keyed by its own content. The
+    /// leak these two types force (see their doc comments) is bounded by
+    /// this process's count of *distinct* names it has ever seen, not by
+    /// how many times it has seen them — hydrating the same name twice, or
+    /// `register_feature`/the hydration path seeing it again, reuses the
+    /// one already-leaked allocation instead of leaking a fresh one.
+    feature_name_pool: RwLock<HashSet<&'static str>>,
     convergence_policies: RwLock<HashMap<GroupId, Vec<u8>>>,
     convergence_passes: RwLock<HashMap<GroupId, DurableConvergencePass>>,
     deferred_peel_generations: RwLock<HashMap<GroupId, DeferredPeelGeneration>>,
@@ -233,6 +233,31 @@ impl WasmStubStorage {
         *sequences
             .entry(id.clone())
             .or_insert_with(|| self.next_mirror_sequence.fetch_add(1, Ordering::SeqCst))
+    }
+
+    /// `value`, as a `&'static str` — minted once per distinct content via
+    /// `feature_name_pool`, reused on every later call with equal content.
+    /// `Feature(&'static str)` and `CapabilityRequirement::description:
+    /// &'static str` both demand one from bytes with no `'static` lifetime
+    /// of their own (see `StoredCapabilityRequirement`'s doc for why), and
+    /// `Box::leak` is the only way to produce one at runtime at all — this
+    /// interns by content specifically so that leak happens at most once
+    /// per distinct string, not once per call, every hydrate, or every
+    /// duplicate name. Read-locked first so the common case (an already-
+    /// interned name) never takes the write lock.
+    fn intern_static_str(&self, value: &str) -> &'static str {
+        if let Some(existing) = self.feature_name_pool.read().unwrap().get(value) {
+            return *existing;
+        }
+        let mut pool = self.feature_name_pool.write().unwrap();
+        // Re-check under the write lock: another thread may have interned
+        // this exact content between our read above and taking this lock.
+        if let Some(existing) = pool.get(value) {
+            return *existing;
+        }
+        let leaked: &'static str = Box::leak(value.to_owned().into_boxed_str());
+        pool.insert(leaked);
+        leaked
     }
 
     fn group_snapshot(&self, group_id: &GroupId) -> GroupSnapshot {
@@ -1461,19 +1486,21 @@ impl WasmStubStorage {
         // ad hoc, per consumer crate, all over the MDK codebase — e.g.
         // `Feature("self-remove")`, `Feature("marmot.feature....")`), so
         // there is no way to hand back an existing `&'static str` for an
-        // arbitrary persisted name. `Box::leak` mints one at runtime
-        // instead: safe here because the set of distinct feature names a
-        // running session ever registers is small and bounded (it's a
-        // fixed, known set the app code defines), so leaking each unique
-        // name once is a deliberate, bounded tradeoff — not a growing leak.
+        // arbitrary persisted name — `intern_static_str` mints one, at most
+        // once per distinct name, not once per call (see its doc).
         // `CapabilityRequirement` itself can't be deserialized directly from
-        // owned bytes either — see `StoredCapabilityRequirement`'s doc.
+        // owned bytes either — see `StoredCapabilityRequirement`'s doc; its
+        // `description` goes through the same interning for the same reason.
         let mut capabilities = self.capability_requirements.write().unwrap();
         for (key, bytes) in take("capability_requirements") {
             let stored: StoredCapabilityRequirement = serde_json::from_slice(&bytes)?;
-            let requirement: CapabilityRequirement = stored.into();
-            let name: String = String::from_utf8_lossy(&key).into_owned();
-            let feature = Feature(Box::leak(name.into_boxed_str()));
+            let requirement = CapabilityRequirement {
+                requires: stored.requires,
+                level: stored.level,
+                description: self.intern_static_str(&stored.description),
+            };
+            let name = String::from_utf8_lossy(&key);
+            let feature = Feature(self.intern_static_str(&name));
             capabilities.insert(feature, requirement);
         }
         drop(capabilities);
@@ -2053,5 +2080,68 @@ mod tests {
         let fanout_sequence = storage.mirror_sequence_for(&storage.fanout_sequences, &fanout_id);
         assert_ne!(fanout_sequence, first_call);
         assert_ne!(fanout_sequence, other_sequence);
+    }
+
+    #[test]
+    fn intern_static_str_reuses_the_same_allocation_for_equal_content() {
+        let storage = WasmStubStorage::default();
+        let first = storage.intern_static_str("marmot.feature.example.v1");
+        let second = storage.intern_static_str("marmot.feature.example.v1");
+        // Pointer equality, not just `==`: the whole point of interning by
+        // content is that equal content gets back the *same* leaked
+        // allocation rather than a fresh one, which is what actually bounds
+        // the leak to "one per distinct name ever seen".
+        assert_eq!(first.as_ptr(), second.as_ptr());
+
+        let different = storage.intern_static_str("marmot.feature.other.v1");
+        assert_ne!(first.as_ptr(), different.as_ptr());
+    }
+
+    #[test]
+    fn hydrating_the_same_feature_twice_does_not_leak_a_second_allocation() {
+        use cgka_traits::capabilities::{Capability, RequirementLevel};
+        let requirement = CapabilityRequirement {
+            requires: Capability::Proposal(1),
+            level: RequirementLevel::Required,
+            description: "test",
+        };
+        let rows = || {
+            let mut rows_by_store = HashMap::new();
+            rows_by_store.insert(
+                "capability_requirements",
+                vec![(
+                    b"repeated-feature".to_vec(),
+                    serde_json::to_vec(&requirement).unwrap(),
+                )],
+            );
+            rows_by_store
+        };
+
+        let storage = WasmStubStorage::default();
+        storage.hydrate_from_rows(rows()).unwrap();
+        let first = storage
+            .feature_requirement(&Feature("repeated-feature"))
+            .unwrap()
+            .unwrap();
+
+        // Hydrating again (e.g. a second `hydrate()` call in one session)
+        // must reuse the already-interned `&'static str` for this feature
+        // name, not mint and leak a second one for the same content.
+        storage.hydrate_from_rows(rows()).unwrap();
+        let second = storage
+            .feature_requirement(&Feature("repeated-feature"))
+            .unwrap()
+            .unwrap();
+
+        // Two distinct strings go through the pool here (the feature name
+        // "repeated-feature" and the description "test"), so the pool
+        // holds two entries — the assertion is that hydrating twice does
+        // NOT grow it to four, not that it's a singleton.
+        assert_eq!(
+            storage.feature_name_pool.read().unwrap().len(),
+            2,
+            "hydrating the same content twice must not grow the intern pool"
+        );
+        assert_eq!(first.description.as_ptr(), second.description.as_ptr());
     }
 }
