@@ -691,6 +691,18 @@ adding `wss://relay.us.whitenoise.chat` as a read/write relay. The change was
 not saved because it persists to the account and can affect other Nostr apps.
 No Marmot identity has been read from the Android client yet.
 
+**Emulator onboarding update (2026-12-01):** on the disposable test account,
+White Noise's suggested `wss://relay.us.whitenoise.chat` read/write and inbox
+relay changes were saved to complete account setup. The final device-use check
+timed out, and onboarding continued with no history import. White Noise now
+shows an empty chat list. Its displayed npub
+(`npub1lujavptqgnww5snzrpgwj39uuwg807mwev7gf9mv45hsf4n8527segt3qk`) matches
+the public key derived from `/tmp/ncc-refactor-test-nsec`, which is also the
+`NCC_IDENTITY_NSEC` loaded in the clean NCC dev profile. This verifies Nostr
+identity parity only. The clean profile's automation endpoint still returns
+HTTP 401 with zero registered Agent Control agents, so the companion's
+MarmotApp account overview and device roster have not yet been compared.
+
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
 case and the cross-device identity gate passes: start replacing `marmot-ts`
