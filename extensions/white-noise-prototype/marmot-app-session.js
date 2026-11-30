@@ -31,6 +31,15 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
     return decodeBase64(downloaded.plaintext_base64)
   }
   return Object.freeze({
+    groupDetails(group) {
+      if (!group?.marmotApp) throw new Error('Group details require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.groupDetails(session.accountRef, group.idStr)
+    },
+    chatAction(groupId, action, value, lastMessageId) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.chatAction(session.accountRef, groupId, action, value, lastMessageId)
+    },
     timelinePage(group, page) {
       if (!group?.marmotApp) return null
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

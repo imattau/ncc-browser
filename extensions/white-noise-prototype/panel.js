@@ -971,7 +971,7 @@ $('acceptInviteReview').addEventListener('click', async () => {
   try {
     if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
     if (review.kind === 'marmot-app') {
-      await ncc.marmot.chatAction(marmotAccountRef, review.item.row.group_id_hex, 'accept_invite')
+      await review.connection.operations.chatAction(review.item.row.group_id_hex, 'accept_invite')
       await refreshGroups()
       await refreshInvites()
       message('Joined the encrypted group.')
@@ -994,7 +994,7 @@ $('declineInviteReview').addEventListener('click', async () => {
   try {
     if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
     if (review.kind === 'marmot-app') {
-      await ncc.marmot.chatAction(marmotAccountRef, review.item.row.group_id_hex, 'decline_invite')
+      await review.connection.operations.chatAction(review.item.row.group_id_hex, 'decline_invite')
       await refreshGroups()
       await refreshInvites()
       message('Invitation dismissed.')
@@ -2616,7 +2616,7 @@ async function openGroup(group) {
   if (!isMarmotAppGroup(group)) await setChatUiState(group.idStr, { unread: false })
   else if (group.memberCountStable !== true && group.conversationKind !== 'Direct') {
     const selectedGroup = group
-    void ncc.marmot.groupDetails(marmotAccountRef, group.idStr).then(details => {
+    void connection.operations.groupDetails(group).then(details => {
       if (activeGroup !== selectedGroup || !Number.isSafeInteger(details.member_count)) return
       selectedGroup.memberCount = details.member_count
       selectedGroup.memberCountStable = true
@@ -2641,7 +2641,7 @@ async function openGroup(group) {
 
 async function markMarmotChatRead(group) {
   const row = (marmotDeviceState?.chats || []).find(chat => chat.row?.group_id_hex?.toLowerCase() === group.idStr.toLowerCase())?.row
-  await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'mark_read', false, row?.last_message?.message_id_hex)
+  await connection.operations.chatAction(group.idStr, 'mark_read', false, row?.last_message?.message_id_hex)
 }
 
 async function manageGroup(group, action) {
@@ -2676,14 +2676,14 @@ async function manageGroup(group, action) {
         message('Chat order updated.')
         return
       } else if (action === 'pin' || action === 'mute' || action === 'archive') {
-        await ncc.marmot.chatAction(marmotAccountRef, group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
+        await connection.operations.chatAction(group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
       } else if (action === 'unread') {
         const shouldMarkUnread = !group.unread
-        if (shouldMarkUnread) await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'mark_unread', true)
+        if (shouldMarkUnread) await connection.operations.chatAction(group.idStr, 'mark_unread', true)
         else await markMarmotChatRead(group)
       } else if (action === 'leave') {
         if (!confirm(`Leave “${group.name}”? MarmotApp will submit the request to the group. If you are an admin, the request may be blocked when you are the last active admin.`)) return
-        const result = await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'leave')
+        const result = await connection.operations.chatAction(group.idStr, 'leave')
         if (activeGroup?.idStr === group.idStr) {
           activeGroup = null
           $('conversationView').classList.add('hidden')
@@ -2700,7 +2700,7 @@ async function manageGroup(group, action) {
         return
       } else if (action === 'delete') {
         if (!confirm(`Delete local chat data for “${group.name}”? This removes this device’s chat history but keeps the account’s MLS membership.`)) return
-        const result = await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'delete_local')
+        const result = await connection.operations.chatAction(group.idStr, 'delete_local')
         if (activeGroup?.idStr === group.idStr) {
           activeGroup = null
           $('conversationView').classList.add('hidden')
@@ -2838,7 +2838,7 @@ function updateGroupMenu(group) {
   if (rename) {
     rename.classList.toggle('hidden', isMarmotAppGroup(group))
     if (isMarmotAppGroup(group)) {
-      void ncc.marmot.groupDetails(marmotAccountRef, group.idStr).then(details => {
+      void connection.operations.groupDetails(group).then(details => {
         if (activeGroup === group && !$('groupMenu').classList.contains('hidden')) {
           rename.classList.toggle('hidden', !details.self_is_admin)
         }
@@ -2939,7 +2939,7 @@ function showGroupDetails(group) {
 }
 
 async function showMarmotAppGroupDetails(group) {
-  const details = await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+  const details = await connection.operations.groupDetails(group)
   if (!isMarmotAppGroup(group)) return
   const content = $('groupDetailsContent')
   content.replaceChildren()
@@ -3081,7 +3081,7 @@ function openGroupSettings(group) {
 }
 
 async function openMarmotAppGroupSettings(group) {
-  const details = await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+  const details = await connection.operations.groupDetails(group)
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
   $('groupSettingsForm').dataset.backend = 'marmot-app'
   document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
@@ -3131,7 +3131,7 @@ async function loadGroupPhoto(group, image) {
 async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
   if (!marmotAccountRef || !image) return false
   try {
-    const details = knownDetails || await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+    const details = knownDetails || await connection.operations.groupDetails(group)
     if (!details.image_present) {
       invalidateMarmotGroupPhoto(group.idStr)
       return false
@@ -4052,7 +4052,7 @@ $('plusButton').addEventListener('click', async () => {
   const session = connection
   const group = activeGroup
   try {
-    const details = await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+    const details = await connection.operations.groupDetails(activeGroup)
     if (connection !== session || activeGroup !== group || menu.classList.contains('hidden')) return
     if (details.media_enabled) mediaActions.forEach(button => button.classList.remove('hidden'))
     else mediaHint.classList.remove('hidden')

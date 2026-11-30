@@ -145,3 +145,24 @@ test('timeline and attachment reads preserve the compatibility client contract',
   assert.equal(await operations.downloadAttachments(group, rumor, outcomes), expected)
   assert.deepEqual(received, [client, group.id, rumor, mediaTransport])
 })
+
+test('MarmotApp group details and chat actions bind to the active account', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const group = { marmotApp: true, idStr: 'group-hex' }
+  const details = { member_count: 2 }
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async (...args) => { calls.push(['details', ...args]); return details },
+      chatAction: async (...args) => { calls.push(['action', ...args]); return { deleted: true } }
+    },
+    compatibility: {}
+  })
+
+  assert.equal(await operations.groupDetails(group), details)
+  assert.deepEqual(await operations.chatAction(group.idStr, 'mark_read', false, 'message-id'), { deleted: true })
+  assert.deepEqual(calls, [
+    ['details', 'account-ref', 'group-hex'],
+    ['action', 'account-ref', 'group-hex', 'mark_read', false, 'message-id']
+  ])
+})

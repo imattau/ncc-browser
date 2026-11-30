@@ -927,6 +927,16 @@ bounded renderer log showed only prior slow-refresh warnings and no new errors.
 Poll creation/voting, other media types, and relay recovery still need live
 flows.
 
+Group details and chat actions now use the same connection operation facade.
+Rust group-detail requests and actions (including chat options, read markers,
+and invitation decisions) are bound to the active MarmotApp account, while the
+compatibility path retains its existing call contract. Focused tests cover
+account binding for details and actions. The live paired NCC Browser dev build
+showed the populated Rust-backed group's details, members, admin role, linked
+device count, relays, retention, and media policy; the renderer log was empty.
+This verifies the detail read and UI projection. Chat mutations and invitation
+decisions still need live flows.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
