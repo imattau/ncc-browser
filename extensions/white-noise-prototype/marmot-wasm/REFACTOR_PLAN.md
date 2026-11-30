@@ -399,26 +399,33 @@ opened in a clean NCC Browser development profile at the 380 px sidebar width.
 Using a disposable local identity, the account-bound WASM bootstrap connected
 and the panel reported an active relay session. This confirmed that the host
 preserves the manifest's `'wasm-unsafe-eval'` declaration and that JS-to-WASM
-integer conversion works in the current package. The profile has no groups, so
-reload/hydration and single-group invite, message, group-administration, and
-media flows remain unverified. The live run exposed a `Map`/array mismatch in
+integer conversion works in the current package. Reloading the test extension
+also reconnected from the persisted account state and hydrated the empty local
+store. The profile has no groups, so group/message hydration and single-group
+invite, message, group-administration, and media flows remain unverified. The
+live run exposed a `Map`/array mismatch in
 WASM invitation enumeration; that is fixed, and the latest package now
 connects, refreshes the empty invitation store, and reports no renderer errors.
 Live diagnostics still show intermittent relay connection failures, malformed
 kind-445 events, and relay rate limits; the adapter ignores only the engine's
 `malformed Nostr event:` errors and propagates unrelated failures.
 
+**Required cross-device identity gate:** install the same controlled test
+account in a White Noise Android emulator and NCC Browser. Verify that both
+clients report the same Nostr public key and the same Marmot identity. Run this
+before Phase 7 cutover; the current disposable browser profile is not enough
+to satisfy it.
+
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
-case: start replacing `marmot-ts` imports in `marmot-entry.js` one group
+case and the cross-device identity gate passes: start replacing `marmot-ts`
+imports in `marmot-entry.js` one group
 (from the table in §1) at a time, behind a flag if the companion's packaging
 allows it, with the two implementations runnable side by side for a
-transition window rather than a single flag-day swap. Multi-device/account-
-devices support (the bug that originally motivated looking at this at all)
-should be treated as **out of scope for the cutover itself** — it's still
-draft upstream (`device-pairing.md`, `device-group.md`) regardless of which
-engine layer this extension binds, and chasing it here would conflate two
-different, independently risky pieces of work.
+transition window rather than a single flag-day swap. Identity parity is a
+required cutover gate. Linked-device group synchronization remains separate
+upstream work (`device-pairing.md`, `device-group.md`) and is not claimed by
+passing the identity check.
 
 ### Phase 8 — Port the mobile UI into the extension sidebar
 Replace the prototype panel's independently built interaction layer with the
@@ -536,11 +543,13 @@ with the OS-backed SQLCipher boundary on mobile.
   compile/link smoke test, not a substitute for real-browser testing.
 - **Real browser (`wasm-bindgen-test`):** account mirror encryption and
   hydration now pass in headless Chrome with a real IndexedDB implementation.
-- **NCC Browser dev-build integration:** still required. The app compiled with
-  the updated `.nccx` package, but Electron exited before presenting a window
-  in this headless environment, and the NCC Browser automation endpoint was
-  unavailable. Load the package in a visible dev build and verify account
-  connect, reload/hydration, and sidebar flows.
+- **NCC Browser dev-build integration:** the packaged extension loads in a
+  visible dev build at 380 px and connects a disposable local identity. The
+  account-backed empty-invitation flow has been rechecked after extension
+  reload. Continue with persisted-state hydration and group-backed invite,
+  message, administration, and media flows. Before cutover, run the Android
+  emulator + NCC Browser identity-parity gate above with the same controlled
+  test account.
 
 ---
 
@@ -585,7 +594,7 @@ bundle" is not going to get there; Phase 5 is not optional polish.
   CSP relaxation at all, and does the review process for that browser's
   extension store treat a 6-7MB wasm binary differently from the current
   all-JS bundle? (Phase 5 — worth checking before architecting around it.)
-- Multi-device/account-devices: tracked as explicitly out of scope for this
-  refactor's cutover (§2, Phase 7), but worth a standing decision that it
-  stays out of scope rather than silently expanding this plan's surface
-  later.
+- Cross-device identity parity: required verification for Phase 6 using the
+  same controlled account in Android and NCC Browser. Full linked-device group
+  synchronization/account-device management remains separate upstream work;
+  identity parity does not claim that capability.
