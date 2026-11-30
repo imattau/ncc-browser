@@ -201,18 +201,24 @@ function showSettings() {
 }
 function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
 
-function openSettingsSubview(id) {
+function openSettingsSubview(id, returnFocusId) {
   for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
   $(id).classList.remove('hidden')
+  $(id).dataset.returnFocusId = returnFocusId
   settingsView.classList.add('settings-subview-open')
   $(id).focus()
 }
 
 function closeSettingsSubview() {
   if (!settingsView.classList.contains('settings-subview-open')) return
-  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
+  const activePage = document.querySelector('#settingsView > .settings-subview:not(.hidden)')
+  const returnFocusId = activePage?.dataset.returnFocusId
+  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) {
+    page.classList.add('hidden')
+    delete page.dataset.returnFocusId
+  }
   settingsView.classList.remove('settings-subview-open')
-  $('manageMutedChats').focus()
+  $(returnFocusId || 'manageMutedChats').focus()
 }
 
 function openConversationSubview(id) {
@@ -3232,9 +3238,11 @@ $('confirmRestoreChats').addEventListener('click', () => {
 $('settingsButton').addEventListener('click', showSettings)
 $('manageMutedChats').addEventListener('click', () => {
   renderMutedChats()
-  openSettingsSubview('mutedChatsView')
+  openSettingsSubview('mutedChatsView', 'manageMutedChats')
 })
 $('closeMutedChats').addEventListener('click', closeSettingsSubview)
+$('manageDevicesButton').addEventListener('click', () => openSettingsSubview('linkedDevicesView', 'manageDevicesButton'))
+$('closeLinkedDevices').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
   if (activeGroup) updateGroupMenu(activeGroup)

@@ -793,6 +793,12 @@ local to the current installation. It opens as an in-panel Settings subpage
 with Back and Escape navigation and returns focus to the Manage muted chats
 control, matching the mobile destination pattern.
 
+Linked-device and chat-history controls now open a dedicated Settings page
+instead of expanding inline inside the Account card. The Rust MarmotApp link
+snapshot, pairing-code confirmations, link preferences, and device-management
+actions remain on the same sidecar path; Back and Escape return focus to the
+Linked devices entry point.
+
 The desktop MarmotApp sidebar now has a Shared media destination with Photos, Videos,
 Audio, Files, and Links tabs. The desktop host asks the native Rust timeline
 for each attachment category with a stable cursor, and continues loading pages
