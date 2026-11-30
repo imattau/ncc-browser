@@ -737,6 +737,13 @@ keeps the onboarding and linked-device cards in sync with the sidecar mutation
 instead of relying on the next periodic refresh. The live paired-device flow
 still requires verification in the NCC dev browser and Android emulator.
 
+The conversation view now offers a floating “Latest messages” action whenever
+the reader is away from the newest timeline entries. It preserves the mobile
+chat affordance without taking height from the sidebar's scrollable timeline,
+and stays hidden while searching. Media load events refresh its visibility as
+message row heights change. Populated NCC Browser verification remains part of
+the outstanding live-flow gate.
+
 The first browser account connection now runs MarmotApp's pinned onboarding
 checks immediately, until completion or a Rust-reported user decision. When a
 check pauses with available actions, Settings names the step that needs

@@ -602,6 +602,14 @@ function escapeHtml(value) {
 // Many things ask for a refresh at once, such as each message while catching up.
 const refreshGroups = window.MarmotCompanion.coalesce(() => timed('chat list', loadGroups), 150)
 const showMessages = window.MarmotCompanion.coalesce(() => activeGroup ? timed('messages', () => renderMessages(activeGroup)) : undefined, 120)
+
+function updateLatestMessagesButton() {
+  const button = $('latestMessagesButton')
+  if (!button) return
+  const list = $('messageList')
+  const isAwayFromLatest = list.scrollHeight - list.scrollTop - list.clientHeight >= 80
+  button.classList.toggle('hidden', !activeGroup || !isAwayFromLatest || Boolean($('messageSearch').value.trim()))
+}
 const refreshInvites = window.MarmotCompanion.coalesce(() => timed('invitations', loadInvites), 150)
 
 async function timed(label, task) {
@@ -1397,6 +1405,7 @@ async function renderMessages(group) {
   }
   messageRows.sync(items)
   if (followLatest) list.scrollTop = list.scrollHeight
+  updateLatestMessagesButton()
 }
 
 async function loadOlderMarmotTimeline(group) {
@@ -1962,7 +1971,16 @@ $('messageList').addEventListener('scroll', () => {
   const list = $('messageList')
   followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 80
   if (list.scrollTop < 60 && activeGroup && isMarmotAppGroup(activeGroup)) void loadOlderMarmotTimeline(activeGroup)
+  updateLatestMessagesButton()
 }, { passive: true })
+$('latestMessagesButton').addEventListener('click', () => {
+  followLatest = true
+  $('messageList').scrollTop = $('messageList').scrollHeight
+  updateLatestMessagesButton()
+})
+for (const loaded of ['load', 'loadedmetadata']) {
+  $('messageList').addEventListener(loaded, updateLatestMessagesButton, true)
+}
 // Images and videos grow the list after it is drawn.
 for (const loaded of ['load', 'loadedmetadata']) {
   $('messageList').addEventListener(loaded, () => {
@@ -1972,6 +1990,7 @@ for (const loaded of ['load', 'loadedmetadata']) {
 
 $('messageSearch').addEventListener('input', debounce(() => {
   if (activeGroup) void showMessages()
+  else updateLatestMessagesButton()
 }))
 $('openMessageSearch').addEventListener('click', () => {
   const search = $('chatSearch')

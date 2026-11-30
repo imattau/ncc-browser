@@ -120,6 +120,12 @@ textarea:focus {
   padding-inline: var(--wn-space-4);
 }
 
+#conversationView > .view-heading {
+  position: relative;
+  z-index: 1;
+  background: var(--wn-surface);
+}
+
 .section-heading {
   color: var(--wn-on-surface-variant);
   font-size: 12px;
@@ -358,6 +364,24 @@ textarea:focus {
   border: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.latest-messages-button {
+  position: absolute;
+  z-index: 2;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 36px;
+  margin: 0;
+  padding: 7px var(--wn-space-4);
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-full);
+  background: var(--wn-surface);
+  color: var(--wn-on-surface);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
 }
 
 .message-day-separator .message-part {
