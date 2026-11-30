@@ -17,9 +17,11 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createInboxRelayListEvent, createKeyPackageEvent, deserializeApplicationData, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encodeGroupProfileV1, encodeMessageRetentionV1, encodeNostrRoutingV1, encryptedMediaBlossomDefaultV2, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, canonicalizeMimeType, createInboxRelayListEvent, createKeyPackageEvent, decodeEncryptedMediaPolicyV2, decryptMediaFile, deriveMediaFileKey, deserializeApplicationData, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encodeGroupProfileV1, encodeMediaImetaTag, encodeMessageRetentionV1, encodeNostrRoutingV1, encryptedMediaBlossomDefaultV2, encryptMediaFile, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
 
 // The library reads and decodes every stored message on each query, and the panel
 // queries every chat on each refresh. Serve those from memory.
@@ -735,7 +737,7 @@ function wasmIdHex(value) {
   return [...value].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function createWasmGroupHistory(store) {
+function createWasmGroupHistory(store, mediaSources) {
   const listeners = new Map()
   let cache = createHistoryCache(store, restoreStoredValue)
   const emit = (name, value) => { for (const listener of listeners.get(name) || []) listener(value) }
@@ -768,11 +770,13 @@ function createWasmGroupHistory(store) {
     async removeMessage(rumorId) {
       if (!/^[a-f0-9]{64}$/.test(rumorId)) throw new Error('Invalid rumor ID for history removal.')
       await store.removeItem(rumorId)
+      await mediaSources?.removeItem(rumorId)
       cache.forget(rumorId)
       emit('removed', rumorId)
     },
     async purgeMessages() {
       await store.clear()
+      await mediaSources?.clear()
       cache = createHistoryCache(store, restoreStoredValue)
       emit('cleared')
     },
@@ -788,7 +792,7 @@ function createWasmGroupHistory(store) {
   }
 }
 
-function createWasmGroupHandle(record, history) {
+function createWasmGroupHandle(record, history, mediaSources) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
   const listeners = new Map()
@@ -805,10 +809,12 @@ function createWasmGroupHandle(record, history) {
         adminPubkeys: record.admin_pubkeys || [], relays: record.relays || [],
         nostrGroupId: record.nostr_group_id?.length === 32 ? Uint8Array.from(record.nostr_group_id) : null,
         messageRetention: BigInt(record.message_retention || 0),
-        requiredComponents: record.required_components || []
+        requiredComponents: record.required_components || [],
+        encryptedMedia: record.encrypted_media_policy_data ? decodeEncryptedMediaPolicyV2(Uint8Array.from(record.encrypted_media_policy_data)) : null
       }
     },
     history,
+    mediaSources,
     on(name, listener) {
       const entries = listeners.get(name) || new Set()
       entries.add(listener)
@@ -893,15 +899,18 @@ const api = {
     try { engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey, accountStorageKey) }
     finally { accountStorageKey.fill(0) }
     const signer = bindSignerToAccount(provider, pubkey)
+    const blossomReady = resolveBlossomServers(pubkey, relays)
+    const mediaTransport = createBlossomMediaTransport({ signer, fetch: blossomMediaFetch })
     const accountPrefix = `account:${pubkey}:`
     const histories = new Map()
     const keyPackageStore = new ExtensionStore(`${accountPrefix}keypackages`, durableStorage)
     const pendingWelcomeStore = new ExtensionStore(`${accountPrefix}wasm-invites`, durableStorage)
     const groupHandles = new Map()
+    const mediaSourcesFor = groupId => new ExtensionStore(`${accountPrefix}media-sources:${wasmIdHex(groupId)}`, durableStorage)
     const historyFor = groupId => {
       const id = Uint8Array.from(groupId)
       const key = wasmIdHex(id)
-      if (!histories.has(key)) histories.set(key, createWasmGroupHistory(new ExtensionStore(`${accountPrefix}history:${key}`, durableStorage)))
+      if (!histories.has(key)) histories.set(key, createWasmGroupHistory(new ExtensionStore(`${accountPrefix}history:${key}`, durableStorage), mediaSourcesFor(id)))
       return histories.get(key)
     }
     const loadWasmGroups = async () => {
@@ -910,7 +919,7 @@ const api = {
         const idStr = wasmIdHex(record.id)
         let group = groupHandles.get(idStr)
         if (!group) {
-          group = createWasmGroupHandle(record, historyFor(record.id))
+          group = createWasmGroupHandle(record, historyFor(record.id), mediaSourcesFor(record.id))
           groupHandles.set(idStr, group)
         } else {
           group.snapshot.epoch = BigInt(record.epoch)
@@ -922,8 +931,7 @@ const api = {
           group.snapshot.groupData.nostrGroupId = record.nostr_group_id?.length === 32 ? Uint8Array.from(record.nostr_group_id) : null
           group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
           group.snapshot.groupData.requiredComponents = record.required_components || []
-          group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
-          group.snapshot.groupData.requiredComponents = record.required_components || []
+          group.snapshot.groupData.encryptedMedia = record.encrypted_media_policy_data ? decodeEncryptedMediaPolicyV2(Uint8Array.from(record.encrypted_media_policy_data)) : null
           group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active'
         }
         return group
@@ -949,7 +957,9 @@ const api = {
           const created = JSON.parse(json)
           const delivery = await publishWasmSendResult(engine, targetRelays, JSON.stringify(created.send_result), signer)
           return { groupId: created.group_id, delivery }
-        }
+        },
+        currentMediaSecret: async groupId => Uint8Array.from(await engine.current_encrypted_media_secret(wasmIdHex(groupId))),
+        retainedMediaSecret: async (groupId, epoch) => Uint8Array.from(await engine.retained_encrypted_media_secret(wasmIdHex(groupId), Number(epoch)))
       },
       groups: {
         loadAll: loadWasmGroups,
@@ -973,6 +983,18 @@ const api = {
                 const event = item?.MessageReceived
                 if (!event) continue
                 const rumor = deserializeApplicationData(Uint8Array.from(event.payload))
+                if (getMediaAttachments(rumor.tags || []).length) {
+                  let secret = event.encrypted_media_secret ? Uint8Array.from(event.encrypted_media_secret) : null
+                  if (!secret || secret.length !== 32) {
+                    secret?.fill(0)
+                    try { secret = await engine.retained_encrypted_media_secret(wasmIdHex(event.group_id), Number(event.epoch)) }
+                    catch { secret = null }
+                  }
+                  if (secret?.length === 32) {
+                    await mediaSourcesFor(event.group_id).setItem(rumor.id, { epoch: String(event.epoch), secret: [...secret] })
+                  }
+                  secret?.fill(0)
+                }
                 await historyFor(event.group_id).saveRumor(rumor)
               }
             }
@@ -992,6 +1014,9 @@ const api = {
       engine,
       pubkey,
       relays,
+      blossomServers: DEFAULT_BLOSSOM_SERVERS,
+      blossomReady,
+      mediaTransport,
       backend: 'marmot-wasm',
       live: { unsubscribe() {} },
       publishResult: (targetRelays, result) => publishWasmSendResult(engine, targetRelays, result, signer),
@@ -1529,6 +1554,63 @@ const api = {
     return rumor
   },
   async sendMedia(client, groupId, files, caption, transport, replyTo = null, onPrepared = () => {}) {
+    if (client.backend === 'marmot-wasm') {
+      const group = await client.groups.get(groupId)
+      const policy = group.snapshot.groupData.encryptedMedia
+      if (!policy) throw new Error('Encrypted media is not enabled for this group.')
+      const sourceEpoch = group.snapshot.epoch
+      const secret = await client.wasm.currentMediaSecret(group.snapshot.id)
+      if (secret.length !== 32) throw new Error('The group media exporter is unavailable.')
+      const signal = new AbortController().signal
+      const tags = replyTo?.id && replyTo?.pubkey ? [['q', replyTo.id, '', replyTo.pubkey]] : []
+      try {
+        if (!files.length) throw new Error('Choose at least one attachment.')
+        const endpoints = policy.defaultBlobEndpoints.filter(endpoint =>
+          endpoint.locatorKind === 'blossom-v1' && policy.allowedLocatorKinds.includes(endpoint.locatorKind))
+        if (!endpoints.length) throw new Error('This group has no permitted Blossom upload endpoint.')
+        for (const { blob, metadata } of files) {
+          signal.throwIfAborted()
+          if (blob.size + 16 > MEDIA_MAX_BYTES) throw new Error('Media upload exceeds the 25 MB limit.')
+          const plaintext = new Uint8Array(await blob.arrayBuffer())
+          const fields = {
+            plaintextSha256: bytesToHex(sha256(plaintext)),
+            mediaType: canonicalizeMimeType(metadata.type || blob.type || 'application/octet-stream'),
+            filename: metadata.filename
+          }
+          const fileKey = deriveMediaFileKey(secret, fields)
+          let prepared
+          try { prepared = encryptMediaFile(plaintext, fileKey, fields) }
+          finally { fileKey.fill(0); plaintext.fill(0) }
+          const uploads = await Promise.allSettled(endpoints.map(async endpoint => {
+            const value = await transport.upload({
+              baseUrl: endpoint.baseUrl,
+              data: prepared.encrypted,
+              ciphertextSha256: prepared.attachment.ciphertextSha256,
+              signal,
+              maxBytes: MEDIA_MAX_BYTES
+            })
+            return { kind: endpoint.locatorKind, value }
+          }))
+          const locators = uploads.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+          if (!locators.length) {
+            const failure = uploads.find(result => result.status === 'rejected')
+            throw failure?.reason || new Error('No permitted media endpoint accepted the encrypted file.')
+          }
+          tags.push(encodeMediaImetaTag({ ...prepared.attachment, locators }))
+          prepared.encrypted.fill(0)
+        }
+        const latest = await client.groups.get(group.snapshot.id)
+        if (latest.snapshot.epoch !== sourceEpoch) throw new Error('The group changed while the attachment was uploading. Retry the send.')
+        if (JSON.stringify(latest.snapshot.groupData.encryptedMedia) !== JSON.stringify(policy)) throw new Error('The group media policy changed while the attachment was uploading. Retry the send.')
+        if (await client.signer.getPublicKey() !== client.pubkey) throw new Error('The active account changed while the attachment was uploading.')
+        const rumor = createWasmRumor(client.pubkey, 9, caption, tags)
+        onPrepared(rumor.id)
+        await group.mediaSources.setItem(rumor.id, { epoch: String(sourceEpoch), secret: [...secret] })
+        try { await sendWasmRumor(client, client.relays, group.snapshot.id, rumor) }
+        catch (error) { await group.mediaSources.removeItem(rumor.id); throw error }
+        return rumor
+      } finally { secret.fill(0) }
+    }
     const group = await client.groups.get(groupId)
     const tags = replyTo?.id && replyTo?.pubkey ? [['q', replyTo.id, '', replyTo.pubkey]] : []
     const prepared = await prepareMediaMessage(group, files, { transport, maxBytes: MEDIA_MAX_BYTES, caption, tags })
@@ -1538,6 +1620,46 @@ const api = {
     return prepared.rumor
   },
   async downloadMedia(client, groupId, rumor, transport) {
+    if (client.backend === 'marmot-wasm') {
+      const group = await client.groups.get(groupId)
+      const attachments = getMediaAttachments(rumor.tags || [])
+      if (!attachments.length) return []
+      const policy = group.snapshot.groupData.encryptedMedia
+      const source = await group.mediaSources.getItem(rumor.id)
+      if (!source || !Array.isArray(source.secret) || source.secret.length !== 32) {
+        throw new Error('The authenticated media source epoch is unavailable on this device.')
+      }
+      const secret = Uint8Array.from(source.secret)
+      const signal = new AbortController().signal
+      const allowedEndpoints = (policy?.defaultBlobEndpoints || []).filter(endpoint =>
+        endpoint.locatorKind === 'blossom-v1' && policy.allowedLocatorKinds.includes(endpoint.locatorKind))
+      try {
+        return await Promise.all(attachments.map(async attachment => {
+          try {
+            if (!policy) throw new Error('Encrypted media is not enabled for this group.')
+            const candidates = attachment.locators.filter(locator => {
+              if (locator.kind !== 'blossom-v1' || !policy.allowedLocatorKinds.includes(locator.kind)) return false
+              try {
+                const url = new URL(locator.value)
+                return url.protocol === 'https:' && allowedEndpoints.some(endpoint => new URL(endpoint.baseUrl).origin === url.origin)
+              } catch { return false }
+            })
+            let lastError
+            for (const locator of candidates) {
+              try {
+                const encrypted = await transport.fetch({ url: locator.value, signal, maxBytes: MEDIA_MAX_BYTES })
+                const fileKey = deriveMediaFileKey(secret, attachment)
+                let data
+                try { data = decryptMediaFile(encrypted, fileKey, attachment) }
+                finally { fileKey.fill(0); encrypted.fill(0) }
+                return { status: 'ready', data, attachment }
+              } catch (error) { lastError = error }
+            }
+            throw lastError || new Error('No permitted media locator is available.')
+          } catch (error) { return { status: 'unavailable', attachment, error } }
+        }))
+      } finally { secret.fill(0) }
+    }
     const group = await client.groups.get(groupId)
     const attachments = getMediaAttachments(rumor.tags || [])
     if (!attachments.length) return []

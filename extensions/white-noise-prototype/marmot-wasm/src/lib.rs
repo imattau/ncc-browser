@@ -33,6 +33,7 @@
 use cgka_traits::capabilities::{Capability, CapabilityRequirement, Feature, RequirementLevel};
 use cgka_traits::app_components::{
     APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+    GROUP_ENCRYPTED_MEDIA_EXPORTER_CACHE_KEY, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
     NOSTR_ROUTING_COMPONENT_ID, decode_nostr_routing_v1, decode_quic_varint,
 };
 use cgka_engine::account_identity_proof::AccountIdentityProofRequest;
@@ -2500,6 +2501,7 @@ struct WasmGroupProjection {
     nostr_group_id: Vec<u8>,
     message_retention: u64,
     required_components: Vec<u16>,
+    encrypted_media_policy_data: Option<Vec<u8>>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2537,6 +2539,7 @@ impl MarmotEngineHandle {
                     GROUP_ADMIN_POLICY_COMPONENT_ID,
                     NOSTR_ROUTING_COMPONENT_ID,
                     GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+                    GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
                 ],
             ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
             let mut required_components = Vec::new();
@@ -2571,11 +2574,46 @@ impl MarmotEngineHandle {
                 Some(data) if data.len() == 8 => u64::from_be_bytes(data.as_slice().try_into().unwrap()),
                 Some(_) => return Err(wasm_bindgen::JsValue::from_str("malformed group message-retention data")),
             };
-            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components });
+            let encrypted_media_policy_data = components.get(4).and_then(Clone::clone);
+            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components, encrypted_media_policy_data });
         }
         serde_json::to_string(&projections).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))
         })
+    }
+
+    /// Export only the current epoch's encrypted-media secret to the host.
+    /// The returned bytes are key material: callers must zero them after use
+    /// and persist them only in account-encrypted storage.
+    pub fn current_encrypted_media_secret(
+        &self,
+        group_id_hex: String,
+    ) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let context = self.0.group_context(&group_id).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&error.to_string())
+        })?;
+        context.exporter_secret(GROUP_ENCRYPTED_MEDIA_EXPORTER_CACHE_KEY, 32)
+            .map(|secret| secret.as_ref().to_vec())
+            .ok_or_else(|| wasm_bindgen::JsValue::from_str("encrypted-media exporter is unavailable for this group"))
+    }
+
+    /// Export an encrypted-media secret only from the engine's retained
+    /// canonical source epoch. It fails closed when that epoch is unavailable.
+    pub fn retained_encrypted_media_secret(
+        &self,
+        group_id_hex: String,
+        epoch: u64,
+    ) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+        use cgka_traits::types::EpochId;
+
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        self.0.retained_encrypted_media_exporter_secret(&group_id, EpochId(epoch))
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?
+            .map(|secret| secret.as_ref().to_vec())
+            .ok_or_else(|| wasm_bindgen::JsValue::from_str("encrypted-media source epoch is no longer retained"))
     }
 
     /// Return stored message records in the trait-required arrival order.

@@ -88,10 +88,12 @@ state and preserves that list when enabling encrypted media; admin policy
 updates do not rewrite it. Removed, unrecoverable, and disbanded groups are
 projected as read-only. Group creation now seeds Nostr routing (with a fresh
 transport id), encrypted-media policy, and optional message retention in its
-initial engine request; subsequent relay changes preserve that independent
-transport id. Media payload upload/download and group-image
-operations, other group administration, and live browser verification remain
-outstanding. General IndexedDB mirror values now use account-bound encryption,
+  initial engine request; subsequent relay changes preserve that independent
+  transport id. Media policy projection and v2 payload upload/download now use
+  the engine's current or retained epoch exporter, the policy-approved Blossom
+  transport, and an account-partitioned source-secret cache. Group-image
+  operations, other group administration, and live browser verification remain
+  outstanding. General IndexedDB mirror values now use account-bound encryption,
 and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
 cutover as Phase 7 complete until Phase 6 verification and the required
 data-shape/application flows are covered.
