@@ -1056,7 +1056,7 @@ async function connect() {
   marmotAccountError = null
   try {
     await load()
-    setStatus('Connecting account…')
+    setStatus('Reading browser account…')
     const configured = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
     if (!configured.length) throw new Error('Add at least one relay in Settings first.')
     const relays = [...new Set(configured.map(value => {
@@ -1066,6 +1066,7 @@ async function connect() {
     }))]
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
+    setStatus('Configuring MarmotApp relays…')
     await ncc.marmot.configureRelays(relays)
     setStatus('Setting up MarmotApp account…')
     marmotAccountRef = await ensureMarmotAppAccount(publicKey, relays)

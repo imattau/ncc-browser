@@ -12,10 +12,11 @@ revision and now owns active-account onboarding, device linking, conversations,
 messages, invitations, and implemented group operations. The wasm path passes
 a real Chrome IndexedDB hydration test and has connected in an NCC Browser dev
 build, but remains a compatibility fallback rather than a complete replacement.
-`marmot-ts` still supplies legacy-only features, and the paired-device identity
-gate plus populated real-browser flows remain outstanding. Everything below
-is organized as phases with explicit go/no-go decision points, not a schedule
-with dates.
+`marmot-ts` still supplies legacy-only features. The same-account Android/NCC
+device-link, identity, roster, and one-group history gate has passed; populated
+real-browser flows for relay recovery, multi-member invitations,
+administration, and media remain open. Everything below is organized as
+phases with explicit go/no-go decision points, not a schedule with dates.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -914,7 +915,9 @@ passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
 test/extensions.test.ts test/extension-registry.test.ts` passed (32 tests); the
 companion package build and WASM codec checks passed. A populated live Rust
-timeline remains unverified. The Android/browser identity gate remains pending.
+timeline remains unverified. The Android/browser identity and one-group
+history gate is verified in the dated Phase 6 evidence; remaining populated
+flow gates are tracked there.
 
 Device-link actions now refresh both the MarmotApp device-link snapshot and
 linked-device/account overview after starting, confirming, cancelling,
@@ -1261,7 +1264,8 @@ and Ditto, both of which answered the read-only kind-0/kind-3 query with no
 events for the disposable account. This confirms this test account has no
 profile or follow-list record on those available sources; MarmotApp correctly
 leaves Follows pending until Profile is resolved. Importing real existing
-kind-0/kind-3 records and the cross-device gate remain outstanding.
+kind-0/kind-3 records remain outstanding; the cross-device gate is recorded
+as passed below.
 
 **Retryable missing profile (2026-12-01):** a newly connected npub may not yet
 have published a Nostr kind-0 metadata event. In the pinned MarmotApp source,
@@ -1280,30 +1284,36 @@ Browser dev profile, including the subsequent kind-3 import.
 
 **Profile retry UI follow-up (2026-12-01):** the source and package checks pass,
 including the six Rust onboarding action tests, companion suite, generated-WASM
-codec parity, and `.nccx` build. A live follow-up did not reach onboarding: the
-isolated profile was already owned by a long-running `electron-vite dev`
-instance, so a second launch did not load the development signer. The panel
-stayed on `Connecting account…`; this is not a successful or failed discovery
-result. Leave the existing browser process intact and use a separately
-registered isolated profile or coordinate with that running instance before
-repeating the kind-0/kind-3 import check.
+codec parity, and `.nccx` build. The panel now distinguishes `Reading browser
+account…` from `Configuring MarmotApp relays…`, making stalls before Rust
+onboarding diagnosable. The first automated run used the MCP auto-approval flag
+but not the separate `NCC_SIGNER_AUTO_APPROVE` flag, so NIP-07 denied the
+pubkey request and setup did not start. With both dev flags set, the isolated
+NCC Browser connected the disposable account, loaded one conversation, and
+reported two linked devices. Settings showed Profile and Follow list as
+`Skipped`, Relays and Inbox relays as passed, device setup and encryption keys
+as passed, and a usable Android KeyPackage in device discovery. This verifies
+the active Rust account path in the dev build, but the saved checkpoint cannot
+prove the missing-kind-0 or subsequent kind-3 import cases. Those still need a
+fresh disposable Marmot account/profile; do not reset the paired-device test
+account to obtain one.
 
 ---
 
-## 8. Cross-device identity gate (2026-11-30): what's actually verified, and a structural gap
+## 8. Cross-device identity gate (2026-12-01): verified through pairing and history sync
 
-Phase 6 lists a **required cross-device identity gate** — install the same
-account in a White Noise Android emulator and NCC Browser, confirm both
-report the same Nostr pubkey and Marmot identity — and marks it pending. The
-repo-local `.android-toolchain` now provides the booted
-`ncc-api-37-x86_64` AVD; the pinned White Noise Dev APK is installed at fresh
-onboarding. The disposable test key was accepted and reached account setup, but
-relay discovery timed out on `nos.lol`; no Marmot identity is available yet.
-`/dev/kvm` is absent, so this uses software emulation. The NCC Browser
-automation endpoint still returns HTTP 401 because its clean profile has zero
-Agent Control agents. The remaining gate is to complete relay setup, connect
-the disposable NCC dev profile, and compare both Marmot identities for the
-same controlled test account. To
+The required same-account gate is now passed. The isolated NCC Browser profile
+and White Noise Android emulator used the same disposable Nostr account. The
+desktop Settings disclosure reports the Nostr key and MarmotApp account ID as
+the same public-key value. Android initiated MarmotApp device linking; both
+devices confirmed the same seven-emoji code, both rosters showed the linked
+Android device, and the Android app received the selected populated chat and
+its existing message history. Android does not expose a separate textual
+Marmot identity value, so the matching link code, accepted account link,
+rosters, and synchronized group/history are the runtime interoperability
+evidence. This gate does not cover multi-member invitations, relay recovery,
+administration, or media. `/dev/kvm` is absent, so the emulator uses software
+emulation. To
 inspect the mobile implementation and runtime pin, I cloned the
 Phase 8 source revision
 [`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
@@ -1352,15 +1362,12 @@ with the account signer, checks the event key, and verifies the schnorr
 signature before retaining the proof. That path remains only for sessions
 without an available MarmotApp account.
 
-The production browser path now uses the same `marmot-app` onboarding state
-machine as Android. `ncc-marmot` attaches an external signer to the imported
-account and calls MarmotApp onboarding/device-link APIs; its `HostSigner`
-forwards event-signing and NIP-04/NIP-44 requests to the NCC account signer.
-This removes the architectural bypass for active accounts. **The unresolved
-question is runtime interoperability:** whether the current Android-pinned
-MarmotApp and the newer sidecar-pinned MarmotApp complete the same device
-pairing, accept the same account identity, and synchronize the selected
-chats/history. Source inspection and KeyPackage creation cannot settle that.
+The production browser path and Android both use MarmotApp onboarding and
+device-link APIs. `ncc-marmot` attaches an external signer to the imported
+account; its `HostSigner` forwards event-signing and NIP-04/NIP-44 requests to
+the NCC account signer. The paired-device run confirms runtime acceptance of
+the account and synchronization of the selected group/history. Remaining
+protocol and UI parity gates are listed in Phase 6.
 
 ### Proposed path, in order of what's actually runnable here
 
@@ -1372,17 +1379,17 @@ chats/history. Source inspection and KeyPackage creation cannot settle that.
    this only covers the compatibility fallback; it does not exchange a
    device-link code or verify a paired-device roster.
 2. **The gate as originally written** (same account literally open in a
-   White Noise Android emulator and NCC Browser side by side) is now runnable
-   here with the repo-local software-emulated AVD. The browser side still
-   needs a disposable NCC dev profile with a usable Agent Control identity.
+   White Noise Android emulator and NCC Browser side by side) passed with the
+   repo-local software-emulated AVD and isolated NCC dev profile. Pairing,
+   linked rosters, and selected group-history sync are recorded in Phase 6.
 3. **Production account path implemented:** NCC now runs `marmot-app` in the
    native `ncc-marmot` sidecar and routes account onboarding, device linking,
    linked-device settings, and Marmot conversations through its runtime, as
    Android does. The direct `cgka-engine` path remains only as a compatibility
-   fallback for sessions without a MarmotApp account. The unresolved work is
-   to prove the paired-device flow end to end and then retire compatibility
-   operations as their behavior gates pass; this avoids treating a wasm
-   `engine_session` proof as equivalent to MarmotApp device registration.
+   fallback for sessions without a MarmotApp account. Remaining work is to
+   retire compatibility operations as their individual behavior gates pass;
+   identity-proof parity in the wasm `engine_session` is not a replacement for
+   the already-passed MarmotApp device-link test.
 
 ---
 
