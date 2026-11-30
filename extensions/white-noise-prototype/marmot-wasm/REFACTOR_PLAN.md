@@ -103,10 +103,11 @@ claim mobile-runtime parity.
 - No real identity — `EphemeralIdentityProofSigner` generates and discards a
   keypair every time. Nothing connects this to the account's actual Nostr
   identity (the browser extension's own key management).
-- `CgkaEngine` exposes group creation, JSON inbound ingestion, and JSON
-  drains for ordered events and engine-generated lifecycle work. The
-  outbound send/publish confirmation path, Welcome acceptance, leave,
-  disband, and remaining trait surface are still untouched.
+- `CgkaEngine` exposes group creation, Nostr-signature-verified JSON inbound
+  ingestion, Welcome acceptance, JSON outbound intents, convergence, publish
+  confirmation/failure, and drains for ordered events and engine-generated
+  lifecycle work. Remaining trait operations still need review for the
+  application flows that depend on them.
 - No encryption at rest. Mobile's storage (`storage-sqlite`) is
   SQLCipher-backed; this crate's IndexedDB mirror is plain per-origin
   browser storage. Two stores are excluded from mirroring specifically

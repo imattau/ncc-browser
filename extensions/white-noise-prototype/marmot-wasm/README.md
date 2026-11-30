@@ -30,10 +30,11 @@ uses `marmot-ts` exclusively.
   (`MarmotStorageHandle::into_engine()` consumes the storage handle to build
   it — `Engine<S>` owns its storage, so the two can't coexist over the same
   instance). The wasm handle now also exposes JSON-based inbound transport
-  ingestion and drains for ordered events, automatic publish obligations,
-  automatic proposals, and pending convergence groups. It still lacks the
-  outbound send/publish confirmation path, Welcome acceptance, and a real
-  account signer, so it is not yet a usable session API.
+  ingestion (including Nostr signature verification), Welcome acceptance,
+  outbound intents, convergence, publish confirmation/failure, and drains for
+  ordered events and engine-generated lifecycle work. It still lacks relay
+  I/O, an account-backed signer, and browser verification, so it is not yet a
+  usable session API.
 - `../marmot-wasm-smoketest.mjs` + `../vite.config.marmot-wasm-smoketest.mjs`:
   a standalone bundle target (parallel to the real `vite.config.mjs`) that
   proves this crate's wasm output actually loads and runs inside this

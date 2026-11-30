@@ -2269,10 +2269,10 @@ impl MarmotEngineHandle {
         Ok(group_id.to_string())
     }
 
-    /// Ingest a serialized `cgka_traits::transport::TransportMessage` and
-    /// return the serialized `IngestOutcome`. The engine peels and validates
-    /// the transport envelope; callers must not treat successful JSON parsing
-    /// as message acceptance.
+    /// Ingest a serialized Nostr `TransportMessage` and return the serialized
+    /// `IngestOutcome`. The outer Nostr event signature is verified here, and
+    /// its canonical transport conversion must match the supplied message.
+    /// The engine then peels and validates the Marmot payload.
     pub async fn ingest_json(
         &mut self,
         message_json: String,
@@ -2283,6 +2283,21 @@ impl MarmotEngineHandle {
         let message: TransportMessage = serde_json::from_str(&message_json).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("invalid transport message: {error}"))
         })?;
+        let nostr_event: transport_nostr_peeler::NostrTransportEvent =
+            serde_json::from_slice(&message.payload).map_err(|error| {
+                wasm_bindgen::JsValue::from_str(&format!("invalid Nostr event payload: {error}"))
+            })?;
+        nostr_event
+            .to_verified_nostr_event()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        let canonical_message = nostr_event
+            .to_transport_message()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        if canonical_message != message {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "transport message does not match its signed Nostr event",
+            ));
+        }
         let outcome = self
             .0
             .ingest(message)
@@ -2291,6 +2306,123 @@ impl MarmotEngineHandle {
         serde_json::to_string(&outcome).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode ingest outcome: {error}"))
         })
+    }
+
+    /// Accept a serialized Welcome transport envelope and its authenticated,
+    /// unsealed `PeeledMessage`. The transport adapter must unseal the
+    /// Welcome before calling this method.
+    pub async fn join_welcome_json(
+        &mut self,
+        welcome_json: String,
+        unsealed_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::ingest::PeeledMessage;
+        use cgka_traits::transport::TransportMessage;
+
+        let welcome: TransportMessage = serde_json::from_str(&welcome_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid Welcome transport message: {error}"))
+        })?;
+        let unsealed: PeeledMessage = serde_json::from_str(&unsealed_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid unsealed Welcome: {error}"))
+        })?;
+        let group_id = self
+            .0
+            .join_welcome(welcome, unsealed)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&group_id).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode joined group id: {error}"))
+        })
+    }
+
+    /// Submit a serialized `SendIntent` and return the serialized
+    /// `SendResult`. Group evolution results require transport publication and
+    /// acknowledgement through `confirm_published` or `publish_failed`.
+    pub async fn send_json(&mut self, intent_json: String) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::{CgkaEngine, SendIntent};
+
+        let intent: SendIntent = serde_json::from_str(&intent_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid send intent: {error}"))
+        })?;
+        let result = self
+            .0
+            .send(intent)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&result).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode send result: {error}"))
+        })
+    }
+
+    /// Advance convergence for the group id encoded as JSON (the serde form
+    /// of `GroupId` is a byte array), returning publishable send results.
+    pub async fn advance_convergence_json(
+        &mut self,
+        group_id_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::types::GroupId;
+
+        let group_id: GroupId = serde_json::from_str(&group_id_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid group id: {error}"))
+        })?;
+        let results = self
+            .0
+            .advance_convergence(&group_id)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&results).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode convergence results: {error}"))
+        })
+    }
+
+    /// Confirm a published engine commit using its numeric pending reference.
+    /// The engine applies the staged state only after this acknowledgement.
+    pub async fn confirm_published_json(
+        &mut self,
+        pending_ref: u64,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::engine_state::PendingStateRef;
+
+        let event = self
+            .0
+            .confirm_published(PendingStateRef::new(pending_ref))
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&event).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode confirmed event: {error}"))
+        })
+    }
+
+    /// Roll back a staged engine commit after transport publication failed.
+    pub async fn publish_failed(&mut self, pending_ref: u64) -> Result<(), wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::engine_state::PendingStateRef;
+
+        self.0
+            .publish_failed(PendingStateRef::new(pending_ref))
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
+
+    /// Retire a durable queued outbound intent after the transport accepts its
+    /// regenerated message or proposal. The message id is passed as JSON in
+    /// the serde representation of `MessageId` (a byte array).
+    pub fn confirm_queued_outbound_intent_json(
+        &mut self,
+        intent_id_json: String,
+    ) -> Result<(), wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::types::MessageId;
+
+        let intent_id: MessageId = serde_json::from_str(&intent_id_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid intent id: {error}"))
+        })?;
+        self.0
+            .confirm_queued_outbound_intent(&intent_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
     }
 
     /// Drain ordered engine events as serialized JSON. Call after ingesting
