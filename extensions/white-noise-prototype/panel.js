@@ -201,6 +201,20 @@ function showSettings() {
 }
 function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
 
+function openSettingsSubview(id) {
+  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
+  $(id).classList.remove('hidden')
+  settingsView.classList.add('settings-subview-open')
+  $(id).focus()
+}
+
+function closeSettingsSubview() {
+  if (!settingsView.classList.contains('settings-subview-open')) return
+  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
+  settingsView.classList.remove('settings-subview-open')
+  $('manageMutedChats').focus()
+}
+
 function openConversationSubview(id) {
   for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
   $(id).classList.remove('hidden')
@@ -3207,9 +3221,9 @@ $('confirmRestoreChats').addEventListener('click', () => {
 $('settingsButton').addEventListener('click', showSettings)
 $('manageMutedChats').addEventListener('click', () => {
   renderMutedChats()
-  openModal('mutedChatsDialog')
+  openSettingsSubview('mutedChatsView')
 })
-$('closeMutedChats').addEventListener('click', () => closeModal('mutedChatsDialog'))
+$('closeMutedChats').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
   if (activeGroup) updateGroupMenu(activeGroup)
@@ -3420,6 +3434,11 @@ document.addEventListener('keydown', event => {
     closeConversationSubview()
     return
   }
+  if (event.key === 'Escape' && settingsView.classList.contains('settings-subview-open')) {
+    event.preventDefault()
+    closeSettingsSubview()
+    return
+  }
   if (event.key !== 'Escape') return
   $('groupMenu').classList.add('hidden')
   $('groupActions').setAttribute('aria-expanded', 'false')
@@ -3461,7 +3480,13 @@ resizeHandle.addEventListener('keydown', event => {
   void ncc.runtime.setPanelWidth(window.innerWidth + (event.key === 'ArrowLeft' ? 20 : -20))
 })
 $('setupButton').addEventListener('click', showSettings)
-$('backButton').addEventListener('click', showMain)
+$('backButton').addEventListener('click', () => {
+  if (settingsView.classList.contains('settings-subview-open')) {
+    closeSettingsSubview()
+    return
+  }
+  showMain()
+})
 $('connectButton').addEventListener('click', () => void connect())
 $('connectButtonSettings').addEventListener('click', () => { showMain(); void connect() })
 $('refreshDeviceLink').addEventListener('click', async event => {

@@ -787,7 +787,9 @@ partially ported (see below).
 The desktop Notifications settings now include a Muted chats destination. It
 lists muted conversations and unmutes through the existing host operation,
 covering MarmotApp-backed and compatibility chats while keeping mute state
-local to the current installation.
+local to the current installation. It opens as an in-panel Settings subpage
+with Back and Escape navigation and returns focus to the Manage muted chats
+control, matching the mobile destination pattern.
 
 The desktop MarmotApp sidebar now has a Shared media destination with Photos, Videos,
 Audio, Files, and Links tabs. The desktop host asks the native Rust timeline

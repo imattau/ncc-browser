@@ -199,15 +199,12 @@
         </div>
       </section>
       <button id="saveButton" class="primary full settings-save">Save settings</button>
-    </section>
-    <div id="mutedChatsDialog" class="modal-backdrop hidden">
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mutedChatsTitle" tabindex="-1">
-        <h2 id="mutedChatsTitle">Muted chats</h2>
+      <section id="mutedChatsView" class="settings-subview hidden" role="region" aria-labelledby="mutedChatsTitle" tabindex="-1">
+        <div class="view-heading"><button id="closeMutedChats" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="mutedChatsTitle">Muted chats</h1><p>Notifications</p></div></div>
         <p class="field-hint">Muting is local to this browser installation. Unmute a chat here or from its chat options.</p>
         <div id="mutedChatsList" class="muted-chats-list" aria-live="polite"></div>
-        <div class="invite-actions"><button id="closeMutedChats" type="button" class="secondary">Done</button></div>
       </section>
-    </div>
+    </section>
     <div id="restoreChatsDialog" class="modal-backdrop hidden">
       <section class="modal-card restore-confirm-card" role="dialog" aria-modal="true" aria-labelledby="restoreChatsTitle" aria-describedby="restoreChatsDescription" tabindex="-1">
         <h2 id="restoreChatsTitle">Restore chats from your vault?</h2>
