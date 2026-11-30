@@ -87,6 +87,8 @@ let inviteRefreshTimer = null
 let signerWatchTimer = null
 let pendingInvites = []
 let pendingMarmotInvites = []
+let activeInviteReview = null
+let inviteReviewReturnFocus = null
 let contactAction = 'invite'
 let replyTarget = null
 let retentionRefreshTimeout = null
@@ -875,16 +877,11 @@ function renderInvites() {
     }
     const actions = document.createElement('div')
     actions.className = 'invite-card-actions'
-    const join = document.createElement('button')
-    join.className = 'primary'
-    join.textContent = 'Join'
-    join.disabled = !item.canJoin
-    join.addEventListener('click', () => void acceptInvite(item))
-    const dismiss = document.createElement('button')
-    dismiss.className = 'secondary'
-    dismiss.textContent = 'Dismiss'
-    dismiss.addEventListener('click', () => void dismissInvite(item))
-    actions.append(join, dismiss)
+    const review = document.createElement('button')
+    review.className = 'secondary'
+    review.textContent = 'Review invitation'
+    review.addEventListener('click', () => openInviteReview('compatibility', item, review))
+    actions.append(review)
     card.append(title, detail, actions)
     section.append(card)
   }
@@ -899,29 +896,101 @@ function renderInvites() {
     detail.textContent = 'Review this authenticated White Noise group invitation.'
     const actions = document.createElement('div')
     actions.className = 'invite-card-actions'
-    const join = document.createElement('button')
-    join.className = 'primary'
-    join.textContent = 'Join'
-    join.addEventListener('click', () => void decideMarmotInvite(groupId, true))
-    const dismiss = document.createElement('button')
-    dismiss.className = 'secondary'
-    dismiss.textContent = 'Decline'
-    dismiss.addEventListener('click', () => void decideMarmotInvite(groupId, false))
-    actions.append(join, dismiss)
+    const review = document.createElement('button')
+    review.className = 'secondary'
+    review.textContent = 'Review invitation'
+    review.addEventListener('click', () => openInviteReview('marmot-app', chat, review))
+    actions.append(review)
     card.append(title, detail, actions)
     section.append(card)
   }
 }
 
-async function decideMarmotInvite(groupId, accept) {
-  if (!marmotAccountRef) return
-  try {
-    await ncc.marmot.chatAction(marmotAccountRef, groupId, accept ? 'accept_invite' : 'decline_invite')
-    await refreshGroups()
-    await refreshInvites()
-    message(accept ? 'Joined the encrypted group.' : 'Invitation dismissed.')
-  } catch (error) { message(error?.message || String(error), true) }
+function openInviteReview(kind, item, returnFocus) {
+  activeInviteReview = { kind, item, connection, accountRef: marmotAccountRef }
+  inviteReviewReturnFocus = returnFocus
+  const title = kind === 'marmot-app'
+    ? marmotPresentationTitle(item.presentation?.title) || marmotPresentationTitle(item.row?.title) || item.row?.group_name || 'Encrypted group invitation'
+    : item.preview.group?.name || 'Encrypted group invitation'
+  const inviter = kind === 'marmot-app' ? null : item.preview.inviter
+  const relayCount = kind === 'marmot-app'
+    ? (item.row?.relays || []).length
+    : item.preview.group?.relays?.length || item.preview.relays?.length || 0
+  $('inviteReviewGroupName').textContent = title
+  $('inviteReviewDetails').textContent = [inviter ? `Invited by ${window.MarmotCompanion.formatPubkey(inviter)}` : '', `${relayCount} group relay${relayCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
+  $('inviteReviewNotice').textContent = kind === 'marmot-app'
+    ? 'This authenticated White Noise invitation will add the group to this MarmotApp account.'
+    : item.canJoin
+      ? 'Joining adds this encrypted group to the connected account.'
+      : 'This account no longer has the information needed to accept this invitation. You can dismiss it.'
+  $('acceptInviteReview').disabled = kind !== 'marmot-app' && !item.canJoin
+  $('acceptInviteReview').textContent = kind === 'marmot-app' ? 'Join group' : 'Accept invitation'
+  $('declineInviteReview').textContent = kind === 'marmot-app' ? 'Decline' : item.canJoin ? 'Dismiss' : 'Dismiss invitation'
+  $('incomingInvites').classList.add('hidden')
+  $('mainView').classList.add('invite-review-open')
+  $('inviteReviewView').classList.remove('hidden')
+  $('inviteReviewView').focus()
 }
+
+function closeInviteReview() {
+  if (!activeInviteReview) return
+  activeInviteReview = null
+  $('inviteReviewView').classList.add('hidden')
+  $('mainView').classList.remove('invite-review-open')
+  renderInvites()
+  const target = inviteReviewReturnFocus
+  inviteReviewReturnFocus = null
+  if (target?.isConnected) target.focus()
+  else $('chatSectionTitle').focus()
+}
+
+$('closeInviteReview').addEventListener('click', closeInviteReview)
+$('acceptInviteReview').addEventListener('click', async () => {
+  const review = activeInviteReview
+  if (!review || $('acceptInviteReview').disabled) return
+  $('acceptInviteReview').disabled = true
+  $('declineInviteReview').disabled = true
+  try {
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
+    if (review.kind === 'marmot-app') {
+      await ncc.marmot.chatAction(marmotAccountRef, review.item.row.group_id_hex, 'accept_invite')
+      await refreshGroups()
+      await refreshInvites()
+      message('Joined the encrypted group.')
+    } else if (!await acceptInvite(review.item)) return
+    closeInviteReview()
+  } catch (error) {
+    message(error?.message || String(error), true)
+  } finally {
+    if (activeInviteReview) {
+      $('acceptInviteReview').disabled = !(activeInviteReview.kind === 'marmot-app' || activeInviteReview.item.canJoin)
+      $('declineInviteReview').disabled = false
+    }
+  }
+})
+$('declineInviteReview').addEventListener('click', async () => {
+  const review = activeInviteReview
+  if (!review) return
+  $('acceptInviteReview').disabled = true
+  $('declineInviteReview').disabled = true
+  try {
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
+    if (review.kind === 'marmot-app') {
+      await ncc.marmot.chatAction(marmotAccountRef, review.item.row.group_id_hex, 'decline_invite')
+      await refreshGroups()
+      await refreshInvites()
+      message('Invitation dismissed.')
+    } else if (!await dismissInvite(review.item)) return
+    closeInviteReview()
+  } catch (error) {
+    message(error?.message || String(error), true)
+  } finally {
+    if (activeInviteReview) {
+      $('acceptInviteReview').disabled = !(activeInviteReview.kind === 'marmot-app' || activeInviteReview.item.canJoin)
+      $('declineInviteReview').disabled = false
+    }
+  }
+})
 
 async function dismissAllInvites(button) {
   if (!connection) return
@@ -950,13 +1019,18 @@ async function acceptInvite(item) {
     renderInvites()
     await refreshGroups()
     message('Joined the encrypted group.')
-  } catch (error) { message(error?.message || String(error), true) }
+    return true
+  } catch (error) { message(error?.message || String(error), true); return false }
 }
 
 async function dismissInvite(item) {
-  await window.MarmotCompanion.dismissInvite(connection.client, item.rumor)
-  pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== item.rumor.id)
-  renderInvites()
+  try {
+    await window.MarmotCompanion.dismissInvite(connection.client, item.rumor)
+    pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== item.rumor.id)
+    renderInvites()
+    message('Invitation dismissed.')
+    return true
+  } catch (error) { message(error?.message || String(error), true); return false }
 }
 
 async function connect() {
@@ -3457,6 +3531,11 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && settingsView.classList.contains('settings-subview-open')) {
     event.preventDefault()
     closeSettingsSubview()
+    return
+  }
+  if (event.key === 'Escape' && $('mainView').classList.contains('invite-review-open')) {
+    event.preventDefault()
+    closeInviteReview()
     return
   }
   if (event.key !== 'Escape') return

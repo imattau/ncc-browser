@@ -501,6 +501,15 @@ preserving MLS membership, as defined by MDK; it no longer hides that action
 for these accounts. Clearing only timeline messages remains unavailable until
 MDK exposes a matching operation.
 
+Incoming invitations now open a dedicated review page from the chat inbox.
+The page shows the authenticated group title where available, inviter when
+provided by the invitation, a relay summary, and an explicit Join or
+Decline/Dismiss action. Both MarmotApp
+`chat_action` decisions and the compatibility Welcome handlers remain behind
+the same review flow; accepting an invitation is no longer an immediate card
+action. The review captures its account/connection and refuses Join or Decline
+if the active account changes before the user acts.
+
 Sidebar-only folders and ordering now work for MarmotApp chats using the same
 account-scoped local preference store as compatibility chats. Runtime chat
 rows hydrate those local presentation values; folder assignment and reordering

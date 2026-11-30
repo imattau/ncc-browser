@@ -23,7 +23,17 @@
       <div class="connection-row"><span id="statusText" role="status" aria-live="polite">Not connected</span><button id="connectButton" class="text-button">Connect account</button></div>
       <div class="search"><span>⌕</span><input id="search" placeholder="Search chats" autocomplete="off"><kbd>⌘ K</kbd></div>
       <section id="incomingInvites" class="incoming-invites hidden" aria-live="polite"></section>
-      <div class="section-heading"><span id="chatSectionTitle">Chats</span><button id="toggleArchived" class="text-button">Archived</button><button id="newChat" class="text-button" aria-haspopup="menu" aria-expanded="false">＋ New</button></div>
+      <section id="inviteReviewView" class="invite-review-view hidden" role="region" aria-labelledby="inviteReviewTitle" tabindex="-1">
+        <header class="view-heading"><button id="closeInviteReview" class="icon-button" type="button" aria-label="Back to invitations">←</button><h1 id="inviteReviewTitle">Group invitation</h1></header>
+        <div class="invite-review-card">
+          <div class="invite-review-icon" aria-hidden="true">✉</div>
+          <h2 id="inviteReviewGroupName">Encrypted group invitation</h2>
+          <p id="inviteReviewDetails" class="field-hint"></p>
+          <p id="inviteReviewNotice" class="invite-review-notice"></p>
+        </div>
+        <div class="invite-review-actions"><button id="declineInviteReview" type="button" class="secondary">Decline</button><button id="acceptInviteReview" type="button" class="primary">Join group</button></div>
+      </section>
+      <div class="section-heading"><span id="chatSectionTitle" tabindex="-1">Chats</span><button id="toggleArchived" class="text-button">Archived</button><button id="newChat" class="text-button" aria-haspopup="menu" aria-expanded="false">＋ New</button></div>
       <div id="folderBar" class="folder-bar" aria-label="Chat folders"></div>
       <div id="newChatMenu" class="new-chat-menu hidden" role="menu">
         <button class="menu-item" data-new-action="chat" role="menuitem"><span aria-hidden="true">◉</span><span><strong>New chat</strong><small>Start a private chat with a contact</small></span></button>
