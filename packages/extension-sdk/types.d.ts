@@ -261,6 +261,7 @@ export interface NccApi {
     updateGroupProfile(accountRef: string, groupIdHex: string, name: string, description: string): Promise<{ ok: true }>
     updateMessageRetention(accountRef: string, groupIdHex: string, disappearingMessageSecs: number): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     removeGroupMember(accountRef: string, groupIdHex: string, memberIdHex: string): Promise<{ ok: true }>
+    setGroupMemberAdmin(accountRef: string, groupIdHex: string, memberIdHex: string, isAdmin: boolean): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     inviteGroupMembers(accountRef: string, groupIdHex: string, memberIdsHex: string[]): Promise<{ operation: { published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string } | null; member_outcomes: Array<{ account_id_hex: string; status: string; selected_device_count: number }> }>
     sendText(accountRef: string, groupIdHex: string, content: string, tags?: string[][], replyToMessageId?: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     chatAction(accountRef: string, groupIdHex: string, action: 'mark_read' | 'mark_unread' | 'pin' | 'mute' | 'archive' | 'accept_invite' | 'decline_invite' | 'leave' | 'delete_local', enabled?: boolean, messageIdHex?: string): Promise<unknown>

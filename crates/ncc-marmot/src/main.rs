@@ -695,6 +695,21 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .map_err(display)?;
             Ok(json!({ "ok": true }))
         }
+        "set_group_member_admin" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let member_id_hex = string_param(&params, "member_id_hex")?;
+            let is_admin = params
+                .get("is_admin")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| "is_admin must be a boolean".to_owned())?;
+            serde_json::to_value(
+                host.set_group_member_admin(&account_ref, &group_id_hex, &member_id_hex, is_admin)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "invite_group_members" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

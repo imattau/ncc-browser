@@ -334,6 +334,9 @@ export const EXTENSION_SHIM = String.raw`
     removeGroupMember: function (accountRef, groupIdHex, memberIdHex) {
       return bridge.invoke('marmot.remove_group_member', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_id_hex: memberIdHex }])
     },
+    setGroupMemberAdmin: function (accountRef, groupIdHex, memberIdHex, isAdmin) {
+      return bridge.invoke('marmot.set_group_member_admin', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_id_hex: memberIdHex, is_admin: Boolean(isAdmin) }])
+    },
     inviteGroupMembers: function (accountRef, groupIdHex, memberIdsHex) {
       return bridge.invoke('marmot.invite_group_members', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_ids_hex: memberIdsHex || [] }])
     },

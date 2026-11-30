@@ -488,6 +488,11 @@ account-scoped local preference store as compatibility chats. Runtime chat
 rows hydrate those local presentation values; folder assignment and reordering
 stay in the browser shell and do not write Marmot group state.
 
+MarmotApp group details now let an admin promote or demote another member
+through Rust's `promote_admin` and `demote_admin` operations. The controls
+require confirmation, then refresh the MDK-projected member roles. Live group
+verification remains outstanding.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event

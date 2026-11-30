@@ -571,6 +571,25 @@ impl MarmotHost {
         Ok(())
     }
 
+    pub async fn set_group_member_admin(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        member_id_hex: &str,
+        is_admin: bool,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        if is_admin {
+            self.runtime
+                .promote_admin(account_ref, &group_id, member_id_hex)
+                .await
+        } else {
+            self.runtime
+                .demote_admin(account_ref, &group_id, member_id_hex)
+                .await
+        }
+    }
+
     pub async fn invite_group_members(
         &self,
         account_ref: &str,

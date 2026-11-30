@@ -556,6 +556,7 @@ export class ExtensionService {
       case 'marmot.update_group_profile':
       case 'marmot.update_message_retention':
       case 'marmot.remove_group_member':
+      case 'marmot.set_group_member_admin':
       case 'marmot.invite_group_members':
       case 'marmot.send_text':
       case 'marmot.chat_action':

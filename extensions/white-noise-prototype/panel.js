@@ -2291,6 +2291,13 @@ async function showMarmotAppGroupDetails(group) {
     role.textContent = `${member.is_admin ? 'Admin' : 'Member'}${member.device_count > 1 ? ` · ${member.device_count} devices` : ''}`
     row.append(avatar, profile, role)
     if (details.self_is_admin && !member.is_self) {
+      const admin = document.createElement('button')
+      admin.type = 'button'
+      admin.className = 'text-button'
+      admin.textContent = member.is_admin ? 'Remove admin' : 'Make admin'
+      admin.setAttribute('aria-label', `${member.is_admin ? 'Remove admin access from' : 'Make'} ${name}${member.is_admin ? '' : ' an admin'}`)
+      admin.addEventListener('click', () => void setMarmotAppMemberAdmin(group, member, !member.is_admin))
+      row.append(admin)
       const remove = document.createElement('button')
       remove.className = 'text-button member-remove'
       remove.type = 'button'
@@ -2302,6 +2309,21 @@ async function showMarmotAppGroupDetails(group) {
     content.append(row)
   }
   openModal('groupDetailsDialog')
+}
+
+async function setMarmotAppMemberAdmin(group, member, isAdmin) {
+  const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
+  const question = isAdmin
+    ? `Give ${name} admin access to “${group.name}”?`
+    : `Remove ${name}'s admin access from “${group.name}”?`
+  if (!confirm(question)) return
+  try {
+    await ncc.marmot.setGroupMemberAdmin(marmotAccountRef, group.idStr, member.member_id_hex, isAdmin)
+    await refreshGroups()
+    const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
+    await showMarmotAppGroupDetails(current)
+    message(isAdmin ? 'Admin access granted.' : 'Admin access removed.')
+  } catch (error) { message(error?.message || String(error), true) }
 }
 
 async function removeMarmotAppGroupMember(group, member) {
