@@ -1174,6 +1174,21 @@ sidecar previously accepted that action only when the step was
 `SingleDevice`. The current snapshot and revision still gate the action; the
 host now accepts the step MarmotApp actually reports.
 
+**Clean-profile onboarding check (2026-12-01):** the rebuilt extension in a
+fresh NCC Browser dev profile automatically started MarmotApp setup and
+retried discovery with the NCC account's readable relays. The live snapshot
+still reported `Profile: RetryableFailure · Discovery Incomplete`; Follows and
+later steps remained pending, so this does not yet prove that kind-0 profile
+and kind-3 follow records were imported. While investigating, Settings' five-
+second device-link refresh repeatedly called account APIs that MarmotApp gates
+until onboarding is ready, producing `account must complete interactive
+onboarding` errors. The sidebar now skips that refresh while the onboarding
+snapshot is incomplete; after reloading the updated panel and running the
+five-second Settings refresh in the dev build, the sidecar emitted no further
+onboarding-gate errors and the renderer log was empty. The cause of the profile
+lookup failure and successful kind-0/kind-3 import remain live verification
+items.
+
 ---
 
 ## 8. Cross-device identity gate (2026-11-30): what's actually verified, and a structural gap

@@ -1591,7 +1591,11 @@ function renderDeviceLinkState() {
 }
 
 async function refreshDeviceLinkState() {
-  if (!marmotAccountRef) return
+  // MarmotApp does not expose account overview/device-link state until its
+  // interactive onboarding checkpoint is ready. Settings stays available while
+  // onboarding is pending, so suppress its periodic refreshes rather than
+  // repeatedly invoking APIs that the sidecar must reject.
+  if (!marmotAccountRef || marmotOnboardingPending || (marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)) return
   const accountRef = marmotAccountRef
   const [linkState, accountState] = await Promise.all([
     ncc.marmot.deviceLinkSnapshot(accountRef),
