@@ -719,6 +719,18 @@ rejected for kind 10063, and chat/invitation refreshes exceeded the local slow
 refresh threshold; treat these as follow-up diagnostics, not as error-free
 transport evidence.
 
+**Desktop/Android identity comparison update (2026-12-01):** the isolated NCC
+profile's Settings → Compare device identities disclosure reports the test
+account's Nostr identity, MarmotApp account ID, and compatibility engine ID as
+the same hex public key
+`ff25d6056044dcea42621850e944bce39077fb6ecb3c84976cad2f04d667a2bd`. The
+shared Android emulator is running White Noise Dev signed in to the matching
+npub (`npub1lujavpt…7segt3qk`); its Account → Devices page reports that no
+devices are linked. This confirms same Nostr account and the desktop MarmotApp
+identity's current mapping, but Android does not display a Marmot account ID
+on that page, so the required cross-device Marmot identity comparison remains
+unproven. Device linking and synced group history also remain unverified.
+
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
 case and the cross-device identity gate passes: start replacing `marmot-ts`
