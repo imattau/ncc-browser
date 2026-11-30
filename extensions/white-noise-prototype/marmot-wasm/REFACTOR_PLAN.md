@@ -438,10 +438,11 @@ the sidebar translates its visual hierarchy and interaction contracts into
 browser-native components. MDK remains authoritative for shared product
 logic and state. The archived Flutter app is not the reference.
 
-**Progress:** the first browser translation is in `mobile-ui.css`: semantic
+**Progress:** the browser translation is in `mobile-ui.css`: semantic
 monochrome light/dark tokens, relationship-based spacing, mobile-style chat
-rows, accessible control sizes, persistent-field treatment, a bottom composer,
-and consistent menu/dialog surfaces. Conversation messages now render sender
+rows with a latest-message preview and localized date, accessible control
+sizes, persistent-field treatment, a bottom composer, and consistent
+menu/dialog surfaces. Conversation messages now render sender
 runs, keeping the author at the start of each run and breaking runs on author,
 day, or five-minute boundaries. The timeline now has stable localized day
 separators (Today, Yesterday, or a calendar date). `panel.html` loads this layer after the
@@ -456,18 +457,20 @@ editing stays hidden on WASM until its image adapter is ported.
 Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
 focus into the active dialog, contain keyboard tab movement, close on Escape,
 and restore focus when dismissed.
-This is a foundation, not the completed UI migration.
+The built `.nccx` was installed in an isolated NCC Browser development profile
+and opened at the supported 380 px sidebar width. The disconnected shell
+rendered without renderer console errors. This profile has no browser account
+or chat history, so populated list/conversation and invite flows are not yet
+live-verified. This is a foundation, not the completed UI migration.
 
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
-  data contract from the pinned source. Current White Noise mobile UI lives in separate [Android (Jetpack Compose)](https://github.com/marmot-protocol/whitenoise-android)
+  data contract from the pinned Android source. Current White Noise mobile UI
+  lives in separate [Android (Jetpack Compose)](https://github.com/marmot-protocol/whitenoise-android)
   and [iOS (SwiftUI)](https://github.com/marmot-protocol/whitenoise-ios)
-  repositories; the former shared Flutter app is archived. Select one
-  platform implementation as the visual and interaction reference, then
-  port its flows into browser-native components rather than keeping the
-  existing extension panel as an independent source of truth. The current
-  `ncc-browser` checkout does not contain either mobile source tree, so Phase
-  8 starts by pinning and adding the chosen source dependency.
+  repositories; the former shared Flutter app is archived. The source commit
+  and UI guide are pinned above; the Compose source is the visual and
+  interaction reference and is translated into browser-native components.
 - Port the mobile chat list, conversation, incoming invitation review,
   group details/admin, poll/reaction, and media flows into the sidebar shell.
   Preserve the sidebar's narrow layout, scrolling, keyboard behavior, NCC

@@ -163,6 +163,44 @@ textarea:focus {
   outline-offset: 1px;
 }
 
+.chat-heading {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--wn-space-2);
+}
+
+.chat-heading > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-row-time {
+  flex: 0 0 auto;
+  color: var(--wn-on-surface-variant);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-copy .last-message {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--wn-on-surface-variant);
+  font-size: 12px;
+  line-height: 18px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.chat-row.unread .last-message,
+.chat-row.unread .chat-row-time {
+  color: var(--wn-on-surface);
+  font-weight: 600;
+}
+
 .chat-row .row-menu {
   flex: 0 0 40px;
   width: 40px;
