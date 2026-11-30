@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import type { EventTemplate } from 'nostr-tools'
 import type { Nip07Service } from '../signer/service'
 import type { ExtensionManifest, ExtensionSender } from '@shared/extensions'
+import { normalizeMarmotRelays } from './relay-config'
 
 type RpcResponse = { type: 'response'; id: string; result?: unknown; error?: string }
 type SignerRequest = {
@@ -27,6 +28,7 @@ export class MarmotNativeService {
   private ready: Promise<void> | null = null
   private extensionId = ''
   private extensionName = 'White Noise Companion'
+  private relayOverride: string[] | null = null
   private readonly pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>()
 
   constructor(
@@ -45,8 +47,29 @@ export class MarmotNativeService {
     }
     this.extensionId = sender.extensionId
     this.extensionName = manifest.name
+    if (method === 'marmot.configure_relays') return this.configureRelays(params.relays)
     await this.ensureStarted()
     return this.request(method, params)
+  }
+
+  private async configureRelays(value: unknown): Promise<{ applied: true; relays: string[] }> {
+    const relays = normalizeMarmotRelays(value)
+    const previous = this.relayOverride
+    const current = previous ?? this.relays()
+    if (current.length === relays.length && current.every((relay, index) => relay === relays[index])) {
+      this.relayOverride = relays
+      return { applied: true, relays }
+    }
+    await this.close()
+    this.relayOverride = relays
+    try {
+      await this.ensureStarted()
+      return { applied: true, relays }
+    } catch (error) {
+      this.relayOverride = previous
+      try { await this.ensureStarted() } catch {}
+      throw error
+    }
   }
 
   async close(): Promise<void> {
@@ -65,7 +88,7 @@ export class MarmotNativeService {
     const binary = app.isPackaged
       ? join(process.resourcesPath, 'ncc-marmot', `${process.platform}-${process.arch}`, process.platform === 'win32' ? 'ncc-marmot.exe' : 'ncc-marmot')
       : join(app.getAppPath(), 'target', 'release', process.platform === 'win32' ? 'ncc-marmot.exe' : 'ncc-marmot')
-    const child = spawn(binary, [this.root, JSON.stringify(this.relays())], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(binary, [this.root, JSON.stringify(this.relayOverride ?? this.relays())], { stdio: ['pipe', 'pipe', 'pipe'] })
     this.child = child
     child.stderr.on('data', (data: Buffer) => console.warn('[marmot-app]', data.toString().slice(0, 2000)))
     const lines = createInterface({ input: child.stdout })

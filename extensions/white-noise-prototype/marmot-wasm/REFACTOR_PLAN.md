@@ -436,6 +436,15 @@ against a populated group in the NCC Browser dev build, including
 paired-device onboarding, media, and relay interruption/recovery, before
 compatibility paths are removed.
 
+**Runtime relay selection (2026-12-01):** the MarmotApp sidecar now accepts a
+permission-gated relay configuration request from the companion. It validates
+the selected relay allowlist, restarts the sidecar with the new set, and rolls
+back to the previous set if startup fails. Connect applies the saved chat
+relays before account bootstrap; saving changed relays on an active MarmotApp
+session reconnects and refreshes chats, invitations, and device-link state.
+This removes the NCC Browser restart requirement, but live relay recovery and
+publication behavior still need verification in the dev build.
+
 The composer menu remains available in MarmotApp chats for the Rust-backed
 invite and contact-sharing actions. Media/file choices appear only when the
 Rust group-details projection reports that encrypted media is enabled; this
@@ -665,7 +674,8 @@ the new bundle; this is build evidence only, not browser-flow verification.
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
 before Phase 7 cutover; the current disposable browser profile is not enough
-to satisfy it. The repo-local `.android-toolchain` AVD
+to satisfy it. The emulator toolchain and AVD are downloaded inside this
+repository's `.android-toolchain` folder. The repo-local `.android-toolchain` AVD
 `ncc-api-37-x86_64` is now booted with software emulation (`/dev/kvm` is
 absent), and the pinned White Noise Dev `devPlayDebug` APK is installed. The
 disposable test Nostr key was accepted by White Noise and reached account

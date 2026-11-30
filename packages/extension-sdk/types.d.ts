@@ -233,6 +233,7 @@ export interface NccApi {
   }
   marmot: {
     listAccounts(): Promise<Array<Record<string, unknown>>>
+    configureRelays(relays: string[]): Promise<{ applied: true; relays: string[] }>
     attachExternalSigner(publicKey: string): Promise<string>
     linkedDevices(accountRef: string): Promise<{ available: boolean; devices: Array<{ slot_id_hex: string; is_this_device: boolean; label: string; client: string; platform: string; linked_at: number; linked_by_slot_id_hex: string | null; status: string; add_to_all_chats: boolean; bring_history: boolean; keep_while_inactive: boolean; last_active_at: number | null; inactive: boolean; removal_pending: boolean }>; error?: string }>
     deviceLinkSnapshot(accountRef: string): Promise<{ new_device: { state: string; reason?: string; code?: Array<{ emoji: string; description: string }> } | null; prompts: Array<{ prompt_id: string; slot_id_hex: string | null; requested_at: number; status: { state: string; reason?: string; code?: Array<{ emoji: string; description: string }>; missing?: string[]; retry_at?: number } }>; moves: Array<Record<string, unknown>>; device_group_stalled: boolean; chat_progress: Array<{ slot_id_hex: string; on_new_device: boolean; total: number; remaining: number; closed: number }> }>

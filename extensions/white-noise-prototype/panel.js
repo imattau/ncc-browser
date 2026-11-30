@@ -1065,6 +1065,7 @@ async function connect() {
     }))]
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
+    await ncc.marmot.configureRelays(relays)
     setStatus('Setting up MarmotApp account…')
     marmotAccountRef = await ensureMarmotAppAccount(publicKey, relays)
     marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
@@ -4324,14 +4325,22 @@ $('saveButton').addEventListener('click', async () => {
     return url.toString().replace(/\/$/, '')
   }))]
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
+  const nextDesktopNotifications = $('desktopNotifications').checked
+  if (connection?.backend === 'marmot-app' && !sameRelays(connection.relays, normalizedRelays)) {
+    try { await ncc.marmot.configureRelays(normalizedRelays) }
+    catch (error) { message(error?.message || String(error), true); return }
+  }
+  await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, desktopNotifications: nextDesktopNotifications, keyPackageEncoding })
   window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
-  desktopNotifications = $('desktopNotifications').checked
-  await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, desktopNotifications, keyPackageEncoding })
+  desktopNotifications = nextDesktopNotifications
   selectedRelays = normalizedRelays
   if (connection) {
     if (connection.backend === 'marmot-app') {
       connection = { ...connection, relays: selectedRelays, fallbackRelays: withWhiteNoiseFallbacks(selectedRelays) }
-      message('Settings saved. Restart NCC Browser to apply the relay list to the MarmotApp runtime.')
+      if (activeGroup) await refreshGroups()
+      await refreshInvites()
+      await refreshDeviceLinkState()
+      message('Settings saved and the MarmotApp runtime reconnected to the selected relays.')
       return
     }
     if (connection.backend === 'marmot-wasm') {
