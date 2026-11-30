@@ -218,18 +218,23 @@ injection point is likely where this extension's existing relay machinery
 (`relay-wait.js`, `relay-live.js`) plugs in, via the browser's native
 `WebSocket`, not a ported socket stack.
 
-**Implementation update (2026-11-30):** `transport-nostr-adapter` is not a
-small browser relay wrapper: its core depends on Tokio synchronization,
-channels, task sets, and cancellation, and its `NostrRelayClient` boundary is
-an async Rust trait. Its optional `sdk` feature adds `nostr-sdk` and native
-socket dependencies. The companion already owns browser `WebSocket` relay
-connections and asynchronous NIP-07 auth/signing in `relay-live.js`; that is
-the viable browser transport. The next implementation should define a narrow
-JS-facing relay session that feeds verified event JSON to the wasm engine and
-publishes engine-produced payloads through this existing JS path, rather than
-pulling the Tokio adapter into wasm. Preserve relay lifecycle, auth, retry,
-and per-relay publish acknowledgements at that seam; do not imply that
-`NostrMlsPeeler` provides relay I/O.
+**Implementation update (2026-11-30):** the extension is free to change its
+relay architecture; `relay-live.js` is a reference implementation, not a
+constraint. The pinned `transport-nostr-adapter` core is relay-client
+agnostic, and its optional `sdk` feature is what adds `nostr-sdk` and native
+socket dependencies. However, an isolated `wasm32-unknown-unknown` check of
+the adapter without default features currently fails in transitive OpenMLS
+crypto dependencies: `getrandom 0.4.3` rejects the target because its
+`wasm_js` feature is not enabled. The adapter core also uses Tokio
+synchronization, channels, task sets, and timers throughout, so enabling a
+browser WebSocket implementation is not just an implementation of one small
+trait. The Rust adapter remains the desired shared transport boundary, but
+first prove a wasm-compatible dependency/runtime configuration. If feasible,
+refactor the extension's current relay/auth/retry lifecycle into a
+`NostrRelayClient` implementation backed by browser WebSockets; if not,
+isolate and reuse the platform-neutral route and event-conversion logic.
+Preserve account-scoped signing, replay/recovery, and per-relay publish
+acknowledgements. `NostrMlsPeeler` alone does not provide relay I/O.
 
 ### Phase 3 — Engine surface: beyond `create_group`
 Expose the rest of `CgkaEngine` needed for a working chat: `ingest`,
