@@ -1319,6 +1319,9 @@ MarmotApp offers `EditProfile` for the missing record, the sidebar also labels
 it `Set profile metadata` and explains that the proposed profile is reviewed
 and published only after explicit approval. The retry path itself only imports
 the discovered record; it does not publish or overwrite profile metadata.
+When onboarding stops for a user decision, the sidebar now reports `Account
+setup needs review` rather than `Connection failed`, keeping the actionable
+profile state distinct from a transport or signer failure.
 Verify both no-kind-0-at-first and kind-0-published-later cases in the NCC
 Browser dev profile, including the subsequent kind-3 import.
 

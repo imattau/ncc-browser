@@ -1117,7 +1117,8 @@ async function connect() {
     message('Account connected. Your encrypted chats and invitation inbox are ready.')
     void profileFor(runtime.pubkey)
   } catch (error) {
-    setStatus('Connection failed')
+    const setupNeedsReview = Boolean(marmotAccountRef && marmotOnboardingPending)
+    setStatus(setupNeedsReview ? 'Account setup needs review' : 'Connection failed')
     marmotAccountError = error?.message || String(error)
     message(error?.message || String(error), true)
   } finally {
