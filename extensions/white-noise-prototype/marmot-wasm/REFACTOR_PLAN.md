@@ -937,6 +937,18 @@ device count, relays, retention, and media policy; the renderer log was empty.
 This verifies the detail read and UI projection. Chat mutations and invitation
 decisions still need live flows.
 
+The facade now also owns shared group membership changes, group photo download
+and update, profile and retention edits, direct/group creation, text/media
+sends, and MarmotApp invitations. The panel passes group/session objects to
+these operations rather than supplying the account reference at each call.
+Focused adapter coverage verifies all Rust calls receive the connected account
+and the correct group, peer, and payload arguments. The extension production
+bundle builds and the full companion test suite passes. The latest live dev
+profile started disconnected and its reconnect attempt reported onboarding
+needs-input, so this expanded set of mutations has not yet been exercised
+against the populated paired account. Live member, settings, invite, and
+message-send flows remain open gates.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

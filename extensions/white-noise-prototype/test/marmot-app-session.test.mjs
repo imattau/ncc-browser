@@ -166,3 +166,41 @@ test('MarmotApp group details and chat actions bind to the active account', asyn
     ['action', 'account-ref', 'group-hex', 'mark_read', false, 'message-id']
   ])
 })
+
+test('shared group and messaging operations bind every Rust call to the session account', async () => {
+  const calls = []
+  const session = createMarmotAppSession('pubkey', 'account-ref')
+  const group = { marmotApp: true, idStr: 'group-id' }
+  const marmot = Object.fromEntries([
+    'setGroupMemberAdmin', 'removeGroupMember', 'updateGroupImage', 'downloadGroupImage',
+    'updateGroupProfile', 'updateMessageRetention', 'startDirectConversation', 'createGroup',
+    'sendText', 'inviteGroupMembers', 'uploadMedia'
+  ].map(method => [method, (...args) => { calls.push([method, ...args]); return method }]))
+  const operations = createMarmotUiOperations(session, { marmot, compatibility: {} })
+
+  operations.setMemberAdmin(group, 'member', true)
+  operations.removeMember(group, 'member')
+  operations.updateGroupImage(group, 'base64', 'image/png')
+  operations.downloadGroupImage(group)
+  operations.updateGroupProfile(group, 'name', 'description')
+  operations.updateMessageRetention(group, 3600)
+  operations.startDirectConversation('peer')
+  operations.createGroup('name', 'description', 0, null)
+  operations.sendText(group, 'text', [['p', 'peer']], 'reply')
+  operations.inviteMembers(group, ['peer'])
+  operations.uploadMedia(group, [{ file_name: 'a.txt' }], 'caption', [])
+
+  assert.deepEqual(calls, [
+    ['setGroupMemberAdmin', 'account-ref', 'group-id', 'member', true],
+    ['removeGroupMember', 'account-ref', 'group-id', 'member'],
+    ['updateGroupImage', 'account-ref', 'group-id', 'base64', 'image/png'],
+    ['downloadGroupImage', 'account-ref', 'group-id'],
+    ['updateGroupProfile', 'account-ref', 'group-id', 'name', 'description'],
+    ['updateMessageRetention', 'account-ref', 'group-id', 3600],
+    ['startDirectConversation', 'account-ref', 'peer'],
+    ['createGroup', 'account-ref', 'name', 'description', 0, null],
+    ['sendText', 'account-ref', 'group-id', 'text', [['p', 'peer']], 'reply'],
+    ['inviteGroupMembers', 'account-ref', 'group-id', ['peer']],
+    ['uploadMedia', 'account-ref', 'group-id', [{ file_name: 'a.txt' }], 'caption', []]
+  ])
+})

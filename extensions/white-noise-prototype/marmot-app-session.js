@@ -40,6 +40,59 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.chatAction(session.accountRef, groupId, action, value, lastMessageId)
     },
+    setMemberAdmin(group, memberId, isAdmin) {
+      if (!group?.marmotApp) throw new Error('Member administration requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
+    },
+    removeMember(group, memberId) {
+      if (!group?.marmotApp) throw new Error('Member administration requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.removeGroupMember(session.accountRef, group.idStr, memberId)
+    },
+    updateGroupImage(group, plaintextBase64, mediaType) {
+      if (!group?.marmotApp) throw new Error('Group images require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.updateGroupImage(session.accountRef, group.idStr, plaintextBase64, mediaType)
+    },
+    downloadGroupImage(group) {
+      if (!group?.marmotApp) throw new Error('Group images require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.downloadGroupImage(session.accountRef, group.idStr)
+    },
+    updateGroupProfile(group, name, description) {
+      if (!group?.marmotApp) throw new Error('Group profile updates require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.updateGroupProfile(session.accountRef, group.idStr, name, description)
+    },
+    updateMessageRetention(group, seconds) {
+      if (!group?.marmotApp) throw new Error('Retention updates require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.updateMessageRetention(session.accountRef, group.idStr, seconds)
+    },
+    startDirectConversation(pubkey) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.startDirectConversation(session.accountRef, pubkey)
+    },
+    createGroup(name, description, retention, initialImage) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.createGroup(session.accountRef, name, description, retention, initialImage)
+    },
+    sendText(group, text, tags = [], replyId = null) {
+      if (!group?.marmotApp) throw new Error('Text sending requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.sendText(session.accountRef, group.idStr, text, tags, replyId)
+    },
+    inviteMembers(group, pubkeys) {
+      if (!group?.marmotApp) throw new Error('Inviting members requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys)
+    },
+    uploadMedia(group, attachments, text, tags = []) {
+      if (!group?.marmotApp) throw new Error('Media sending requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.uploadMedia(session.accountRef, group.idStr, attachments, text, tags)
+    },
     timelinePage(group, page) {
       if (!group?.marmotApp) return null
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

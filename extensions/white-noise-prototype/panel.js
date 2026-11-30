@@ -3017,7 +3017,7 @@ async function setMarmotAppMemberAdmin(group, member, isAdmin) {
     : `Remove ${name}'s admin access from “${group.name}”?`
   if (!confirm(question)) return
   try {
-    const result = await ncc.marmot.setGroupMemberAdmin(marmotAccountRef, group.idStr, member.member_id_hex, isAdmin)
+    const result = await connection.operations.setMemberAdmin(group, member.member_id_hex, isAdmin)
     await refreshGroups()
     const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
     await showMarmotAppGroupDetails(current)
@@ -3034,7 +3034,7 @@ async function removeMarmotAppGroupMember(group, member) {
   const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
   if (!confirm(`Remove ${name} from “${group.name}”?`)) return
   try {
-    const result = await ncc.marmot.removeGroupMember(marmotAccountRef, group.idStr, member.member_id_hex)
+    const result = await connection.operations.removeMember(group, member.member_id_hex)
     await refreshGroups()
     const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
     await showMarmotAppGroupDetails(current)
@@ -3145,7 +3145,7 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
       if (image.classList.contains('chat-avatar')) image.textContent = ''
       return true
     }
-    const downloaded = await ncc.marmot.downloadGroupImage(marmotAccountRef, group.idStr)
+    const downloaded = await connection.operations.downloadGroupImage(group)
     const bytes = base64ToBytes(downloaded.plaintext_base64)
     try {
       const url = URL.createObjectURL(new Blob([bytes], { type: details.image_media_type || 'image/png' }))
@@ -3421,7 +3421,7 @@ $('clearGroupPhoto').addEventListener('click', async () => {
   button.disabled = true
   try {
     if (isMarmotAppGroup(group)) {
-      await ncc.marmot.updateGroupImage(marmotAccountRef, group.idStr, '', '')
+      await connection.operations.updateGroupImage(group, '', '')
       invalidateMarmotGroupPhoto(group.idStr)
     } else {
       await window.MarmotCompanion.clearGroupImage(connection.client, group.id)
@@ -3447,19 +3447,18 @@ $('groupSettingsForm').addEventListener('submit', async event => {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
         const bytes = new Uint8Array(await photo.arrayBuffer())
         try {
-          summaries.push(await ncc.marmot.updateGroupImage(marmotAccountRef, group.idStr, bytesToBase64(bytes), photo.type))
+          summaries.push(await connection.operations.updateGroupImage(group, bytesToBase64(bytes), photo.type))
         } finally { bytes.fill(0) }
         invalidateMarmotGroupPhoto(group.idStr)
       }
-      summaries.push(await ncc.marmot.updateGroupProfile(
-        marmotAccountRef,
-        group.idStr,
+      summaries.push(await connection.operations.updateGroupProfile(
+        group,
         $('editGroupName').value.trim(),
         $('editGroupDescription').value.trim()
       ))
       const retention = Number($('editGroupRetention').value)
       if (!Number.isSafeInteger(retention) || retention < 0) throw new Error('Choose a valid disappearing-message duration.')
-      summaries.push(await ncc.marmot.updateMessageRetention(marmotAccountRef, group.idStr, retention))
+      summaries.push(await connection.operations.updateMessageRetention(group, retention))
       const disposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
         ? 'completion_unknown'
         : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
@@ -3940,7 +3939,7 @@ async function startDirectChat(address, name, button = null) {
   try {
     message(`Starting an encrypted chat with ${name}.`)
     const groupId = marmotAccountRef
-      ? (await ncc.marmot.startDirectConversation(marmotAccountRef, pubkey)).group_id_hex
+      ? (await connection.operations.startDirectConversation(pubkey)).group_id_hex
       : (await window.MarmotCompanion.createDirectChat(connection.client, connection.relays, pubkey, name)).snapshot.id
     $('contactsPicker').classList.add('hidden')
     await refreshGroups()
@@ -3992,7 +3991,7 @@ $('createGroupButton').addEventListener('click', async () => {
         try { initialImage = { plaintext_base64: bytesToBase64(bytes), media_type: initialPhoto.type } }
         finally { bytes.fill(0) }
       }
-      groupId = (await ncc.marmot.createGroup(marmotAccountRef, name, $('groupDescription').value, Number($('groupRetention').value), initialImage)).group_id_hex
+      groupId = (await connection.operations.createGroup(name, $('groupDescription').value, Number($('groupRetention').value), initialImage)).group_id_hex
     } else {
       const created = await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value), { seedNote: false })
       groupId = created.snapshot.id
@@ -4172,7 +4171,7 @@ $('inviteForm').addEventListener('submit', async event => {
       const pubkey = window.MarmotCompanion.decodeContactNpub($('contactAddress').value)
       if (contactAction === 'share') {
         const npub = window.MarmotCompanion.encodeContactNpub(pubkey)
-        await ncc.marmot.sendText(marmotAccountRef, activeGroup.idStr, `nostr:${npub}`, [['p', pubkey]])
+        await connection.operations.sendText(activeGroup, `nostr:${npub}`, [['p', pubkey]])
         $('inviteForm').classList.add('hidden')
         $('contactAddress').value = ''
         await showMessages()
@@ -4180,7 +4179,7 @@ $('inviteForm').addEventListener('submit', async event => {
         return
       }
       message('Checking their White Noise devices and invitation route…')
-      outcome = await ncc.marmot.inviteGroupMembers(marmotAccountRef, activeGroup.idStr, [pubkey])
+      outcome = await connection.operations.inviteMembers(activeGroup, [pubkey])
       $('inviteForm').classList.add('hidden')
       $('contactAddress').value = ''
       const selected = (outcome.member_outcomes || []).filter(item => item.status === 'selected').length
@@ -4251,7 +4250,7 @@ async function deliverMessage(entry) {
         bytes.fill(0)
       }
       const tags = reply?.id && reply?.pubkey ? [['q', reply.id, '', reply.pubkey]] : []
-      const result = await ncc.marmot.uploadMedia(marmotAccountRef, group.idStr, encodedAttachments, text || null, tags)
+      const result = await session.operations.uploadMedia(group, encodedAttachments, text || null, tags)
       entry.rumorId = result.sent?.message_ids?.[0] || null
       return {
         saved: Boolean(entry.rumorId),
@@ -4259,7 +4258,7 @@ async function deliverMessage(entry) {
         published: result.sent?.published || 0
       }
     }
-    const result = await ncc.marmot.sendText(marmotAccountRef, group.idStr, text, [], reply?.id)
+    const result = await session.operations.sendText(group, text, [], reply?.id)
     entry.rumorId = result.message_ids?.[0] || null
     return { saved: Boolean(entry.rumorId) }
   }
