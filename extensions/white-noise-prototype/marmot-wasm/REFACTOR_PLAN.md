@@ -188,16 +188,23 @@ counterpart is what this phase builds). Concretely:
   `EngineBuilder::build()`, so "fake it for now" stops being viable the
   moment any multi-user flow needs a verifiable identity.
 
-**Upstream API blocker:** at the pinned MDK revision,
-`AccountIdentityProofSigner::sign_account_identity_proof` is synchronous,
-while the extension's account provider exposes `signEvent` as an async
-Promise (`packages/extension-sdk/types.d.ts`). A direct Rust→JS call cannot
-wait for that signer. Do not replace the ephemeral key with a local secret
-copy or an invalid placeholder signature. The proper cutover needs an
-upstream async signer/build boundary (including persisted/retry semantics)
-or a supported synchronous signer capability from the host. Until that
-boundary exists, multi-user features remain gated and this smoke-test
-identity must not be presented as account-backed.
+**Signing boundary decision:** there is no direct synchronous call available
+in the extension today. `ncc.nostr.getPublicKey()` and `signEvent()` return
+Promises (`packages/extension-sdk/types.d.ts`), so wasm cannot synchronously
+wait for them; attempting to block the JS thread would deadlock or fail in the
+browser. A synchronous host API could support the current Rust trait, but the
+existing account-bound signer is explicitly asynchronous and account-scoped.
+Do not expose a secret copy or accept an invalid placeholder signature. A
+two-step preflight is technically possible: generate and persist the MLS
+signing key, construct the exact proof request, ask JS to sign its event, then
+rebuild the engine so its existing proof reuse path validates and retains the
+signed proof. Before adopting that workaround, account for cancellation,
+account changes between steps, sensitive MLS storage encryption, and the
+engine builder's full synchronous build boundary. Otherwise, upstream must
+provide a supported async signer/build boundary with persisted/retry
+semantics. Until a real account-backed build path is implemented, multi-user
+features remain gated and the smoke-test identity must not be presented as
+account-backed.
 
 ### Phase 2 — Real transport
 Wire actual relay I/O. Under Option A, this is largely `marmot-session`'s
