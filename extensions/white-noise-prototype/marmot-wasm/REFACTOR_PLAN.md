@@ -13,6 +13,20 @@ bundle. `marmot-entry.js` is untouched; `marmot-ts` is still what ships.
 Everything below is what's left, organized as phases with explicit
 go/no-go decision points, not a schedule with dates.
 
+**Implementation update (2026-11-30):** Phase 0 was investigated against
+the exact MDK revision already pinned by this crate
+(`b2037171456ae5725de69a65aac5491040287f5d`). `marmot-app` does not compile
+for `wasm32-unknown-unknown`: its dependency graph enables Tokio networking,
+which pulls in `mio`, and `mio` emits a compile error for this target. A
+direct `marmot-session` check could not complete in this environment because
+the required wasm C compiler (`clang`) is absent; source inspection also
+shows `marmot-session` directly depends on `storage-sqlite`, whose backend is
+SQLCipher/rusqlite and is not the browser `StorageProvider` abstraction this
+crate needs. Therefore Option A is **not currently a viable drop-in**. This
+refactor proceeds with Option B unless upstream adds a browser-compatible
+storage/runtime boundary; the trade-off is explicit: this crate owns the
+session/transport integration and does not claim mobile-runtime parity.
+
 ---
 
 ## 0. The decision this plan can't make for you
@@ -134,11 +148,13 @@ these modules themselves.
 
 ## 2. Phased plan
 
-### Phase 0 — Option A/B decision (≈1 week)
-Covered in §0. Deliverable: a written answer (even a two-paragraph one) on
-whether `marmot-app`/`marmot-session` compiles for `wasm32-unknown-unknown`,
-and which option this plan proceeds under. Everything after this phase is
-sequenced differently depending on the answer; don't skip writing it down.
+### Phase 0 — Option A/B decision
+**Decision recorded above:** `marmot-app` is blocked by Tokio networking
+on `wasm32-unknown-unknown`; the standalone session's wasm check remains
+unproven because the environment lacks `clang`, and its current hard
+dependency on SQLCipher-backed `storage-sqlite` does not fit the browser
+storage provider. Proceed under Option B for this refactor, and revisit only
+if upstream introduces a browser-compatible session storage boundary.
 
 ### Phase 1 — Real identity and signing
 Replace `EphemeralIdentityProofSigner` with a signer backed by the
