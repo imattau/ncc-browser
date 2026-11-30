@@ -303,6 +303,30 @@ impl MarmotHost {
         self.runtime.linked_devices(account_ref).await
     }
 
+    /// A small account-scoped view backed entirely by MarmotApp projections.
+    /// This lets the sidebar verify the native runtime's groups and invites
+    /// without reading or migrating the compatibility WASM store.
+    pub async fn account_overview(&self, account_ref: &str) -> Result<serde_json::Value, AppError> {
+        let chats = self.runtime.presented_chat_list(account_ref, false).await?;
+        let devices = self.runtime.linked_devices(account_ref).await?;
+        Ok(serde_json::json!({
+            "available": true,
+            "chat_count": chats.rows.len(),
+            "group_ids": chats.rows.into_iter().map(|row| row.row.group_id_hex).collect::<Vec<_>>(),
+            "devices": devices.into_iter().map(|device| serde_json::json!({
+                "slot_id_hex": device.slot_id_hex,
+                "is_this_device": device.is_this_device,
+                "label": device.label,
+                "client": device.client,
+                "platform": device.platform,
+                "linked_at": device.linked_at,
+                "status": format!("{:?}", device.status),
+                "inactive": device.inactive,
+                "removal_pending": device.removal_pending
+            })).collect::<Vec<_>>()
+        }))
+    }
+
     pub async fn next_signer_request(&self) -> Option<SignerRequest> {
         self.signer_requests.lock().await.recv().await
     }

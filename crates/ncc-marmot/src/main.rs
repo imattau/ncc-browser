@@ -166,6 +166,10 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 Err(error) => Ok(json!({ "available": false, "devices": [], "error": error.to_string() })),
             }
         }
+        "account_overview" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            serde_json::to_value(host.account_overview(&account_ref).await.map_err(display)?).map_err(display)
+        }
         "begin_external_signer_onboarding" => {
             let public_key = string_param(&params, "public_key")?;
             let options: OnboardingOptions = serde_json::from_value(

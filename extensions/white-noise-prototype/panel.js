@@ -757,7 +757,7 @@ async function connect() {
     const publicKey = await ncc.nostr.getPublicKey()
     setStatus('Setting up MarmotApp account…')
     marmotAccountRef = await ensureMarmotAppAccount(publicKey, relays)
-    marmotDeviceState = await ncc.marmot.linkedDevices(marmotAccountRef)
+    marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
     renderMarmotDeviceStatus()
     const runtime = await window.MarmotCompanion.connectWasm(relays, null, stage => setStatus(stage))
     connection = { ...runtime, relays, fallbackRelays }
@@ -849,15 +849,16 @@ function renderMarmotDeviceStatus() {
     return
   }
   const devices = marmotDeviceState.devices || []
+  const runtimeSummary = `MarmotApp runtime: ${marmotDeviceState.chat_count || 0} conversations.`
   if (!devices.length) {
-    target.textContent = 'MarmotApp account is set up. No linked devices were reported.'
+    target.textContent = `${runtimeSummary} No linked devices were reported.`
     return
   }
   const names = devices.map(device => {
     const label = device.label || device.client || device.platform || (device.is_this_device ? 'This device' : 'Linked device')
     return device.is_this_device ? `${label} (this device)` : label
   })
-  target.textContent = `MarmotApp linked devices (${devices.length}): ${names.join(', ')}`
+  target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
 }
 
 function useBlossomServers(session) {

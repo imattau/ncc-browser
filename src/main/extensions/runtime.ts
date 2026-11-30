@@ -530,6 +530,7 @@ export class ExtensionService {
       case 'marmot.list_accounts':
       case 'marmot.attach_external_signer':
       case 'marmot.linked_devices':
+      case 'marmot.account_overview':
       case 'marmot.begin_external_signer_onboarding':
       case 'marmot.onboarding_snapshot':
       case 'marmot.run_onboarding':
