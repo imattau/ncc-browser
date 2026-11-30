@@ -1965,6 +1965,9 @@ async function manageGroup(group, action) {
       if (action === 'details') {
         await showMarmotAppGroupDetails(group)
         return
+      } else if (action === 'rename') {
+        await openMarmotAppGroupSettings(group)
+        return
       } else if (action === 'pin' || action === 'mute' || action === 'archive') {
         await ncc.marmot.chatAction(marmotAccountRef, group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
       } else if (action === 'unread') {
@@ -2105,9 +2108,20 @@ function updateGroupMenu(group) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.textContent = label
   }
-  for (const action of ['rename', 'folder', 'move-up', 'move-down', 'clear', 'delete']) {
+  for (const action of ['folder', 'move-up', 'move-down', 'clear', 'delete']) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.classList.toggle('hidden', isMarmotAppGroup(group))
+  }
+  const rename = $('groupMenu').querySelector('[data-group-action="rename"]')
+  if (rename) {
+    rename.classList.toggle('hidden', isMarmotAppGroup(group))
+    if (isMarmotAppGroup(group)) {
+      void ncc.marmot.groupDetails(marmotAccountRef, group.idStr).then(details => {
+        if (activeGroup === group && !$('groupMenu').classList.contains('hidden')) {
+          rename.classList.toggle('hidden', !details.self_is_admin)
+        }
+      }).catch(error => console.debug('[white-noise] group menu capabilities unavailable:', error?.message || error))
+    }
   }
 }
 
