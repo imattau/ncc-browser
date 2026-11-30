@@ -234,18 +234,23 @@ function closeSettingsSubview() {
   $(returnFocusId || 'manageMutedChats').focus()
 }
 
-function openConversationSubview(id) {
+function openConversationSubview(id, returnFocusId = 'groupActions') {
   for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
-  $(id).classList.remove('hidden')
+  const page = $(id)
+  page.dataset.returnFocusId = returnFocusId
+  page.classList.remove('hidden')
   $('conversationView').classList.add('conversation-subview-open')
-  $(id).focus()
+  page.focus()
 }
 
 function closeConversationSubview() {
   if (!$('conversationView').classList.contains('conversation-subview-open')) return
+  const activePage = document.querySelector('#conversationView > .conversation-subview:not(.hidden)')
+  const returnFocusId = activePage?.dataset.returnFocusId || 'groupActions'
   for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
   $('conversationView').classList.remove('conversation-subview-open')
-  $('groupActions').focus()
+  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) delete page.dataset.returnFocusId
+  $(returnFocusId).focus()
 }
 
 function closeGroupSettings() {
@@ -4130,11 +4135,11 @@ $('createPollButton').addEventListener('click', () => {
   $('pollOptions').replaceChildren()
   addPollOption('Option 1')
   addPollOption('Option 2')
-  openModal('pollDialog')
+  openConversationSubview('pollCreateView', 'plusButton')
   $('pollQuestion').focus()
 })
 $('addPollOption').addEventListener('click', () => addPollOption())
-$('cancelPoll').addEventListener('click', () => closeModal('pollDialog'))
+$('cancelPoll').addEventListener('click', closeConversationSubview)
 $('pollForm').addEventListener('submit', async event => {
   event.preventDefault()
   if (!connection || !activeGroup) { message('Open a group and connect your browser account first.', true); return }
@@ -4147,7 +4152,7 @@ $('pollForm').addEventListener('submit', async event => {
     } else {
       await window.MarmotCompanion.createPoll(connection.client, activeGroup.id, $('pollQuestion').value, options, $('pollType').value)
     }
-    closeModal('pollDialog')
+    closeConversationSubview()
     await showMessages()
     message('Poll posted.')
   } catch (error) { message(error?.message || String(error), true) }

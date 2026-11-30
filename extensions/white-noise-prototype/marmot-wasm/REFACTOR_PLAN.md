@@ -823,6 +823,11 @@ Home, and End keyboard navigation, and selecting a media item returns to its
 source message. This matches the mobile page-navigation contract while keeping
 MarmotApp's Rust timeline and encrypted download operations as the data layer.
 
+Poll creation now follows the same full-page conversation navigation pattern
+instead of a modal. Back and Escape return to the conversation and restore
+focus to the composer action button; submissions still route to MarmotApp's
+Rust poll API for active accounts and the compatibility adapter otherwise.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
