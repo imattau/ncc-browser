@@ -309,12 +309,13 @@ impl MarmotHost {
     /// This lets the sidebar verify the native runtime's groups and invites
     /// without reading or migrating the compatibility WASM store.
     pub async fn account_overview(&self, account_ref: &str) -> Result<serde_json::Value, AppError> {
-        let chats = self.runtime.presented_chat_list(account_ref, false).await?;
+        let chats = self.runtime.presented_chat_list(account_ref, true).await?;
         let devices = self.runtime.linked_devices(account_ref).await?;
         Ok(serde_json::json!({
             "available": true,
             "chat_count": chats.rows.len(),
-            "group_ids": chats.rows.into_iter().map(|row| row.row.group_id_hex).collect::<Vec<_>>(),
+            "group_ids": chats.rows.iter().map(|row| row.row.group_id_hex.clone()).collect::<Vec<_>>(),
+            "chats": chats.rows,
             "devices": devices.into_iter().map(|device| serde_json::json!({
                 "slot_id_hex": device.slot_id_hex,
                 "is_this_device": device.is_this_device,

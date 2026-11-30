@@ -424,8 +424,9 @@ function renderGroups(filter = '') {
     const avatar = row.querySelector('.chat-avatar')
     const openButton = row.querySelector('.chat-row-open')
     openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
-    const otherMembers = (group.instance.snapshot.members || []).filter(pubkey => pubkey !== connection?.pubkey).slice(0, 2)
-    void Promise.all([loadGroupPhoto(group, avatar), Promise.all(otherMembers.map(profileFor))]).then(([hasGroupPhoto, profiles]) => {
+    const otherMembers = (group.instance?.snapshot.members || []).filter(pubkey => pubkey !== connection?.pubkey).slice(0, 2)
+    const photo = group.instance ? loadGroupPhoto(group, avatar) : Promise.resolve(false)
+    void Promise.all([photo, Promise.all(otherMembers.map(profileFor))]).then(([hasGroupPhoto, profiles]) => {
       if (!row.isConnected) return
       const unnamed = !group.name || group.name === 'Encrypted group'
       const names = profiles.filter(profile => profile?.name).map(profile => profile.name)
@@ -601,6 +602,10 @@ async function loadGroups() {
     ? storedFolders.filter(folder => folder && typeof folder.id === 'string' && typeof folder.name === 'string' && folder.name.trim()).slice(0, 100)
     : []
   if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
+  if (marmotAccountRef) {
+    try { marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef) }
+    catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
+  }
   const loaded = await window.MarmotCompanion.listGroups(connection.client)
   const loadedGroups = await Promise.all(loaded.map(async group => {
     const history = retainedHistory(group, await window.MarmotCompanion.history(group))
@@ -627,10 +632,40 @@ async function loadGroups() {
     const preview = lastChatMessage?.kind === 1068 ? `Poll: ${lastChatMessage.content}` : lastChatMessage?.content.startsWith('nostr:') ? 'Shared a contact' : lastChatMessage?.content
     return { id: group.snapshot.id, idStr: group.idStr, name: group.snapshot.groupData?.name || 'Encrypted group', memberCount: group.snapshot.members?.length, epoch: String(group.snapshot.epoch ?? '—'), status: group.status || 'active', instance: group, last: lastChatMessage ? { ...lastChatMessage, content: preview } : null, archived: Boolean(uiState.archived), pinned: Boolean(uiState.pinned), muted: Boolean(uiState.muted), unread: Boolean(uiState.unread), folderId: typeof uiState.folderId === 'string' ? uiState.folderId : null, order: Number.isFinite(uiState.order) ? uiState.order : loaded.indexOf(group) }
   }))
+  const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
+  const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
+  const runtimeGroups = runtimeChats.flatMap((chat, index) => {
+    const row = chat.row
+    if (!row?.group_id_hex || legacyIds.has(String(row.group_id_hex).toLowerCase())) return []
+    const last = row.last_message
+    return [{
+      id: row.group_id_hex,
+      idStr: row.group_id_hex,
+      name: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group',
+      status: row.disbanding ? 'leaving' : row.pending_confirmation ? 'pending confirmation' : 'active',
+      instance: null,
+      marmotApp: true,
+      last: last ? { id: last.message_id_hex, content: last.deleted ? 'Message deleted' : last.plaintext, created_at: last.timeline_at } : null,
+      archived: Boolean(row.archived),
+      pinned: Boolean(row.pinned),
+      muted: Boolean(row.muted),
+      unread: Boolean(row.has_unread),
+      folderId: null,
+      order: index
+    }]
+  })
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
-  groups = loadedGroups
+  groups = [...runtimeGroups, ...loadedGroups]
   renderGroups($('search').value)
+}
+
+function marmotPresentationTitle(value) {
+  if (typeof value === 'string') return value
+  if (value && typeof value.Literal === 'string') return value.Literal
+  if (value && typeof value.literal === 'string') return value.literal
+  if (value && typeof value.UnnamedGroup === 'object') return 'Group'
+  return ''
 }
 
 function notifyIncomingMessage(rumor, group) {
