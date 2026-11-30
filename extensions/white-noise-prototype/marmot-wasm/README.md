@@ -46,15 +46,18 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
 
 - `hydrate()` / `hydrate_from_rows` now read back every store
   `mirror_put`/`mirror_delete` write to (see `MIRRORED_STORES`), except the
-  two deliberately-unmirrored sensitive ones. Two real wrinkles surfaced
-  doing that, both still open:
-  - **Ordering.** `messages` and `outbound_fanouts` are order-sensitive in
-    their owning traits (arrival/staging order), but `get_all`'s `IDBCursor`
-    returns rows in ascending *key* (id) order, not arrival order, and
-    neither record type carries a timestamp to sort by instead. A restored
-    session can replay history out of order. Fixing it needs an explicit
-    sequence number recorded alongside each mirrored row, independent of
-    the id-based IndexedDB key — not done here.
+  two deliberately-unmirrored sensitive ones. One real wrinkle from doing
+  that is now fixed, one is still open:
+  - **Ordering — fixed.** `messages` and `outbound_fanouts` are
+    order-sensitive in their owning traits (arrival/staging order), but
+    `get_all`'s `IDBCursor` returns rows in ascending *key* (id) order, not
+    arrival order, and neither record type carries a timestamp to sort by
+    instead. Fixed by mirroring `(sequence, record)` tuples — `sequence`
+    from a shared monotonic counter (`next_mirror_sequence`), assigned once
+    per id and reused on every later write to that same id (so an update
+    can't move a row in this order) — and sorting by it on hydrate instead
+    of trusting `IDBCursor`'s row order. See `message_sequences`'s doc
+    comment for the full reasoning.
   - **`Feature`/`CapabilityRequirement`'s `&'static str` fields.**
     `Feature(&'static str)` and `CapabilityRequirement.description:
     &'static str` can't be produced from an owned runtime byte buffer the
@@ -81,13 +84,12 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
   equivalent shaped for JS consumption; MDK's nearest analog
   (`marmot-session`/`marmot-app`) targets native apps via UniFFI.
 - The wasm binary is currently embedded as base64 text to fit this project's
-  single-file bundle model — now ~1.1MB of bundle output (up from ~460KB
-  before this round's stores; the serde-based (de)serialization code for
-  ~15 more types is most of the growth, not the hand-written logic). A real
-  integration should probably ship it as its own web-accessible resource
-  instead and pay a one-time fetch/compile cost rather than inflating every
-  load of the main bundle — this growth curve makes that more urgent, not
-  less.
+  single-file bundle model — now ~1.2MB of bundle output (up from ~460KB a
+  few rounds ago; most of the growth is serde-based (de)serialization code
+  for more types, not the hand-written logic). A real integration should
+  probably ship it as its own web-accessible resource instead and pay a
+  one-time fetch/compile cost rather than inflating every load of the main
+  bundle — this growth curve makes that more urgent, not less.
 - IndexedDB calls have been verified to compile/link against real
   `web-sys` bindings, but have not yet been exercised inside an actual
   browser (see the `WasmStubStorage`/`idb.rs` doc comments for specifics).

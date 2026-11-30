@@ -16,14 +16,18 @@
 //! synchronously from memory, and every mutation is mirrored to IndexedDB
 //! on a fire-and-forget async task for crash/reload durability.
 //!
-//! **Known gap, not yet closed:** `WasmStubStorage::hydrate` (wasm32) /
-//! `hydrate_from_rows` (the pure, host-testable core it calls) only read
-//! back `groups`, `messages` and `rosters` on startup. Every sub-trait added
-//! after those three mirrors its writes to IndexedDB (see `mirror_put`
-//! below) but is not yet included in hydration — so today those stores are
-//! write-only: durable against inspection, not yet against a reload. The
-//! same write-through/read-back split that `hydrate_from_rows` already
-//! established for groups/messages/rosters needs extending to them next.
+//! `WasmStubStorage::hydrate` (wasm32) / `hydrate_from_rows` (the pure,
+//! host-testable core it calls) read back every store `mirror_put`/
+//! `mirror_delete` write to (see `MIRRORED_STORES`), restoring the
+//! in-memory cache on startup — except for `account_device_history_keys`
+//! and `key_package_bundles`, which were never mirrored in the first place.
+//!
+//! **Closed gap:** `messages` and `outbound_fanouts` are order-sensitive in
+//! their owning traits (arrival/staging order), but `IDBCursor` iteration
+//! is in ascending key (id) order, unrelated to arrival order. Fixed by
+//! mirroring `(sequence, record)` tuples — see `message_sequences`'s doc —
+//! and sorting by that sequence on hydrate, rather than trusting
+//! `get_all`'s row order directly.
 
 use cgka_traits::capabilities::{Capability, CapabilityRequirement, Feature, RequirementLevel};
 use cgka_traits::convergence_pass::DurableConvergencePass;
@@ -146,9 +150,23 @@ pub struct WasmStubStorage {
     invitation_admissions: RwLock<HashMap<GroupId, InvitationAdmission>>,
     /// Single global arrival order, filtered per group/epoch at read time.
     /// Filtering a vector preserves relative order, which is the only
-    /// ordering guarantee the trait requires.
+    /// ordering guarantee the trait requires. Correct in-memory: a push
+    /// happens only the first time an id is seen, so this already reflects
+    /// true arrival order for as long as the process runs. It does NOT by
+    /// itself survive a reload — see `message_sequences`.
     message_order: RwLock<Vec<MessageId>>,
     messages: RwLock<HashMap<MessageId, MessageRecord>>,
+    /// Durable arrival order, independent of `MessageId`'s bytes: each id's
+    /// `next_mirror_sequence` value at the time it was *first* mirrored.
+    /// `get_all`'s `IDBCursor` only ever returns rows in ascending *key*
+    /// (id) order, which has no relation to arrival order — `message_order`
+    /// alone can't be reconstructed from that. Mirroring `(sequence,
+    /// record)` tuples and sorting by `sequence` on hydrate is what makes
+    /// `hydrate_from_rows` able to rebuild `message_order` correctly rather
+    /// than in id order. An update (`update_message_state`) reuses the
+    /// already-assigned sequence rather than minting a new one, so editing
+    /// a message cannot move it in this order.
+    message_sequences: RwLock<HashMap<MessageId, u64>>,
     pending_events: RwLock<Vec<(MessageId, GroupEvent)>>,
     ingress_dedup: RwLock<HashSet<MessageId>>,
     processed_transport_ids: RwLock<HashSet<MessageId>>,
@@ -165,6 +183,14 @@ pub struct WasmStubStorage {
     /// order can't provide that, so this mirrors `message_order`'s pattern.
     fanout_order: RwLock<Vec<MessageId>>,
     outbound_fanouts: RwLock<HashMap<MessageId, OutboundFanout>>,
+    /// Same role as `message_sequences`, for `fanout_order`.
+    fanout_sequences: RwLock<HashMap<MessageId, u64>>,
+    /// Shared monotonic source for both `message_sequences` and
+    /// `fanout_sequences`. One counter across both stores is fine: a
+    /// globally monotonic value still sorts correctly within either
+    /// store's own subset, and there is no requirement that the two
+    /// stores' sequences interleave meaningfully with each other.
+    next_mirror_sequence: AtomicU64,
     leave_requests: RwLock<HashMap<GroupId, LeaveRequest>>,
     disband_requests: RwLock<HashMap<GroupId, DisbandRequest>>,
     disband_candidates: RwLock<HashMap<(GroupId, MessageId), DisbandCandidate>>,
@@ -197,6 +223,18 @@ pub struct WasmStubStorage {
 }
 
 impl WasmStubStorage {
+    /// `id`'s durable arrival-order sequence, assigning one via
+    /// `next_mirror_sequence` the first time `id` is seen and returning the
+    /// same value on every later call — so an update to an already-mirrored
+    /// row (e.g. `update_message_state`) reuses its original position
+    /// instead of minting a new one.
+    fn mirror_sequence_for(&self, sequences: &RwLock<HashMap<MessageId, u64>>, id: &MessageId) -> u64 {
+        let mut sequences = sequences.write().unwrap();
+        *sequences
+            .entry(id.clone())
+            .or_insert_with(|| self.next_mirror_sequence.fetch_add(1, Ordering::SeqCst))
+    }
+
     fn group_snapshot(&self, group_id: &GroupId) -> GroupSnapshot {
         GroupSnapshot {
             group: self.groups.read().unwrap().get(group_id).cloned(),
@@ -370,7 +408,10 @@ impl MessageStorage for WasmStubStorage {
             order.push(record.id.clone());
         }
         messages.insert(record.id.clone(), record.clone());
-        mirror_put("messages", record.id.as_slice().to_vec(), record);
+        drop(messages);
+        drop(order);
+        let sequence = self.mirror_sequence_for(&self.message_sequences, &record.id);
+        mirror_put("messages", record.id.as_slice().to_vec(), &(sequence, record));
         Ok(())
     }
 
@@ -386,6 +427,7 @@ impl MessageStorage for WasmStubStorage {
     fn delete_message(&self, id: &MessageId) -> StorageResult<()> {
         self.messages.write().unwrap().remove(id);
         self.message_order.write().unwrap().retain(|stored| stored != id);
+        self.message_sequences.write().unwrap().remove(id);
         mirror_delete("messages", id.as_slice().to_vec());
         Ok(())
     }
@@ -394,7 +436,13 @@ impl MessageStorage for WasmStubStorage {
         let mut messages = self.messages.write().unwrap();
         let record = messages.get_mut(id).ok_or(StorageError::NotFound)?;
         record.state = new_state;
-        mirror_put("messages", record.id.as_slice().to_vec(), record);
+        let id = record.id.clone();
+        let record = record.clone();
+        drop(messages);
+        // Reuses this message's original sequence rather than minting a
+        // new one — a state update must not move it in arrival order.
+        let sequence = self.mirror_sequence_for(&self.message_sequences, &id);
+        mirror_put("messages", id.as_slice().to_vec(), &(sequence, &record));
         Ok(())
     }
 
@@ -699,10 +747,11 @@ impl OutboundIntentStorage for WasmStubStorage {
 
 impl OutboundFanoutStorage for WasmStubStorage {
     fn put_outbound_fanout(&self, fanout: &OutboundFanout) -> StorageResult<()> {
+        let sequence = self.mirror_sequence_for(&self.fanout_sequences, fanout.message_id());
         mirror_put(
             "outbound_fanouts",
             fanout.message_id().as_slice().to_vec(),
-            fanout,
+            &(sequence, fanout),
         );
         let mut fanouts = self.outbound_fanouts.write().unwrap();
         let mut order = self.fanout_order.write().unwrap();
@@ -739,6 +788,7 @@ impl OutboundFanoutStorage for WasmStubStorage {
     fn delete_outbound_fanout(&self, message_id: &MessageId) -> StorageResult<()> {
         self.outbound_fanouts.write().unwrap().remove(message_id);
         self.fanout_order.write().unwrap().retain(|id| id != message_id);
+        self.fanout_sequences.write().unwrap().remove(message_id);
         mirror_delete("outbound_fanouts", message_id.as_slice().to_vec());
         Ok(())
     }
@@ -1249,24 +1299,26 @@ impl WasmStubStorage {
     /// never repeat, including across a reload, so resuming the counter
     /// where it left off is load-bearing, not an optimization.
     ///
-    /// **Known ordering gap:** `messages` and `outbound_fanouts` are
-    /// order-sensitive in their owning traits (`MessageStorage`'s doc:
-    /// "every message listing ... MUST return rows in insertion (arrival)
-    /// order"; `OutboundFanoutStorage` similarly for staging order), but
-    /// rows come back from `get_all`'s `IDBCursor` in ascending *key* order,
-    /// which is message/fanout id order — unrelated to arrival order.
-    /// Neither `MessageRecord` nor `OutboundFanout` carries a timestamp this
-    /// stub could sort by instead. This is a real correctness gap, not
-    /// cosmetic: a restored session can replay history out of order. Fixing
-    /// it needs a sequence number recorded alongside each mirrored row (an
-    /// explicit ordering key, independent of the id-based IndexedDB key),
-    /// which is a bigger change than this pass makes.
+    /// `messages` and `outbound_fanouts` are order-sensitive in their owning
+    /// traits (`MessageStorage`'s doc: "every message listing ... MUST
+    /// return rows in insertion (arrival) order"; `OutboundFanoutStorage`
+    /// similarly for staging order), but rows come back from `get_all`'s
+    /// `IDBCursor` in ascending *key* order, which is message/fanout id
+    /// order — unrelated to arrival order. Both are mirrored as `(sequence,
+    /// record)` tuples (see `message_sequences`'s doc) specifically so this
+    /// method can sort by `sequence` before rebuilding `message_order` /
+    /// `fanout_order`, rather than trusting `take`'s row order directly.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     fn hydrate_from_rows(
         &self,
         mut rows_by_store: HashMap<&'static str, Vec<(Vec<u8>, Vec<u8>)>>,
     ) -> Result<(), serde_json::Error> {
         let mut take = |store: &'static str| rows_by_store.remove(store).unwrap_or_default();
+        // Shared with `next_mirror_sequence`'s restoration below: both the
+        // messages and outbound-fanouts blocks feed into the same counter,
+        // since both draw from it in the live code (see
+        // `mirror_sequence_for`'s doc on why one shared counter is fine).
+        let mut max_mirror_sequence = 0u64;
 
         let mut groups = self.groups.write().unwrap();
         for (_, bytes) in take("groups") {
@@ -1275,17 +1327,30 @@ impl WasmStubStorage {
         }
         drop(groups);
 
+        // Rows come back from `get_all` in ascending IndexedDB *key* (id)
+        // order, unrelated to arrival order. `MessageStorage`'s doc requires
+        // true arrival order, so sort by each row's own mirrored sequence
+        // (see `message_sequences`'s doc) before rebuilding `message_order`,
+        // rather than trusting the order `take` handed back.
+        let mut decoded_messages: Vec<(u64, MessageRecord)> = take("messages")
+            .into_iter()
+            .map(|(_, bytes)| serde_json::from_slice::<(u64, MessageRecord)>(&bytes))
+            .collect::<Result<_, _>>()?;
+        decoded_messages.sort_by_key(|(sequence, _)| *sequence);
         let mut messages = self.messages.write().unwrap();
         let mut order = self.message_order.write().unwrap();
-        for (_, bytes) in take("messages") {
-            let record: MessageRecord = serde_json::from_slice(&bytes)?;
+        let mut message_sequences = self.message_sequences.write().unwrap();
+        for (sequence, record) in decoded_messages {
+            max_mirror_sequence = max_mirror_sequence.max(sequence);
             if !messages.contains_key(&record.id) {
                 order.push(record.id.clone());
             }
+            message_sequences.insert(record.id.clone(), sequence);
             messages.insert(record.id.clone(), record);
         }
         drop(messages);
         drop(order);
+        drop(message_sequences);
 
         let mut rosters = self.committed_rosters.write().unwrap();
         let mut max_revision = 0u64;
@@ -1323,17 +1388,29 @@ impl WasmStubStorage {
         }
         drop(changes);
 
+        // Same reasoning as `messages` above: sort by mirrored sequence,
+        // not IndexedDB key order, before rebuilding `fanout_order`.
+        let mut decoded_fanouts: Vec<(u64, OutboundFanout)> = take("outbound_fanouts")
+            .into_iter()
+            .map(|(_, bytes)| serde_json::from_slice::<(u64, OutboundFanout)>(&bytes))
+            .collect::<Result<_, _>>()?;
+        decoded_fanouts.sort_by_key(|(sequence, _)| *sequence);
         let mut fanouts = self.outbound_fanouts.write().unwrap();
         let mut fanout_order = self.fanout_order.write().unwrap();
-        for (_, bytes) in take("outbound_fanouts") {
-            let fanout: OutboundFanout = serde_json::from_slice(&bytes)?;
+        let mut fanout_sequences = self.fanout_sequences.write().unwrap();
+        for (sequence, fanout) in decoded_fanouts {
+            max_mirror_sequence = max_mirror_sequence.max(sequence);
             if !fanouts.contains_key(fanout.message_id()) {
                 fanout_order.push(fanout.message_id().clone());
             }
+            fanout_sequences.insert(fanout.message_id().clone(), sequence);
             fanouts.insert(fanout.message_id().clone(), fanout);
         }
         drop(fanouts);
         drop(fanout_order);
+        drop(fanout_sequences);
+        self.next_mirror_sequence
+            .fetch_max(max_mirror_sequence.saturating_add(1), Ordering::SeqCst);
 
         let mut leave_requests = self.leave_requests.write().unwrap();
         for (_, bytes) in take("leave_requests") {
@@ -1681,7 +1758,7 @@ mod tests {
             "messages",
             vec![(
                 record.id.as_slice().to_vec(),
-                serde_json::to_vec(&record).unwrap(),
+                serde_json::to_vec(&(1u64, &record)).unwrap(),
             )],
         );
         rows_by_store.insert(
@@ -1905,4 +1982,76 @@ mod tests {
         );
     }
 
+    #[test]
+    fn hydrate_from_rows_restores_message_order_by_sequence_not_key_order() {
+        // Message ids deliberately chosen so ascending *key* (id byte)
+        // order is the exact reverse of arrival order — the case that
+        // sorting by `get_all`'s row order (what `take` hands back) would
+        // get wrong, and sorting by the mirrored sequence gets right.
+        let group = group_id(1);
+        let make = |id: u8| MessageRecord {
+            id: MessageId::new(vec![id]),
+            group_id: group.clone(),
+            epoch: EpochId(0),
+            state: MessageState::Created,
+            payload: Vec::new(),
+            deferred_peel: None,
+        };
+        let first_arrived = make(9); // highest key byte, arrived first
+        let second_arrived = make(1); // lowest key byte, arrived second
+
+        let mut rows_by_store = HashMap::new();
+        rows_by_store.insert(
+            "messages",
+            vec![
+                (
+                    first_arrived.id.as_slice().to_vec(),
+                    serde_json::to_vec(&(1u64, &first_arrived)).unwrap(),
+                ),
+                (
+                    second_arrived.id.as_slice().to_vec(),
+                    serde_json::to_vec(&(2u64, &second_arrived)).unwrap(),
+                ),
+            ],
+        );
+
+        let storage = WasmStubStorage::default();
+        storage.hydrate_from_rows(rows_by_store).unwrap();
+
+        let restored = storage.list_messages(&group, EpochId(0)).unwrap();
+        assert_eq!(
+            restored.iter().map(|m| m.id.clone()).collect::<Vec<_>>(),
+            vec![first_arrived.id.clone(), second_arrived.id.clone()],
+            "must come back in arrival (sequence) order, not ascending id order"
+        );
+    }
+
+    #[test]
+    fn mirror_sequence_for_reuses_the_sequence_already_assigned_to_an_id() {
+        // The exact mechanism `update_message_state` and `put_outbound_fanout`
+        // rely on to avoid moving an already-mirrored row in arrival order
+        // when it's rewritten: same id must get the same sequence back,
+        // every time, while a genuinely new id gets a fresh, larger one.
+        let storage = WasmStubStorage::default();
+        let id = MessageId::new(vec![1]);
+
+        let first_call = storage.mirror_sequence_for(&storage.message_sequences, &id);
+        let second_call = storage.mirror_sequence_for(&storage.message_sequences, &id);
+        assert_eq!(
+            first_call, second_call,
+            "re-requesting the same id's sequence must not mint a new one"
+        );
+
+        let other_id = MessageId::new(vec![2]);
+        let other_sequence = storage.mirror_sequence_for(&storage.message_sequences, &other_id);
+        assert_ne!(first_call, other_sequence);
+
+        // The two sequence tables share one counter (`next_mirror_sequence`)
+        // by design, so a fanout id must not collide with a message id's
+        // already-assigned value either.
+        let fanout_id = MessageId::new(vec![3]);
+        let fanout_sequence = storage.mirror_sequence_for(&storage.fanout_sequences, &fanout_id);
+        assert_ne!(fanout_sequence, first_call);
+        assert_ne!(fanout_sequence, other_sequence);
+    }
 }
