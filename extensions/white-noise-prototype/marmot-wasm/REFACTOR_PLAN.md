@@ -442,6 +442,12 @@ The extension keeps the same poll controls and results view, while MDK
 validates and projects the poll events into the timeline. Live populated-chat
 verification remains outstanding.
 
+Reaction counts and viewer state in MarmotApp timelines now use MDK's reaction
+projection. The sidebar sends add/remove actions through
+`react_to_message`/`unreact_from_message_matching`; a focused adapter test
+covers Rust projection-to-sidebar counts and viewer state. These actions still
+need live verification in a populated conversation.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event

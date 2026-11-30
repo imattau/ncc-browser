@@ -681,6 +681,32 @@ impl MarmotHost {
         Ok(summary)
     }
 
+    pub async fn react_to_message(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        target_message_id: &str,
+        emoji: &str,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .react_to_message(account_ref, &group_id, target_message_id, emoji)
+            .await
+    }
+
+    pub async fn unreact_from_message(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        target_message_id: &str,
+        emoji: &str,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .unreact_from_message_matching(account_ref, &group_id, target_message_id, Some(emoji))
+            .await
+    }
+
     pub async fn chat_action(
         &self,
         account_ref: &str,

@@ -1276,7 +1276,8 @@ async function renderMessages(group) {
       source_epoch: row.source_epoch,
       retention_expires_at: row.retention_expires_at,
       deleted: row.deleted,
-      invalidated: Boolean(row.invalidation_status)
+      invalidated: Boolean(row.invalidation_status),
+      marmotReactions: row.reactions || null
     }))
     : await window.MarmotCompanion.history(group.instance)
   // The chat or account may have changed while the history was loading.
@@ -1496,7 +1497,7 @@ function messageItem(rumor, history, group, { startsRun = true } = {}) {
     parts.push({ name: 'media', signature: '', render: (wrapper, row) => renderAttachments(wrapper, row, rumor, group) })
   }
   if (!rumor.deleted && !rumor.invalidated) {
-    const reactions = window.MarmotCompanion.summarizeReactions(history, rumor.id, connection.pubkey)
+    const reactions = reactionSummaryFor(rumor, history, group)
     parts.push({ name: 'reactions', signature: JSON.stringify(reactions), render: wrapper => renderReactions(wrapper, rumor, history, group) })
   }
   return {
@@ -1504,6 +1505,11 @@ function messageItem(rumor, history, group, { startsRun = true } = {}) {
     className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}${startsRun ? '' : ' message-grouped'}`,
     parts
   }
+}
+
+function reactionSummaryFor(target, history, group) {
+  if (!isMarmotAppGroup(group)) return window.MarmotCompanion.summarizeReactions(history, target.id, connection.pubkey)
+  return window.MarmotCompanion.summarizeMarmotReactions(target.marmotReactions, connection.pubkey)
 }
 
 function pendingItem(entry) {
@@ -1614,7 +1620,7 @@ function renderAttachments(area, row, rumor, group) {
 }
 
 function renderReactions(row, target, history, group) {
-  const reactions = window.MarmotCompanion.summarizeReactions(history, target.id, connection.pubkey)
+  const reactions = reactionSummaryFor(target, history, group)
   const area = document.createElement('div')
   area.className = 'message-reactions'
   if (reactions.length) {
@@ -1671,10 +1677,23 @@ function renderReactions(row, target, history, group) {
 async function sendReaction(target, emoji, group, control) {
   control.disabled = true
   try {
-    const result = await window.MarmotCompanion.react(connection.client, group.id, target, emoji)
+    let action
+    if (isMarmotAppGroup(group)) {
+      const active = reactionSummaryFor(target, [], group).some(reaction => reaction.emoji === emoji && reaction.reacted)
+      if (active) {
+        await ncc.marmot.unreactFromMessage(marmotAccountRef, group.idStr, target.id, emoji)
+        action = 'removed'
+      } else {
+        await ncc.marmot.reactToMessage(marmotAccountRef, group.idStr, target.id, emoji)
+        action = 'added'
+      }
+    } else {
+      const result = await window.MarmotCompanion.react(connection.client, group.id, target, emoji)
+      action = result.action
+    }
     await showMessages()
     control.disabled = false
-    message(result.action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
+    message(action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
   } catch (error) {
     control.disabled = false
     message(error?.message || String(error), true)

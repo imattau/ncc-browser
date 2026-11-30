@@ -525,6 +525,21 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "react_to_message" | "unreact_from_message" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let target_message_id = string_param(&params, "target_message_id")?;
+            let emoji = string_param(&params, "emoji")?;
+            let summary = if method == "react_to_message" {
+                host.react_to_message(&account_ref, &group_id_hex, &target_message_id, &emoji)
+                    .await
+            } else {
+                host.unreact_from_message(&account_ref, &group_id_hex, &target_message_id, &emoji)
+                    .await
+            }
+            .map_err(display)?;
+            serde_json::to_value(summary).map_err(display)
+        }
         "chat_action" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

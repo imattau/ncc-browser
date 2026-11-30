@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node apply-marmot-compat.mjs && vite build --config vite.config.mjs && node build.mjs",
     "build:wasm": "node build-wasm.mjs",
-    "test": "node test/group-image.test.mjs && node test/application-rumor.test.mjs && node test/media-attachments.test.mjs && node test/media-crypto.test.mjs && node test/blossom-media-transport.test.mjs && node test/media-policy.test.mjs && node test/inbox-relays.test.mjs",
+    "test": "node test/group-image.test.mjs && node test/application-rumor.test.mjs && node test/media-attachments.test.mjs && node test/media-crypto.test.mjs && node test/blossom-media-transport.test.mjs && node test/media-policy.test.mjs && node test/inbox-relays.test.mjs && node test/marmot-reactions.test.mjs",
     "test:wasm-codecs": "node --test test/wasm-codecs.test.mjs"
   },
   "dependencies": {
