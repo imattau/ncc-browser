@@ -132,32 +132,30 @@ as `marmot.bundle.js` being generated from source rather than committed).
   drains, and member/epoch inspection. The extension's side-by-side bootstrap
   can publish kind-445 results and NIP-59 Welcomes, then confirm or roll back
   staged commits from relay acknowledgements. The Node smoke test still uses an
-  explicitly throwaway identity. This is a useful engine boundary, but not a
-  usable replacement session: relay orchestration, KeyPackage management,
-  and the companion's history/media/UI mapping remain incomplete. The account
-  helper can persist the OpenMLS private-state map in AES-GCM encrypted,
-  chunked IndexedDB records with an account NIP-44 wrapped data key, but it is
-  not wired to the live connection and does not encrypt the separate
-  group/message/history mirror. The wasm mirror database is partitioned by
-  account public key.
+  explicitly throwaway identity. The live companion now loads the account-
+  bound wasm path, publishes KeyPackages and Welcomes, and routes basic chat,
+  polls, reactions, group metadata, membership removal, and leave intents
+  through it. Media and broader group administration remain incomplete. The
+  account helper persists OpenMLS private state and private KeyPackage bundles
+  in AES-GCM encrypted, chunked IndexedDB records with an account NIP-44 wrapped
+  data key. General group/message/history mirror rows remain unencrypted. The
+  wasm mirror database is partitioned by account public key.
 - `marmot-ts`'s actual surface (`MarmotClient`, `GroupRumorHistory`, Blossom
   media transport, invite-intent/proposal helpers) has no Rust/MDK
   equivalent shaped for JS consumption; MDK's nearest analog
   (`marmot-session`/`marmot-app`) targets native apps via UniFFI.
-- **The wasm binary is now ~6.7MB and the bundle ~9MB (gzip ~3.4MB).** This
-  was already flagged as a growing concern at ~1.4MB; linking the real
-  `cgka-engine` (MLS group creation needs the full OpenMLS ratchet-tree,
+- **The wasm binary is 7.4 MB after Binaryen optimization.** Before
+  optimization it measured 10.5 MB. The browser extension package is 3.7 MB.
+  Linking the real `cgka-engine` (MLS group creation needs the full OpenMLS ratchet-tree,
   HPKE and multi-ciphersuite stack, not just storage serialization) made it
   a different kind of problem, not just a bigger version of the old one.
-  Embedding ~9MB of base64 text in `marmot-entry.js`'s single-file bundle
-  is not viable for a real integration — this has to ship as its own
-  fetched `.wasm` resource (and `wasm-opt`'d — this build still has it
-  disabled, see `Cargo.toml`) before this goes anywhere near the real
-  extension.
+  The wasm is shipped as a separate extension asset, loaded by the live
+  account-bound bootstrap, and optimized with `wasm-opt` for release builds.
 - The explicitly smoke-only `EphemeralIdentityProofSigner` generates a
-  throwaway account key on every construction. The account-backed path uses
-  the browser signer for proof, but its MLS private key is not persisted
-  across reloads yet; encrypted storage remains a prerequisite for real use.
+  throwaway account key on every construction. The live account-backed path
+  uses the browser signer for proof and restores encrypted MLS private state
+  across reloads. General IndexedDB metadata/history encryption and
+  real-browser extension verification remain prerequisites for shipping.
 - IndexedDB calls have been verified to compile/link against real
   `web-sys` bindings, and the Node smoke test confirms they fail the way
   intended (logged, swallowed, not fatal) when `window` doesn't exist —

@@ -214,16 +214,16 @@ claim mobile-runtime parity.
   confirmation/failure, and drains for ordered events and engine-generated
   lifecycle work. Not every trait operation is wrapped yet; complete surface
   audit and application flow mapping remain.
-- No encryption at rest. Mobile's storage (`storage-sqlite`) is
-  SQLCipher-backed; this crate's IndexedDB mirror is plain per-origin
-  browser storage. Two stores are excluded from mirroring specifically
-  because of this (see above) — that's a workaround, not a fix.
-- Packaging: the wasm binary is ~6.7MB and is now staged as a separate
-  extension asset; the live companion still does not load it. The standalone
-  Vite smoke target was updated to load the separate `.wasm` asset through
-  wasm-pack's generated JavaScript glue.
-  The extension package now has an appropriate asset layout; integration
-  into the actual companion runtime remains work in Phases 6–7.
+- Encryption at rest is partial. OpenMLS private state and private
+  KeyPackage bundles are AES-GCM encrypted with an account NIP-44-wrapped
+  data key, but general group, message, metadata, and history mirror rows
+  remain plaintext in IndexedDB. Mobile's `storage-sqlite` is SQLCipher-backed;
+  §3 still needs an explicit browser threat-model decision.
+- Packaging and the live wasm bootstrap are implemented: the `.wasm` is a
+  separate extension asset, `connectWasm()` loads it by extension URL, and
+  the CI package job validates the packaged asset layout and CSP. Current
+  release builds enable Binaryen `wasm-opt`; Phase 6 still needs browser
+  verification of the packaged extension and UI flows.
 - Zero coverage inside an actual browser. Every verification so far is
   `cargo test` (native) or the compiled wasm executed in Node. IndexedDB
   calls have never run against a real `indexedDB`.
@@ -370,24 +370,20 @@ treatment — there is no Rust/MDK equivalent to call into; these likely stay
 as this extension's own code, now built against the new engine's lower-level
 primitives instead of `marmot-ts`'s.
 
-### Phase 5 — Packaging
-The wasm binary cannot keep being base64-embedded in `marmot-entry.js`'s
-bundle at ~6.7MB (see §5 for the numbers and why). This phase:
-- Ships the `.wasm` as its own file, loaded via `fetch`/`WebAssembly.instantiate`
-  rather than inlined.
-- Updates the browser extension's manifest: a separate `.wasm` file needs a
-  `web_accessible_resources` entry (or to be bundled directly into the
-  extension package, not fetched cross-origin) and the extension's CSP needs
-  `'wasm-unsafe-eval'` (MV3) or equivalent — check this explicitly; a silent
-  CSP rejection of wasm instantiation is a realistic failure mode that won't
-  show up until loaded as a real extension, not in a Vite dev build.
-- Turns `wasm-opt` back on (`Cargo.toml` currently disables it — see
-  `marmot-wasm/README.md`) for a real build; it was disabled in this session
-  only because the sandbox couldn't reach the binaryen download host.
-- Adds a `wasm-pack build` step to `scripts/package-white-noise-companion.mjs`
-  (or an equivalent new script), and to CI: a Rust toolchain, the
-  `wasm32-unknown-unknown` target, and `wasm-pack` all need to be available
-  wherever this extension gets built, which today's pipeline doesn't assume.
+### Phase 5 — Packaging — implemented
+The wasm binary ships separately from `marmot-entry.js` and is loaded by the
+live `connectWasm()` path. The package and CI work in this phase is in place:
+- The `.wasm` is a separate file loaded through wasm-pack's generated
+  JavaScript glue rather than inlined in the bundle.
+- The packaged extension includes the wasm asset, and its MV3 CSP includes
+  `'wasm-unsafe-eval'`. Package validation confirms the asset layout; loading
+  the actual extension in a browser remains a Phase 6 check because a Vite
+  build cannot reveal an extension-page CSP failure.
+- Enables `wasm-opt` for release builds and installs Binaryen in the package
+  CI job.
+- Runs `wasm-pack build` from `scripts/package-white-noise-companion.mjs` and
+  the CI package job with the Rust toolchain, wasm target, `wasm-pack`, clang,
+  and Binaryen available.
 
 ### Phase 6 — Real-browser verification
 Everything in this session was verified either natively (`cargo test`) or
@@ -517,19 +513,19 @@ threat-model decision.
 | Full `StorageProvider` (all required + optional traits) | ~1.1MB | ~1.4MB (~380KB gzip) |
 | + real `cgka-engine` (OpenMLS ratchet tree, HPKE, ciphersuites) | ~6.7MB | ~9MB (~3.4MB gzip) |
 
-**Current release build measurement (2026-11-30):** `wasm-pack build
---target web --release` produced a 10,546,963-byte `.wasm`. A full `.nccx`
-probe package with the binary as a separate file was 3,858,834 bytes. The
-package script now builds and stages `marmot-wasm/marmot_wasm.js` and
-`marmot-wasm/marmot_wasm_bg.wasm` separately, and the MV3 extension-page CSP
-includes `'wasm-unsafe-eval'`. `marmot-entry.js` does not load this asset yet;
-the package increase remains until the cutover actually uses it.
+**Build measurements (2026-11-30):** before Binaryen optimization,
+`wasm-pack build --target web --release` produced a 10,546,963-byte `.wasm`
+and the separate-asset `.nccx` was 3,858,834 bytes. With `wasm-opt` enabled,
+the current `.wasm` is 7.4 MB and the `.nccx` is 3.7 MB. The package script
+stages `marmot-wasm/marmot_wasm.js` and `marmot-wasm/marmot_wasm_bg.wasm`
+separately; the live bootstrap loads the wasm asset. The remaining release
+gate is real-browser verification, not wasm packaging integration.
 
 The jump from storage-only to a real engine is structural, not
 accidental: creating an MLS group needs the actual cryptographic machinery,
 which is a large, fixed cost that doesn't shrink with more careful Rust —
-`wasm-opt` (currently disabled in this sandbox) will help somewhat, but
-won't change this by an order of magnitude. Any plan that keeps assuming
+`wasm-opt` reduces the current release artifact but does not change this by
+an order of magnitude. Any plan that keeps assuming
 "one more optimization pass and this fits in the existing single-file
 bundle" is not going to get there; Phase 5 is not optional polish.
 
