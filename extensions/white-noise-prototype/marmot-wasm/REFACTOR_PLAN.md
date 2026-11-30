@@ -232,8 +232,12 @@ enabling that feature successfully compiles the adapter core for wasm32, so
 this is a solvable feature-unification issue rather than an adapter-level
 target rejection. The adapter core also uses Tokio synchronization,
 channels, task sets, and timers throughout; it still needs a wasm-compatible
-runtime configuration and a browser WebSocket `NostrRelayClient`. A full
-reuse path would need a browser-compatible MDK session/storage/runtime
+runtime configuration and a browser WebSocket `NostrRelayClient`. Tokio's
+current-thread runtime APIs do compile for this target, but the adapter's
+`tokio::spawn` workers still need to be continuously driven while browser
+WebSocket and signer futures yield back to JavaScript. A basic wasm compile
+does not prove that runtime integration. A full reuse path would need a
+browser-compatible MDK session/storage/runtime
 boundary, or this extension must implement the session orchestration around
 `cgka-engine` and use `transport-nostr-adapter` directly. The extension is
 free to refactor its existing relay/auth/retry lifecycle to implement that
