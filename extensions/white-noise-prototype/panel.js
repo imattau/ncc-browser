@@ -1794,7 +1794,11 @@ function renderPoll(row, poll, history, group) {
       }
       choice.disabled = true
       try {
-        await window.MarmotCompanion.votePoll(connection.client, group.id, poll.id, next)
+        if (isMarmotAppGroup(group)) {
+          await ncc.marmot.castPollVote(marmotAccountRef, group.idStr, poll.id, next)
+        } else {
+          await window.MarmotCompanion.votePoll(connection.client, group.id, poll.id, next)
+        }
         await showMessages()
         message('Vote sent.')
       } catch (error) { message(error?.message || String(error), true) }
@@ -2969,7 +2973,11 @@ $('pollForm').addEventListener('submit', async event => {
   const options = [...$('pollOptions').querySelectorAll('input')].map(input => input.value)
   button.disabled = true
   try {
-    await window.MarmotCompanion.createPoll(connection.client, activeGroup.id, $('pollQuestion').value, options, $('pollType').value)
+    if (isMarmotAppGroup(activeGroup)) {
+      await ncc.marmot.createPoll(marmotAccountRef, activeGroup.idStr, $('pollQuestion').value.trim(), options.map(option => option.trim()), $('pollType').value)
+    } else {
+      await window.MarmotCompanion.createPoll(connection.client, activeGroup.id, $('pollQuestion').value, options, $('pollType').value)
+    }
     closeModal('pollDialog')
     await showMessages()
     message('Poll posted.')

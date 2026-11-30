@@ -650,6 +650,37 @@ impl MarmotHost {
         Ok(group_id.to_string())
     }
 
+    pub async fn create_poll(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        question: String,
+        options: Vec<String>,
+        poll_type: cgka_traits::PollType,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let summary = self
+            .runtime
+            .create_poll(account_ref, &group_id, question, options, poll_type, None)
+            .await?;
+        Ok(summary)
+    }
+
+    pub async fn cast_poll_vote(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        poll_event_id: String,
+        option_ids: Vec<String>,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let summary = self
+            .runtime
+            .cast_poll_vote(account_ref, &group_id, poll_event_id, option_ids)
+            .await?;
+        Ok(summary)
+    }
+
     pub async fn chat_action(
         &self,
         account_ref: &str,

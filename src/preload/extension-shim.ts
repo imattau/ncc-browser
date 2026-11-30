@@ -293,6 +293,12 @@ export const EXTENSION_SHIM = String.raw`
     startDirectConversation: function (accountRef, peerAccountId) {
       return bridge.invoke('marmot.start_direct_conversation', [{ account_ref: accountRef, peer_account_id: peerAccountId }])
     },
+    createPoll: function (accountRef, groupIdHex, question, options, pollType) {
+      return bridge.invoke('marmot.create_poll', [{ account_ref: accountRef, group_id_hex: groupIdHex, question: question, options: options || [], poll_type: pollType }])
+    },
+    castPollVote: function (accountRef, groupIdHex, pollEventId, optionIds) {
+      return bridge.invoke('marmot.cast_poll_vote', [{ account_ref: accountRef, group_id_hex: groupIdHex, poll_event_id: pollEventId, option_ids: optionIds || [] }])
+    },
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },

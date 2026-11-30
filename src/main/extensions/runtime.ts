@@ -543,6 +543,8 @@ export class ExtensionService {
       case 'marmot.download_media':
       case 'marmot.create_group':
       case 'marmot.start_direct_conversation':
+      case 'marmot.create_poll':
+      case 'marmot.cast_poll_vote':
       case 'marmot.account_overview':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':

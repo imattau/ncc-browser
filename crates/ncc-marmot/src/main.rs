@@ -471,6 +471,60 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .map(|group_id_hex| json!({ "group_id_hex": group_id_hex }))
                 .map_err(display)
         }
+        "create_poll" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let question = string_param(&params, "question")?;
+            let options = params
+                .get("options")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "options must be an array".to_owned())?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "poll option values must be strings".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if !(2..=10).contains(&options.len()) {
+                return Err("a poll must have 2 to 10 options".into());
+            }
+            let poll_type = match string_param(&params, "poll_type")?.as_str() {
+                "multiplechoice" => cgka_traits::PollType::MultipleChoice,
+                "singlechoice" => cgka_traits::PollType::SingleChoice,
+                _ => return Err("poll_type must be singlechoice or multiplechoice".into()),
+            };
+            serde_json::to_value(
+                host.create_poll(&account_ref, &group_id_hex, question, options, poll_type)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "cast_poll_vote" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let poll_event_id = string_param(&params, "poll_event_id")?;
+            let option_ids = params
+                .get("option_ids")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "option_ids must be an array".to_owned())?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "poll option ids must be strings".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            serde_json::to_value(
+                host.cast_poll_vote(&account_ref, &group_id_hex, poll_event_id, option_ids)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "chat_action" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

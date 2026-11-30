@@ -436,6 +436,12 @@ active. Existing compatibility creation remains only for sessions without an
 available MarmotApp account, pending the Phase 6 populated-flow and identity
 gates.
 
+NIP-88 poll creation and voting in MarmotApp-backed chats now call
+`MarmotAppRuntime::create_poll` and `cast_poll_vote` through the Rust sidecar.
+The extension keeps the same poll controls and results view, while MDK
+validates and projects the poll events into the timeline. Live populated-chat
+verification remains outstanding.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event
@@ -580,9 +586,9 @@ so far, while the wasm compatibility engine remains for unported features.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
-and initial group-retention settings now use the MarmotApp runtime for active
-accounts. The compatibility path still uses the wasm-backed engine for
-unported operations; authenticated inbound application rumors on that path
+initial group-retention settings, and NIP-88 poll creation/voting now use the
+MarmotApp runtime for active accounts. The compatibility path still uses the
+wasm-backed engine for unported operations; authenticated inbound application rumors on that path
 are strictly decoded and id-verified by an extension-owned adapter rather
 than MarmotTS. Group details report the real encrypted-media policy and allow
 admins to enable it. WASM group-photo
