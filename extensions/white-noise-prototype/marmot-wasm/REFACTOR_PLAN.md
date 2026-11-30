@@ -1114,6 +1114,39 @@ only, not the raw source tree) via `NCC_EXTENSION_DIR`, a throwaway
 Welcome, or populated history is needed to hit this — it fails before a
 group exists at all.
 
+**Live verification (2026-12-01):** reproduced the full flow end to end in a
+real NCC Browser dev build and confirmed the fix holds — `createGroup`
+succeeds and produces a real, stable group. Getting there surfaced a second,
+unrelated bug that had been masking this one: the extension bridge called
+`bridge.invoke('marmot.list_accounts', ...)`, but the `ncc-marmot` sidecar's
+dispatch table only matches bare method names, so every `ncc.marmot.*` call
+failed immediately with `unknown Marmot host method` before `connect()`
+could even reach `createGroup`. Fixed in `src/main/marmot/service.ts` by
+stripping the `marmot.` prefix before forwarding to the sidecar (commit
+`35213ee`).
+
+With that fixed, account onboarding (Profile/Follows/Relays/InboxRelays/
+SingleDevice/KeyPackage) completed and `createGroup` succeeded against both
+`wss://relay.primal.net` and, on a second run, the dedicated
+`wss://relay.eu.whitenoise.chat` / `wss://relay.us.whitenoise.chat` pair.
+`wss://nos.lol` and `wss://relay.damus.io` were unreachable from the test
+network throughout (confirmed independently with plain `curl`/`node`, not a
+sandboxing artifact) — see the default-relay note below, since those two are
+hardcoded as discovery fallbacks and onboarding's Profile/Relays/InboxRelays
+steps all probe them regardless of the configured chat relay, failing the
+step even when the account's real relay works fine.
+
+**Default-relay recommendation (2026-12-01):** `extensions/white-noise-prototype/panel.js`
+currently defaults `relayInput` to `['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub']`
+and only uses `WHITE_NOISE_FALLBACK_RELAYS` (`relay.eu.whitenoise.chat` /
+`relay.us.whitenoise.chat`) as an appended fallback, not the primary choice.
+Given this live testing, the White Noise relays should be the *default*
+chat-relay selection, not a fallback: they're purpose-built for this app, and
+both connected and published reliably in testing while one of the three
+current defaults (`relay.damus.io`) returned HTTP 503 on the Nostr WebSocket
+handshake. This is a product/UX decision, not yet implemented — `defaults.relays`
+and the onboarding discovery-relay seed should be revisited together.
+
 ---
 
 ## 8. Cross-device identity gate (2026-11-30): what's actually verified, and a structural gap
