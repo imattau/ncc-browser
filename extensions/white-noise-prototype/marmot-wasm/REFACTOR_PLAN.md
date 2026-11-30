@@ -605,6 +605,13 @@ identity-parity check a direct, comparable value on the browser side; the
 cross-device check itself is still pending. The compact chat header stays
 unchanged until the user opens this secondary account detail.
 
+MarmotApp account onboarding now exposes each Rust-reported setup step and
+status in Settings, and offers an explicit resume action when setup returns
+pending or fails. Resuming uses the same account ref and active NCC signer,
+then refreshes the account summary on success. This improves the browser host
+for MarmotApp onboarding; it does not establish parity with Android or prove
+cross-device account recognition.
+
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
   data contract from the pinned Android source. Current White Noise mobile UI

@@ -65,6 +65,7 @@ let marmotDeviceLinkRefreshTimer = null
 const marmotTimelineState = new Map()
 let marmotAccountError = null
 let marmotOnboardingPending = false
+let marmotOnboardingSnapshot = null
 let desktopNotifications = false
 const notifiedEventIds = new Set()
 let groups = []
@@ -935,10 +936,15 @@ async function ensureMarmotAppAccount(publicKey, relays) {
     accountRef = snapshot.account_id_hex
   }
   marmotAccountRef = accountRef
+  marmotOnboardingSnapshot = snapshot
   marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
+  renderMarmotDeviceStatus()
   if (snapshot && !snapshot.ready) {
     setStatus('Resuming MarmotApp onboarding…')
     snapshot = await ncc.marmot.runOnboarding(accountRef)
+    marmotOnboardingSnapshot = snapshot
+    marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
+    renderMarmotDeviceStatus()
   }
   if (snapshot && !snapshot.ready) {
     const pending = (snapshot.steps || [])
@@ -955,6 +961,27 @@ async function ensureMarmotAppAccount(publicKey, relays) {
 function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
+  const steps = $('marmotOnboardingSteps')
+  const resume = $('resumeMarmotSetup')
+  const hasSetup = Boolean(marmotAccountRef && marmotOnboardingSnapshot)
+  steps.replaceChildren()
+  steps.classList.toggle('hidden', !hasSetup)
+  resume.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef || connectionAttempt)
+  if (hasSetup) {
+    const labels = { Profile: 'Profile', Follows: 'Follow list', Relays: 'Relays', InboxRelays: 'Inbox relays', SingleDevice: 'Device setup', KeyPackage: 'Encryption keys' }
+    for (const item of marmotOnboardingSnapshot.steps || []) {
+      const row = document.createElement('li')
+      row.dataset.status = String(item.status || 'Pending').toLowerCase()
+      const name = document.createElement('strong')
+      name.textContent = labels[item.step] || String(item.step || 'Setup')
+      const status = document.createElement('span')
+      status.textContent = String(item.status || 'Pending').replace(/([a-z])([A-Z])/g, '$1 $2')
+      const finding = item.findings?.find(value => value.issue)
+      if (finding) status.textContent += ` · ${String(finding.issue).replace(/([a-z])([A-Z])/g, '$1 $2')}`
+      row.append(name, status)
+      steps.append(row)
+    }
+  }
   renderLinkedDevices()
   $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
   if (marmotAccountError) {
@@ -2644,6 +2671,7 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
     marmotOnboardingPending = false
     marmotAccountError = null
     marmotAccountRef = null
+    marmotOnboardingSnapshot = null
     renderMarmotDeviceStatus()
     message('MarmotApp account setup cancelled.')
   } catch (error) {
@@ -2652,6 +2680,32 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
     message(marmotAccountError, true)
   } finally {
     button.disabled = false
+  }
+})
+$('resumeMarmotSetup').addEventListener('click', async event => {
+  const button = event.currentTarget
+  if (!marmotAccountRef || !marmotOnboardingPending || connectionAttempt) return
+  button.disabled = true
+  connectionAttempt = true
+  marmotAccountError = null
+  renderMarmotDeviceStatus()
+  try {
+    marmotOnboardingSnapshot = await ncc.marmot.runOnboarding(marmotAccountRef)
+    marmotOnboardingPending = !marmotOnboardingSnapshot.ready
+    if (marmotOnboardingPending) {
+      throw new Error('Account setup still needs attention. Review the remaining steps and resume again after correcting them.')
+    }
+    marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
+    message('MarmotApp account setup is complete. Connect the account to load chats.')
+  } catch (error) {
+    marmotAccountError = error?.message || String(error)
+    try { marmotOnboardingSnapshot = await ncc.marmot.onboardingSnapshot(marmotAccountRef) } catch {}
+    marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
+    message(marmotAccountError, true)
+  } finally {
+    connectionAttempt = false
+    button.disabled = false
+    renderMarmotDeviceStatus()
   }
 })
 $('newChat').addEventListener('click', () => {

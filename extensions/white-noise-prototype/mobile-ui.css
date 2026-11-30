@@ -472,6 +472,40 @@ textarea:focus {
   margin-top: 8px;
 }
 
+.onboarding-steps {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-steps li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--wn-corner-small);
+  background: var(--wn-surface-container);
+  color: var(--wn-on-surface-variant);
+  font-size: 12px;
+}
+
+.onboarding-steps li[data-status="passed"] {
+  color: var(--wn-success);
+}
+
+.onboarding-steps li[data-status="retryablefailure"],
+.onboarding-steps li[data-status="needsinput"] {
+  color: var(--wn-error);
+}
+
+.onboarding-steps strong {
+  color: var(--wn-on-surface);
+  font-weight: 600;
+}
+
 .device-link-card {
   display: grid;
   gap: 8px;
