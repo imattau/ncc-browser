@@ -528,6 +528,8 @@ export class ExtensionService {
         this.require(manifest, 'nostr:nip44')
         return this.nostr().nip44Decrypt(this.caller(record, sender), String(args[0]), args[1])
       case 'marmot.list_accounts':
+      case 'marmot.attach_external_signer':
+      case 'marmot.linked_devices':
       case 'marmot.begin_external_signer_onboarding':
       case 'marmot.onboarding_snapshot':
       case 'marmot.run_onboarding':

@@ -233,6 +233,8 @@ export interface NccApi {
   }
   marmot: {
     listAccounts(): Promise<Array<Record<string, unknown>>>
+    attachExternalSigner(publicKey: string): Promise<string>
+    linkedDevices(accountRef: string): Promise<{ available: boolean; devices: Array<{ slot_id_hex: string; is_this_device: boolean; label: string; client: string; platform: string; linked_at: number; status: string; inactive: boolean; removal_pending: boolean }>; error?: string }>
     beginExternalSignerOnboarding(publicKey: string, options: Record<string, unknown>): Promise<Record<string, unknown>>
     onboardingSnapshot(accountRef: string): Promise<Record<string, unknown> | null>
     runOnboarding(accountRef: string): Promise<Record<string, unknown>>

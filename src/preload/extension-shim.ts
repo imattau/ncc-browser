@@ -247,6 +247,12 @@ export const EXTENSION_SHIM = String.raw`
 
   var marmot = {
     listAccounts: function () { return bridge.invoke('marmot.list_accounts', []) },
+    attachExternalSigner: function (publicKey) {
+      return bridge.invoke('marmot.attach_external_signer', [{ public_key: publicKey }])
+    },
+    linkedDevices: function (accountRef) {
+      return bridge.invoke('marmot.linked_devices', [{ account_ref: accountRef }])
+    },
     beginExternalSignerOnboarding: function (publicKey, options) {
       return bridge.invoke('marmot.begin_external_signer_onboarding', [{ public_key: publicKey, options: options || {} }])
     },

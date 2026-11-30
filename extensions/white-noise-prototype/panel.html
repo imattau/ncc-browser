@@ -115,11 +115,14 @@
         <div class="settings-card">
           <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
           <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
+          <p id="marmotDeviceStatus" class="field-hint" aria-live="polite">MarmotApp account setup and linked-device status appear here after connecting.</p>
+          <button id="cancelMarmotSetup" class="secondary settings-action hidden">Cancel account setup</button>
           <details id="identityDetails" class="identity-details hidden">
             <summary>Compare device identities</summary>
             <p class="field-hint">Compare these public values with White Noise on the other device.</p>
             <div class="identity-field"><strong>Nostr identity</strong><code id="nostrIdentity"></code></div>
-            <div class="identity-field"><strong>Marmot identity</strong><code id="marmotIdentity"></code></div>
+            <div class="identity-field"><strong>MarmotApp account ID</strong><code id="marmotAccountId"></code></div>
+            <div class="identity-field"><strong>Compatibility engine ID</strong><code id="marmotIdentity"></code></div>
           </details>
         </div>
       </section>

@@ -285,6 +285,24 @@ impl MarmotHost {
         self.runtime.accounts().managed_accounts()
     }
 
+    pub async fn attach_external_signer(&self, public_key: &str) -> Result<String, AppError> {
+        let account_id = AccountHome::account_id_for_public_key(public_key)?;
+        let parsed_key = PublicKey::parse(public_key)
+            .map_err(|_| AppError::from(AccountHomeError::InvalidPublicKey))?;
+        self.runtime
+            .register_external_signer(&account_id, self.signer_for(account_id.clone(), parsed_key))
+            .await?;
+        self.runtime.reconcile_accounts().await?;
+        Ok(account_id)
+    }
+
+    pub async fn linked_devices(
+        &self,
+        account_ref: &str,
+    ) -> Result<Vec<marmot_app::LinkedDevice>, AppError> {
+        self.runtime.linked_devices(account_ref).await
+    }
+
     pub async fn next_signer_request(&self) -> Option<SignerRequest> {
         self.signer_requests.lock().await.recv().await
     }

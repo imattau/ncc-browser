@@ -142,6 +142,30 @@ async fn forward_signer_request(
 async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Value, String> {
     match method {
         "list_accounts" => serde_json::to_value(host.list_accounts().map_err(display)?).map_err(display),
+        "attach_external_signer" => {
+            let public_key = string_param(&params, "public_key")?;
+            serde_json::to_value(host.attach_external_signer(&public_key).await.map_err(display)?).map_err(display)
+        }
+        "linked_devices" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            match host.linked_devices(&account_ref).await {
+                Ok(devices) => Ok(json!({
+                    "available": true,
+                    "devices": devices.into_iter().map(|device| json!({
+                        "slot_id_hex": device.slot_id_hex,
+                        "is_this_device": device.is_this_device,
+                        "label": device.label,
+                        "client": device.client,
+                        "platform": device.platform,
+                        "linked_at": device.linked_at,
+                        "status": format!("{:?}", device.status),
+                        "inactive": device.inactive,
+                        "removal_pending": device.removal_pending
+                    })).collect::<Vec<_>>()
+                })),
+                Err(error) => Ok(json!({ "available": false, "devices": [], "error": error.to_string() })),
+            }
+        }
         "begin_external_signer_onboarding" => {
             let public_key = string_param(&params, "public_key")?;
             let options: OnboardingOptions = serde_json::from_value(
