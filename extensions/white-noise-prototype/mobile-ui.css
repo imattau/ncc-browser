@@ -132,7 +132,7 @@ textarea:focus {
 }
 
 .chat-row {
-  min-height: 68px;
+  min-height: 72px;
   display: flex;
   align-items: center;
   gap: var(--wn-space-3);
