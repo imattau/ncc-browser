@@ -691,7 +691,7 @@ async function connect() {
     signerWatchTimer = setInterval(() => { void checkActiveSigner() }, 5000)
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
     setStatus(`Connected · ${relays.length} relays`, true)
-    message('Account connected. Basic encrypted chat is ready. Invitations and multi-member groups are not available yet.')
+    message('Account connected. Basic encrypted chat is ready. You can publish an invite KeyPackage and invite members; joining incoming invitations and group settings are still being translated.')
     void profileFor(runtime.pubkey)
   } catch (error) {
     setStatus('Connection failed')

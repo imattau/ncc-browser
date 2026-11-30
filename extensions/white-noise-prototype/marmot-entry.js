@@ -17,7 +17,7 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { createInboxRelayListEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getMediaAttachmentOutcomes, getMediaAttachments } from '@internet-privacy/marmot-ts/core'
+import { createInboxRelayListEvent, createKeyPackageEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 
@@ -778,11 +778,13 @@ const api = {
         decrypt: (peer, ciphertext) => ncc.nostr.nip44.decrypt(peer, ciphertext)
       }
     }
-    const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, await durableMarmotStorage())
+    const durableStorage = await durableMarmotStorage()
+    const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, durableStorage)
     const engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey)
     const signer = bindSignerToAccount(provider, pubkey)
     const accountPrefix = `account:${pubkey}:`
     const histories = new Map()
+    const keyPackageStore = new ExtensionStore(`${accountPrefix}keypackages`, durableStorage)
     const groupHandles = new Map()
     const historyFor = groupId => {
       const id = Uint8Array.from(groupId)
@@ -811,7 +813,9 @@ const api = {
       backend: 'marmot-wasm',
       pubkey,
       relays,
+      network,
       signer,
+      keyPackageStore,
       wasm: {
         engine,
         sendIntent: async (targetRelays, intent) => {
@@ -924,6 +928,56 @@ const api = {
   // fresh slot occupant instead; prior private packages stay available for any
   // delayed Welcome addressed to them.
   async createKeyPackage(client, relays) {
+    if (client.backend === 'marmot-wasm') {
+      const account = await client.signer.getPublicKey()
+      const inboxKey = `marmot:account:${account}:inboxRelays`
+      const savedInbox = (await chrome.storage.local.get(inboxKey))[inboxKey] || {}
+      let inboxPublication = savedInbox.publication || null
+      if (!sameRelayList(savedInbox.relays, relays)) {
+        const inboxEvent = createInboxRelayListEvent({ pubkey: account, relays })
+        inboxEvent.created_at = Math.max(inboxEvent.created_at, Number(savedInbox.createdAt || 0) + 1)
+        const signedInbox = await client.signer.signEvent(inboxEvent)
+        if (!verifyEvent(signedInbox) || signedInbox.pubkey !== account) throw new Error('The signed inbox relay list did not match the active NCC profile.')
+        inboxPublication = await network.publish(relays, signedInbox)
+        if (!Object.values(inboxPublication).some(result => result.ok)) throw new Error('No relay acknowledged the inbox relay list. Check the selected relays and retry.')
+        await chrome.storage.local.set({ [inboxKey]: { relays: [...relays], createdAt: signedInbox.created_at, publication: inboxPublication } })
+      }
+
+      let slot = await client.keyPackageStore.getItem('wasm-publication-slot')
+      if (!slot) {
+        slot = wasmIdHex(crypto.getRandomValues(new Uint8Array(32)))
+        await client.keyPackageStore.setItem('wasm-publication-slot', slot)
+      }
+      const keyPackage = JSON.parse(await client.wasm.engine.fresh_key_package_json())
+      let published = false
+      try {
+        const binary = []
+        for (let offset = 0; offset < keyPackage.bytes.length; offset += 0x8000) {
+          binary.push(String.fromCharCode(...keyPackage.bytes.slice(offset, offset + 0x8000)))
+        }
+        const parsedKeyPackage = getKeyPackage({ kind: 30443, content: btoa(binary.join('')), tags: [] })
+        const template = await createKeyPackageEvent({ keyPackage: parsedKeyPackage, identifier: slot, client: 'white-noise-companion' })
+        if (globalThis.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ === 'mdk08-raw') {
+          const framed = Uint8Array.from(atob(template.content), character => character.charCodeAt(0))
+          if (framed.length < 5 || framed[0] !== 0 || framed[1] !== 1 || framed[2] !== 0 || framed[3] !== 5) {
+            throw new Error('Cannot convert framed KeyPackage to MDK/0.8 legacy content')
+          }
+          let raw = ''
+          for (let offset = 4; offset < framed.length; offset += 0x8000) {
+            raw += String.fromCharCode(...framed.subarray(offset, offset + 0x8000))
+          }
+          template.content = btoa(raw)
+        }
+        const signed = await client.signer.signEvent(template)
+        if (!verifyEvent(signed) || signed.pubkey !== account) throw new Error('The signed KeyPackage did not match the active NCC profile.')
+        const responses = await network.publish(relays, signed)
+        if (!Object.values(responses).some(result => result.ok)) throw new Error('No relay acknowledged the KeyPackage. Check the selected relays and retry.')
+        published = true
+        return { keyPackage: parsedKeyPackage, publication: { eventId: signed.id, responses }, inboxPublication }
+      } finally {
+        if (!published) await client.wasm.engine.delete_key_package_json(JSON.stringify(keyPackage))
+      }
+    }
     lastKeyPackagePublication = null
     const inboxKey = `marmot:account:${await client.signer.getPublicKey()}:inboxRelays`
     const savedInbox = (await chrome.storage.local.get(inboxKey))[inboxKey] || {}
@@ -1257,6 +1311,41 @@ const api = {
     }
     const keyPackages = knownKeyPackage ? [knownKeyPackage] : await client.network.request(relays, [{ kinds: [30443], authors: [pubkey], limit: 10 }])
     const { intent } = await selectUsableKeyPackage(keyPackages, keyPackage => buildInviteIntent(client, keyPackage))
+    if (client.backend === 'marmot-wasm') {
+      const event = intent.welcomeRecipients[0].keyPackageEvent
+      const parsed = getKeyPackage(event)
+      validateKeyPackageAccountIdentityProof(parsed)
+      let bytes = Uint8Array.from(atob(event.content), character => character.charCodeAt(0))
+      if (bytes[0] !== 0 || bytes[1] !== 1 || bytes[2] !== 0 || bytes[3] !== 5) {
+        const framed = new Uint8Array(bytes.length + 4)
+        framed.set([0, 1, 0, 5])
+        framed.set(bytes, 4)
+        bytes = framed
+      }
+      const packageForEngine = {
+        bytes: [...bytes],
+        source: { event_id: hexBytes(event.id) },
+        protocol_profile: 'current'
+      }
+      try {
+        const delivery = await client.wasm.sendIntent(relays, {
+          Invite: { group_id: [...groupId], key_packages: [packageForEngine], initial_admins: [] }
+        })
+        const welcomes = delivery.result?.welcomes || delivery.welcomes || []
+        const outcomes = welcomes.map(welcome => welcome.accepted
+          ? { kind: 'succeeded' }
+          : { kind: 'failed', error: 'The group update was published, but no invitee inbox relay acknowledged the Welcome.' })
+        if (!outcomes.length && delivery.variant === 'Queued') {
+          outcomes.push({ kind: 'failed', error: 'The invite is queued while this group converges. Wait for the group update, then retry the invitation.' })
+        }
+        return { kind: 'attempted', outcomes }
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('leaf carries no app_data_dictionary extension')) {
+          throw new Error('This contact’s key package is not compatible with the current Marmot group. Ask them to update White Noise and publish a fresh key package.')
+        }
+        throw error
+      }
+    }
     try {
       const [result] = await client.groups.send(groupId, intent)
       return result.welcomeDelivery

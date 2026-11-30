@@ -268,8 +268,9 @@ pub struct WasmStubStorage {
     /// No IndexedDB mirror, deliberately: `StoredKeyPackageBundle::value` is
     /// "Serialized `KeyPackageBundle`, including its private init and leaf
     /// keys" per its own doc comment — same reasoning as
-    /// `account_device_history_keys`.
-    key_package_bundles: RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>,
+    /// `account_device_history_keys`. The account-bound host snapshot includes
+    /// this map only inside AES-GCM ciphertext with an account-wrapped key.
+    key_package_bundles: Arc<RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>>,
 
     // ── Optional StorageProvider accessors (MaintenanceStorage,
     // PrivateKeyPackageStorage, RosterTagKeyStorage, SiblingAddStorage) ──
@@ -2212,17 +2213,72 @@ impl WasmStubStorage {
 pub struct MarmotStorageHandle(WasmStubStorage);
 
 #[cfg(target_arch = "wasm32")]
-fn serialize_mls_values(storage: &MemoryStorage) -> Result<String, wasm_bindgen::JsValue> {
-    let values = storage.values.read().map_err(|_| {
-        wasm_bindgen::JsValue::from_str("OpenMLS storage lock poisoned")
+#[derive(Serialize, Deserialize)]
+struct PrivateMlsSnapshot {
+    version: u8,
+    openmls_entries: Vec<(String, String)>,
+    key_package_bundles: Vec<(String, String)>,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn serialize_private_mls_state(
+    storage: &MemoryStorage,
+    key_package_bundles: &RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>,
+) -> Result<String, wasm_bindgen::JsValue> {
+    let openmls_entries = {
+        let values = storage.values.read().map_err(|_| {
+            wasm_bindgen::JsValue::from_str("OpenMLS storage lock poisoned")
+        })?;
+        values.iter().map(|(key, value)| (hex::encode(key), hex::encode(value))).collect()
+    };
+    let bundles = key_package_bundles.read().map_err(|_| {
+        wasm_bindgen::JsValue::from_str("KeyPackage bundle storage lock poisoned")
     })?;
-    let entries: Vec<(String, String)> = values
-        .iter()
-        .map(|(key, value)| (hex::encode(key), hex::encode(value)))
+    let key_package_bundles = bundles.values()
+        .map(|bundle| (hex::encode(&bundle.storage_key), hex::encode(bundle.value.as_slice())))
         .collect();
-    serde_json::to_string(&entries).map_err(|error| {
-        wasm_bindgen::JsValue::from_str(&format!("could not encode MLS storage snapshot: {error}"))
-    })
+    serde_json::to_string(&PrivateMlsSnapshot { version: 1, openmls_entries, key_package_bundles })
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("could not encode private MLS snapshot: {error}")))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn restore_private_mls_state(
+    storage: &MemoryStorage,
+    key_package_bundles: &RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>,
+    snapshot_json: &str,
+) -> Result<(), wasm_bindgen::JsValue> {
+    // Snapshots written before the private-bundle envelope contained only the
+    // OpenMLS key/value map. Continue to load them as an empty bundle set.
+    if snapshot_json.trim_start().starts_with('[') {
+        return restore_mls_values(storage, snapshot_json);
+    }
+    const MAX_SNAPSHOT_BYTES: usize = 96 * 1024 * 1024;
+    if snapshot_json.len() > MAX_SNAPSHOT_BYTES {
+        return Err(wasm_bindgen::JsValue::from_str("MLS storage snapshot exceeds 96 MiB"));
+    }
+    let snapshot: PrivateMlsSnapshot = serde_json::from_str(snapshot_json).map_err(|error| {
+        wasm_bindgen::JsValue::from_str(&format!("invalid private MLS snapshot: {error}"))
+    })?;
+    if snapshot.version != 1 {
+        return Err(wasm_bindgen::JsValue::from_str("unsupported private MLS snapshot version"));
+    }
+    let mut restored_bundles = HashMap::with_capacity(snapshot.key_package_bundles.len());
+    for (key_hex, value_hex) in snapshot.key_package_bundles {
+        let storage_key = hex::decode(key_hex).map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid KeyPackage storage key: {error}")))?;
+        let value = hex::decode(value_hex).map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid KeyPackage bundle: {error}")))?;
+        let bundle = StoredKeyPackageBundle { storage_key: storage_key.clone(), value: zeroize::Zeroizing::new(value) };
+        if restored_bundles.insert(storage_key, bundle).is_some() {
+            return Err(wasm_bindgen::JsValue::from_str("private MLS snapshot contains a duplicate KeyPackage bundle"));
+        }
+    }
+    let mut current = key_package_bundles.write().map_err(|_| wasm_bindgen::JsValue::from_str("KeyPackage bundle storage lock poisoned"))?;
+    if !current.is_empty() {
+        return Err(wasm_bindgen::JsValue::from_str("KeyPackage bundle storage must be empty before restore"));
+    }
+    let entries_json = serde_json::to_string(&snapshot.openmls_entries).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+    restore_mls_values(storage, &entries_json)?;
+    *current = restored_bundles;
+    Ok(())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2291,13 +2347,13 @@ impl MarmotStorageHandle {
     /// engine. The host must authenticate and decrypt this snapshot for the
     /// connected account before passing it here.
     pub fn restore_mls_storage_json(&self, snapshot_json: String) -> Result<(), wasm_bindgen::JsValue> {
-        restore_mls_values(&self.0.mls, &snapshot_json)
+        restore_private_mls_state(&self.0.mls, &self.0.key_package_bundles, &snapshot_json)
     }
 
     /// Export private OpenMLS state for immediate encryption by the host.
     /// Never persist or log this plaintext JSON.
     pub fn export_mls_storage_json(&self) -> Result<String, wasm_bindgen::JsValue> {
-        serialize_mls_values(&self.0.mls)
+        serialize_private_mls_state(&self.0.mls, &self.0.key_package_bundles)
     }
 
     /// Synchronously prepare an exact account identity proof event for the
@@ -2361,8 +2417,9 @@ impl MarmotStorageHandle {
         let groups = self.0.groups.clone();
         let messages = self.0.messages.clone();
         let message_order = self.0.message_order.clone();
+        let key_package_bundles = self.0.key_package_bundles.clone();
         engine_session::build_account_engine(self.0)
-            .map(|engine| MarmotEngineHandle(engine, mls, groups, messages, message_order))
+            .map(|engine| MarmotEngineHandle(engine, mls, groups, messages, message_order, key_package_bundles))
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
     }
 
@@ -2375,8 +2432,9 @@ impl MarmotStorageHandle {
         let groups = self.0.groups.clone();
         let messages = self.0.messages.clone();
         let message_order = self.0.message_order.clone();
+        let key_package_bundles = self.0.key_package_bundles.clone();
         engine_session::build_ephemeral_engine(self.0)
-            .map(|engine| MarmotEngineHandle(engine, mls, groups, messages, message_order))
+            .map(|engine| MarmotEngineHandle(engine, mls, groups, messages, message_order, key_package_bundles))
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
     }
 }
@@ -2393,6 +2451,7 @@ pub struct MarmotEngineHandle(
     Arc<RwLock<HashMap<GroupId, Group>>>,
     Arc<RwLock<HashMap<MessageId, MessageRecord>>>,
     Arc<RwLock<Vec<MessageId>>>,
+    Arc<RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>>,
 );
 
 #[cfg(target_arch = "wasm32")]
@@ -2401,7 +2460,7 @@ impl MarmotEngineHandle {
     /// Export private OpenMLS state for immediate encryption by the host.
     /// Never persist or log this plaintext JSON.
     pub fn export_mls_storage_json(&self) -> Result<String, wasm_bindgen::JsValue> {
-        serialize_mls_values(&self.1)
+        serialize_private_mls_state(&self.1, &self.5)
     }
     /// Smoke-test accessor proving the engine itself is alive, not just
     /// storage CRUD — every stored group id, hex-encoded.

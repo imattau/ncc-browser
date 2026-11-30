@@ -81,9 +81,7 @@ body{min-width:280px}.resize-handle{position:fixed;z-index:20;inset:0 auto 0 0;w
 .restore-acknowledgement{display:flex;align-items:flex-start;gap:10px;margin:16px 0 4px;font-size:12px;line-height:1.45;cursor:pointer}
 .restore-acknowledgement input{width:18px;height:18px;flex:0 0 18px;margin:1px 0 0;accent-color:var(--accent)}
 body[data-backend="marmot-wasm"] #newChatMenu [data-new-action="chat"],
-body[data-backend="marmot-wasm"] #newChatMenu [data-new-action="keypackage"],
 body[data-backend="marmot-wasm"] #groupRetention,
-body[data-backend="marmot-wasm"] #inviteContactButton,
 body[data-backend="marmot-wasm"] #addMediaButton,
 body[data-backend="marmot-wasm"] #addFileButton,
 body[data-backend="marmot-wasm"] #groupMenu [data-group-action="rename"],

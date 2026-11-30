@@ -140,9 +140,10 @@ async function saveMlsSnapshot(snapshot, signer, account, vault) {
 }
 
 const MLS_MUTATIONS = new Set([
-  'create_group', 'ingest_nostr_event_json', 'ingest_unsealed_json', 'ingest_json',
+  'create_group', 'create_group_json', 'ingest_nostr_event_json', 'ingest_unsealed_json', 'ingest_json',
   'join_welcome_json', 'send_json', 'advance_convergence_json',
-  'confirm_published_json', 'publish_failed'
+  'confirm_published_json', 'publish_failed', 'fresh_key_package_json',
+  'delete_key_package_json'
 ])
 
 /** Build an account-bound wasm engine with NIP-44 encrypted MLS persistence. */

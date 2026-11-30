@@ -81,20 +81,25 @@ into the shape the existing chat list expects, stores authenticated inbound
 application rumors in the companion history store, and routes plain chat,
 contact, poll, vote, and reaction messages through wasm `AppMessage` intents.
 The panel hides controls whose operations are not translated. This is a
-limited single-account/single-member foundation, not a complete chat client:
-remote KeyPackage/invitation and multi-member group flows, group administration,
-media, and real-browser verification remain outstanding. The general
+limited single-account foundation, not a complete chat client: KeyPackage and
+inbox-relay publication and outbound invites now use the wasm engine, but
+accepting incoming invitations remains outstanding, as do group administration,
+media, and real-browser verification. The general
 IndexedDB mirror is still unencrypted, and non-wasm parts of `marmot-ts` remain
 in the bundle. Do not treat the UI cutover as Phase 7 complete until Phase 6
 verification and the required data-shape/application flows are covered.
 
-**KeyPackage engine boundary progress (2026-11-30):** the wasm engine now
-exposes fresh KeyPackage generation and deletion of its private bundle after
-a failed publication. The public bytes cross to JS while the matching private
-MLS material stays in Rust storage and the encrypted MLS snapshot. This does
-not yet advertise KeyPackages: kind-30443 construction must derive protocol
-tags from the signed leaf, and group invitation UI remains disabled until that
-transport path and member-add intent are connected.
+**KeyPackage publication progress (2026-11-30):** the wasm engine exposes
+fresh KeyPackage generation and deletion of its private bundle after a failed
+publication. The adapter uses the existing canonical kind-30443 encoder to
+derive protocol tags from the generated leaf, supports both framed and
+MDK/0.8 raw wire encodings, and publishes the account inbox relay list. Private
+KeyPackage bundles are included in the account-encrypted MLS snapshot, never
+the plaintext IndexedDB mirror; older OpenMLS-only snapshots still load.
+Remote KeyPackages are fetched and validated before the engine receives an
+Invite intent; the adapter acknowledges its commit publication before sealing
+and sending the NIP-59 Welcome. The incoming invite list and join flow remain
+outstanding.
 
 ---
 
