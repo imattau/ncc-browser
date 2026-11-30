@@ -2262,6 +2262,35 @@ pub fn decode_encrypted_media_policy_v2_json(bytes: Vec<u8>) -> Result<String, w
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
+pub fn encode_nostr_routing_v1_json(routing_json: String) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::{encode_nostr_routing_v1, NostrRoutingV1};
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct RoutingInput {
+        nostr_group_id: Vec<u8>,
+        relays: Vec<String>,
+    }
+    let input: RoutingInput = serde_json::from_str(&routing_json)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid Nostr routing: {error}")))?;
+    let nostr_group_id: [u8; 32] = input.nostr_group_id.try_into()
+        .map_err(|_| wasm_bindgen::JsValue::from_str("Nostr routing id must contain 32 bytes"))?;
+    let routing = NostrRoutingV1::new(nostr_group_id, input.relays)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
+    encode_nostr_routing_v1(&routing).map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn decode_nostr_routing_v1_json(bytes: Vec<u8>) -> Result<String, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::decode_nostr_routing_v1;
+    let routing = decode_nostr_routing_v1(&bytes)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
+    serde_json::to_string(&routing)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("could not encode Nostr routing: {error}")))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
 pub struct MarmotStorageHandle(WasmStubStorage);
 
 #[cfg(target_arch = "wasm32")]

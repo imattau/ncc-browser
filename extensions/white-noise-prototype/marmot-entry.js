@@ -22,7 +22,7 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, encodeAdminPolicyV1, encodeComponentsList, encodeGroupProfileV1, encodeMessageRetentionV1, encodeNostrRoutingV1, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, encodeAdminPolicyV1, encodeComponentsList, encodeGroupProfileV1, encodeMessageRetentionV1, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -826,6 +826,13 @@ function encodeWasmMediaPolicy(module, policy) {
   }))
 }
 
+function encodeWasmNostrRouting(module, routing) {
+  return module.encode_nostr_routing_v1_json(JSON.stringify({
+    nostrGroupId: Array.from(routing.nostrGroupId),
+    relays: routing.relays
+  }))
+}
+
 function createWasmGroupHandle(record, history, mediaSources, module) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
@@ -1242,7 +1249,7 @@ const api = {
         { component_id: 0x8002, data: [...emptyGroupImageData()] },
         {
           component_id: NOSTR_ROUTING_COMPONENT_ID,
-          data: [...encodeNostrRoutingV1({ nostrGroupId: crypto.getRandomValues(new Uint8Array(32)), relays: groupRelays })]
+          data: [...encodeWasmNostrRouting(module, { nostrGroupId: crypto.getRandomValues(new Uint8Array(32)), relays: groupRelays })]
         },
         {
           component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
@@ -1285,7 +1292,7 @@ const api = {
       if (!normalized.length || normalized.length > 16) throw new Error('Choose between 1 and 16 group relays.')
       if (sameRelayList(group.snapshot.groupData.relays, normalized)) return group
       const updated = await updateWasmGroupComponents(client, group.snapshot.id, [
-        { component_id: NOSTR_ROUTING_COMPONENT_ID, data: [...encodeNostrRoutingV1({ nostrGroupId, relays: normalized })] }
+        { component_id: NOSTR_ROUTING_COMPONENT_ID, data: [...encodeWasmNostrRouting(client.wasm.module, { nostrGroupId, relays: normalized })] }
       ], [...new Set([...(group.snapshot.groupData.relays || []), ...normalized])])
       if (!sameRelayList(updated.snapshot.groupData.relays, normalized)) throw new Error('The group relay update was not applied.')
       return updated

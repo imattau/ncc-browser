@@ -166,6 +166,13 @@ MarmotTS client and its parity tests. This closes one concrete source of
 protocol drift while leaving other Rust-owned codecs (including component
 lists and Nostr routing) to migrate behind the wasm API.
 
+**Rust routing codec progress (2026-11-30):** group creation and relay updates
+on the wasm UI now encode `marmot.transport.nostr.routing.v1` through the
+MDK Rust codec. The wrapper accepts the existing JS shape, lets Rust sort and
+deduplicate relays, and projects Rust-decoded routing from group state. The
+legacy MarmotTS path is unchanged. A compiled-wasm round-trip confirmed the
+canonical relay ordering and group id bytes.
+
 ---
 
 ## 0. The decision this plan can't make for you
