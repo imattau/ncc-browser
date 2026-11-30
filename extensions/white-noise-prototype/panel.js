@@ -1907,6 +1907,14 @@ async function showMarmotAppGroupDetails(group) {
   addDetail('Encrypted media', details.media_enabled
     ? `Enabled · ${details.media_locator_kinds.join(', ') || 'configured group policy'}`
     : 'Not enabled for this group')
+  if (details.self_is_admin) {
+    const edit = document.createElement('button')
+    edit.type = 'button'
+    edit.className = 'secondary full'
+    edit.textContent = 'Edit group details'
+    edit.addEventListener('click', () => openGroupSettings(group))
+    content.append(edit)
+  }
   const memberHeading = document.createElement('h3')
   memberHeading.textContent = 'Members'
   content.append(memberHeading)
@@ -1927,9 +1935,30 @@ async function showMarmotAppGroupDetails(group) {
     const role = document.createElement('span')
     role.textContent = `${member.is_admin ? 'Admin' : 'Member'}${member.device_count > 1 ? ` · ${member.device_count} devices` : ''}`
     row.append(avatar, profile, role)
+    if (details.self_is_admin && !member.is_self) {
+      const remove = document.createElement('button')
+      remove.className = 'text-button member-remove'
+      remove.type = 'button'
+      remove.textContent = 'Remove'
+      remove.setAttribute('aria-label', `Remove member ${member.display_name || member.member_id_hex}`)
+      remove.addEventListener('click', () => void removeMarmotAppGroupMember(group, member))
+      row.append(remove)
+    }
     content.append(row)
   }
   openModal('groupDetailsDialog')
+}
+
+async function removeMarmotAppGroupMember(group, member) {
+  const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
+  if (!confirm(`Remove ${name} from “${group.name}”?`)) return
+  try {
+    await ncc.marmot.removeGroupMember(marmotAccountRef, group.idStr, member.member_id_hex)
+    await refreshGroups()
+    const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
+    await showMarmotAppGroupDetails(current)
+    message('Member removed from the group.')
+  } catch (error) { message(error?.message || String(error), true) }
 }
 
 function retentionLabel(value) {
@@ -1939,6 +1968,13 @@ function retentionLabel(value) {
 }
 
 function openGroupSettings(group) {
+  if (isMarmotAppGroup(group)) {
+    void openMarmotAppGroupSettings(group).catch(error => message(error?.message || String(error), true))
+    return
+  }
+  $('groupSettingsForm').dataset.backend = 'legacy'
+  document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
+  $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = group.instance.snapshot.groupData?.name || group.name
   $('editGroupDescription').value = group.instance.snapshot.groupData?.description || ''
   $('editGroupPhoto').value = ''
@@ -1954,6 +1990,19 @@ function openGroupSettings(group) {
     select.append(option)
   }
   select.value = retention
+  $('groupSettingsForm').dataset.groupId = group.idStr
+  openModal('groupSettingsDialog')
+}
+
+async function openMarmotAppGroupSettings(group) {
+  const details = await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+  if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
+  $('groupSettingsForm').dataset.backend = 'marmot-app'
+  document.querySelector('[data-wasm-feature="group-image"]').classList.add('hidden')
+  $('editGroupRetention').parentElement.classList.add('hidden')
+  $('editGroupName').value = details.name || group.name
+  $('editGroupDescription').value = details.description || ''
+  $('editGroupPhoto').value = ''
   $('groupSettingsForm').dataset.groupId = group.idStr
   openModal('groupSettingsDialog')
 }
@@ -2202,6 +2251,22 @@ $('groupSettingsForm').addEventListener('submit', async event => {
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
+    if (isMarmotAppGroup(group)) {
+      await ncc.marmot.updateGroupProfile(
+        marmotAccountRef,
+        group.idStr,
+        $('editGroupName').value.trim(),
+        $('editGroupDescription').value.trim()
+      )
+      closeModal('groupSettingsDialog')
+      await refreshGroups()
+      const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
+      if (activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase()) activeGroup = refreshed
+      $('conversationTitle').textContent = refreshed.name
+      showGroupDetails(refreshed)
+      message('Group details updated for members.')
+      return
+    }
     const photo = $('editGroupPhoto').files?.[0]
     if (photo) {
       await connection.blossomReady

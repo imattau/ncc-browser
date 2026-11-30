@@ -296,6 +296,25 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "update_group_profile" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let name = string_param(&params, "name")?;
+            let description = string_param(&params, "description")?;
+            host.update_group_profile(&account_ref, &group_id_hex, name, description)
+                .await
+                .map_err(display)?;
+            Ok(json!({ "ok": true }))
+        }
+        "remove_group_member" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let member_id_hex = string_param(&params, "member_id_hex")?;
+            host.remove_group_member(&account_ref, &group_id_hex, member_id_hex)
+                .await
+                .map_err(display)?;
+            Ok(json!({ "ok": true }))
+        }
         "run_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
             let public_key = string_param(&params, "public_key")?;

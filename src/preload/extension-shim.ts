@@ -263,6 +263,12 @@ export const EXTENSION_SHIM = String.raw`
     groupDetails: function (accountRef, groupIdHex) {
       return bridge.invoke('marmot.group_details', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
     },
+    updateGroupProfile: function (accountRef, groupIdHex, name, description) {
+      return bridge.invoke('marmot.update_group_profile', [{ account_ref: accountRef, group_id_hex: groupIdHex, name: name, description: description }])
+    },
+    removeGroupMember: function (accountRef, groupIdHex, memberIdHex) {
+      return bridge.invoke('marmot.remove_group_member', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_id_hex: memberIdHex }])
+    },
     sendText: function (accountRef, groupIdHex, content, tags, replyToMessageId) {
       return bridge.invoke('marmot.send_text', [{ account_ref: accountRef, group_id_hex: groupIdHex, content: content, tags: tags || [], reply_to_message_id: replyToMessageId }])
     },

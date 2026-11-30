@@ -362,6 +362,10 @@ impl MarmotHost {
             .group_conversation_snapshot(account_ref, &group_id)
             .await?;
         let roster = self.runtime.group_roster(account_ref, &group_id).await?;
+        let self_is_admin = roster
+            .members
+            .iter()
+            .any(|member| member.is_self && member.is_admin);
         let members = roster
             .members
             .into_iter()
@@ -384,10 +388,38 @@ impl MarmotHost {
             "retention_seconds": snapshot.group.message_retention.disappearing_message_secs,
             "media_enabled": snapshot.group.encrypted_media.required,
             "media_locator_kinds": snapshot.group.encrypted_media.allowed_locator_kinds,
+            "self_is_admin": self_is_admin,
             "epoch": roster.epoch,
             "member_count": roster.member_count,
             "members": members
         }))
+    }
+
+    pub async fn update_group_profile(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        name: String,
+        description: String,
+    ) -> Result<(), AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .update_group_profile(account_ref, &group_id, Some(name), Some(description))
+            .await?;
+        Ok(())
+    }
+
+    pub async fn remove_group_member(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        member_id_hex: String,
+    ) -> Result<(), AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .remove_members(account_ref, &group_id, &[member_id_hex])
+            .await?;
+        Ok(())
     }
 
     pub async fn send_text(

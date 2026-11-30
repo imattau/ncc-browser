@@ -533,6 +533,8 @@ export class ExtensionService {
       case 'marmot.account_overview':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':
+      case 'marmot.update_group_profile':
+      case 'marmot.remove_group_member':
       case 'marmot.send_text':
       case 'marmot.chat_action':
       case 'marmot.begin_external_signer_onboarding':
