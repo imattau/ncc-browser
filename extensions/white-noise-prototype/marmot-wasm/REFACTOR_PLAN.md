@@ -612,6 +612,137 @@ bundle" is not going to get there; Phase 5 is not optional polish.
 
 ---
 
+## 7. Known bug (2026-11-30): group creation fails on a real account against a real relay
+
+**Found by a real end-to-end run, not a native/Node test.** Built the real
+`.nccx` runtime fresh, launched the actual Electron app (NCC Browser itself)
+headless under Xvfb with the companion extension loaded via
+`NCC_EXTENSION_DIR` (staged to just the runtime files — the raw source dir's
+`marmot-wasm/target/` trips the loader's size cap), a throwaway identity via
+`NCC_IDENTITY_NSEC`, and `NCC_SIGNER_AUTO_APPROVE=1` so the headless run
+could pass the real `nostr:sign` approval gate. Opened the side panel via
+the same IPC the toolbar button uses (`window.ncc.extensionsAction`, since
+the panel has no CDP target — and doesn't exist — until opened). Connected
+for real to `wss://nos.lol` (approved for this one test; see this repo's
+environment network policy for what's allowed). Got a real "Relay session
+active" status. **Then `createGroupButton` failed** with:
+
+```
+missing required capabilities:
+  required = app_components {32770, 32772, 32777, 32779}
+  had      = app_components {32769, 32771, 32777, 32780}
+```
+
+### Root cause
+
+Those ids, decoded against `cgka_traits::app_components::mod.rs`'s named
+constants:
+
+| decimal | hex | name | in `required` (what `createGroup` asks the group to need) | in `had` (what our own leaf advertises) |
+|---|---|---|---|---|
+| 32769 | `0x8001` | `GROUP_PROFILE_COMPONENT_ID` | | ✓ |
+| 32770 | `0x8002` | `GROUP_BLOSSOM_IMAGE_COMPONENT_ID` | ✓ | |
+| 32771 | `0x8003` | `GROUP_ADMIN_POLICY_COMPONENT_ID` | | ✓ |
+| 32772 | `0x8004` | `NOSTR_ROUTING_COMPONENT_ID` | ✓ | |
+| 32777 | `0x8009` | `ACCOUNT_IDENTITY_PROOF_COMPONENT_ID` | ✓ | ✓ |
+| 32779 | `0x800b` | `GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID` | ✓ | |
+| 32780 | `0x800c` | `GROUP_LIFECYCLE_COMPONENT_ID` | | ✓ |
+
+`had` is exactly `cgka_traits::app_components::default_group_components()`
+(`GROUP_PROFILE` + `GROUP_ADMIN_POLICY` + `GROUP_LIFECYCLE`) plus the
+identity-proof id the engine always adds. `required` is the three
+components the companion's `createGroup` flow actually seeds into every new
+group it makes — group photo (`GROUP_BLOSSOM_IMAGE`), Nostr routing
+(`NOSTR_ROUTING`), and the encrypted-media v2 policy
+(`GROUP_ENCRYPTED_MEDIA_V2`) — described earlier in this plan's "Basic UI
+translation progress" note ("Group creation now seeds Nostr routing ... and
+optional message retention in its initial engine request").
+
+**The account's own founding leaf was never told it supports those three
+components, so the engine correctly refuses to let it found a group that
+requires them.** This isn't a protocol bug or a relay issue — it's a gap
+between two places in this codebase that each name "the components this
+account's groups use" and have drifted apart:
+
+- `marmot-wasm/src/engine_session.rs`'s `build_engine_with_signer` (the one
+  constructor both `build_ephemeral_engine` and `build_account_engine` call)
+  never calls `EngineBuilder::supported_app_components(...)` at all — so the
+  engine falls back to its bare internal default
+  (`default_group_components()` + the identity-proof id), which was never
+  updated when the companion's `createGroup` flow started seeding
+  group-photo/routing/encrypted-media-v2 into new groups.
+- Whatever JS code builds the `CreateGroupRequest` (search `marmot-entry.js`
+  for where `required_features`/`app_components` get populated for group
+  creation — the "Group creation now seeds Nostr routing..." progress note
+  above names the call site) assumes the account's leaf already supports
+  these three, uncontested.
+
+### The fix
+
+In `marmot-wasm/src/engine_session.rs`, `build_engine_with_signer` needs to
+advertise every component this companion ever requires of a group it
+creates or joins, not just the engine's bare default three. Concretely,
+add a call to `.supported_app_components(...)` before `.build()`:
+
+```rust
+use cgka_traits::app_components::{
+    default_group_components, GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+    GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID,
+};
+
+EngineBuilder::new(storage)
+    .identity(identity_bytes)
+    .peeler(peeler)
+    .account_identity_proof_signer(signer)
+    .supported_app_components(
+        default_group_components().into_iter().chain([
+            GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+            NOSTR_ROUTING_COMPONENT_ID,
+            GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
+        ]),
+    )
+    .build()
+    .map_err(|error| error.to_string())
+```
+
+**Before committing to that exact list**, grep `marmot-entry.js` for every
+place a `CreateGroupRequest`'s `required_features`/`app_components` is
+built (not just group creation — invite/join paths may assert required
+components too) and confirm the three above are the complete set this
+companion ever asks for. If there's already a shared constant or list on
+the JS side naming "the components this companion's groups require," the
+real fix is to derive the Rust-side `supported_app_components(...)` call
+from that same source of truth (even just restating it with a comment
+pointing at the JS list) rather than maintaining two independent lists that
+can drift apart again the next time a group-creation feature is added —
+which is exactly how this bug happened the first time.
+
+**This blocks everything downstream of it.** No group can be created by a
+real account until this is fixed — which means the populated-group
+verification this plan's Phase 6 still needs (group/message hydration,
+invite accept/reject, group administration, media flows, all still listed
+as unverified) cannot proceed past "create a group" until this lands. Fix
+this before resuming Phase 6.
+
+### Reproduction
+
+No automated test in this repo currently exercises this path (native tests
+build `CreateGroupRequest`s with empty `app_components`, which is why they
+never hit it — see `engine_session.rs`'s own tests). To reproduce: build the
+real wasm/bundle (`node build-wasm.mjs` — or `wasm-pack build --target web
+--release --no-opt --out-dir pkg` directly if the Binaryen download is
+blocked, then `npm run build` in `extensions/white-noise-prototype`), launch
+the real Electron app with the companion extension staged (runtime files
+only, not the raw source tree) via `NCC_EXTENSION_DIR`, a throwaway
+`NCC_IDENTITY_NSEC`, and `NCC_SIGNER_AUTO_APPROVE=1`, open the side panel via
+`window.ncc.extensionsAction(<extensionId>, {top, left})` (found via
+`window.ncc.extensionsState()`), connect to any relay in the manifest's
+`host_permissions` allowlist, and click "Create group." No second identity,
+Welcome, or populated history is needed to hit this — it fails before a
+group exists at all.
+
+---
+
 ## 6. Open questions this plan deliberately leaves open
 
 - Does `marmot-app`/`marmot-session` actually compile for wasm32? (Phase 0
