@@ -62,7 +62,7 @@ use openmls_memory_storage::MemoryStorage;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 #[cfg(target_arch = "wasm32")]
 mod idb;
@@ -165,6 +165,10 @@ impl From<StoredRosterTagKey> for RosterTagKey {
 
 #[derive(Default)]
 pub struct WasmStubStorage {
+    /// Account namespace for the wasm IndexedDB mirror. Empty only in the
+    /// isolated smoke/native harness; connected browser storage sets this to
+    /// the validated account public key before hydration.
+    idb_namespace: String,
     groups: RwLock<HashMap<GroupId, Group>>,
     /// Outside every group snapshot by design (see `CommittedRosterStorage`'s
     /// trait doc: rewinding a group leaves its roster as it is), so this is
@@ -294,7 +298,7 @@ pub struct WasmStubStorage {
     /// itself is reconstructed from the key + this value at read time.
     sibling_adds: RwLock<HashMap<(GroupId, [u8; 32]), u64>>,
 
-    mls: MemoryStorage,
+    mls: Arc<MemoryStorage>,
 }
 
 impl WasmStubStorage {
@@ -409,7 +413,7 @@ impl GroupStorage for WasmStubStorage {
             .write()
             .unwrap()
             .insert(group.id.clone(), group.clone());
-        mirror_put("groups", group.id.as_slice().to_vec(), group);
+        self.mirror_put("groups", group.id.as_slice().to_vec(), group);
         // Both writes join the same in-process call here, which is as much
         // of "the same transaction" as this stub's non-transactional storage
         // can offer; a real backend must make this atomic against a crash.
@@ -422,7 +426,7 @@ impl GroupStorage for WasmStubStorage {
             .write()
             .unwrap()
             .insert(group.id.clone(), group.clone());
-        mirror_put("groups", group.id.as_slice().to_vec(), group);
+        self.mirror_put("groups", group.id.as_slice().to_vec(), group);
         Ok(())
     }
 
@@ -437,10 +441,10 @@ impl GroupStorage for WasmStubStorage {
 
     fn delete_group(&self, id: &GroupId) -> StorageResult<()> {
         self.groups.write().unwrap().remove(id);
-        mirror_delete("groups", id.as_slice().to_vec());
+        self.mirror_delete("groups", id.as_slice().to_vec());
         // "deleting the group deletes [the committed roster]" — trait doc.
         self.committed_rosters.write().unwrap().remove(id);
-        mirror_delete("rosters", id.as_slice().to_vec());
+        self.mirror_delete("rosters", id.as_slice().to_vec());
         Ok(())
     }
 
@@ -486,7 +490,7 @@ impl CommittedRosterStorage for WasmStubStorage {
                     revision,
                     members: members.clone(),
                 };
-                mirror_put("rosters", group_id.as_slice().to_vec(), &StoredRoster::from(&roster));
+                self.mirror_put("rosters", group_id.as_slice().to_vec(), &StoredRoster::from(&roster));
                 let write = if existing.is_some() {
                     CommittedRosterWrite::Replaced(revision)
                 } else {
@@ -511,7 +515,7 @@ impl MessageStorage for WasmStubStorage {
         drop(messages);
         drop(order);
         let sequence = self.mirror_sequence_for(&self.message_sequences, &record.id);
-        mirror_put("messages", record.id.as_slice().to_vec(), &(sequence, record));
+        self.mirror_put("messages", record.id.as_slice().to_vec(), &(sequence, record));
         Ok(())
     }
 
@@ -528,7 +532,7 @@ impl MessageStorage for WasmStubStorage {
         self.messages.write().unwrap().remove(id);
         self.message_order.write().unwrap().retain(|stored| stored != id);
         self.message_sequences.write().unwrap().remove(id);
-        mirror_delete("messages", id.as_slice().to_vec());
+        self.mirror_delete("messages", id.as_slice().to_vec());
         Ok(())
     }
 
@@ -542,7 +546,7 @@ impl MessageStorage for WasmStubStorage {
         // Reuses this message's original sequence rather than minting a
         // new one — a state update must not move it in arrival order.
         let sequence = self.mirror_sequence_for(&self.message_sequences, &id);
-        mirror_put("messages", id.as_slice().to_vec(), &(sequence, &record));
+        self.mirror_put("messages", id.as_slice().to_vec(), &(sequence, &record));
         Ok(())
     }
 
@@ -737,7 +741,7 @@ impl MessageStorage for WasmStubStorage {
 
 impl OutboundIntentStorage for WasmStubStorage {
     fn put_queued_outbound_intent(&self, record: &QueuedOutboundIntent) -> StorageResult<()> {
-        mirror_put("queued_outbound_intents", record.id.as_slice().to_vec(), record);
+        self.mirror_put("queued_outbound_intents", record.id.as_slice().to_vec(), record);
         self.queued_outbound_intents
             .write()
             .unwrap()
@@ -761,12 +765,12 @@ impl OutboundIntentStorage for WasmStubStorage {
 
     fn delete_queued_outbound_intent(&self, id: &MessageId) -> StorageResult<()> {
         self.queued_outbound_intents.write().unwrap().remove(id);
-        mirror_delete("queued_outbound_intents", id.as_slice().to_vec());
+        self.mirror_delete("queued_outbound_intents", id.as_slice().to_vec());
         Ok(())
     }
 
     fn put_own_commit_intent(&self, record: &OwnCommitIntent) -> StorageResult<()> {
-        mirror_put("own_commit_intents", record.commit_id.as_slice().to_vec(), record);
+        self.mirror_put("own_commit_intents", record.commit_id.as_slice().to_vec(), record);
         self.own_commit_intents
             .write()
             .unwrap()
@@ -794,7 +798,7 @@ impl OutboundIntentStorage for WasmStubStorage {
 
     fn delete_own_commit_intent(&self, commit_id: &MessageId) -> StorageResult<()> {
         self.own_commit_intents.write().unwrap().remove(commit_id);
-        mirror_delete("own_commit_intents", commit_id.as_slice().to_vec());
+        self.mirror_delete("own_commit_intents", commit_id.as_slice().to_vec());
         Ok(())
     }
 
@@ -803,7 +807,7 @@ impl OutboundIntentStorage for WasmStubStorage {
         let mut table = self.changes_not_delivered.write().unwrap();
         // "A record already stored for the same commit is kept as it is." — trait doc.
         if !table.contains_key(&key) {
-            mirror_put(
+            self.mirror_put(
                 "changes_not_delivered",
                 composite_key(&key.0, &key.1),
                 record,
@@ -839,7 +843,7 @@ impl OutboundIntentStorage for WasmStubStorage {
             .remove(&key)
             .is_some();
         if existed {
-            mirror_delete("changes_not_delivered", composite_key(group_id, commit_id));
+            self.mirror_delete("changes_not_delivered", composite_key(group_id, commit_id));
         }
         Ok(existed)
     }
@@ -848,7 +852,7 @@ impl OutboundIntentStorage for WasmStubStorage {
 impl OutboundFanoutStorage for WasmStubStorage {
     fn put_outbound_fanout(&self, fanout: &OutboundFanout) -> StorageResult<()> {
         let sequence = self.mirror_sequence_for(&self.fanout_sequences, fanout.message_id());
-        mirror_put(
+        self.mirror_put(
             "outbound_fanouts",
             fanout.message_id().as_slice().to_vec(),
             &(sequence, fanout),
@@ -889,14 +893,14 @@ impl OutboundFanoutStorage for WasmStubStorage {
         self.outbound_fanouts.write().unwrap().remove(message_id);
         self.fanout_order.write().unwrap().retain(|id| id != message_id);
         self.fanout_sequences.write().unwrap().remove(message_id);
-        mirror_delete("outbound_fanouts", message_id.as_slice().to_vec());
+        self.mirror_delete("outbound_fanouts", message_id.as_slice().to_vec());
         Ok(())
     }
 }
 
 impl LeaveRequestStorage for WasmStubStorage {
     fn put_leave_request(&self, request: &LeaveRequest) -> StorageResult<()> {
-        mirror_put("leave_requests", request.group_id.as_slice().to_vec(), request);
+        self.mirror_put("leave_requests", request.group_id.as_slice().to_vec(), request);
         self.leave_requests
             .write()
             .unwrap()
@@ -910,14 +914,14 @@ impl LeaveRequestStorage for WasmStubStorage {
 
     fn clear_leave_request(&self, group_id: &GroupId) -> StorageResult<()> {
         self.leave_requests.write().unwrap().remove(group_id);
-        mirror_delete("leave_requests", group_id.as_slice().to_vec());
+        self.mirror_delete("leave_requests", group_id.as_slice().to_vec());
         Ok(())
     }
 }
 
 impl DisbandRequestStorage for WasmStubStorage {
     fn put_disband_request(&self, request: &DisbandRequest) -> StorageResult<()> {
-        mirror_put("disband_requests", request.group_id.as_slice().to_vec(), request);
+        self.mirror_put("disband_requests", request.group_id.as_slice().to_vec(), request);
         self.disband_requests
             .write()
             .unwrap()
@@ -931,7 +935,7 @@ impl DisbandRequestStorage for WasmStubStorage {
 
     fn clear_disband_request(&self, group_id: &GroupId) -> StorageResult<()> {
         self.disband_requests.write().unwrap().remove(group_id);
-        mirror_delete("disband_requests", group_id.as_slice().to_vec());
+        self.mirror_delete("disband_requests", group_id.as_slice().to_vec());
         Ok(())
     }
 }
@@ -939,7 +943,7 @@ impl DisbandRequestStorage for WasmStubStorage {
 impl DisbandCandidateStorage for WasmStubStorage {
     fn put_disband_candidate(&self, candidate: &DisbandCandidate) -> StorageResult<()> {
         let key = (candidate.group_id.clone(), candidate.commit_id.clone());
-        mirror_put(
+        self.mirror_put(
             "disband_candidates",
             composite_key(&key.0, &key.1),
             candidate,
@@ -981,7 +985,7 @@ impl DisbandCandidateStorage for WasmStubStorage {
             .collect();
         for key in keys {
             candidates.remove(&key);
-            mirror_delete("disband_candidates", composite_key(&key.0, &key.1));
+            self.mirror_delete("disband_candidates", composite_key(&key.0, &key.1));
         }
         Ok(())
     }
@@ -1000,7 +1004,7 @@ impl DisbandTombstoneStorage for WasmStubStorage {
         if let Some(existing) = tombstones.get(group_id) {
             tombstone.announced = tombstone.announced || existing.announced;
         }
-        mirror_put("disband_tombstones", group_id.as_slice().to_vec(), &tombstone);
+        self.mirror_put("disband_tombstones", group_id.as_slice().to_vec(), &tombstone);
         tombstones.insert(group_id.clone(), tombstone);
         Ok(())
     }
@@ -1023,7 +1027,7 @@ impl DisbandTombstoneStorage for WasmStubStorage {
         let mut tombstones = self.disband_tombstones.write().unwrap();
         if let Some(tombstone) = tombstones.get_mut(group_id) {
             tombstone.announced = true;
-            mirror_put("disband_tombstones", group_id.as_slice().to_vec(), tombstone);
+            self.mirror_put("disband_tombstones", group_id.as_slice().to_vec(), tombstone);
         }
         Ok(())
     }
@@ -1031,7 +1035,7 @@ impl DisbandTombstoneStorage for WasmStubStorage {
 
 impl WelcomeStorage for WasmStubStorage {
     fn put_welcome(&self, welcome: &PendingWelcome) -> StorageResult<()> {
-        mirror_put("welcomes", welcome.message_id.as_slice().to_vec(), welcome);
+        self.mirror_put("welcomes", welcome.message_id.as_slice().to_vec(), welcome);
         self.welcomes
             .write()
             .unwrap()
@@ -1046,7 +1050,7 @@ impl WelcomeStorage for WasmStubStorage {
             .unwrap()
             .remove(id)
             .ok_or(StorageError::NotFound)?;
-        mirror_delete("welcomes", id.as_slice().to_vec());
+        self.mirror_delete("welcomes", id.as_slice().to_vec());
         Ok(welcome)
     }
 
@@ -1061,7 +1065,7 @@ impl CapabilityStorage for WasmStubStorage {
         feature: Feature,
         req: CapabilityRequirement,
     ) -> StorageResult<()> {
-        mirror_put(
+        self.mirror_put(
             "capability_requirements",
             feature.0.as_bytes().to_vec(),
             &req,
@@ -1081,7 +1085,7 @@ impl CapabilityStorage for WasmStubStorage {
 impl ConvergencePolicyStorage for WasmStubStorage {
     fn put_convergence_policy(&self, group_id: &GroupId, policy: &[u8]) -> StorageResult<()> {
         let policy = policy.to_vec();
-        mirror_put("convergence_policies", group_id.as_slice().to_vec(), &policy);
+        self.mirror_put("convergence_policies", group_id.as_slice().to_vec(), &policy);
         self.convergence_policies
             .write()
             .unwrap()
@@ -1097,7 +1101,7 @@ impl ConvergencePolicyStorage for WasmStubStorage {
 impl MemberValidationCacheStorage for WasmStubStorage {
     fn put_validated_tree_marker(&self, group_id: &GroupId, marker: &[u8]) -> StorageResult<()> {
         let marker = marker.to_vec();
-        mirror_put("member_validation_markers", group_id.as_slice().to_vec(), &marker);
+        self.mirror_put("member_validation_markers", group_id.as_slice().to_vec(), &marker);
         self.member_validation_markers
             .write()
             .unwrap()
@@ -1112,7 +1116,7 @@ impl MemberValidationCacheStorage for WasmStubStorage {
 
 impl AccountDeviceSignerStorage for WasmStubStorage {
     fn put_account_device_signer(&self, binding: &AccountDeviceSignerBinding) -> StorageResult<()> {
-        mirror_put(
+        self.mirror_put(
             "account_device_signers",
             binding.marmot_identity.as_slice().to_vec(),
             binding,
@@ -1169,7 +1173,7 @@ impl DeviceGroupWelcomeStorage for WasmStubStorage {
         &self,
         expectation: &DeviceGroupWelcomeExpectation,
     ) -> StorageResult<()> {
-        mirror_put(
+        self.mirror_put(
             "device_group_welcome_expectations",
             expectation.group_id.as_slice().to_vec(),
             expectation,
@@ -1213,7 +1217,7 @@ impl DeviceGroupWelcomeStorage for WasmStubStorage {
             .remove(group_id)
             .is_some();
         if existed {
-            mirror_delete("device_group_welcome_expectations", group_id.as_slice().to_vec());
+            self.mirror_delete("device_group_welcome_expectations", group_id.as_slice().to_vec());
         }
         Ok(existed)
     }
@@ -1241,7 +1245,7 @@ impl ConvergencePassStorage for WasmStubStorage {
     }
 
     fn put_convergence_pass(&self, pass: &DurableConvergencePass) -> StorageResult<()> {
-        mirror_put("convergence_passes", pass.group_id.as_slice().to_vec(), pass);
+        self.mirror_put("convergence_passes", pass.group_id.as_slice().to_vec(), pass);
         self.convergence_passes
             .write()
             .unwrap()
@@ -1255,7 +1259,7 @@ impl ConvergencePassStorage for WasmStubStorage {
 
     fn delete_convergence_pass(&self, group_id: &GroupId) -> StorageResult<()> {
         self.convergence_passes.write().unwrap().remove(group_id);
-        mirror_delete("convergence_passes", group_id.as_slice().to_vec());
+        self.mirror_delete("convergence_passes", group_id.as_slice().to_vec());
         Ok(())
     }
 }
@@ -1272,7 +1276,7 @@ impl DeferredPeelGenerationStorage for WasmStubStorage {
         &self,
         generation: &DeferredPeelGeneration,
     ) -> StorageResult<()> {
-        mirror_put(
+        self.mirror_put(
             "deferred_peel_generations",
             generation.group_id.as_slice().to_vec(),
             generation,
@@ -1286,7 +1290,7 @@ impl DeferredPeelGenerationStorage for WasmStubStorage {
 
     fn delete_deferred_peel_generation(&self, group_id: &GroupId) -> StorageResult<()> {
         self.deferred_peel_generations.write().unwrap().remove(group_id);
-        mirror_delete("deferred_peel_generations", group_id.as_slice().to_vec());
+        self.mirror_delete("deferred_peel_generations", group_id.as_slice().to_vec());
         Ok(())
     }
 }
@@ -1297,7 +1301,7 @@ impl MaintenanceStorage for WasmStubStorage {
     }
 
     fn put_key_package_lifecycle(&self, state: &KeyPackageLifecycleState) -> StorageResult<()> {
-        mirror_put("key_package_lifecycle", b"singleton".to_vec(), state);
+        self.mirror_put("key_package_lifecycle", b"singleton".to_vec(), state);
         *self.key_package_lifecycle.write().unwrap() = Some(state.clone());
         Ok(())
     }
@@ -1310,7 +1314,7 @@ impl MaintenanceStorage for WasmStubStorage {
     }
 
     fn put_group_maintenance(&self, state: &GroupMaintenanceState) -> StorageResult<()> {
-        mirror_put("group_maintenance", state.group_id.as_slice().to_vec(), state);
+        self.mirror_put("group_maintenance", state.group_id.as_slice().to_vec(), state);
         self.group_maintenance
             .write()
             .unwrap()
@@ -1320,12 +1324,12 @@ impl MaintenanceStorage for WasmStubStorage {
 
     fn delete_group_maintenance(&self, group_id: &GroupId) -> StorageResult<()> {
         self.group_maintenance.write().unwrap().remove(group_id);
-        mirror_delete("group_maintenance", group_id.as_slice().to_vec());
+        self.mirror_delete("group_maintenance", group_id.as_slice().to_vec());
         Ok(())
     }
 
     fn put_maintenance_obligation(&self, record: &MaintenanceObligation) -> StorageResult<()> {
-        mirror_put("maintenance_obligations", record.id.as_slice().to_vec(), record);
+        self.mirror_put("maintenance_obligations", record.id.as_slice().to_vec(), record);
         self.maintenance_obligations
             .write()
             .unwrap()
@@ -1360,12 +1364,12 @@ impl MaintenanceStorage for WasmStubStorage {
 
     fn delete_maintenance_obligation(&self, id: &MessageId) -> StorageResult<()> {
         self.maintenance_obligations.write().unwrap().remove(id);
-        mirror_delete("maintenance_obligations", id.as_slice().to_vec());
+        self.mirror_delete("maintenance_obligations", id.as_slice().to_vec());
         Ok(())
     }
 
     fn put_group_evolution(&self, record: &DurableGroupEvolution) -> StorageResult<()> {
-        mirror_put("group_evolutions", record.id.as_slice().to_vec(), record);
+        self.mirror_put("group_evolutions", record.id.as_slice().to_vec(), record);
         self.group_evolutions
             .write()
             .unwrap()
@@ -1397,12 +1401,12 @@ impl MaintenanceStorage for WasmStubStorage {
 
     fn delete_group_evolution(&self, id: &MessageId) -> StorageResult<()> {
         self.group_evolutions.write().unwrap().remove(id);
-        mirror_delete("group_evolutions", id.as_slice().to_vec());
+        self.mirror_delete("group_evolutions", id.as_slice().to_vec());
         Ok(())
     }
 
     fn put_transport_fanout(&self, record: &DurableTransportFanout) -> StorageResult<()> {
-        mirror_put("transport_fanouts", record.id.as_slice().to_vec(), record);
+        self.mirror_put("transport_fanouts", record.id.as_slice().to_vec(), record);
         self.transport_fanouts
             .write()
             .unwrap()
@@ -1420,7 +1424,7 @@ impl MaintenanceStorage for WasmStubStorage {
 
     fn delete_transport_fanout(&self, id: &MessageId) -> StorageResult<()> {
         self.transport_fanouts.write().unwrap().remove(id);
-        mirror_delete("transport_fanouts", id.as_slice().to_vec());
+        self.mirror_delete("transport_fanouts", id.as_slice().to_vec());
         Ok(())
     }
 
@@ -1432,7 +1436,7 @@ impl MaintenanceStorage for WasmStubStorage {
         &self,
         policy: PeriodicMaintenancePolicy,
     ) -> StorageResult<()> {
-        mirror_put("periodic_maintenance_policy", b"singleton".to_vec(), &policy);
+        self.mirror_put("periodic_maintenance_policy", b"singleton".to_vec(), &policy);
         *self.periodic_maintenance_policy.write().unwrap() = policy;
         Ok(())
     }
@@ -1443,7 +1447,7 @@ impl PrivateKeyPackageStorage for WasmStubStorage {
         &self,
         record: &IssuedPrivateKeyPackage,
     ) -> StorageResult<()> {
-        mirror_put(
+        self.mirror_put(
             "issued_private_key_packages",
             record.key_package_ref.clone(),
             record,
@@ -1481,7 +1485,7 @@ impl PrivateKeyPackageStorage for WasmStubStorage {
 
     fn delete_issued_private_key_package(&self, key_package_ref: &[u8]) -> StorageResult<()> {
         self.issued_private_key_packages.write().unwrap().remove(key_package_ref);
-        mirror_delete("issued_private_key_packages", key_package_ref.to_vec());
+        self.mirror_delete("issued_private_key_packages", key_package_ref.to_vec());
         Ok(())
     }
 }
@@ -1513,7 +1517,7 @@ impl RosterTagKeyStorage for WasmStubStorage {
         for key in keys {
             let bucket_key = (group_id.clone(), key.slot);
             if let Some(bucket) = table.get(&bucket_key) {
-                mirror_roster_tag_bucket(group_id, &key.slot, bucket);
+                mirror_roster_tag_bucket(self, group_id, &key.slot, bucket);
             }
         }
         Ok(())
@@ -1563,10 +1567,10 @@ impl RosterTagKeyStorage for WasmStubStorage {
             .collect();
         drop(table);
         for ((group_id, slot), bucket) in &updates {
-            mirror_roster_tag_bucket(group_id, slot, bucket);
+            mirror_roster_tag_bucket(self, group_id, slot, bucket);
         }
         for (group_id, slot) in &emptied {
-            mirror_delete("roster_tag_keys", group_slot_key(group_id, slot));
+            self.mirror_delete("roster_tag_keys", group_slot_key(group_id, slot));
         }
         Ok(())
     }
@@ -1585,7 +1589,7 @@ impl RosterTagKeyStorage for WasmStubStorage {
                     *existing_seen_at = (*existing_seen_at).max(seen_at);
                 }
             }
-            mirror_roster_tag_bucket(group_id, slot, bucket);
+            mirror_roster_tag_bucket(self, group_id, slot, bucket);
         }
         Ok(())
     }
@@ -1603,7 +1607,7 @@ impl RosterTagKeyStorage for WasmStubStorage {
                     key.held_as_removed = true;
                 }
             }
-            mirror_roster_tag_bucket(group_id, slot, bucket);
+            mirror_roster_tag_bucket(self, group_id, slot, bucket);
         }
         Ok(())
     }
@@ -1643,7 +1647,7 @@ impl SiblingAddStorage for WasmStubStorage {
             let key = (group_id.clone(), *slot);
             let entry = table.entry(key).or_insert(added_at);
             *entry = (*entry).max(added_at);
-            mirror_put("sibling_adds", group_slot_key(group_id, slot), entry);
+            self.mirror_put("sibling_adds", group_slot_key(group_id, slot), entry);
         }
         let cutoff = added_at.saturating_sub(SIBLING_ADD_RETENTION_SECS);
         let mut pruned = Vec::new();
@@ -1655,7 +1659,7 @@ impl SiblingAddStorage for WasmStubStorage {
             keep
         });
         for (group_id, slot) in &pruned {
-            mirror_delete("sibling_adds", group_slot_key(group_id, slot));
+            self.mirror_delete("sibling_adds", group_slot_key(group_id, slot));
         }
         Ok(())
     }
@@ -1684,7 +1688,7 @@ impl SiblingAddStorage for WasmStubStorage {
         // later `record_sibling_adds` call already bumped it past this.
         if table.get(&key) == Some(&add.added_at) {
             table.remove(&key);
-            mirror_delete("sibling_adds", group_slot_key(&add.group_id, &add.slot));
+            self.mirror_delete("sibling_adds", group_slot_key(&add.group_id, &add.slot));
         }
         Ok(())
     }
@@ -1740,24 +1744,26 @@ impl StorageProvider for WasmStubStorage {
 /// function each, times two for the wasm32/native split). Every store this
 /// crate mirrors to IndexedDB goes through these two functions now; adding
 /// a new store is a call site, not four new functions.
-fn mirror_put<T: Serialize>(store: &'static str, key: Vec<u8>, value: &T) {
+impl WasmStubStorage {
+fn mirror_put<T: Serialize>(&self, store: &'static str, key: Vec<u8>, value: &T) {
     #[cfg(target_arch = "wasm32")]
     if let Ok(bytes) = serde_json::to_vec(value) {
-        idb::mirror_put(store, key, bytes);
+        idb::mirror_put(self.idb_namespace.clone(), store, key, bytes);
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = (store, key, value);
+        let _ = (&self.idb_namespace, store, key, value);
     }
 }
 
-fn mirror_delete(store: &'static str, key: Vec<u8>) {
+fn mirror_delete(&self, store: &'static str, key: Vec<u8>) {
     #[cfg(target_arch = "wasm32")]
-    idb::mirror_delete(store, key);
+    idb::mirror_delete(self.idb_namespace.clone(), store, key);
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let _ = (store, key);
+        let _ = (&self.idb_namespace, store, key);
     }
+}
 }
 
 /// Byte key for a store keyed by `(GroupId, MessageId)` — `changes_not_delivered`
@@ -1811,12 +1817,17 @@ fn decode_group_slot_key(bytes: &[u8]) -> Result<(GroupId, [u8; 32]), serde_json
 
 /// Mirrors one `roster_tag_keys` bucket, converting each `RosterTagKey` to
 /// its `StoredRosterTagKey` shadow first (see that type's doc for why).
-fn mirror_roster_tag_bucket(group_id: &GroupId, slot: &[u8; 32], bucket: &[(RosterTagKey, u64)]) {
+fn mirror_roster_tag_bucket(
+    storage: &WasmStubStorage,
+    group_id: &GroupId,
+    slot: &[u8; 32],
+    bucket: &[(RosterTagKey, u64)],
+) {
     let shadow: Vec<(StoredRosterTagKey, u64)> = bucket
         .iter()
         .map(|(key, seen_at)| (StoredRosterTagKey::from(key), *seen_at))
         .collect();
-    mirror_put("roster_tag_keys", group_slot_key(group_id, slot), &shadow);
+    storage.mirror_put("roster_tag_keys", group_slot_key(group_id, slot), &shadow);
 }
 
 /// Every IndexedDB store this crate's `mirror_put`/`mirror_delete` calls
@@ -2176,7 +2187,7 @@ impl WasmStubStorage {
     pub async fn hydrate(&self) -> Result<(), wasm_bindgen::JsValue> {
         let mut rows_by_store = HashMap::with_capacity(MIRRORED_STORES.len());
         for store in MIRRORED_STORES {
-            rows_by_store.insert(*store, idb::get_all(store).await?);
+            rows_by_store.insert(*store, idb::get_all(&self.idb_namespace, store).await?);
         }
         self.hydrate_from_rows(rows_by_store)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
@@ -2197,17 +2208,92 @@ impl WasmStubStorage {
 pub struct MarmotStorageHandle(WasmStubStorage);
 
 #[cfg(target_arch = "wasm32")]
+fn serialize_mls_values(storage: &MemoryStorage) -> Result<String, wasm_bindgen::JsValue> {
+    let values = storage.values.read().map_err(|_| {
+        wasm_bindgen::JsValue::from_str("OpenMLS storage lock poisoned")
+    })?;
+    let entries: Vec<(String, String)> = values
+        .iter()
+        .map(|(key, value)| (hex::encode(key), hex::encode(value)))
+        .collect();
+    serde_json::to_string(&entries).map_err(|error| {
+        wasm_bindgen::JsValue::from_str(&format!("could not encode MLS storage snapshot: {error}"))
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn restore_mls_values(
+    storage: &MemoryStorage,
+    snapshot_json: &str,
+) -> Result<(), wasm_bindgen::JsValue> {
+    const MAX_SNAPSHOT_BYTES: usize = 96 * 1024 * 1024;
+    if snapshot_json.len() > MAX_SNAPSHOT_BYTES {
+        return Err(wasm_bindgen::JsValue::from_str("MLS storage snapshot exceeds 96 MiB"));
+    }
+    let entries: Vec<(String, String)> = serde_json::from_str(snapshot_json).map_err(|error| {
+        wasm_bindgen::JsValue::from_str(&format!("invalid MLS storage snapshot: {error}"))
+    })?;
+    let mut restored = HashMap::with_capacity(entries.len());
+    let mut total_bytes = 0usize;
+    for (key_hex, value_hex) in entries {
+        let key = hex::decode(key_hex).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid MLS storage key: {error}"))
+        })?;
+        let value = hex::decode(value_hex).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid MLS storage value: {error}"))
+        })?;
+        total_bytes = total_bytes.saturating_add(key.len()).saturating_add(value.len());
+        if total_bytes > MAX_SNAPSHOT_BYTES {
+            return Err(wasm_bindgen::JsValue::from_str("MLS storage snapshot exceeds 96 MiB"));
+        }
+        if restored.insert(key, value).is_some() {
+            return Err(wasm_bindgen::JsValue::from_str("MLS storage snapshot contains a duplicate key"));
+        }
+    }
+    let mut values = storage.values.write().map_err(|_| {
+        wasm_bindgen::JsValue::from_str("OpenMLS storage lock poisoned")
+    })?;
+    if !values.is_empty() {
+        return Err(wasm_bindgen::JsValue::from_str("OpenMLS storage must be empty before restore"));
+    }
+    *values = restored;
+    Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl MarmotStorageHandle {
     #[wasm_bindgen::prelude::wasm_bindgen(constructor)]
-    pub fn new() -> MarmotStorageHandle {
-        MarmotStorageHandle(WasmStubStorage::default())
+    pub fn new(account_namespace: Option<String>) -> Result<MarmotStorageHandle, wasm_bindgen::JsValue> {
+        let mut storage = WasmStubStorage::default();
+        if let Some(namespace) = account_namespace {
+            if namespace.len() != 64 || hex::decode(&namespace).map_or(true, |bytes| bytes.len() != 32) {
+                return Err(wasm_bindgen::JsValue::from_str(
+                    "account namespace must be a 32-byte hexadecimal public key",
+                ));
+            }
+            storage.idb_namespace = namespace.to_ascii_lowercase();
+        }
+        Ok(MarmotStorageHandle(storage))
     }
 
     /// Load whatever this origin's IndexedDB already holds. Call once,
     /// before anything else, on every page load.
     pub async fn hydrate(&self) -> Result<(), wasm_bindgen::JsValue> {
         self.0.hydrate().await
+    }
+
+    /// Restore previously exported private OpenMLS state before building an
+    /// engine. The host must authenticate and decrypt this snapshot for the
+    /// connected account before passing it here.
+    pub fn restore_mls_storage_json(&self, snapshot_json: String) -> Result<(), wasm_bindgen::JsValue> {
+        restore_mls_values(&self.0.mls, &snapshot_json)
+    }
+
+    /// Export private OpenMLS state for immediate encryption by the host.
+    /// Never persist or log this plaintext JSON.
+    pub fn export_mls_storage_json(&self) -> Result<String, wasm_bindgen::JsValue> {
+        serialize_mls_values(&self.0.mls)
     }
 
     /// Synchronously prepare an exact account identity proof event for the
@@ -2219,6 +2305,13 @@ impl MarmotStorageHandle {
         account_identity_hex: String,
         created_at: u64,
     ) -> Result<Option<String>, wasm_bindgen::JsValue> {
+        if !self.0.idb_namespace.is_empty()
+            && account_identity_hex.to_ascii_lowercase() != self.0.idb_namespace
+        {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "account identity does not match this storage namespace",
+            ));
+        }
         engine_session::prepare_account_identity_proof(
             &self.0,
             &account_identity_hex,
@@ -2260,8 +2353,9 @@ impl MarmotStorageHandle {
     /// storage — the same `WasmStubStorage` can't back both a
     /// `MarmotStorageHandle` and a `MarmotEngineHandle` at once.
     pub fn into_engine(self) -> Result<MarmotEngineHandle, wasm_bindgen::JsValue> {
+        let mls = self.0.mls.clone();
         engine_session::build_account_engine(self.0)
-            .map(MarmotEngineHandle)
+            .map(|engine| MarmotEngineHandle(engine, mls))
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
     }
 
@@ -2270,8 +2364,9 @@ impl MarmotStorageHandle {
     pub fn into_ephemeral_engine_for_smoke(
         self,
     ) -> Result<MarmotEngineHandle, wasm_bindgen::JsValue> {
+        let mls = self.0.mls.clone();
         engine_session::build_ephemeral_engine(self.0)
-            .map(MarmotEngineHandle)
+            .map(|engine| MarmotEngineHandle(engine, mls))
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
     }
 }
@@ -2282,11 +2377,19 @@ impl MarmotStorageHandle {
 /// decisions or depending on Rust-specific value layouts.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
-pub struct MarmotEngineHandle(cgka_engine::engine::Engine<WasmStubStorage>);
+pub struct MarmotEngineHandle(
+    cgka_engine::engine::Engine<WasmStubStorage>,
+    Arc<MemoryStorage>,
+);
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl MarmotEngineHandle {
+    /// Export private OpenMLS state for immediate encryption by the host.
+    /// Never persist or log this plaintext JSON.
+    pub fn export_mls_storage_json(&self) -> Result<String, wasm_bindgen::JsValue> {
+        serialize_mls_values(&self.1)
+    }
     /// Smoke-test accessor proving the engine itself is alive, not just
     /// storage CRUD — every stored group id, hex-encoded.
     pub fn live_group_ids_hex(&self) -> Vec<String> {

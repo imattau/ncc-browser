@@ -50,12 +50,17 @@ fn request_to_promise(request: IdbRequest) -> Promise {
     })
 }
 
-async fn open_db() -> Result<IdbDatabase, JsValue> {
+async fn open_db(namespace: &str) -> Result<IdbDatabase, JsValue> {
     let window = web_sys::window().ok_or_else(|| JsValue::from_str("no window"))?;
     let factory = window
         .indexed_db()?
         .ok_or_else(|| JsValue::from_str("indexedDB unavailable"))?;
-    let open_request = factory.open_with_u32(DB_NAME, DB_VERSION)?;
+    let database_name = if namespace.is_empty() {
+        DB_NAME.to_owned()
+    } else {
+        format!("{DB_NAME}-{namespace}")
+    };
+    let open_request = factory.open_with_u32(&database_name, DB_VERSION)?;
 
     let upgrade_target = open_request.clone();
     let onupgradeneeded = Closure::once(Box::new(move |_event: web_sys::Event| {
@@ -79,8 +84,8 @@ async fn open_db() -> Result<IdbDatabase, JsValue> {
     db_value.dyn_into::<IdbDatabase>()
 }
 
-async fn put(store: &str, key: Vec<u8>, value: Vec<u8>) -> Result<(), JsValue> {
-    let db = open_db().await?;
+async fn put(namespace: &str, store: &str, key: Vec<u8>, value: Vec<u8>) -> Result<(), JsValue> {
+    let db = open_db(namespace).await?;
     let transaction = db.transaction_with_str_and_mode(store, IdbTransactionMode::Readwrite)?;
     let object_store = transaction.object_store(store)?;
     let key_array = js_sys::Uint8Array::from(key.as_slice());
@@ -91,8 +96,8 @@ async fn put(store: &str, key: Vec<u8>, value: Vec<u8>) -> Result<(), JsValue> {
     Ok(())
 }
 
-async fn delete(store: &str, key: Vec<u8>) -> Result<(), JsValue> {
-    let db = open_db().await?;
+async fn delete(namespace: &str, store: &str, key: Vec<u8>) -> Result<(), JsValue> {
+    let db = open_db(namespace).await?;
     let transaction = db.transaction_with_str_and_mode(store, IdbTransactionMode::Readwrite)?;
     let object_store = transaction.object_store(store)?;
     let key_array = js_sys::Uint8Array::from(key.as_slice());
@@ -115,8 +120,8 @@ async fn delete(store: &str, key: Vec<u8>) -> Result<(), JsValue> {
 /// `Promise`'s executor closure that captured it is never dropped). Fine for
 /// a bounded hydration pass at startup; not fine inside a hot per-message
 /// loop — a production version should reuse one `Closure` across iterations.
-pub async fn get_all(store: &str) -> Result<Vec<(Vec<u8>, Vec<u8>)>, JsValue> {
-    let db = open_db().await?;
+pub async fn get_all(namespace: &str, store: &str) -> Result<Vec<(Vec<u8>, Vec<u8>)>, JsValue> {
+    let db = open_db(namespace).await?;
     let transaction = db.transaction_with_str_and_mode(store, IdbTransactionMode::Readonly)?;
     let object_store = transaction.object_store(store)?;
     let request = object_store.open_cursor()?;
@@ -139,17 +144,17 @@ pub async fn get_all(store: &str) -> Result<Vec<(Vec<u8>, Vec<u8>)>, JsValue> {
     Ok(results)
 }
 
-pub fn mirror_put(store: &'static str, key: Vec<u8>, value: Vec<u8>) {
+pub fn mirror_put(namespace: String, store: &'static str, key: Vec<u8>, value: Vec<u8>) {
     wasm_bindgen_futures::spawn_local(async move {
-        if let Err(error) = put(store, key, value).await {
+        if let Err(error) = put(&namespace, store, key, value).await {
             web_sys::console::error_2(&JsValue::from_str("idb mirror_put failed"), &error);
         }
     });
 }
 
-pub fn mirror_delete(store: &'static str, key: Vec<u8>) {
+pub fn mirror_delete(namespace: String, store: &'static str, key: Vec<u8>) {
     wasm_bindgen_futures::spawn_local(async move {
-        if let Err(error) = delete(store, key).await {
+        if let Err(error) = delete(&namespace, store, key).await {
             web_sys::console::error_2(&JsValue::from_str("idb mirror_delete failed"), &error);
         }
     });

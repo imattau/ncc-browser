@@ -14,7 +14,7 @@ import { planLegacyAccountMigration } from './legacy-storage-migration.js'
 import { ExtensionStore, IndexedDbStorageArea, migrateMarmotStorage, restoreStoredValue } from './extension-store.js'
 import { watchGroups } from './group-watch.js'
 import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissal } from './existing-group-invites.js'
-import { bindSignerToAccount } from './account-bound-signer.js'
+import { bindSignerToAccount, buildAccountBoundWasmEngine } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
 import { createInboxRelayListEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getMediaAttachmentOutcomes, getMediaAttachments } from '@internet-privacy/marmot-ts/core'
@@ -47,6 +47,7 @@ class CachedHistoryBackend extends KeyValueRumorHistoryBackend {
 
 let marmotStorage = null
 let marmotStoragePromise = null
+let marmotWasmModulePromise = null
 const historyFactory = accountPrefix => GroupRumorHistory.makeFactory(groupId => new CachedHistoryBackend(new ExtensionStore(`${accountPrefix}history:${[...groupId].map(byte => byte.toString(16).padStart(2, '0')).join('')}`, marmotStorage)))
 
 // The panel keeps its own copy of media it is showing, so this one stays small.
@@ -125,6 +126,21 @@ async function durableMarmotStorage() {
     })
   }
   return marmotStoragePromise
+}
+
+async function loadMarmotWasmModule() {
+  if (!marmotWasmModulePromise) {
+    marmotWasmModulePromise = import(chrome.runtime.getURL('marmot-wasm/marmot_wasm.js'))
+      .then(async module => {
+        await module.default(chrome.runtime.getURL('marmot-wasm/marmot_wasm_bg.wasm'))
+        return module
+      })
+      .catch(error => {
+        marmotWasmModulePromise = null
+        throw error
+      })
+  }
+  return marmotWasmModulePromise
 }
 
 async function inviteSuppressionStore(client) {
@@ -454,6 +470,23 @@ const api = {
   formatPubkey,
   createRecoveryBackup,
   restoreRecoveryBackup,
+  async connectWasm(expectedPubkey) {
+    const pubkey = await ncc.nostr.getPublicKey()
+    if (expectedPubkey && pubkey !== expectedPubkey) throw new Error('The active NCC account has changed. Select the previous account to reopen its chats.')
+    const module = await loadMarmotWasmModule()
+    const storage = new module.MarmotStorageHandle(pubkey)
+    const provider = {
+      getPublicKey: () => ncc.nostr.getPublicKey(),
+      signEvent: event => ncc.nostr.signEvent(event),
+      nip44: {
+        encrypt: (peer, plaintext) => ncc.nostr.nip44.encrypt(peer, plaintext),
+        decrypt: (peer, ciphertext) => ncc.nostr.nip44.decrypt(peer, ciphertext)
+      }
+    }
+    const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, await durableMarmotStorage())
+    const engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey)
+    return { engine, pubkey, backend: 'marmot-wasm' }
+  },
   async connect(relays, expectedPubkey, fallbackRelays = relays) {
     relayConfig = relays
     // Chromium extension contexts do not expose crypto.randomUUID() on all supported builds.

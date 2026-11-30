@@ -128,9 +128,13 @@ as `marmot.bundle.js` being generated from source rather than committed).
   generic intents, convergence, publish acknowledgement, event/lifecycle
   drains, and member/epoch inspection. The Node smoke test still uses an
   explicitly throwaway identity. This is a useful engine boundary, but not a
-  usable replacement session: relay orchestration, durable encrypted OpenMLS
-  state, KeyPackage management, and the companion's history/media/UI mapping
-  remain incomplete.
+  usable replacement session: relay orchestration, KeyPackage management,
+  and the companion's history/media/UI mapping remain incomplete. The account
+  helper can persist the OpenMLS private-state map in AES-GCM encrypted,
+  chunked IndexedDB records with an account NIP-44 wrapped data key, but it is
+  not wired to the live connection and does not encrypt the separate
+  group/message/history mirror. The wasm mirror database is partitioned by
+  account public key.
 - `marmot-ts`'s actual surface (`MarmotClient`, `GroupRumorHistory`, Blossom
   media transport, invite-intent/proposal helpers) has no Rust/MDK
   equivalent shaped for JS consumption; MDK's nearest analog

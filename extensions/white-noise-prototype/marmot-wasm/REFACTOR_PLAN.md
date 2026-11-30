@@ -41,14 +41,36 @@ proof event to JS; JS asynchronously asks the account-bound signer to sign it;
 Rust synchronously verifies and stores the result, then builds the engine only
 from that retained proof. The throwaway
 identity builder is explicitly named smoke-only. This does not yet make the
-account path reloadable: OpenMLS private state remains in memory and needs an
-encrypted durable store, and the live companion has not switched over.
+live companion path reloadable: OpenMLS private state is held in Rust memory,
+but the account-bound JS helper snapshots it into AES-GCM ciphertext with its
+key wrapped by account-self NIP-44, restores it before engine construction,
+and awaits a new encrypted snapshot after each mutating engine call. The
+helper is not yet wired to the existing companion connection flow, and the
+general IndexedDB metadata/history mirror remains unencrypted.
 
 **Engine surface progress (2026-11-30):** the wasm API now also completes a
 sealed inbox ingestion after the host unseals it, and exposes member and epoch
 inspection for the JS translation layer. This closes a needed handoff in the
 inbound path; it does not provide relay subscriptions, group history, or a
 live companion cutover.
+
+**Private-state persistence progress (2026-11-30):** the wasm boundary can
+export/restore the OpenMLS key/value store, and `buildAccountBoundWasmEngine`
+uses AES-GCM to encrypt account-scoped, chunked IndexedDB records and the
+account's NIP-44 self-encryption to wrap the data key. A new snapshot is
+committed by writing its encrypted manifest last; load authenticates every
+chunk before restoring. This protects MLS private values at rest and across reloads when the same signer is
+available. It does not encrypt the separate general-purpose storage mirror,
+does not make the helper part of the live connection yet, and cannot recover
+if the account signer is unavailable.
+
+**Packaged bootstrap progress (2026-11-30):** the extension entry now has an
+explicit `connectWasm()` path that imports the separately packaged wasm glue
+and binary by extension URL, then runs account proof and encrypted-state
+restore. Its IndexedDB mirror is partitioned by account public key, as is the
+encrypted private-state vault. It is available for side-by-side integration
+work; the existing UI connection still uses `marmot-ts` until its relay, group
+and history flows are translated.
 
 ---
 
@@ -188,10 +210,10 @@ Option B for this refactor, and revisit only if upstream introduces a
 browser-compatible session storage boundary.
 
 ### Phase 1 — Real identity and signing
-The two-step account proof preflight is now implemented as groundwork. The
-remaining work is to integrate it into the live companion connection flow,
-provide encrypted durable MLS storage, and validate cancellation/reload
-behavior before account-backed sessions are enabled. `account-bound-signer.js`
+The two-step account proof preflight and encrypted durable OpenMLS snapshot
+are implemented as groundwork. The remaining work is to integrate them into
+the live companion connection flow and validate cancellation/reload behavior
+before account-backed sessions are enabled. `account-bound-signer.js`
 already owns the async signer flow against `marmot-ts`; its wasm counterpart
 uses the same account-scoped checks. Concretely:
 - An `AccountIdentityProofSigner` (or, under Option A, whatever
@@ -219,9 +241,9 @@ the MLS signing key, asks the account-bound JS signer to sign the exact proof
 event, validates and stores that signature, then builds the engine through
 MDK's retained-proof reuse path. Cancellation reuses the same MLS key on
 retry, and the helper verifies the signer account before and after signing.
-This path is still experimental: the MLS private key only lives in the
-current handle, so reload durability and encrypted storage must be solved
-before real sessions can depend on it. The separate ephemeral builder is
+This path is still experimental: encrypted MLS snapshots depend on the same
+account signer being available at reload, and the general metadata/history
+mirror is not encrypted. The separate ephemeral builder is
 smoke-only and must not be presented as account-backed.
 
 ### Phase 2 — Real transport
@@ -355,7 +377,10 @@ integration needs a real answer, likely one of:
   considered trade-off, not a silent gap.
 
 This needs a decision before Phase 1 ships anything a real account depends
-on, not deferred to "later."
+on, not deferred to "later." The current implementation encrypts OpenMLS
+private state with AES-GCM and wraps its data key using account NIP-44, but
+general mirrored group/message/history records still need an explicit
+threat-model decision.
 
 ---
 
