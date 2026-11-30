@@ -65,6 +65,7 @@ use std::sync::RwLock;
 
 #[cfg(target_arch = "wasm32")]
 mod idb;
+mod engine_session;
 
 /// One group's scoped snapshot: only what `GroupStorage`/`MessageStorage`
 /// own. Does NOT capture OpenMLS state (that lives behind `Self::Mls`,
@@ -2209,6 +2210,63 @@ impl MarmotStorageHandle {
             .into_iter()
             .map(|id| id.to_string())
             .collect()
+    }
+
+    /// Consumes this storage handle to build a real `cgka-engine` `Engine`
+    /// over it — see `engine_session::build_engine`. Call after `hydrate()`:
+    /// `build()` reads from storage immediately (identity load-or-generate,
+    /// pending-ref high water, pending application events), so an
+    /// un-hydrated store looks like a brand new account to it. Consumes
+    /// `self` (not `&self`) because `Engine<S>` takes ownership of its
+    /// storage — the same `WasmStubStorage` can't back both a
+    /// `MarmotStorageHandle` and a `MarmotEngineHandle` at once.
+    pub fn into_engine(self) -> Result<MarmotEngineHandle, wasm_bindgen::JsValue> {
+        engine_session::build_engine(self.0)
+            .map(MarmotEngineHandle)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+    }
+}
+
+/// Second JS-facing surface: a real MLS engine, not just its storage layer.
+/// Deliberately minimal — `create_group` is the only engine operation
+/// exposed, as proof the engine itself works end to end over
+/// `WasmStubStorage`, not a usable session API.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub struct MarmotEngineHandle(cgka_engine::engine::Engine<WasmStubStorage>);
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+impl MarmotEngineHandle {
+    /// Smoke-test accessor proving the engine itself is alive, not just
+    /// storage CRUD — every stored group id, hex-encoded.
+    pub fn live_group_ids_hex(&self) -> Vec<String> {
+        self.0
+            .live_group_ids()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect()
+    }
+
+    /// Creates a bare MLS group (no invitees, no required features or app
+    /// components) and returns its id, hex-encoded.
+    pub async fn create_group(&mut self, name: String) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::{CgkaEngine, CreateGroupRequest};
+        let request = CreateGroupRequest {
+            name,
+            description: String::new(),
+            members: Vec::new(),
+            required_features: Vec::new(),
+            app_components: Vec::new(),
+            initial_admins: Vec::new(),
+        };
+        let (group_id, _send_result) = self
+            .0
+            .create_group(request)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        Ok(group_id.to_string())
     }
 }
 

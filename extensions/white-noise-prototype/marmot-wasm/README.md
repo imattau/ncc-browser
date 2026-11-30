@@ -19,13 +19,29 @@ uses `marmot-ts` exclusively.
   key material and are deliberately **not** mirrored to IndexedDB — this
   stub's mirror is unencrypted per-origin storage, which is the wrong place
   for that. See the field doc comments in `lib.rs` for specifics.
+- `src/engine_session.rs`: builds a real `cgka_engine::engine::Engine<WasmStubStorage>`
+  — `EngineBuilder::build()` needs a working `TransportPeeler`
+  (`transport-nostr-peeler`'s `NostrMlsPeeler`) and `AccountIdentityProofSigner`
+  (an `EphemeralIdentityProofSigner` here: a freshly generated, never-persisted
+  secp256k1 keypair — real enough to make `build()` succeed, not a real
+  identity). `cgka-engine` has no `create_group` of its own; group creation
+  lives on the `CgkaEngine` trait (`cgka_traits::engine`), implemented for
+  `Engine<S>` elsewhere in the workspace. Exposed to JS as `MarmotEngineHandle`
+  (`MarmotStorageHandle::into_engine()` consumes the storage handle to build
+  it — `Engine<S>` owns its storage, so the two can't coexist over the same
+  instance).
 - `../marmot-wasm-smoketest.mjs` + `../vite.config.marmot-wasm-smoketest.mjs`:
   a standalone bundle target (parallel to the real `vite.config.mjs`) that
   proves this crate's wasm output actually loads and runs inside this
   project's real Vite/IIFE bundling pipeline. Verified: `npx vite build
-  --config vite.config.marmot-wasm-smoketest.mjs` succeeds, and the bundled
-  output, executed, constructs a real `MarmotStorageHandle` and calls into
-  compiled Rust code.
+  --config vite.config.marmot-wasm-smoketest.mjs` succeeds; the bundled
+  output, executed in Node, constructs a real `MarmotStorageHandle`, and
+  (`runMarmotEngineSmokeTest`) consumes it into a real `Engine`, creates an
+  actual MLS group through it, and gets that group id back from
+  `live_group_ids_hex()` — a real engine operation running end to end
+  outside a browser entirely, with only the (expected, already-flagged)
+  IndexedDB mirror calls failing harmlessly in the background for lack of
+  a `window`.
 
 ## Building
 
@@ -97,21 +113,35 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
   time cutoff, dedup-keeping-the-later-time) are implemented to the letter
   of the trait doc and covered by tests, since they're the one part of
   that round with real room to get subtly wrong.
-- No real MLS/CGKA session API is exposed yet — just the storage layer.
-  `cgka-engine` itself (`EngineBuilder`/`Engine`) is a dependency but nothing
-  in this crate drives it; `MarmotStorageHandle` only exposes storage CRUD.
+- A real engine now exists (`build_engine`/`MarmotEngineHandle`) and can
+  create a real MLS group — verified by both a native test
+  (`create_group_persists_through_wasm_stub_storage`) and the Node-executed
+  wasm smoke test. But exactly one engine operation is exposed
+  (`create_group`); everything else `CgkaEngine` offers (ingest, drain
+  events, accept welcomes, leave, disband, ...) is untouched. This is proof
+  the engine works over this storage, not a usable session API.
 - `marmot-ts`'s actual surface (`MarmotClient`, `GroupRumorHistory`, Blossom
   media transport, invite-intent/proposal helpers) has no Rust/MDK
   equivalent shaped for JS consumption; MDK's nearest analog
   (`marmot-session`/`marmot-app`) targets native apps via UniFFI.
-- The wasm binary is currently embedded as base64 text to fit this project's
-  single-file bundle model — now ~1.4MB of bundle output (up from ~460KB a
-  few rounds ago; most of the growth is serde-based (de)serialization code
-  for more types, not the hand-written logic — this round alone added
-  ~250KB for the 9 optional-accessor stores' hydration). A real integration
-  should probably ship it as its own web-accessible resource instead and
-  pay a one-time fetch/compile cost rather than inflating every load of the
-  main bundle — this growth curve makes that more urgent, not less.
+- **The wasm binary is now ~6.7MB and the bundle ~9MB (gzip ~3.4MB).** This
+  was already flagged as a growing concern at ~1.4MB; linking the real
+  `cgka-engine` (MLS group creation needs the full OpenMLS ratchet-tree,
+  HPKE and multi-ciphersuite stack, not just storage serialization) made it
+  a different kind of problem, not just a bigger version of the old one.
+  Embedding ~9MB of base64 text in `marmot-entry.js`'s single-file bundle
+  is not viable for a real integration — this has to ship as its own
+  fetched `.wasm` resource (and `wasm-opt`'d — this build still has it
+  disabled, see `Cargo.toml`) before this goes anywhere near the real
+  extension.
+- `EphemeralIdentityProofSigner` generates a throwaway keypair on every
+  construction and never persists it — fine for proving `build()` can
+  succeed, useless for an account that needs to be recognizable as the
+  same identity across reloads. A real integration needs to sign with the
+  account's actual Nostr identity key (e.g. via a browser extension
+  signer), not a fresh one each time.
 - IndexedDB calls have been verified to compile/link against real
-  `web-sys` bindings, but have not yet been exercised inside an actual
-  browser (see the `WasmStubStorage`/`idb.rs` doc comments for specifics).
+  `web-sys` bindings, and the Node smoke test confirms they fail the way
+  intended (logged, swallowed, not fatal) when `window` doesn't exist —
+  but still haven't been exercised inside an actual browser (see the
+  `WasmStubStorage`/`idb.rs` doc comments for specifics).
