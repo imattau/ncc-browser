@@ -767,8 +767,7 @@ function renderInvites() {
     const title = document.createElement('strong')
     title.textContent = marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation'
     const detail = document.createElement('small')
-    const inviter = chat.presentation?.peer_id
-    detail.textContent = inviter ? `Invitation from ${window.MarmotCompanion.formatPubkey(inviter)}` : 'Review this authenticated White Noise group invitation.'
+    detail.textContent = 'Review this authenticated White Noise group invitation.'
     const actions = document.createElement('div')
     actions.className = 'invite-card-actions'
     const join = document.createElement('button')
