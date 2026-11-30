@@ -126,6 +126,10 @@ textarea:focus {
   background: var(--wn-surface);
 }
 
+#conversationView {
+  position: relative;
+}
+
 .section-heading {
   color: var(--wn-on-surface-variant);
   font-size: 12px;
