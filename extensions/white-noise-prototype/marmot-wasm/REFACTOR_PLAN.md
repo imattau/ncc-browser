@@ -417,6 +417,10 @@ caused by the extension maintaining its own older assumptions about group,
 invite, media, and message behavior; it does not replace the need for correct
 browser transport, signing, persistence, or protocol adapters.
 
+**Readiness:** not started. Phase 6 still needs a visible NCC Browser dev-build
+session. Once that environment is available, this is the final UI migration
+phase and must precede declaring the refactor complete.
+
 Work items:
 - Pin the mobile UI source revision and identify the reusable screens,
   components, styles, assets, and their app-facing data contract. Current
