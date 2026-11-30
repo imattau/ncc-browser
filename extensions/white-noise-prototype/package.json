@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node apply-marmot-compat.mjs && vite build --config vite.config.mjs && node build.mjs",
     "build:wasm": "node build-wasm.mjs",
-    "test": "node test/group-image.test.mjs && node test/application-rumor.test.mjs"
+    "test": "node test/group-image.test.mjs && node test/application-rumor.test.mjs && node test/media-attachments.test.mjs"
   },
   "dependencies": {
     "@internet-privacy/marmot-ts": "0.9.0"

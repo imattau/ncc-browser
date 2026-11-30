@@ -1,6 +1,7 @@
 import { GroupRumorHistory } from '@internet-privacy/marmot-ts/client'
 import { KeyValueRumorHistoryBackend } from '@internet-privacy/marmot-ts/extra'
 import { createMediaCache, legacyMediaKeys } from './media-cache.js'
+import { canonicalizeMediaType, encodeMediaImetaTag, getMediaAttachmentOutcomes, getMediaAttachments } from './media-attachments.js'
 import { coalesce } from './refresh-queue.js'
 import { gatherFromRelays, publishToRelays } from './relay-wait.js'
 import { createHistoryCache } from './history-cache.js'
@@ -17,7 +18,7 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, canonicalizeMimeType, createInboxRelayListEvent, createKeyPackageEvent, decodeEncryptedMediaPolicyV2, decryptMediaFile, deriveMediaFileKey, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encodeGroupProfileV1, encodeMediaImetaTag, encodeMessageRetentionV1, encodeNostrRoutingV1, encryptedMediaBlossomDefaultV2, encryptMediaFile, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createInboxRelayListEvent, createKeyPackageEvent, decodeEncryptedMediaPolicyV2, decryptMediaFile, deriveMediaFileKey, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encodeGroupProfileV1, encodeMessageRetentionV1, encodeNostrRoutingV1, encryptedMediaBlossomDefaultV2, encryptMediaFile, getInboxRelays, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -1608,7 +1609,7 @@ const api = {
           const plaintext = new Uint8Array(await blob.arrayBuffer())
           const fields = {
             plaintextSha256: bytesToHex(sha256(plaintext)),
-            mediaType: canonicalizeMimeType(metadata.type || blob.type || 'application/octet-stream'),
+            mediaType: canonicalizeMediaType(metadata.type || blob.type || 'application/octet-stream'),
             filename: metadata.filename
           }
           const fileKey = deriveMediaFileKey(secret, fields)

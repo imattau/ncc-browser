@@ -138,6 +138,16 @@ asset is 7.4 MB and the `.nccx` is 3.7 MB at
 `/tmp/white-noise-wasm-opt.nccx`, versus 10.5 MB wasm and 3.8 MB package
 without wasm-opt.
 
+**Application-rumor and media-tag adapter progress (2026-11-30):** the wasm
+inbound application-rumor path validates canonical JSON and event ids in
+extension-owned code. The current encrypted-media v2 `imeta` boundary is now
+also extension-owned: MIME canonicalization, strict tag parsing/encoding,
+attachment extraction, and ordered per-attachment outcomes no longer come
+from MarmotTS. Parity tests compare the extension adapter with MarmotTS for
+wire tags, accepted attachments, rejection categories, and MIME behavior.
+Media key derivation and file encryption/decryption still use MarmotTS crypto;
+the parallel legacy client also retains its MarmotTS media helpers.
+
 ---
 
 ## 0. The decision this plan can't make for you
