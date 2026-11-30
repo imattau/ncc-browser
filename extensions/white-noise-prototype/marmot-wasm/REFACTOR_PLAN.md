@@ -1312,8 +1312,13 @@ paired test account. The sidebar loaded its populated Rust-backed conversation
 and Android smoke message; Settings reported one conversation, both linked
 devices, and matching Nostr, MarmotApp account, and MarmotApp identity values.
 The identity is labeled `MarmotApp identity ID`, and the renderer log was
-empty. This confirms the selector on a populated account without resetting the
-paired-device profile.
+empty. Opening that conversation loaded both saved messages. Its Group details
+page showed the Rust-projected one-member roster, admin role and two-device
+count, chat relays, retention state, and `Enabled · blossom-v1` encrypted-media
+policy. The renderer log remained empty through the chat and details views.
+This confirms the selector and read-only populated-group views without
+resetting the paired-device profile; invite actions, mutations, media transfer,
+and relay recovery remain separate live gates.
 
 ---
 
