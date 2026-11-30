@@ -1277,6 +1277,15 @@ function renderMarmotDeviceStatus() {
     }
     if (firstActionable) {
       const offered = firstActionable.actions.filter(action => supported.includes(action))
+      if (firstActionable.step === 'Profile'
+        && firstActionable.status === 'NeedsInput'
+        && firstActionable.findings?.some(value => value.issue === 'Missing')
+        && offered.includes('Retry')) {
+        const note = document.createElement('p')
+        note.className = 'field-hint'
+        note.textContent = 'No profile metadata was found for this account. Publish its Nostr profile, then retry discovery here.'
+        actionsTarget.append(note)
+      }
       for (const action of offered) {
         if (action === 'EditRelays' || action === 'EditProfile' || action === 'EditFollows' || action === 'EditDiscoveryRelays') {
           const button = document.createElement('button')
@@ -1298,7 +1307,9 @@ function renderMarmotDeviceStatus() {
             ? marmotOnboardingSnapshot.proposal.revision
             : marmotOnboardingSnapshot.revision
         )
-        button.textContent = actionLabels[action]
+        button.textContent = action === 'Retry' && firstActionable.step === 'Profile'
+          ? 'Retry profile discovery'
+          : actionLabels[action]
         button.disabled = connectionAttempt
         actionsTarget.append(button)
       }

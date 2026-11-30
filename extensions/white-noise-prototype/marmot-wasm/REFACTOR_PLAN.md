@@ -1204,6 +1204,17 @@ profile or follow-list record on those available sources; MarmotApp correctly
 leaves Follows pending until Profile is resolved. Importing real existing
 kind-0/kind-3 records and the cross-device gate remain outstanding.
 
+**Retryable missing profile (2026-12-01):** a newly connected npub may not yet
+have published a Nostr kind-0 metadata event. In the pinned MarmotApp source,
+`NeedsInput` and `RetryableFailure` both offer `Retry`; `retry_onboarding_step`
+reruns the onboarding from that step, while the host validates the action
+against the current revision, recovery epoch, step, and offered-action list.
+The sidebar now labels this action `Retry profile discovery` and explains that
+the user can publish profile metadata from the connected account and retry.
+This path only imports the discovered record; it does not publish or overwrite
+profile metadata. Verify both no-kind-0-at-first and kind-0-published-later
+cases in the NCC Browser dev profile, including the subsequent kind-3 import.
+
 ---
 
 ## 8. Cross-device identity gate (2026-11-30): what's actually verified, and a structural gap
