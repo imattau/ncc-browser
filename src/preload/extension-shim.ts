@@ -328,6 +328,9 @@ export const EXTENSION_SHIM = String.raw`
     updateGroupProfile: function (accountRef, groupIdHex, name, description) {
       return bridge.invoke('marmot.update_group_profile', [{ account_ref: accountRef, group_id_hex: groupIdHex, name: name, description: description }])
     },
+    updateMessageRetention: function (accountRef, groupIdHex, disappearingMessageSecs) {
+      return bridge.invoke('marmot.update_message_retention', [{ account_ref: accountRef, group_id_hex: groupIdHex, disappearing_message_secs: disappearingMessageSecs }])
+    },
     removeGroupMember: function (accountRef, groupIdHex, memberIdHex) {
       return bridge.invoke('marmot.remove_group_member', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_id_hex: memberIdHex }])
     },

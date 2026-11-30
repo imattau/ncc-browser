@@ -467,6 +467,11 @@ reports whether MarmotApp queued the request or could not confirm completion;
 the runtime remains responsible for membership rules such as the last-active-
 admin guard. Live populated-group verification remains outstanding.
 
+MarmotApp-backed group settings now edit the message-retention component via
+Rust `update_message_retention`, alongside profile and image changes. Admin
+authorization and component publication remain in MDK. Live verification of
+retention updates and expiry behavior remains outstanding.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event

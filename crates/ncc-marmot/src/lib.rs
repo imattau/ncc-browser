@@ -546,6 +546,18 @@ impl MarmotHost {
         Ok(())
     }
 
+    pub async fn update_message_retention(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        disappearing_message_secs: u64,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .update_message_retention(account_ref, &group_id, disappearing_message_secs)
+            .await
+    }
+
     pub async fn remove_group_member(
         &self,
         account_ref: &str,

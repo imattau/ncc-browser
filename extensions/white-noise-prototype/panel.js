@@ -2306,9 +2306,17 @@ async function openMarmotAppGroupSettings(group) {
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
   $('groupSettingsForm').dataset.backend = 'marmot-app'
   document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
-  $('editGroupRetention').parentElement.classList.add('hidden')
+  $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
+  const retention = String(details.retention_seconds ?? 0)
+  if (![...$('editGroupRetention').options].some(option => option.value === retention)) {
+    const option = document.createElement('option')
+    option.value = retention
+    option.textContent = retentionLabel(Number(retention))
+    $('editGroupRetention').append(option)
+  }
+  $('editGroupRetention').value = retention
   $('editGroupPhoto').value = ''
   $('editGroupPhotoPreview').classList.add('hidden')
   $('clearGroupPhoto').disabled = !details.image_present
@@ -2625,6 +2633,9 @@ $('groupSettingsForm').addEventListener('submit', async event => {
         $('editGroupName').value.trim(),
         $('editGroupDescription').value.trim()
       )
+      const retention = Number($('editGroupRetention').value)
+      if (!Number.isSafeInteger(retention) || retention < 0) throw new Error('Choose a valid disappearing-message duration.')
+      await ncc.marmot.updateMessageRetention(marmotAccountRef, group.idStr, retention)
       closeModal('groupSettingsDialog')
       await refreshGroups()
       const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group

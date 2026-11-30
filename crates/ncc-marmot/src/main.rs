@@ -666,6 +666,26 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .map_err(display)?;
             Ok(json!({ "ok": true }))
         }
+        "update_message_retention" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let disappearing_message_secs = params
+                .get("disappearing_message_secs")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    "disappearing_message_secs must be an unsigned integer".to_owned()
+                })?;
+            serde_json::to_value(
+                host.update_message_retention(
+                    &account_ref,
+                    &group_id_hex,
+                    disappearing_message_secs,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "remove_group_member" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

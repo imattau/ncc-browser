@@ -554,6 +554,7 @@ export class ExtensionService {
       case 'marmot.timeline_messages':
       case 'marmot.group_details':
       case 'marmot.update_group_profile':
+      case 'marmot.update_message_retention':
       case 'marmot.remove_group_member':
       case 'marmot.invite_group_members':
       case 'marmot.send_text':
