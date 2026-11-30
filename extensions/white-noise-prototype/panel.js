@@ -1991,6 +1991,19 @@ async function manageGroup(group, action) {
             ? 'MarmotApp could not confirm the leave request. Check the chat before retrying.'
             : 'Leave request submitted through MarmotApp.')
         return
+      } else if (action === 'delete') {
+        if (!confirm(`Delete local chat data for “${group.name}”? This removes this device’s chat history but keeps the account’s MLS membership.`)) return
+        const result = await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'delete_local')
+        if (activeGroup?.idStr === group.idStr) {
+          activeGroup = null
+          $('conversationView').classList.add('hidden')
+          mainView.classList.remove('hidden')
+        }
+        drafts.delete(group.idStr)
+        if (composerChatId === group.idStr) composerChatId = null
+        await refreshGroups()
+        message(result?.deleted ? 'Local chat data deleted from this device.' : 'No local chat data was found.')
+        return
       } else {
         return
       }
@@ -2108,7 +2121,7 @@ function updateGroupMenu(group) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.textContent = label
   }
-  for (const action of ['folder', 'move-up', 'move-down', 'clear', 'delete']) {
+  for (const action of ['folder', 'move-up', 'move-down', 'clear']) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.classList.toggle('hidden', isMarmotAppGroup(group))
   }

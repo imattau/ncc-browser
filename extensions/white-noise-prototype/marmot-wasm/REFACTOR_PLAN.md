@@ -477,6 +477,12 @@ flow for MarmotApp admins. The control stays hidden until MDK confirms admin
 capability and remains unavailable to non-admin members; legacy groups keep
 their existing rename implementation.
 
+The sidebar's local-chat deletion action now calls MarmotApp's
+`delete_group_local` for Rust-backed chats. This removes local chat data while
+preserving MLS membership, as defined by MDK; it no longer hides that action
+for these accounts. Clearing only timeline messages remains unavailable until
+MDK exposes a matching operation.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event

@@ -263,7 +263,7 @@ export interface NccApi {
     removeGroupMember(accountRef: string, groupIdHex: string, memberIdHex: string): Promise<{ ok: true }>
     inviteGroupMembers(accountRef: string, groupIdHex: string, memberIdsHex: string[]): Promise<{ operation: { published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string } | null; member_outcomes: Array<{ account_id_hex: string; status: string; selected_device_count: number }> }>
     sendText(accountRef: string, groupIdHex: string, content: string, tags?: string[][], replyToMessageId?: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
-    chatAction(accountRef: string, groupIdHex: string, action: 'mark_read' | 'mark_unread' | 'pin' | 'mute' | 'archive' | 'accept_invite' | 'decline_invite' | 'leave', enabled?: boolean, messageIdHex?: string): Promise<unknown>
+    chatAction(accountRef: string, groupIdHex: string, action: 'mark_read' | 'mark_unread' | 'pin' | 'mute' | 'archive' | 'accept_invite' | 'decline_invite' | 'leave' | 'delete_local', enabled?: boolean, messageIdHex?: string): Promise<unknown>
     beginExternalSignerOnboarding(publicKey: string, options: Record<string, unknown>): Promise<Record<string, unknown>>
     onboardingSnapshot(accountRef: string): Promise<Record<string, unknown> | null>
     runOnboarding(accountRef: string): Promise<Record<string, unknown>>

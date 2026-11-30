@@ -832,6 +832,14 @@ impl MarmotHost {
                 let summary = self.runtime.leave_group(account_ref, &group_id).await?;
                 return Ok(serde_json::to_value(summary)?);
             }
+            "delete_local" => {
+                let group_id = GroupId::new(hex::decode(group_id_hex)?);
+                let deleted = self
+                    .runtime
+                    .delete_group_local(account_ref, &group_id)
+                    .await?;
+                return Ok(serde_json::json!({ "deleted": deleted }));
+            }
             _ => {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
