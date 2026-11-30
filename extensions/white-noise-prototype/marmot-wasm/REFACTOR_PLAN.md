@@ -218,6 +218,19 @@ injection point is likely where this extension's existing relay machinery
 (`relay-wait.js`, `relay-live.js`) plugs in, via the browser's native
 `WebSocket`, not a ported socket stack.
 
+**Implementation update (2026-11-30):** `transport-nostr-adapter` is not a
+small browser relay wrapper: its core depends on Tokio synchronization,
+channels, task sets, and cancellation, and its `NostrRelayClient` boundary is
+an async Rust trait. Its optional `sdk` feature adds `nostr-sdk` and native
+socket dependencies. The companion already owns browser `WebSocket` relay
+connections and asynchronous NIP-07 auth/signing in `relay-live.js`; that is
+the viable browser transport. The next implementation should define a narrow
+JS-facing relay session that feeds verified event JSON to the wasm engine and
+publishes engine-produced payloads through this existing JS path, rather than
+pulling the Tokio adapter into wasm. Preserve relay lifecycle, auth, retry,
+and per-relay publish acknowledgements at that seam; do not imply that
+`NostrMlsPeeler` provides relay I/O.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 Expose the rest of `CgkaEngine` needed for a working chat: `ingest`,
 `drain_events`, accepting welcomes, leaving/disbanding, and whatever
