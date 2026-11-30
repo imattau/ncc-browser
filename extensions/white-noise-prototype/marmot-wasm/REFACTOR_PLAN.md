@@ -479,6 +479,14 @@ Live diagnostics still show intermittent relay connection failures, malformed
 kind-445 events, and relay rate limits; the adapter ignores only the engine's
 `malformed Nostr event:` errors and propagates unrelated failures.
 
+**Latest package verification (2026-11-30):** `npm run companion:package`
+completed with the wasm-bindgen and Binaryen tools available on PATH. The
+resulting `.nccx` contains the regenerated companion bundle, wasm-bindgen glue,
+optimized WASM binary, and MV3 CSP permission. The NCC Browser dev app also
+launched with an isolated `/tmp` profile and automation enabled, but its MCP
+endpoint returned HTTP 401 to the configured connector; this package has not
+yet been installed and exercised in that browser session.
+
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
