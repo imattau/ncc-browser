@@ -45,5 +45,17 @@ features = [
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3"
 
+# Native-only: drives a real marmot-app account (the same crate Android's
+# MarmotKit wraps) against this crate's own engine_session to check the
+# Phase-6 cross-device identity gate (REFACTOR_PLAN.md §8) without an
+# Android emulator. Never pulled into the wasm32 build.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+marmot-app = { git = "https://github.com/marmot-protocol/mdk.git", rev = "b2037171456ae5725de69a65aac5491040287f5d", features = ["test-support"] }
+marmot-account = { git = "https://github.com/marmot-protocol/mdk.git", rev = "b2037171456ae5725de69a65aac5491040287f5d" }
+openmls = { git = "https://github.com/openmls/openmls.git", rev = "6100df3fb1d8c3eeab53e349fcbd621f98c44fe2" }
+nostr-sdk = { git = "https://github.com/nostrdevkit/nostr.git", rev = "4904ffb85f60178375a1dda659a61793f36f03b8", features = ["local-relay"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tempfile = "3"
+
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = true

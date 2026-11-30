@@ -97,6 +97,8 @@ universal_time::define_time_provider!(WasmBrowserTime);
 #[cfg(target_arch = "wasm32")]
 mod idb;
 mod engine_session;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod cross_device_interop_tests;
 
 /// One group's scoped snapshot: only what `GroupStorage`/`MessageStorage`
 /// own. Does NOT capture OpenMLS state (that lives behind `Self::Mls`,
