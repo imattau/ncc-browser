@@ -708,6 +708,10 @@ impl MarmotHost {
         Ok(group_id.to_string())
     }
 
+    pub async fn publish_key_package(&self, account_ref: &str) -> Result<usize, AppError> {
+        self.runtime.publish_key_package(account_ref).await
+    }
+
     pub async fn create_poll(
         &self,
         account_ref: &str,

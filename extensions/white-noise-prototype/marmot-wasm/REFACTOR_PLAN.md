@@ -493,6 +493,11 @@ through Rust's `promote_admin` and `demote_admin` operations. The controls
 require confirmation, then refresh the MDK-projected member roles. Live group
 verification remains outstanding.
 
+The invitation setup control now republishes or repairs the active account's
+KeyPackage through Rust `publish_key_package`, using the legacy wasm path only
+when there is no MarmotApp account. Setup status no longer implies relay
+fanout counts that this Rust API does not return.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event

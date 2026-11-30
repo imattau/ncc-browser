@@ -513,6 +513,13 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .map(|group_id_hex| json!({ "group_id_hex": group_id_hex }))
                 .map_err(display)
         }
+        "publish_key_package" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.publish_key_package(&account_ref)
+                .await
+                .map(|key_package_bytes| json!({ "key_package_bytes": key_package_bytes }))
+                .map_err(display)
+        }
         "create_poll" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

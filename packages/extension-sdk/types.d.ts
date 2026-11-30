@@ -248,6 +248,7 @@ export interface NccApi {
     downloadMedia(accountRef: string, groupIdHex: string, tag: string[], sourceEpoch: number): Promise<{ plaintext_base64: string; file_name: string; media_type: string; size_bytes: number }>
     createGroup(accountRef: string, name: string, description?: string, disappearingMessageSecs?: number): Promise<{ group_id_hex: string | null; member_outcomes: unknown[] }>
     startDirectConversation(accountRef: string, peerAccountId: string): Promise<{ group_id_hex: string }>
+    publishKeyPackage(accountRef: string): Promise<{ key_package_bytes: number }>
     createPoll(accountRef: string, groupIdHex: string, question: string, options: string[], pollType: 'singlechoice' | 'multiplechoice'): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     castPollVote(accountRef: string, groupIdHex: string, pollEventId: string, optionIds: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     reactToMessage(accountRef: string, groupIdHex: string, targetMessageId: string, emoji: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>

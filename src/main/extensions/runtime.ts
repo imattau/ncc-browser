@@ -545,6 +545,7 @@ export class ExtensionService {
       case 'marmot.download_group_image':
       case 'marmot.create_group':
       case 'marmot.start_direct_conversation':
+      case 'marmot.publish_key_package':
       case 'marmot.create_poll':
       case 'marmot.cast_poll_vote':
       case 'marmot.react_to_message':

@@ -293,6 +293,9 @@ export const EXTENSION_SHIM = String.raw`
     startDirectConversation: function (accountRef, peerAccountId) {
       return bridge.invoke('marmot.start_direct_conversation', [{ account_ref: accountRef, peer_account_id: peerAccountId }])
     },
+    publishKeyPackage: function (accountRef) {
+      return bridge.invoke('marmot.publish_key_package', [{ account_ref: accountRef }])
+    },
     createPoll: function (accountRef, groupIdHex, question, options, pollType) {
       return bridge.invoke('marmot.create_poll', [{ account_ref: accountRef, group_id_hex: groupIdHex, question: question, options: options || [], poll_type: pollType }])
     },
