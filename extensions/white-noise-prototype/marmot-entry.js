@@ -713,6 +713,59 @@ function wasmIdHex(value) {
   return [...value].map(byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
+function createWasmGroupHistory(store) {
+  const listeners = new Map()
+  let cache = createHistoryCache(store, restoreStoredValue)
+  const emit = (name, value) => { for (const listener of listeners.get(name) || []) listener(value) }
+  const matches = (rumor, filter) => {
+    if (filter.ids && !filter.ids.some(id => rumor.id.startsWith(id))) return false
+    if (filter.authors && !filter.authors.includes(rumor.pubkey)) return false
+    if (filter.kinds && !filter.kinds.includes(rumor.kind)) return false
+    if (filter.since !== undefined && rumor.created_at < filter.since) return false
+    if (filter.until !== undefined && rumor.created_at > filter.until) return false
+    for (const [key, values] of Object.entries(filter)) {
+      if (!key.startsWith('#') || !Array.isArray(values)) continue
+      const tag = key.slice(1)
+      if (!(rumor.tags || []).some(item => item[0] === tag && values.includes(item[1]))) return false
+    }
+    return true
+  }
+  return {
+    on(name, listener) {
+      const entries = listeners.get(name) || new Set()
+      entries.add(listener)
+      listeners.set(name, entries)
+      return () => entries.delete(listener)
+    },
+    async saveRumor(rumor) {
+      if (!rumor || !/^[a-f0-9]{64}$/.test(rumor.id)) throw new Error('Invalid rumor ID for group history.')
+      await store.setItem(rumor.id, rumor)
+      cache.forget(rumor.id)
+      emit('rumor', rumor)
+    },
+    async removeMessage(rumorId) {
+      if (!/^[a-f0-9]{64}$/.test(rumorId)) throw new Error('Invalid rumor ID for history removal.')
+      await store.removeItem(rumorId)
+      cache.forget(rumorId)
+      emit('removed', rumorId)
+    },
+    async purgeMessages() {
+      await store.clear()
+      cache = createHistoryCache(store, restoreStoredValue)
+      emit('cleared')
+    },
+    async queryRumors(filters) {
+      const filtersArray = Array.isArray(filters) ? filters : [filters || {}]
+      const entries = await cache.load()
+      const rumors = [...entries.values()].filter(rumor =>
+        !filtersArray.length || filtersArray.some(filter => matches(rumor, filter || {})))
+      rumors.sort((a, b) => b.created_at - a.created_at)
+      const limit = Math.min(...filtersArray.map(filter => filter?.limit ?? Infinity))
+      return Number.isFinite(limit) ? rumors.slice(0, Math.max(0, limit)) : rumors
+    }
+  }
+}
+
 function createWasmGroupHandle(record, history) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
@@ -810,7 +863,7 @@ const api = {
     const historyFor = groupId => {
       const id = Uint8Array.from(groupId)
       const key = wasmIdHex(id)
-      if (!histories.has(key)) histories.set(key, historyFactory(accountPrefix)(id))
+      if (!histories.has(key)) histories.set(key, createWasmGroupHistory(new ExtensionStore(`${accountPrefix}history:${key}`, durableStorage)))
       return histories.get(key)
     }
     const loadWasmGroups = async () => {

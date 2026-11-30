@@ -113,6 +113,14 @@ instead of claiming the local group data was deleted. Local group deletion
 and other UI operations without an account-scoped wasm implementation remain
 hidden until their storage semantics are implemented.
 
+**Wasm history adapter progress (2026-11-30):** wasm groups now use an
+extension-owned history facade over the existing account-scoped IndexedDB
+store. It preserves newest-first queries, Nostr filter matching, rumor add
+and removal events, and history clearing while keeping the existing record
+keys readable. `GroupRumorHistory` and its key/value backend remain only on
+the parallel legacy MarmotClient path; the general history mirror remains
+unencrypted pending the threat-model decision in §3.
+
 ---
 
 ## 0. The decision this plan can't make for you
