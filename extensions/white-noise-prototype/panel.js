@@ -1971,6 +1971,23 @@ async function manageGroup(group, action) {
         const shouldMarkUnread = !group.unread
         if (shouldMarkUnread) await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'mark_unread', true)
         else await markMarmotChatRead(group)
+      } else if (action === 'leave') {
+        if (!confirm(`Leave “${group.name}”? MarmotApp will submit the request to the group. If you are an admin, the request may be blocked when you are the last active admin.`)) return
+        const result = await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'leave')
+        if (activeGroup?.idStr === group.idStr) {
+          activeGroup = null
+          $('conversationView').classList.add('hidden')
+          mainView.classList.remove('hidden')
+        }
+        drafts.delete(group.idStr)
+        if (composerChatId === group.idStr) composerChatId = null
+        await refreshGroups()
+        message(result?.accept_disposition === 'accepted_pending'
+          ? 'Leave request queued in MarmotApp; relay delivery is pending.'
+          : result?.accept_disposition === 'completion_unknown'
+            ? 'MarmotApp could not confirm the leave request. Check the chat before retrying.'
+            : 'Leave request submitted through MarmotApp.')
+        return
       } else {
         return
       }
@@ -2088,7 +2105,7 @@ function updateGroupMenu(group) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.textContent = label
   }
-  for (const action of ['rename', 'folder', 'move-up', 'move-down', 'clear', 'delete', 'leave']) {
+  for (const action of ['rename', 'folder', 'move-up', 'move-down', 'clear', 'delete']) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.classList.toggle('hidden', isMarmotAppGroup(group))
   }

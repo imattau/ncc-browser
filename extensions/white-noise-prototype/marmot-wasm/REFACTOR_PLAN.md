@@ -461,6 +461,12 @@ remain inside the MDK component. The sidecar bounds image bytes to 5 MB and
 the extension bridge requires `blossom:media` for photo transfer. Populated
 group photo behavior still needs live browser verification.
 
+MarmotApp-backed chats now expose group leave through the Rust runtime as
+well. The sidebar asks for confirmation, closes the active conversation, and
+reports whether MarmotApp queued the request or could not confirm completion;
+the runtime remains responsible for membership rules such as the last-active-
+admin guard. Live populated-group verification remains outstanding.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event
