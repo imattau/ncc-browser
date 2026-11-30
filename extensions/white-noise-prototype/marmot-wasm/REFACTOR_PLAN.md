@@ -492,10 +492,13 @@ companion test suite also passes locally.
 and latest-message preview together, with timestamp and unread state trailing;
 member count no longer displaces the preview. Empty active chats show “No
 messages yet”. The companion package rebuilt successfully and the generated
-WASM codec parity test passed. Reloading this row change in the NCC Browser
-dev profile remains pending because the current automation MCP session returns
-HTTP 401, including for its permission-status call. The prior live verification
-above applies to the earlier package and empty chat store only.
+WASM codec parity test passed. The latest package was installed through the
+browser's bundled-package update flow and reloaded in the actual NCC Browser
+dev profile at 380 px; the account-bound bootstrap remained connected and the
+empty chat list rendered. This verifies packaging and reload, but the profile
+has no groups, so the changed populated chat-row rendering and other group
+flows are still unverified. The console snapshot ended before this reload and
+is not fresh evidence of error-free behavior.
 
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both
