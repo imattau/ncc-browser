@@ -31,6 +31,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { isMalformedMarmotRelayEventError } from './wasm-relay.js'
 import { emptyGroupImageData, readGroupImageData, uploadGroupImageData } from './group-image.js'
 import { deserializeApplicationRumor } from './application-rumor.js'
+import { classifyInboxRumor } from './inbox-welcome.js'
 
 // The library reads and decodes every stored message on each query, and the panel
 // queries every chat on each refresh. Serve those from memory.
@@ -188,13 +189,9 @@ async function unsealWasmWelcome(event, engine, signer) {
     throw new Error('The account inbox gift wrap contains an invalid NIP-59 seal.')
   }
   const rumor = JSON.parse(await signer.nip44.decrypt(seal.pubkey, seal.content))
-  if (rumor?.kind !== 444 || rumor.pubkey !== seal.pubkey || rumor.id !== getEventHash(rumor) || !Array.isArray(rumor.tags)) {
-    throw new Error('The NIP-59 seal does not contain a valid Welcome rumor.')
-  }
-  const keyPackageTags = rumor.tags.filter(tag => tag[0] === 'e')
-  const relayTags = rumor.tags.filter(tag => tag[0] === 'relays')
-  if (keyPackageTags.length !== 1 || keyPackageTags[0].length !== 2 || relayTags.length !== 1 || relayTags[0].length < 2 || relayTags[0].length > 17) {
-    throw new Error('The Welcome rumor is missing its key-package or relay routing metadata.')
+  const classified = classifyInboxRumor(rumor, seal.pubkey)
+  if (classified.kind === 'unsupported') {
+    return { transport, ignoredRumorKind: classified.rumorKind }
   }
   const unsealed = {
     id: hexBytes(event.id),
@@ -204,7 +201,7 @@ async function unsealWasmWelcome(event, engine, signer) {
       Welcome: {
         bytes: [...recoveryBytes(rumor.content)],
         created_at: rumor.created_at,
-        key_package_event_id: hexBytes(keyPackageTags[0][1])
+        key_package_event_id: hexBytes(classified.keyPackageEventId)
       }
     },
     origin: transport
@@ -706,6 +703,10 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
     let outcome
     if (event.kind === 1059) {
       const prepared = await unsealWasmWelcome(event, engine, signer)
+      if (prepared.ignoredRumorKind !== undefined) {
+        observer.next?.({ type: 'inbox-event-ignored', eventId: event.id, rumorKind: prepared.ignoredRumorKind })
+        return
+      }
       if (prepared.unsealed.content?.Welcome) {
         await onPendingWelcome?.(prepared)
         outcome = 'PendingUserApproval'

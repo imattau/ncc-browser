@@ -731,6 +731,37 @@ identity's current mapping, but Android does not display a Marmot account ID
 on that page, so the required cross-device Marmot identity comparison remains
 unproven. Device linking and synced group history also remain unverified.
 
+**Paired-device identity and history gate (2026-12-01):** completed that
+comparison through MarmotApp's actual device-link flow. Android White Noise
+initiated the link for the same signed-in npub; the NCC Browser displayed the
+incoming request. Both showed the same seven emoji in the same order, Android
+confirmed the match, and the desktop accepted it as `White Noise Android`.
+After refreshing, both rosters showed `This device` and `White Noise Android`
+as linked, and the NCC Settings disclosure still reported the MarmotApp account
+ID equal to the test Nostr public key above. With `Add this device to my chats`
+and `Bring available chat history` enabled, the Android chat list then showed
+`NCC Rust refactor test 2026-12` with its latest-message preview, and opening it
+showed the same labeled test message in its timeline. This verifies same-account
+Marmot device pairing, one populated group's history sync to Android, and the
+linked roster on both clients. The remaining Phase 6 gates—relay interruption and
+recovery, multi-member invitation/Welcome, administration, media, and restart
+with non-empty encrypted state—remain open.
+
+**Inbox compatibility watcher follow-up (2026-12-01):** the paired-device
+run's renderer log showed the wasm compatibility watcher rejecting an addressed
+NIP-59 inbox rumor as a malformed kind-444 Welcome. MarmotApp uses this inbox
+for other device/history protocol messages too. The wasm fallback now validates
+the decrypted rumor's account author and canonical event id, then ignores
+valid non-444 rumor kinds for the native runtime to handle; kind-444 Welcomes
+still require exactly one key-package reference and one valid relay-routing
+tag. Four focused tests cover valid Welcome extraction, non-Welcome
+classification, malformed/misaddressed rumors, and missing Welcome routing.
+The full companion suite passes, and the rebuilt bundle was reloaded in the
+isolated dev profile with the linked account and conversations intact. The
+historical warning remains in the profile's bounded renderer log; this live run
+did not produce a fresh matching event after reload, so runtime suppression of
+that exact event remains to be confirmed on the next device/history delivery.
+
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
 case and the cross-device identity gate passes: start replacing `marmot-ts`
