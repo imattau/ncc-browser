@@ -1448,13 +1448,13 @@ function showGroupDetails(group) {
   }
   addDetail('Group', group.name)
   addDetail('Description', snapshot.groupData?.description || 'No description')
-  addDetail('Group version', String(snapshot.epoch ?? '—'))
   addDetail('Members', String(snapshot.members.length))
   addDetail('Relays', (snapshot.groupData?.relays || []).join(', ') || 'No group relays')
   addDetail('Disappearing messages', retentionLabel(snapshot.groupData?.messageRetention))
-  addDetail('Encrypted media', connection.client.backend === 'marmot-wasm'
-    ? 'Not available in this build'
-    : snapshot.groupData?.encryptedMedia ? 'Enabled' : 'Not enabled for this group')
+  const mediaPolicy = snapshot.groupData?.encryptedMedia
+  addDetail('Encrypted media', mediaPolicy
+    ? `Enabled · ${(mediaPolicy.allowedLocatorKinds || []).join(', ') || 'configured group policy'}`
+    : 'Not enabled for this group')
   if (admins.has(connection.pubkey)) {
     const edit = document.createElement('button')
     edit.type = 'button'
@@ -1463,7 +1463,7 @@ function showGroupDetails(group) {
     edit.addEventListener('click', () => openGroupSettings(group))
     content.append(edit)
   }
-  if (connection.client.backend !== 'marmot-wasm' && !snapshot.groupData?.encryptedMedia && admins.has(connection.pubkey)) {
+  if (!mediaPolicy && admins.has(connection.pubkey)) {
     const enable = document.createElement('button')
     enable.type = 'button'
     enable.className = 'secondary full'

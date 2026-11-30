@@ -449,6 +449,10 @@ prototype stylesheet, and package staging includes it. Existing event
 handlers and the wasm-backed client facade remain the integration boundary.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
+WASM-backed direct-chat creation, encrypted media/file attachments, and
+message-retention controls are now exposed in the panel; group details report
+the real encrypted-media policy and allow admins to enable it. Group-photo
+editing stays hidden on WASM until its image adapter is ported.
 This is a foundation, not the completed UI migration.
 
 Work items:
