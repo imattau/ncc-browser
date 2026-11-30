@@ -104,6 +104,15 @@ Invite intent; the adapter acknowledges its commit publication before sealing
 and sending the NIP-59 Welcome. Incoming Welcome payloads stay pending until
 the user accepts or dismisses them, with account-scoped dismissal markers.
 
+**Sidebar feature integration progress (2026-11-30):** group rename now uses
+the wasm `UpdateGroupData` intent, local history clearing is available on the
+wasm path, and leaving a group uses `Leave` or `StepDownAndLeave` according
+to the current admin policy. Admin leave is handled by MDK, including its
+last-active-admin guard; the panel reports queued/requested leave states
+instead of claiming the local group data was deleted. Local group deletion
+and other UI operations without an account-scoped wasm implementation remain
+hidden until their storage semantics are implemented.
+
 ---
 
 ## 0. The decision this plan can't make for you
@@ -402,10 +411,15 @@ browser transport, signing, persistence, or protocol adapters.
 
 Work items:
 - Pin the mobile UI source revision and identify the reusable screens,
-  components, styles, assets, and their app-facing data contract. The current
-  `ncc-browser` checkout does not contain that mobile UI source, so Phase 8
-  starts by locating or adding the source dependency rather than treating the
-  existing extension panel as the reference.
+  components, styles, assets, and their app-facing data contract. Current
+  White Noise mobile UI lives in separate [Android (Jetpack Compose)](https://github.com/marmot-protocol/whitenoise-android)
+  and [iOS (SwiftUI)](https://github.com/marmot-protocol/whitenoise-ios)
+  repositories; the former shared Flutter app is archived. Select one
+  platform implementation as the visual and interaction reference, then
+  port its flows into browser-native components rather than keeping the
+  existing extension panel as an independent source of truth. The current
+  `ncc-browser` checkout does not contain either mobile source tree, so Phase
+  8 starts by pinning and adding the chosen source dependency.
 - Port the mobile chat list, conversation, incoming invitation review,
   group details/admin, poll/reaction, and media flows into the sidebar shell.
   Preserve the sidebar's narrow layout, scrolling, keyboard behavior, NCC
