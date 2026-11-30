@@ -703,6 +703,22 @@ identity parity only. The clean profile's automation endpoint still returns
 HTTP 401 with zero registered Agent Control agents, so the companion's
 MarmotApp account overview and device roster have not yet been compared.
 
+**Populated NCC Browser group smoke (2026-12-01):** in the isolated
+`/tmp/ncc-marmot-parity-clean-03` NCC Browser dev profile, connected the same
+disposable account and created `NCC Rust refactor test 2026-12` through the
+MarmotApp-backed group-creation flow. Sent the labeled test message
+`MarmotApp Rust sidebar smoke message — 2026-12-01`; it appeared in the
+conversation and in the chat-list preview. Navigated back to the list, reopened
+the group, and confirmed the message was still present in its timeline. This
+verifies one self-only populated group, Rust-backed send, projection into the
+sidebar, and history reload after navigation at 380 px. It does not verify a
+second member/device, relay interruption recovery, invitation/Welcome,
+administration, or media behavior. The current renderer-log snapshot had zero
+errors and five accumulated warnings: one Blossom server-list request was
+rejected for kind 10063, and chat/invitation refreshes exceeded the local slow
+refresh threshold; treat these as follow-up diagnostics, not as error-free
+transport evidence.
+
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
 case and the cross-device identity gate passes: start replacing `marmot-ts`
