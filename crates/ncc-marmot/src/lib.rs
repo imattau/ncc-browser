@@ -351,6 +351,45 @@ impl MarmotHost {
             .timeline_messages_with_query(account_ref, query)
     }
 
+    pub async fn group_details(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let snapshot = self
+            .runtime
+            .group_conversation_snapshot(account_ref, &group_id)
+            .await?;
+        let roster = self.runtime.group_roster(account_ref, &group_id).await?;
+        let members = roster
+            .members
+            .into_iter()
+            .map(|member| {
+                serde_json::json!({
+                    "member_id_hex": member.member_id_hex,
+                    "local": member.local,
+                    "device_count": member.device_count,
+                    "is_admin": member.is_admin,
+                    "is_self": member.is_self,
+                    "display_name": member.display_name
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(serde_json::json!({
+            "group_id_hex": snapshot.group.group_id_hex,
+            "name": snapshot.group.profile.name,
+            "description": snapshot.group.profile.description,
+            "relays": snapshot.group.nostr_routing.relays,
+            "retention_seconds": snapshot.group.message_retention.disappearing_message_secs,
+            "media_enabled": snapshot.group.encrypted_media.required,
+            "media_locator_kinds": snapshot.group.encrypted_media.allowed_locator_kinds,
+            "epoch": roster.epoch,
+            "member_count": roster.member_count,
+            "members": members
+        }))
+    }
+
     pub async fn send_text(
         &self,
         account_ref: &str,

@@ -532,6 +532,7 @@ export class ExtensionService {
       case 'marmot.linked_devices':
       case 'marmot.account_overview':
       case 'marmot.timeline_messages':
+      case 'marmot.group_details':
       case 'marmot.send_text':
       case 'marmot.chat_action':
       case 'marmot.begin_external_signer_onboarding':

@@ -286,6 +286,16 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             serde_json::to_value(host.onboarding_snapshot(&account_ref).map_err(display)?)
                 .map_err(display)
         }
+        "group_details" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            serde_json::to_value(
+                host.group_details(&account_ref, &group_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "run_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
             let public_key = string_param(&params, "public_key")?;

@@ -260,6 +260,9 @@ export const EXTENSION_SHIM = String.raw`
       var options = page || {}
       return bridge.invoke('marmot.timeline_messages', [{ account_ref: accountRef, group_id_hex: groupIdHex, limit: options.limit, before: options.before, before_message_id: options.before_message_id }])
     },
+    groupDetails: function (accountRef, groupIdHex) {
+      return bridge.invoke('marmot.group_details', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
+    },
     sendText: function (accountRef, groupIdHex, content, tags, replyToMessageId) {
       return bridge.invoke('marmot.send_text', [{ account_ref: accountRef, group_id_hex: groupIdHex, content: content, tags: tags || [], reply_to_message_id: replyToMessageId }])
     },

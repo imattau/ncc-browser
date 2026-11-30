@@ -1672,7 +1672,10 @@ async function manageGroup(group, action) {
   $('groupMenu').classList.add('hidden')
   if (isMarmotAppGroup(group)) {
     try {
-      if (action === 'pin' || action === 'mute' || action === 'archive') {
+      if (action === 'details') {
+        await showMarmotAppGroupDetails(group)
+        return
+      } else if (action === 'pin' || action === 'mute' || action === 'archive') {
         await ncc.marmot.chatAction(marmotAccountRef, group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
       } else if (action === 'unread') {
         const shouldMarkUnread = !group.unread
@@ -1795,7 +1798,7 @@ function updateGroupMenu(group) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.textContent = label
   }
-  for (const action of ['details', 'rename', 'folder', 'move-up', 'move-down', 'clear', 'delete', 'leave']) {
+  for (const action of ['rename', 'folder', 'move-up', 'move-down', 'clear', 'delete', 'leave']) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.classList.toggle('hidden', isMarmotAppGroup(group))
   }
@@ -1809,6 +1812,10 @@ async function setChatUiState(groupId, patch) {
 }
 
 function showGroupDetails(group) {
+  if (isMarmotAppGroup(group)) {
+    void showMarmotAppGroupDetails(group).catch(error => message(error?.message || String(error), true))
+    return
+  }
   const snapshot = group.instance.snapshot
   const admins = new Set(snapshot.groupData?.adminPubkeys || [])
   const content = $('groupDetailsContent')
@@ -1872,6 +1879,54 @@ function showGroupDetails(group) {
       remove.addEventListener('click', () => void removeGroupMember(group, pubkey))
       row.append(remove)
     }
+    content.append(row)
+  }
+  openModal('groupDetailsDialog')
+}
+
+async function showMarmotAppGroupDetails(group) {
+  const details = await ncc.marmot.groupDetails(marmotAccountRef, group.idStr)
+  if (!isMarmotAppGroup(group)) return
+  const content = $('groupDetailsContent')
+  content.replaceChildren()
+  const addDetail = (label, value) => {
+    const row = document.createElement('div')
+    row.className = 'detail-row'
+    const heading = document.createElement('strong')
+    heading.textContent = label
+    const text = document.createElement('span')
+    text.textContent = value
+    row.append(heading, text)
+    content.append(row)
+  }
+  addDetail('Group', details.name || group.name)
+  addDetail('Description', details.description || 'No description')
+  addDetail('Members', String(details.member_count))
+  addDetail('Relays', details.relays.join(', ') || 'No group relays')
+  addDetail('Disappearing messages', retentionLabel(details.retention_seconds))
+  addDetail('Encrypted media', details.media_enabled
+    ? `Enabled · ${details.media_locator_kinds.join(', ') || 'configured group policy'}`
+    : 'Not enabled for this group')
+  const memberHeading = document.createElement('h3')
+  memberHeading.textContent = 'Members'
+  content.append(memberHeading)
+  for (const member of details.members) {
+    const row = document.createElement('div')
+    row.className = 'member-row'
+    const avatar = document.createElement('span')
+    avatar.className = 'chat-avatar member-avatar'
+    const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
+    setAvatar(avatar, null, name.slice(0, 1).toUpperCase() || '•')
+    const profile = document.createElement('span')
+    profile.className = 'member-identity'
+    const label = document.createElement('strong')
+    label.textContent = member.is_self ? `${name} (you)` : name
+    const key = document.createElement('code')
+    key.textContent = member.member_id_hex
+    profile.append(label, key)
+    const role = document.createElement('span')
+    role.textContent = `${member.is_admin ? 'Admin' : 'Member'}${member.device_count > 1 ? ` · ${member.device_count} devices` : ''}`
+    row.append(avatar, profile, role)
     content.append(row)
   }
   openModal('groupDetailsDialog')
