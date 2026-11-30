@@ -229,6 +229,16 @@ function closeConversationSubview() {
   $('groupActions').focus()
 }
 
+function closeGroupSettings() {
+  const returnView = $('groupSettingsView').dataset.returnView
+  delete $('groupSettingsView').dataset.returnView
+  if (returnView && $(returnView)) {
+    openConversationSubview(returnView)
+    return
+  }
+  closeConversationSubview()
+}
+
 function clearReplyTarget() {
   replyTarget = null
   $('replyPreview').classList.add('hidden')
@@ -2940,6 +2950,7 @@ function retentionLabel(value) {
 }
 
 function openGroupSettings(group) {
+  $('groupSettingsView').dataset.returnView = $('groupDetailsView').classList.contains('hidden') ? '' : 'groupDetailsView'
   if (isMarmotAppGroup(group)) {
     void openMarmotAppGroupSettings(group).catch(error => message(error?.message || String(error), true))
     return
@@ -2963,7 +2974,7 @@ function openGroupSettings(group) {
   }
   select.value = retention
   $('groupSettingsForm').dataset.groupId = group.idStr
-  openModal('groupSettingsDialog')
+  openConversationSubview('groupSettingsView')
 }
 
 async function openMarmotAppGroupSettings(group) {
@@ -2987,7 +2998,7 @@ async function openMarmotAppGroupSettings(group) {
   $('clearGroupPhoto').disabled = !details.image_present
   if (details.image_present) await loadMarmotAppGroupPhoto(group, $('editGroupPhotoPreview'), details)
   $('groupSettingsForm').dataset.groupId = group.idStr
-  openModal('groupSettingsDialog')
+  openConversationSubview('groupSettingsView')
 }
 
 async function loadGroupPhoto(group, image) {
@@ -3295,7 +3306,7 @@ function selectSharedMediaCategory(tab) {
     $('loadMoreSharedMedia').classList.toggle('hidden', !cached.hasMore)
   } else void loadSharedMediaPage(true)
 }
-$('cancelGroupSettings').addEventListener('click', () => closeModal('groupSettingsDialog'))
+$('cancelGroupSettings').addEventListener('click', closeGroupSettings)
 $('clearGroupPhoto').addEventListener('click', async () => {
   const group = groups.find(item => item.idStr === $('groupSettingsForm').dataset.groupId)
   if (!group || !connection) return
@@ -3347,7 +3358,7 @@ $('groupSettingsForm').addEventListener('submit', async event => {
         : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
           ? 'accepted_pending'
           : 'complete'
-      closeModal('groupSettingsDialog')
+      closeConversationSubview()
       await refreshGroups()
       const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
       if (activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase()) activeGroup = refreshed
@@ -3372,7 +3383,7 @@ $('groupSettingsForm').addEventListener('submit', async event => {
       description: $('editGroupDescription').value,
       messageRetention: Number($('editGroupRetention').value)
     })
-    closeModal('groupSettingsDialog')
+    closeConversationSubview()
     await refreshGroups()
     const refreshed = groups.find(item => item.idStr === group.idStr)
     if (refreshed) {
@@ -3431,7 +3442,8 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape' && $('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
-    closeConversationSubview()
+    if (!$('groupSettingsView').classList.contains('hidden')) closeGroupSettings()
+    else closeConversationSubview()
     return
   }
   if (event.key === 'Escape' && settingsView.classList.contains('settings-subview-open')) {
@@ -3898,7 +3910,7 @@ $('createGroupButton').addEventListener('click', async () => {
 })
 $('backConversation').addEventListener('click', () => {
   if ($('conversationView').classList.contains('conversation-subview-open')) {
-    closeConversationSubview()
+      closeConversationSubview()
     return
   }
   leaveComposer()

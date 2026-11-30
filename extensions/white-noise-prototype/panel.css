@@ -79,6 +79,10 @@ body{min-width:280px}.resize-handle{position:fixed;z-index:20;inset:0 auto 0 0;w
 .settings-subview .view-heading{height:auto;min-height:48px;margin:0 0 12px}
 .settings-subview .view-heading h1{font-size:18px}
 .settings-subview .view-heading p{margin:1px 0 0;color:var(--muted);font-size:11px}
+.group-settings-form{max-width:560px;margin:0 auto;padding:0 14px 18px;overflow-y:auto}
+.group-settings-form>label{margin-top:14px}
+.group-settings-form>.invite-actions{position:sticky;bottom:0;padding:12px 0;background:var(--bg)}
+.group-settings-form>.invite-actions>.primary{width:100%}
 .message-bubble,.message-list>.message-empty{flex:none}
 .message-list>.message-empty{align-self:stretch}
 .message-part{display:contents}

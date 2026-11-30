@@ -779,8 +779,10 @@ and compatibility paths: profile name (or formatted-key fallback), public key,
 avatar, and role. Sidebar spacing keeps identity readable beside administration
 actions at narrow widths. Group details now open as an in-panel destination
 with a Back affordance, Escape handling, and focus return, matching the mobile
-navigation contract while preserving both data paths. Android-specific
-notification sub-destinations remain outstanding. The desktop Muted chats
+navigation contract while preserving both data paths. Group profile, photo,
+and retention editing also opens as a conversation destination, with Back and
+Escape returning to group details; both MarmotApp and compatibility save paths
+remain intact. Android-specific notification sub-destinations remain outstanding. The desktop Muted chats
 notification destination is implemented below. The media library is now
 partially ported (see below).
 
