@@ -9,20 +9,24 @@
 //! real account path performs a JS preflight first and builds only after MDK
 //! can reuse the verified retained proof.
 //!
-//! `cgka-engine` itself has no `create_group`/group-creation entry point —
-//! searching its public API turns up none. Group creation appears to live
-//! one layer up, in `marmot-session`/`marmot-app` (this workspace's
-//! "Account-device runtime" crates), which this crate does not depend on.
-//! So "build a working `Engine`" is the ceiling of what this module can
-//! prove, not a deliberately modest stopping point.
+//! The compatibility surface also creates groups through `CgkaEngine`.
+//! Advertised app-component support must therefore match the optional
+//! component payloads sent by the browser adapter during group creation.
 
 use crate::WasmStubStorage;
 use cgka_engine::account_identity_proof::{
     AccountIdentityProofRequest, AccountIdentityProofSigner,
 };
 use cgka_engine::engine::{Engine, EngineBuilder, DEFAULT_CIPHERSUITE};
-use cgka_traits::storage::{AccountDeviceSignerBinding, AccountDeviceSignerStorage, StorageProvider};
+use cgka_traits::app_components::{
+    default_group_components, GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+    GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+    NOSTR_ROUTING_COMPONENT_ID,
+};
 use cgka_traits::maintenance::{EntropySource, OsEntropy, SystemWallClock, WallClock};
+use cgka_traits::storage::{
+    AccountDeviceSignerBinding, AccountDeviceSignerStorage, StorageProvider,
+};
 use cgka_traits::types::MemberId;
 use nostr::prelude::{Event, PublicKey, Signature};
 use openmls_basic_credential::SignatureKeyPair;
@@ -85,6 +89,7 @@ pub fn build_ephemeral_engine(storage: WasmStubStorage) -> Result<Engine<WasmStu
         .identity(identity_bytes)
         .peeler(peeler)
         .account_identity_proof_signer(Arc::new(signer))
+        .supported_app_components(companion_supported_app_components())
         .build()
         .map_err(|error| error.to_string())
 }
@@ -109,8 +114,14 @@ pub fn build_account_engine(storage: WasmStubStorage) -> Result<Engine<WasmStubS
         .read()
         .map_err(|_| "prepared account identity lock poisoned".to_string())?
         .clone()
-        .ok_or_else(|| "prepare the account identity proof before building the engine".to_string())?;
-    build_engine_with_signer(storage, identity.into_bytes(), Arc::new(RetainedProofOnlySigner))
+        .ok_or_else(|| {
+            "prepare the account identity proof before building the engine".to_string()
+        })?;
+    build_engine_with_signer(
+        storage,
+        identity.into_bytes(),
+        Arc::new(RetainedProofOnlySigner),
+    )
 }
 
 fn build_engine_with_signer(
@@ -125,8 +136,22 @@ fn build_engine_with_signer(
         .identity(identity_bytes)
         .peeler(peeler)
         .account_identity_proof_signer(signer)
+        .supported_app_components(companion_supported_app_components())
         .build()
         .map_err(|error| error.to_string())
+}
+
+/// Keep the wasm compatibility engine's advertised component capabilities in
+/// sync with the optional component state passed by `marmot-entry.js` when it
+/// creates a group. MDK validates every requested id against this account's
+/// capabilities before it stages the founding commit.
+fn companion_supported_app_components() -> impl Iterator<Item = u16> {
+    default_group_components().into_iter().chain([
+        GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+        NOSTR_ROUTING_COMPONENT_ID,
+        GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
+        GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+    ])
 }
 
 /// Store the MLS signer in the handle's in-memory OpenMLS store, then
@@ -150,10 +175,16 @@ pub fn prepare_account_identity_proof(
         .account_device_signer(&identity)
         .map_err(|error| format!("read account signer binding: {error}"))?
     {
-        if SignatureKeyPair::read(storage.mls_storage(), &binding.mls_signature_public_key, scheme)
-            .is_none()
+        if SignatureKeyPair::read(
+            storage.mls_storage(),
+            &binding.mls_signature_public_key,
+            scheme,
+        )
+        .is_none()
         {
-            return Err("account signer binding exists but its MLS private key is unavailable".into());
+            return Err(
+                "account signer binding exists but its MLS private key is unavailable".into(),
+            );
         }
         binding
     } else {
@@ -175,7 +206,8 @@ pub fn prepare_account_identity_proof(
     *storage
         .prepared_account_identity
         .write()
-        .map_err(|_| "prepared account identity lock poisoned".to_string())? = Some(identity.clone());
+        .map_err(|_| "prepared account identity lock poisoned".to_string())? =
+        Some(identity.clone());
 
     if let Some(request) = storage
         .pending_account_identity_proofs
@@ -189,9 +221,11 @@ pub fn prepare_account_identity_proof(
 
     if let Some(proof) = binding.account_identity_proof.as_ref() {
         if validate_retained_proof(proof, &identity_bytes, &binding.mls_signature_public_key)? {
-            storage.pending_account_identity_proofs.write().map_err(|_| {
-                "pending account proof lock poisoned".to_string()
-            })?.remove(&identity);
+            storage
+                .pending_account_identity_proofs
+                .write()
+                .map_err(|_| "pending account proof lock poisoned".to_string())?
+                .remove(&identity);
             return Ok(None);
         }
     }
@@ -268,7 +302,9 @@ pub fn complete_account_identity_proof(
         .values()
         .find(|request| request.signature_from_signed_event(event.clone()).is_ok())
         .cloned()
-        .ok_or_else(|| "signed event does not match an outstanding account proof request".to_string())?;
+        .ok_or_else(|| {
+            "signed event does not match an outstanding account proof request".to_string()
+        })?;
     drop(pending);
 
     let signature = request.signature_from_signed_event(event)?;
@@ -309,8 +345,25 @@ mod tests {
     /// hand-written test fixture.
     #[test]
     fn build_engine_succeeds_and_reports_no_live_groups() {
-        let engine = build_ephemeral_engine(WasmStubStorage::default()).expect("engine should build");
+        let engine =
+            build_ephemeral_engine(WasmStubStorage::default()).expect("engine should build");
         assert_eq!(engine.live_group_ids().unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn advertises_every_component_requested_by_companion_group_creation() {
+        let actual =
+            companion_supported_app_components().collect::<std::collections::BTreeSet<_>>();
+        let expected = default_group_components()
+            .into_iter()
+            .chain([
+                GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+                NOSTR_ROUTING_COMPONENT_ID,
+                GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
+                GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+            ])
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(actual, expected);
     }
 
     /// The actual point of this crate, finally exercised: a real MLS group,
@@ -322,7 +375,8 @@ mod tests {
     /// (see `MarmotEngineHandle::create_group` in `lib.rs`).
     #[test]
     fn create_group_persists_through_wasm_stub_storage() {
-        let mut engine = build_ephemeral_engine(WasmStubStorage::default()).expect("engine should build");
+        let mut engine =
+            build_ephemeral_engine(WasmStubStorage::default()).expect("engine should build");
         let request = CreateGroupRequest {
             name: "test group".into(),
             description: String::new(),

@@ -899,77 +899,40 @@ group it makes — group photo (`GROUP_BLOSSOM_IMAGE`), Nostr routing
 translation progress" note ("Group creation now seeds Nostr routing ... and
 optional message retention in its initial engine request").
 
-**The account's own founding leaf was never told it supports those three
-components, so the engine correctly refuses to let it found a group that
-requires them.** This isn't a protocol bug or a relay issue — it's a gap
-between two places in this codebase that each name "the components this
-account's groups use" and have drifted apart:
+The account's own founding leaf may not advertise an optional component
+requested by the group create call, causing MDK to reject creation before
+staging. This is a compatibility-engine capability mismatch:
 
-- `marmot-wasm/src/engine_session.rs`'s `build_engine_with_signer` (the one
-  constructor both `build_ephemeral_engine` and `build_account_engine` call)
-  never calls `EngineBuilder::supported_app_components(...)` at all — so the
-  engine falls back to its bare internal default
-  (`default_group_components()` + the identity-proof id), which was never
-  updated when the companion's `createGroup` flow started seeding
-  group-photo/routing/encrypted-media-v2 into new groups.
-- Whatever JS code builds the `CreateGroupRequest` (search `marmot-entry.js`
-  for where `required_features`/`app_components` get populated for group
-  creation — the "Group creation now seeds Nostr routing..." progress note
-  above names the call site) assumes the account's leaf already supports
-  these three, uncontested.
+- `engine_session.rs` did not explicitly configure
+  `supported_app_components`, while `marmot-entry.js` passes optional
+  component state for image, routing, encrypted media, and optionally
+  retention to `create_group_json`.
+- MDK's `creation_key_package_capabilities` treats each requested initial
+  component as required, and `do_create_group` checks the creator's advertised
+  component set before staging the group.
 
-### The fix
+### The fix (implemented)
 
-In `marmot-wasm/src/engine_session.rs`, `build_engine_with_signer` needs to
-advertise every component this companion ever requires of a group it
-creates or joins, not just the engine's bare default three. Concretely,
-add a call to `.supported_app_components(...)` before `.build()`:
+In `marmot-wasm/src/engine_session.rs`, both the ephemeral and account-bound
+constructors now advertise MDK's default components plus every optional
+component ID requested by the browser adapter: Blossom group image, Nostr
+routing, encrypted-media-v2, and message retention.
 
-```rust
-use cgka_traits::app_components::{
-    default_group_components, GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
-    GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID,
-};
+`marmot-entry.js` was checked: the group-creation request supplies image,
+routing and encrypted-media-v2 state, plus message retention when enabled.
+Invite and join paths do not create a `CreateGroupRequest`; their capability
+negotiation is handled by MDK from each invitee's KeyPackage. The helper has a
+regression test comparing its set with this explicit contract.
 
-EngineBuilder::new(storage)
-    .identity(identity_bytes)
-    .peeler(peeler)
-    .account_identity_proof_signer(signer)
-    .supported_app_components(
-        default_group_components().into_iter().chain([
-            GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
-            NOSTR_ROUTING_COMPONENT_ID,
-            GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
-        ]),
-    )
-    .build()
-    .map_err(|error| error.to_string())
-```
-
-**Before committing to that exact list**, grep `marmot-entry.js` for every
-place a `CreateGroupRequest`'s `required_features`/`app_components` is
-built (not just group creation — invite/join paths may assert required
-components too) and confirm the three above are the complete set this
-companion ever asks for. If there's already a shared constant or list on
-the JS side naming "the components this companion's groups require," the
-real fix is to derive the Rust-side `supported_app_components(...)` call
-from that same source of truth (even just restating it with a comment
-pointing at the JS list) rather than maintaining two independent lists that
-can drift apart again the next time a group-creation feature is added —
-which is exactly how this bug happened the first time.
-
-**This blocks everything downstream of it.** No group can be created by a
-real account until this is fixed — which means the populated-group
-verification this plan's Phase 6 still needs (group/message hydration,
-invite accept/reject, group administration, media flows, all still listed
-as unverified) cannot proceed past "create a group" until this lands. Fix
-this before resuming Phase 6.
+This closes the identified local capability mismatch. The focused native
+create-group test and wasm32 target check pass. Real-browser group creation
+and populated-group flows remain in Phase 6 and are still unverified.
 
 ### Reproduction
 
-No automated test in this repo currently exercises this path (native tests
-build `CreateGroupRequest`s with empty `app_components`, which is why they
-never hit it — see `engine_session.rs`'s own tests). To reproduce: build the
+The native regression test asserts the advertised component set directly; a
+real browser smoke still verifies the full JS-to-wasm request path. To
+reproduce that path: build the
 real wasm/bundle (`node build-wasm.mjs` — or `wasm-pack build --target web
 --release --no-opt --out-dir pkg` directly if the Binaryen download is
 blocked, then `npm run build` in `extensions/white-noise-prototype`), launch
