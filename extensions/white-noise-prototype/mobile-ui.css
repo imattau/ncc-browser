@@ -1,0 +1,308 @@
+/* Browser translation of the pinned White Noise Android UI patterns.
+   Keep the same monochrome hierarchy and interaction roles while using
+   sidebar-sized browser controls. Source: whitenoise-android@9429e6ab. */
+:root {
+  --wn-primary: #1b1b1b;
+  --wn-on-primary: #fff;
+  --wn-background: #f7f7f7;
+  --wn-surface: #fff;
+  --wn-surface-container: #f0f0f0;
+  --wn-outline: #777;
+  --wn-outline-variant: #dedede;
+  --wn-on-surface: #1b1b1b;
+  --wn-on-surface-variant: #5f5f5f;
+  --wn-error: #ba1a1a;
+  --wn-warning: #f6d98a;
+  --wn-success: #27734b;
+  --wn-space-1: 4px;
+  --wn-space-2: 8px;
+  --wn-space-3: 12px;
+  --wn-space-4: 16px;
+  --wn-space-5: 24px;
+  --wn-space-6: 32px;
+  --wn-corner-small: 8px;
+  --wn-corner-medium: 12px;
+  --wn-corner-large: 16px;
+  --wn-corner-full: 999px;
+  --wn-shadow-menu: 0 8px 24px rgb(0 0 0 / 16%);
+
+  color-scheme: light;
+  background: var(--wn-background);
+  color: var(--wn-on-surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wn-primary: #f2f2f2;
+    --wn-on-primary: #171717;
+    --wn-background: #101010;
+    --wn-surface: #191919;
+    --wn-surface-container: #262626;
+    --wn-outline: #aaa;
+    --wn-outline-variant: #393939;
+    --wn-on-surface: #f2f2f2;
+    --wn-on-surface-variant: #c4c4c4;
+    --wn-error: #ffb4ab;
+    --wn-warning: #f0ca69;
+    --wn-success: #83d6a2;
+
+    color-scheme: dark;
+  }
+}
+
+body {
+  background: var(--wn-background);
+  color: var(--wn-on-surface);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.topbar,
+.composer-wrap,
+footer {
+  background: var(--wn-surface);
+  border-color: var(--wn-outline-variant);
+}
+
+.topbar {
+  min-height: 56px;
+  height: auto;
+  padding-inline: var(--wn-space-4);
+}
+
+.mark {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--wn-corner-full);
+  background: var(--wn-primary);
+  color: var(--wn-on-primary);
+}
+
+.account {
+  padding: var(--wn-space-4) var(--wn-space-4) var(--wn-space-2);
+}
+
+.search,
+.chat-search input,
+.create-group input,
+.create-group textarea,
+.create-group select,
+.invite-form input,
+.poll-form input,
+.poll-form select,
+.poll-option-row input,
+.settings-select,
+textarea {
+  border-color: var(--wn-outline-variant);
+  border-radius: var(--wn-corner-medium);
+  background: var(--wn-surface);
+  color: var(--wn-on-surface);
+}
+
+.search:focus-within,
+.chat-search input:focus,
+.create-group input:focus,
+.create-group textarea:focus,
+.create-group select:focus,
+.invite-form input:focus,
+.poll-form input:focus,
+.poll-form select:focus,
+.poll-option-row input:focus,
+.settings-select:focus,
+textarea:focus {
+  border-color: var(--wn-on-surface);
+  outline: 2px solid color-mix(in srgb, var(--wn-on-surface) 22%, transparent);
+  outline-offset: 1px;
+}
+
+.section-heading,
+.view-heading {
+  padding-inline: var(--wn-space-4);
+}
+
+.section-heading {
+  color: var(--wn-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.chat-list {
+  padding: var(--wn-space-2) var(--wn-space-3);
+}
+
+.chat-row {
+  min-height: 68px;
+  gap: var(--wn-space-3);
+  padding: var(--wn-space-2) var(--wn-space-3);
+  border-radius: var(--wn-corner-large);
+}
+
+.chat-row:hover,
+.chat-row:focus-visible {
+  background: var(--wn-surface-container);
+}
+
+.chat-avatar,
+.avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--wn-corner-full);
+  background: var(--wn-surface-container);
+  color: var(--wn-on-surface);
+}
+
+.chat-copy strong,
+.account-copy strong {
+  color: var(--wn-on-surface);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.chat-copy small,
+.account-copy small,
+.field-hint,
+.menu-item small {
+  color: var(--wn-on-surface-variant);
+}
+
+.empty {
+  margin: 8vh auto 0;
+  padding: var(--wn-space-5) var(--wn-space-4);
+  border-color: var(--wn-outline-variant);
+  border-radius: var(--wn-corner-large);
+  background: var(--wn-surface);
+  box-shadow: none;
+}
+
+.primary,
+.secondary,
+.invite-actions button,
+.poll-choice {
+  min-height: 44px;
+  border-radius: var(--wn-corner-full);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.primary {
+  border-color: var(--wn-primary);
+  background: var(--wn-primary);
+  color: var(--wn-on-primary);
+}
+
+.secondary {
+  border-color: var(--wn-outline);
+  background: transparent;
+  color: var(--wn-on-surface);
+}
+
+.icon-button {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--wn-corner-full);
+  color: var(--wn-on-surface-variant);
+}
+
+.icon-button:hover,
+.icon-button:focus-visible,
+.text-button:hover,
+.text-button:focus-visible {
+  background: var(--wn-surface-container);
+  color: var(--wn-on-surface);
+}
+
+.message-list {
+  padding: var(--wn-space-4);
+}
+
+.message-bubble {
+  max-width: 88%;
+  padding: var(--wn-space-3) var(--wn-space-4);
+  border-color: var(--wn-outline-variant);
+  border-radius: 18px;
+  background: var(--wn-surface);
+  box-shadow: none;
+}
+
+.composer-wrap {
+  padding: var(--wn-space-2) var(--wn-space-3) max(var(--wn-space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--wn-outline-variant);
+}
+
+.composer-field {
+  min-height: 52px;
+  gap: var(--wn-space-2);
+  padding: var(--wn-space-1) var(--wn-space-2);
+  border-color: var(--wn-outline-variant);
+  border-radius: 26px;
+  background: var(--wn-background);
+}
+
+.composer-field textarea#composer {
+  min-height: 40px;
+  padding: 10px 4px;
+}
+
+.plus-button {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+}
+
+.send-button {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+  background: var(--wn-primary);
+  color: var(--wn-on-primary);
+}
+
+.composer-menu,
+.group-menu,
+.new-chat-menu {
+  border-color: var(--wn-outline-variant);
+  border-radius: var(--wn-corner-large);
+  background: var(--wn-surface);
+  box-shadow: var(--wn-shadow-menu);
+}
+
+.menu-item,
+.group-menu button {
+  min-height: 48px;
+  border-radius: var(--wn-corner-medium);
+}
+
+.menu-item:hover,
+.group-menu button:hover {
+  background: var(--wn-surface-container);
+}
+
+.modal-card {
+  border-color: var(--wn-outline-variant);
+  border-radius: 24px;
+  background: var(--wn-surface);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 24%);
+}
+
+.notice,
+.attachment-warning {
+  border-color: color-mix(in srgb, var(--wn-warning) 55%, var(--wn-outline-variant));
+  background: color-mix(in srgb, var(--wn-warning) 18%, var(--wn-surface));
+  border-radius: var(--wn-corner-medium);
+}
+
+.message.error,
+.group-menu button[data-group-action="leave"],
+.group-menu button[data-group-action="delete"] {
+  color: var(--wn-error);
+}
+
+.message:not(.error):not(.warning) {
+  color: var(--wn-success);
+}
+
+:focus-visible {
+  outline: 2px solid var(--wn-on-surface);
+  outline-offset: 2px;
+}

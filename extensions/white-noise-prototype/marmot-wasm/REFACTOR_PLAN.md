@@ -422,24 +422,33 @@ engine layer this extension binds, and chasing it here would conflate two
 different, independently risky pieces of work.
 
 ### Phase 8 — Port the mobile UI into the extension sidebar
-After the browser engine and data adapters have passed Phase 6, replace the
-prototype panel's independently built interaction layer with the mobile app's
-actual UI implementation, adapted to the extension sidebar. The intent is to
-reuse the mobile screens, interaction rules, and presentation as the source
-of truth instead of continuing to translate each Marmot feature into a second
-panel-specific UI. This should remove a broad class of incompatibilities
-caused by the extension maintaining its own older assumptions about group,
-invite, media, and message behavior; it does not replace the need for correct
-browser transport, signing, persistence, or protocol adapters.
+Replace the prototype panel's independently built interaction layer with the
+current White Noise mobile UI implementation, adapted to the extension
+sidebar. Reuse mobile screens, interaction rules, and presentation as the
+source of truth instead of maintaining a second panel-specific interaction
+model. This should remove incompatibilities caused by older group, invite,
+media, and message assumptions; it does not replace correct browser transport,
+signing, persistence, or protocol adapters.
 
-**Readiness:** not started. Phase 6 still needs a visible NCC Browser dev-build
-session. Once that environment is available, this is the final UI migration
-phase and must precede declaring the refactor complete.
+**Source pin:** Android `marmot-protocol/whitenoise-android` commit
+`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30`, including its UI pattern guide
+and screenshot-tested chat, conversation, settings, account, and media
+surfaces. The source implementation is Jetpack Compose, not a browser library;
+the sidebar translates its visual hierarchy and interaction contracts into
+browser-native components. MDK remains authoritative for shared product
+logic and state. The archived Flutter app is not the reference.
+
+**Progress:** the first browser translation is in `mobile-ui.css`: semantic
+monochrome light/dark tokens, relationship-based spacing, mobile-style chat
+rows, accessible control sizes, persistent-field treatment, a bottom composer,
+and consistent menu/dialog surfaces. `panel.html` loads this layer after the
+prototype stylesheet, and package staging includes it. Existing event
+handlers and the wasm-backed client facade remain the integration boundary.
+This is a foundation, not the completed UI migration.
 
 Work items:
-- Pin the mobile UI source revision and identify the reusable screens,
-  components, styles, assets, and their app-facing data contract. Current
-  White Noise mobile UI lives in separate [Android (Jetpack Compose)](https://github.com/marmot-protocol/whitenoise-android)
+- Identify reusable screens, components, styles, assets, and the app-facing
+  data contract from the pinned source. Current White Noise mobile UI lives in separate [Android (Jetpack Compose)](https://github.com/marmot-protocol/whitenoise-android)
   and [iOS (SwiftUI)](https://github.com/marmot-protocol/whitenoise-ios)
   repositories; the former shared Flutter app is archived. Select one
   platform implementation as the visual and interaction reference, then
