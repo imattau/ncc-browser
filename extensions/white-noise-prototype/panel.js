@@ -2866,6 +2866,12 @@ function closeGroupMenu(restoreFocus = false) {
   if (restoreFocus && trigger?.isConnected && !trigger.closest('.hidden')) trigger.focus()
 }
 
+function closeNewChatMenu(restoreFocus = false) {
+  $('newChatMenu').classList.add('hidden')
+  $('newChat').setAttribute('aria-expanded', 'false')
+  if (restoreFocus && !$('newChat').closest('.hidden')) $('newChat').focus()
+}
+
 function openGroupMenu(group, trigger) {
   if (groupMenuTrigger && groupMenuTrigger !== trigger) groupMenuTrigger.setAttribute('aria-expanded', 'false')
   activeGroup = group
@@ -3578,8 +3584,7 @@ document.addEventListener('click', event => {
     closeGroupMenu()
   }
   if (!event.target.closest('#newChatMenu, #newChat')) {
-    $('newChatMenu').classList.add('hidden')
-    $('newChat').setAttribute('aria-expanded', 'false')
+    closeNewChatMenu()
   }
   if (!event.target.closest('#composerMenu, #plusButton')) {
     $('composerMenu').classList.add('hidden')
@@ -3629,8 +3634,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.key !== 'Escape') return
   closeGroupMenu(true)
-  $('newChatMenu').classList.add('hidden')
-  $('newChat').setAttribute('aria-expanded', 'false')
+  closeNewChatMenu(!$('newChatMenu').classList.contains('hidden') && $('newChatMenu').contains(document.activeElement))
   if (!$('createGroupButton').disabled) $('createGroupForm').classList.add('hidden')
   const composerMenuHadFocus = !$('composerMenu').classList.contains('hidden') && $('composerMenu').contains(document.activeElement)
   $('composerMenu').classList.add('hidden')
@@ -3870,16 +3874,48 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   }
 })
 $('newChat').addEventListener('click', () => {
-  const open = $('newChatMenu').classList.toggle('hidden') === false
-  $('newChat').setAttribute('aria-expanded', String(open))
+  if (!$('newChatMenu').classList.contains('hidden')) {
+    closeNewChatMenu()
+    return
+  }
+  $('newChatMenu').classList.remove('hidden')
+  $('newChat').setAttribute('aria-expanded', 'true')
+  $('newChatMenu').querySelector('[role="menuitem"]:not(.hidden)')?.focus()
 })
 $('newChatMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-new-action]')?.dataset.newAction
-  $('newChatMenu').classList.add('hidden')
-  $('newChat').setAttribute('aria-expanded', 'false')
-  if (action === 'group') $('createGroupForm').classList.toggle('hidden')
+  closeNewChatMenu()
+  if (action === 'group') {
+    const open = $('createGroupForm').classList.toggle('hidden') === false
+    if (open) $('groupName').focus()
+  }
   else if (action === 'chat') void openContactsPicker()
   else if (action === 'keypackage') void publishKeyPackage()
+})
+$('newChatMenu').addEventListener('keydown', event => {
+  const menu = $('newChatMenu')
+  const items = [...menu.querySelectorAll('[role="menuitem"]')]
+    .filter(item => !item.classList.contains('hidden') && !item.disabled)
+  const index = items.indexOf(document.activeElement)
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeNewChatMenu(true)
+    return
+  }
+  if (event.key === 'Tab') {
+    closeNewChatMenu()
+    return
+  }
+  if (!items.length) return
+  let next = null
+  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
+  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = items.length - 1
+  if (next === null) return
+  event.preventDefault()
+  items[next].focus()
 })
 let contactPickerPurpose = 'chat'
 let contactAvatarObserver = null

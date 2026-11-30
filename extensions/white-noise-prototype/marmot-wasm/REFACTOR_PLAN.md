@@ -963,6 +963,14 @@ completed through MarmotApp and restored the test chat's original state. No new
 renderer errors appeared; the bounded log retained only a slow chat-list
 refresh warning.
 
+The sidebar’s `＋ New` menu now follows the same keyboard interaction pattern:
+opening it focuses the first available menu item; ArrowUp/ArrowDown wrap, Home
+and End move to the first/last item, Escape closes and restores focus to the
+trigger, and Tab closes the menu. Selecting New group moves focus into the group
+name field. Source syntax and repository diff checks pass. Live keyboard
+verification in the NCC Browser dev profile is still pending because the
+temporary profile’s MCP endpoint returned HTTP 401 during this pass.
+
 The facade now also owns shared group membership changes, group photo download
 and update, profile and retention edits, direct/group creation, text/media
 sends, and MarmotApp invitations. The panel passes group/session objects to
