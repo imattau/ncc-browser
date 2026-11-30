@@ -422,7 +422,7 @@ function renderGroups(filter = '') {
         const time = row.querySelector('.chat-row-time')
         const date = new Date(sentAt * 1000)
         time.dateTime = date.toISOString()
-        time.textContent = date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+        time.textContent = chatListTimestamp(date)
       }
     }
     openButton.addEventListener('click', () => openGroup(group))
@@ -897,6 +897,20 @@ async function renderMessages(group) {
 
 function localDayKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function chatListTimestamp(date) {
+  const today = new Date()
+  const calendarDay = value => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
+  const daysAgo = Math.floor((calendarDay(today) - calendarDay(date)) / 86_400_000)
+  if (daysAgo <= 0) return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  if (daysAgo === 1) return 'Yesterday'
+  if (daysAgo < 7) return date.toLocaleDateString(undefined, { weekday: 'short' })
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {})
+  })
 }
 
 function daySeparatorItem(date) {
