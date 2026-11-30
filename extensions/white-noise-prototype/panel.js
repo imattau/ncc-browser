@@ -2246,13 +2246,24 @@ function showGroupDetails(group) {
     row.className = 'member-row'
     const avatar = document.createElement('span')
     avatar.className = 'chat-avatar member-avatar'
-    setAvatar(avatar, null, '•')
-    void profileFor(pubkey).then(profile => { if (row.isConnected) setAvatar(avatar, profile, profile?.name?.slice(0, 1).toUpperCase() || '•') })
+    const profile = knownProfile(pubkey)
+    setAvatar(avatar, profile, profile?.name?.slice(0, 1).toUpperCase() || '•')
+    const identity = document.createElement('span')
+    identity.className = 'member-identity'
+    const label = document.createElement('strong')
+    label.textContent = pubkey === connection.pubkey ? `${profile?.name || 'You'} (you)` : profile?.name || window.MarmotCompanion.formatPubkey(pubkey)
     const key = document.createElement('code')
     key.textContent = pubkey
+    identity.append(label, key)
+    const updateIdentity = resolved => {
+      if (!row.isConnected || !resolved) return
+      label.textContent = pubkey === connection.pubkey ? `${resolved.name || 'You'} (you)` : resolved.name || window.MarmotCompanion.formatPubkey(pubkey)
+      setAvatar(avatar, resolved, (resolved.name || '•').slice(0, 1).toUpperCase())
+    }
+    void profileFor(pubkey).then(updateIdentity)
     const role = document.createElement('span')
     role.textContent = admins.has(pubkey) ? 'Admin' : 'Member'
-    row.append(avatar, key, role)
+    row.append(avatar, identity, role)
     if (pubkey !== connection.pubkey && admins.has(connection.pubkey)) {
       const remove = document.createElement('button')
       remove.className = 'text-button member-remove'

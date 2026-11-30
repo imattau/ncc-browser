@@ -703,6 +703,13 @@ then refreshes the account summary on success. This improves the browser host
 for MarmotApp onboarding; it does not establish parity with Android or prove
 cross-device account recognition.
 
+Group details now use the same member identity hierarchy on both Rust-backed
+and compatibility paths: profile name (or formatted-key fallback), public key,
+avatar, and role. Sidebar spacing keeps identity readable beside administration
+actions at narrow widths. This is a focused Compose pattern port; the broader
+mobile group-details navigation, media library, and notification destinations
+remain outstanding.
+
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
   data contract from the pinned Android source. Current White Noise mobile UI
