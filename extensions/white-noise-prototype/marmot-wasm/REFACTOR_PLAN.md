@@ -658,9 +658,11 @@ clients report the same Nostr public key and the same Marmot identity. Run this
 before Phase 7 cutover; the current disposable browser profile is not enough
 to satisfy it. The Android SDK and emulator binaries are present under
 `~/Android/Sdk`, and the Android app source is available under `/tmp`, but
-`emulator -list-avds` reports no configured AVD and `adb devices -l` reports no
-attached device. The gate remains pending until the shared emulator is exposed
-to this runtime or a device is attached.
+`emulator -list-avds` reports no configured AVD, `/dev/kvm` is absent, and
+`adb devices -l` reports no attached device. The NCC Browser automation
+endpoint also still returns HTTP 401. These are environment access issues; the
+gate remains pending until the shared emulator and dev-browser automation are
+exposed to this runtime.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -1052,10 +1054,11 @@ group exists at all.
 Phase 6 lists a **required cross-device identity gate** — install the same
 account in a White Noise Android emulator and NCC Browser, confirm both
 report the same Nostr pubkey and Marmot identity — and marks it pending. The
-shared SDK is at `~/Android/Sdk`, but `emulator -list-avds` returns no AVD and
-`adb devices -l` returns no attached device in this runtime. The literal gate
-cannot proceed until the shared emulator is exposed or attached. To inspect
-the mobile implementation and runtime pin, I cloned the
+shared SDK is at `~/Android/Sdk`, but `emulator -list-avds` returns no AVD,
+`/dev/kvm` is absent, and `adb devices -l` returns no attached device in this
+runtime. The NCC Browser automation endpoint returns HTTP 401. The literal
+gate cannot proceed until those shared surfaces are exposed or attached. To
+inspect the mobile implementation and runtime pin, I cloned the
 Phase 8 source revision
 [`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
 (`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30`) and the full
