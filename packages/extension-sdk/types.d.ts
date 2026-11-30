@@ -188,6 +188,13 @@ export interface NostrEvent {
   sig: string
 }
 
+export interface NostrRelayReport {
+  events: NostrEvent[]
+  answered: number
+  asked: number
+  unanswered: string[]
+}
+
 export interface EventTemplate {
   kind: number
   created_at?: number
@@ -217,6 +224,7 @@ export interface NccApi {
     signEvent(event: EventTemplate): Promise<NostrEvent>
     getRelays(): Promise<Record<string, { read: boolean; write: boolean }>>
     requestEvents(relays: string[], filters: Array<Record<string, unknown>>): Promise<NostrEvent[]>
+    requestEventsReport(relays: string[], filter: Record<string, unknown>): Promise<NostrRelayReport>
     publishEvent(relays: string[], event: NostrEvent): Promise<Record<string, { from: string; ok: boolean; message?: string }>>
     nip04: {
       encrypt(peer: string, plaintext: string): Promise<string>

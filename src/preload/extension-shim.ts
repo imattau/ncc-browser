@@ -210,6 +210,7 @@ export const EXTENSION_SHIM = String.raw`
     signEvent: function (event) { return bridge.invoke('nostr.signEvent', [event]) },
     getRelays: function () { return bridge.invoke('nostr.getRelays', []) },
     requestEvents: function (relays, filters) { return bridge.invoke('nostr.requestEvents', [relays, filters]) },
+    requestEventsReport: function (relays, filter) { return bridge.invoke('nostr.requestEventsReport', [relays, filter]) },
     publishEvent: function (relays, event) { return bridge.invoke('nostr.publishEvent', [relays, event]) },
     nip04: {
       encrypt: function (peer, plaintext) {

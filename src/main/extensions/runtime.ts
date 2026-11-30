@@ -500,6 +500,12 @@ export class ExtensionService {
         return Promise.all(relays.flatMap((relay) => filters.map((filter) => this.deps.relays.query([relay], filter as never))))
           .then((results) => [...new Map(results.flat().map((event) => [event.id, event])).values()])
       }
+      case 'nostr.requestEventsReport': {
+        const relays = this.allowedRelays(record.manifest, args[0])
+        const filter = args[1]
+        if (!filter || typeof filter !== 'object' || Array.isArray(filter)) throw new Error('Invalid Nostr relay filter')
+        return this.deps.relays.queryAuthReport(relays, filter as never)
+      }
       case 'nostr.publishEvent': {
         const relays = this.allowedRelays(record.manifest, args[0])
         const event = args[1]

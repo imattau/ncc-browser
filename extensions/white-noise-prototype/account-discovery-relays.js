@@ -11,7 +11,7 @@ function normalizeRelay(value) {
   }
 }
 
-/** Use responsive NCC read relays to discover the connected account's Nostr records. */
+/** Use reachable NCC read relays to discover the connected account's Nostr records. */
 export async function resolveAccountDiscoveryRelays(nostr, pubkey, fallbackRelays) {
   const fallback = [...new Set((fallbackRelays || []).map(normalizeRelay).filter(Boolean))]
   let configured
@@ -23,12 +23,16 @@ export async function resolveAccountDiscoveryRelays(nostr, pubkey, fallbackRelay
     .filter(Boolean))]
     .slice(0, MAX_ACCOUNT_DISCOVERY_RELAYS)
   if (!candidates.length) return fallback
+  // requestEvents() intentionally returns matching events only; its empty result
+  // cannot distinguish an answered relay with no profile from a relay that never
+  // answered. Use NCC's per-relay EOSE report for this reachability check.
+  if (typeof nostr.requestEventsReport !== 'function') return fallback
 
   const checks = await Promise.allSettled(candidates.map(relay =>
-    nostr.requestEvents([relay], [{ kinds: [0, 3], authors: [pubkey], limit: 10 }])
+    nostr.requestEventsReport([relay], { kinds: [0, 3], authors: [pubkey], limit: 10 })
   ))
-  const responsive = candidates.filter((_, index) => checks[index].status === 'fulfilled')
-  // Keep the configured candidate set if the probe could not reach any relay, so
-  // MarmotApp can present its normal retryable discovery state and diagnostics.
-  return responsive.length ? responsive : candidates
+  const reachable = candidates.filter((_, index) =>
+    checks[index].status === 'fulfilled' && checks[index].value.answered > 0
+  )
+  return reachable.length ? reachable : (fallback.length ? fallback : candidates)
 }

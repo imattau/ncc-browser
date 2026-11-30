@@ -1189,6 +1189,21 @@ onboarding-gate errors and the renderer log was empty. The cause of the profile
 lookup failure and successful kind-0/kind-3 import remain live verification
 items.
 
+**Relay-answer diagnosis (2026-12-01):** the saved checkpoint identified
+`relay.damus.io` as unreachable. NCC's `nostr.requestEvents` uses the event-only
+`RelayPool.query` API, which can return `[]` for both an answered empty relay
+and an unreachable relay. The discovery probe therefore could not reliably
+filter its sources. NCC now exposes a read-only `nostr.requestEventsReport`
+bridge backed by `queryAuthReport`, and onboarding selects only relays that
+reached EOSE (falling back to the companion chat relays if none answer). A fresh
+dev-profile retry now reports `Profile: NeedsInput · Missing` instead of
+`RetryableFailure · Discovery Incomplete`; its saved discovery set is Primal
+and Ditto, both of which answered the read-only kind-0/kind-3 query with no
+events for the disposable account. This confirms this test account has no
+profile or follow-list record on those available sources; MarmotApp correctly
+leaves Follows pending until Profile is resolved. Importing real existing
+kind-0/kind-3 records and the cross-device gate remain outstanding.
+
 ---
 
 ## 8. Cross-device identity gate (2026-11-30): what's actually verified, and a structural gap

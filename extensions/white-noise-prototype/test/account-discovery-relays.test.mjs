@@ -15,10 +15,10 @@ test('account discovery uses responsive configured read relays for kind 0 and 3'
         'wss://relay.damus.io': { read: true, write: false }
       }
     },
-    async requestEvents(relays, filters) {
-      calls.push({ relays, filters })
-      if (relays[0] === 'wss://relay.damus.io') throw new Error('relay unreachable')
-      return []
+    async requestEventsReport(relays, filter) {
+      calls.push({ relays, filter })
+      if (relays[0] === 'wss://relay.damus.io') return { events: [], answered: 0, asked: 1, unanswered: relays }
+      return { events: [], answered: 1, asked: 1, unanswered: [] }
     }
   }
 
@@ -28,25 +28,44 @@ test('account discovery uses responsive configured read relays for kind 0 and 3'
   assert.deepEqual(calls.map(call => call.relays[0]), [
     'wss://relay.eu.whitenoise.chat', 'wss://relay.primal.net', 'wss://relay.damus.io'
   ])
-  assert.ok(calls.every(call => call.filters[0].kinds.join(',') === '0,3'))
-  assert.ok(calls.every(call => call.filters[0].authors[0] === 'a'.repeat(64)))
+  assert.ok(calls.every(call => call.filter.kinds.join(',') === '0,3'))
+  assert.ok(calls.every(call => call.filter.authors[0] === 'a'.repeat(64)))
 })
 
 test('account discovery falls back to chat relays when NCC has no readable relay', async () => {
   const result = await resolveAccountDiscoveryRelays({
     async getRelays() { return { 'wss://write-only.example': { read: false, write: true } } },
-    async requestEvents() { throw new Error('must not query a write-only relay') }
+    async requestEventsReport() { throw new Error('must not query a write-only relay') }
   }, 'a'.repeat(64), fallback)
 
   assert.deepEqual(result, fallback)
 })
 
-test('account discovery retains candidates when every connectivity probe fails', async () => {
+test('account discovery falls back to chat relays when no configured relay answers', async () => {
   const candidates = ['wss://relay.primal.net', 'wss://relay.damus.io']
   const result = await resolveAccountDiscoveryRelays({
     async getRelays() { return Object.fromEntries(candidates.map(relay => [relay, { read: true, write: true }])) },
-    async requestEvents() { throw new Error('offline') }
+    async requestEventsReport(relays) { return { events: [], answered: 0, asked: 1, unanswered: relays } }
   }, 'a'.repeat(64), fallback)
 
-  assert.deepEqual(result, candidates)
+  assert.deepEqual(result, fallback)
+})
+
+test('account discovery does not confuse an empty answered lookup with a failed relay', async () => {
+  const result = await resolveAccountDiscoveryRelays({
+    async getRelays() { return { 'wss://relay.eu.whitenoise.chat': { read: true, write: true } } },
+    async requestEvents() { throw new Error('must use the answer report') },
+    async requestEventsReport() { return { events: [], answered: 1, asked: 1, unanswered: [] } }
+  }, 'a'.repeat(64), fallback)
+
+  assert.deepEqual(result, ['wss://relay.eu.whitenoise.chat'])
+})
+
+test('account discovery falls back when the NCC host has no answer-report API', async () => {
+  const result = await resolveAccountDiscoveryRelays({
+    async getRelays() { return { 'wss://relay.damus.io': { read: true, write: true } } },
+    async requestEvents() { return [] }
+  }, 'a'.repeat(64), fallback)
+
+  assert.deepEqual(result, fallback)
 })
