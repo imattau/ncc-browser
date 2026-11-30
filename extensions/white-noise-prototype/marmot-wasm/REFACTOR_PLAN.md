@@ -125,10 +125,12 @@ unencrypted pending the threat-model decision in §3.
 job that installs the Rust wasm target, `wasm-pack`, and clang, then runs the
 actual White Noise companion package script. This makes the separately
 staged wasm asset and `.nccx` manifest/CSP packaging checks part of pull
-request validation. `wasm-opt` remains disabled because Binaryen is not
-installed in the current environment. The same package command completed
-locally on this branch and produced a 3.8 MB `.nccx` at
-`/tmp/white-noise-current-branch.nccx`.
+request validation. Binaryen's `wasm-opt` is enabled for release builds, and
+the CI job installs it alongside clang. A checksum-verified official Node.js
+Binaryen build in `/tmp` completed the optimized package locally: the wasm
+asset is 7.4 MB and the `.nccx` is 3.7 MB at
+`/tmp/white-noise-wasm-opt.nccx`, versus 10.5 MB wasm and 3.8 MB package
+without wasm-opt.
 
 ---
 
