@@ -826,13 +826,19 @@ async function renderMessages(group) {
   const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || window.MarmotCompanion.mediaAttachments(rumor).some(item => item.filename.toLowerCase().includes(query)))
   const sending = new Set(outbox.pending(group.idStr).map(entry => entry.rumorId).filter(Boolean))
   const orderedMatches = [...matches].reverse().filter(rumor => query || !sending.has(rumor.id))
-  const items = orderedMatches.map((rumor, index) => {
+  const items = []
+  let previousDay = null
+  for (let index = 0; index < orderedMatches.length; index += 1) {
+    const rumor = orderedMatches[index]
     const previous = orderedMatches[index - 1]
-    const startsRun = !previous || previous.pubkey !== rumor.pubkey ||
-      new Date(previous.created_at * 1000).toDateString() !== new Date(rumor.created_at * 1000).toDateString() ||
+    const day = new Date(rumor.created_at * 1000)
+    const dayKey = localDayKey(day)
+    if (dayKey !== previousDay) items.push(daySeparatorItem(day))
+    const startsRun = !previous || previous.pubkey !== rumor.pubkey || localDayKey(new Date(previous.created_at * 1000)) !== dayKey ||
       rumor.created_at - previous.created_at > 5 * 60
-    return messageItem(rumor, history, group, { startsRun })
-  })
+    items.push(messageItem(rumor, history, group, { startsRun }))
+    previousDay = dayKey
+  }
   if (!query) items.push(...outbox.pending(group.idStr).map(pendingItem))
   if (!items.length) {
     const text = query ? 'No messages match this search.' : allHistory.length > history.length ? 'No messages remain under this group’s disappearing-message timer.' : 'No messages yet. Messages are end-to-end encrypted.'
@@ -845,6 +851,36 @@ async function renderMessages(group) {
   }
   messageRows.sync(items)
   if (followLatest) list.scrollTop = list.scrollHeight
+}
+
+function localDayKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function daySeparatorItem(date) {
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(yesterday.getDate() - 1)
+  let label
+  if (localDayKey(date) === localDayKey(today)) label = 'Today'
+  else if (localDayKey(date) === localDayKey(yesterday)) label = 'Yesterday'
+  else {
+    const differentYear = date.getFullYear() !== today.getFullYear()
+    label = date.toLocaleDateString(undefined, {
+      weekday: 'short', month: 'short', day: 'numeric',
+      ...(differentYear ? { year: 'numeric' } : {})
+    })
+  }
+  return {
+    key: `day:${localDayKey(date)}`,
+    className: 'message-day-separator',
+    parts: [{ name: 'label', signature: label, render: wrapper => {
+      const separator = document.createElement('div')
+      separator.setAttribute('role', 'separator')
+      separator.textContent = label
+      wrapper.append(separator)
+    } }]
+  }
 }
 
 function authorPart(pubkey) {

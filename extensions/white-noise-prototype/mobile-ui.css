@@ -277,6 +277,29 @@ textarea:focus {
   border-top-left-radius: var(--wn-corner-small);
 }
 
+.message-list > .message-day-separator {
+  align-self: stretch;
+  margin: var(--wn-space-4) 0 var(--wn-space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.message-day-separator .message-part {
+  display: flex;
+  justify-content: center;
+}
+
+.message-day-separator [role="separator"] {
+  padding: var(--wn-space-1) var(--wn-space-3);
+  border-radius: var(--wn-corner-full);
+  background: var(--wn-surface-container);
+  color: var(--wn-on-surface-variant);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .message-author {
   min-height: 28px;
 }
