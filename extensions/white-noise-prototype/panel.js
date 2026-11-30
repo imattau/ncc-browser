@@ -978,7 +978,7 @@ async function ensureMarmotAppAccount(publicKey, relays) {
       .filter(step => !['Passed', 'Skipped'].includes(step.status))
       .map(step => `${step.step}: ${step.status}`)
     const detail = pending.length ? pending.join(' · ') : 'More setup is required.'
-    throw new Error(`MarmotApp account setup is incomplete. ${detail}`)
+    throw new Error(`MarmotApp account setup needs attention. ${detail}. Open Settings to review the available actions.`)
   }
   marmotOnboardingPending = false
   marmotAccountError = null
@@ -1008,6 +1008,24 @@ function renderMarmotDeviceStatus() {
       row.append(name, status)
       steps.append(row)
     }
+    const unresolved = (marmotOnboardingSnapshot.steps || []).filter(item =>
+      !['Passed', 'Skipped'].includes(item.status) && item.status !== 'Pending'
+    )
+    const firstActionable = unresolved.find(item => Array.isArray(item.actions) && item.actions.length)
+    resume.textContent = firstActionable
+      ? firstActionable.step === 'SingleDevice' && firstActionable.actions.includes('ContinueAnyway')
+        ? 'Acknowledge single-device setup and continue'
+        : firstActionable.actions.includes('ApproveRepair')
+          ? 'Review and approve account repair'
+          : firstActionable.actions.includes('EditRelays') || firstActionable.actions.includes('UseRecommendedRelays')
+            ? 'Review relay setup'
+            : firstActionable.actions.includes('EditProfile') || firstActionable.actions.includes('EditFollows')
+              ? 'Review account setup'
+              : 'Retry account setup'
+      : 'Resume account setup'
+    resume.title = firstActionable
+      ? `The MarmotApp ${labels[firstActionable.step] || firstActionable.step} step needs attention.`
+      : 'Continue MarmotApp account setup.'
   }
   renderLinkedDevices()
   $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)

@@ -737,6 +737,15 @@ keeps the onboarding and linked-device cards in sync with the sidecar mutation
 instead of relying on the next periodic refresh. The live paired-device flow
 still requires verification in the NCC dev browser and Android emulator.
 
+The first browser account connection now runs MarmotApp's pinned onboarding
+checks immediately, until completion or a Rust-reported user decision. When a
+check pauses with available actions, Settings names the step that needs
+attention (for example, acknowledging single-device setup or reviewing relay
+setup) instead of presenting only a generic resume label. MarmotApp's pinned
+public API does not expose the `ContinueAnyway` action for the single-device
+warning, and relay/profile repair proposals need dedicated review UI; those
+actions remain explicit follow-up work rather than being silently bypassed.
+
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
   data contract from the pinned Android source. Current White Noise mobile UI
