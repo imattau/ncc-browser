@@ -2872,6 +2872,12 @@ function closeNewChatMenu(restoreFocus = false) {
   if (restoreFocus && !$('newChat').closest('.hidden')) $('newChat').focus()
 }
 
+function closeComposerMenu(restoreFocus = false) {
+  $('composerMenu').classList.add('hidden')
+  $('plusButton').setAttribute('aria-expanded', 'false')
+  if (restoreFocus && !$('plusButton').closest('.hidden')) $('plusButton').focus()
+}
+
 function openGroupMenu(group, trigger) {
   if (groupMenuTrigger && groupMenuTrigger !== trigger) groupMenuTrigger.setAttribute('aria-expanded', 'false')
   activeGroup = group
@@ -3587,8 +3593,7 @@ document.addEventListener('click', event => {
     closeNewChatMenu()
   }
   if (!event.target.closest('#composerMenu, #plusButton')) {
-    $('composerMenu').classList.add('hidden')
-    $('plusButton').setAttribute('aria-expanded', 'false')
+    closeComposerMenu()
   }
 })
 document.addEventListener('keydown', event => {
@@ -3636,10 +3641,7 @@ document.addEventListener('keydown', event => {
   closeGroupMenu(true)
   closeNewChatMenu(!$('newChatMenu').classList.contains('hidden') && $('newChatMenu').contains(document.activeElement))
   if (!$('createGroupButton').disabled) $('createGroupForm').classList.add('hidden')
-  const composerMenuHadFocus = !$('composerMenu').classList.contains('hidden') && $('composerMenu').contains(document.activeElement)
-  $('composerMenu').classList.add('hidden')
-  $('plusButton').setAttribute('aria-expanded', 'false')
-  if (composerMenuHadFocus) $('plusButton').focus()
+  closeComposerMenu(!$('composerMenu').classList.contains('hidden') && $('composerMenu').contains(document.activeElement))
   if (!$('contactsPicker').classList.contains('hidden')) closeContactsPicker()
 })
 $('closeButton').addEventListener('click', () => void ncc.runtime.closePanel())
@@ -4171,14 +4173,11 @@ $('composerMenu').addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
-    menu.classList.add('hidden')
-    $('plusButton').setAttribute('aria-expanded', 'false')
-    $('plusButton').focus()
+    closeComposerMenu(true)
     return
   }
   if (event.key === 'Tab') {
-    menu.classList.add('hidden')
-    $('plusButton').setAttribute('aria-expanded', 'false')
+    closeComposerMenu()
     return
   }
   if (!items.length) return
@@ -4192,8 +4191,7 @@ $('composerMenu').addEventListener('keydown', event => {
   items[next].focus()
 })
 $('inviteContactButton').addEventListener('click', () => {
-  $('composerMenu').classList.add('hidden')
-  $('plusButton').setAttribute('aria-expanded', 'false')
+  closeComposerMenu()
   contactAction = 'invite'
   $('contactAddressLabel').textContent = 'Member’s profile address'
   $('inviteForm').querySelector('button[type="submit"]').textContent = 'Invite'
@@ -4202,8 +4200,7 @@ $('inviteContactButton').addEventListener('click', () => {
   $('contactAddress').focus()
 })
 $('shareContactButton').addEventListener('click', () => {
-  $('composerMenu').classList.add('hidden')
-  $('plusButton').setAttribute('aria-expanded', 'false')
+  closeComposerMenu()
   contactAction = 'share'
   $('contactAddressLabel').textContent = 'Profile address to share'
   $('inviteForm').querySelector('button[type="submit"]').textContent = 'Share contact'
@@ -4213,8 +4210,7 @@ $('shareContactButton').addEventListener('click', () => {
 })
 $('chooseInviteContact').addEventListener('click', () => void openContactsPicker('invite'))
 function chooseAttachments(accept = '') {
-  $('composerMenu').classList.add('hidden')
-  $('plusButton').setAttribute('aria-expanded', 'false')
+  closeComposerMenu()
   const input = $('attachmentInput')
   input.accept = accept
   input.click()
@@ -4235,8 +4231,7 @@ $('composer').addEventListener('paste', event => {
 $('cancelInvite').addEventListener('click', () => $('inviteForm').classList.add('hidden'))
 $('cancelReply').addEventListener('click', clearReplyTarget)
 $('createPollButton').addEventListener('click', () => {
-  $('composerMenu').classList.add('hidden')
-  $('plusButton').setAttribute('aria-expanded', 'false')
+  closeComposerMenu()
   $('pollForm').reset()
   $('pollOptions').replaceChildren()
   addPollOption('Option 1')

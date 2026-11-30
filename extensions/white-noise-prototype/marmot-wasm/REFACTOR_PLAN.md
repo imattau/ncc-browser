@@ -971,6 +971,14 @@ name field. Source syntax and repository diff checks pass. Live keyboard
 verification in the NCC Browser dev profile is still pending because the
 temporary profile’s MCP endpoint returned HTTP 401 during this pass.
 
+The conversation composer’s action menu now has an explicit accessible name,
+and all dismissal paths share one state update for the menu and trigger. Escape
+returns focus when the menu owned focus; outside clicks, Tab, and transitions
+into the invite, attachment, and poll flows close it without stealing focus.
+The companion suite passes (43 tests), as do `node --check` and `git diff
+--check`. Live keyboard verification remains part of the pending dev-profile
+check above.
+
 The facade now also owns shared group membership changes, group photo download
 and update, profile and retention edits, direct/group creation, text/media
 sends, and MarmotApp invitations. The panel passes group/session objects to
