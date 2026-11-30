@@ -2291,6 +2291,25 @@ pub fn decode_nostr_routing_v1_json(bytes: Vec<u8>) -> Result<String, wasm_bindg
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
+pub fn encode_components_list_json(ids_json: String) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::{encode_components_list, AppComponentId};
+    let ids: std::collections::BTreeSet<AppComponentId> = serde_json::from_str(&ids_json)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid app component ids: {error}")))?;
+    Ok(encode_components_list(&ids))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn decode_components_list_json(bytes: Vec<u8>) -> Result<String, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::decode_components_list;
+    let ids = decode_components_list(&bytes)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
+    serde_json::to_string(&ids)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("could not encode app component ids: {error}")))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
 pub struct MarmotStorageHandle(WasmStubStorage);
 
 #[cfg(target_arch = "wasm32")]
@@ -2596,15 +2615,10 @@ impl MarmotEngineHandle {
             ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
             let mut required_components = Vec::new();
             if let Some(data) = components.first().and_then(Option::as_ref) {
-                let (length, prefix) = decode_quic_varint(data).map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
-                let length = usize::try_from(length).map_err(|_| wasm_bindgen::JsValue::from_str("app component list length overflow"))?;
-                if length % 2 != 0 || prefix.checked_add(length) != Some(data.len()) {
-                    return Err(wasm_bindgen::JsValue::from_str("malformed app component list"));
-                }
-                required_components.extend(data[prefix..].chunks_exact(2).map(|bytes| u16::from_be_bytes([bytes[0], bytes[1]])));
-                if required_components.windows(2).any(|pair| pair[0] >= pair[1]) {
-                    return Err(wasm_bindgen::JsValue::from_str("app component list is not strictly increasing"));
-                }
+                required_components.extend(
+                    cgka_traits::app_components::decode_components_list(data)
+                        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?,
+                );
             }
             let mut admins = Vec::new();
             if let Some(data) = components.get(1).and_then(Option::as_ref) {

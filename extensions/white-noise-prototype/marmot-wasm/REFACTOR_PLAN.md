@@ -173,6 +173,12 @@ deduplicate relays, and projects Rust-decoded routing from group state. The
 legacy MarmotTS path is unchanged. A compiled-wasm round-trip confirmed the
 canonical relay ordering and group id bytes.
 
+**App component list codec progress (2026-11-30):** the wasm wrapper now
+exposes MDK's component-list encoder/decoder. Group metadata projection uses
+the Rust decoder, and the encrypted-media enable flow uses the Rust encoder;
+the JavaScript copy is no longer used by the wasm path. A generated-wasm
+round-trip confirmed sorted component ids and canonical bytes.
+
 ---
 
 ## 0. The decision this plan can't make for you
