@@ -21,7 +21,7 @@ const DB_NAME: &str = "marmot-wasm-stub";
 // stores created, and every `mirror_put`/`get_all` on one of them would
 // throw "object store not found" at runtime. Bump again, every time
 // `MIRRORED_STORES` gains an entry.
-const DB_VERSION: u32 = 2;
+const DB_VERSION: u32 = 3;
 
 /// Wrap an `IdbRequest`'s onsuccess/onerror callbacks as a `Promise`, since
 /// web-sys does not do this for us the way it does for fetch.

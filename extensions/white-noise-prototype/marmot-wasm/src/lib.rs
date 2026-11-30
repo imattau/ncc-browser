@@ -17,10 +17,14 @@
 //! on a fire-and-forget async task for crash/reload durability.
 //!
 //! `WasmStubStorage::hydrate` (wasm32) / `hydrate_from_rows` (the pure,
-//! host-testable core it calls) read back every store `mirror_put`/
+//! host-testable core it calls) read back most stores `mirror_put`/
 //! `mirror_delete` write to (see `MIRRORED_STORES`), restoring the
-//! in-memory cache on startup — except for `account_device_history_keys`
-//! and `key_package_bundles`, which were never mirrored in the first place.
+//! in-memory cache on startup — except `account_device_history_keys` and
+//! `key_package_bundles` (never mirrored at all — see their field docs),
+//! and the four optional-accessor stores added for `MaintenanceStorage`,
+//! `PrivateKeyPackageStorage`, `RosterTagKeyStorage` and
+//! `SiblingAddStorage` (mirrored on write, not yet read back on hydrate —
+//! see `MIRRORED_STORES`'s own comment on those entries).
 //!
 //! **Closed gap:** `messages` and `outbound_fanouts` are order-sensitive in
 //! their owning traits (arrival/staging order), but `IDBCursor` iteration
@@ -34,6 +38,10 @@ use cgka_traits::convergence_pass::DurableConvergencePass;
 use cgka_traits::engine::GroupEvent;
 use cgka_traits::group::{DisbandTombstone, Group, InvitationAdmission};
 use cgka_traits::message::{MessageRecord, MessageState};
+use cgka_traits::maintenance::{
+    DurableGroupEvolution, DurableTransportFanout, GroupMaintenanceState, KeyPackageLifecycleState,
+    MaintenanceObligation, PeriodicMaintenancePolicy,
+};
 use cgka_traits::storage::{
     AccountDeviceHistoryKey, AccountDeviceHistoryKeyStorage, AccountDeviceSignerBinding,
     AccountDeviceSignerStorage, CapabilityStorage, ChangeNotDelivered, CommittedMembers,
@@ -41,10 +49,12 @@ use cgka_traits::storage::{
     ConvergencePolicyStorage, DeferredPeelGeneration, DeferredPeelGenerationStorage,
     DeviceGroupWelcomeExpectation, DeviceGroupWelcomeStorage, DisbandCandidate,
     DisbandCandidateStorage, DisbandRequest, DisbandRequestStorage, DisbandTombstoneStorage,
-    GroupStateCheckpointRef, GroupStorage, KeyPackageBundleStorage, LeaveRequest,
-    LeaveRequestStorage, MemberValidationCacheStorage, MessageStorage, OutboundFanoutStorage,
-    OutboundIntentStorage, OwnCommitIntent, QueuedOutboundIntent, RosterRevision, StorageError,
-    StorageProvider, StorageResult, StoredKeyPackageBundle, WelcomeStorage,
+    GroupStateCheckpointRef, GroupStorage, IssuedPrivateKeyPackage, KeyPackageBundleStorage,
+    LeaveRequest, LeaveRequestStorage, MaintenanceStorage, MemberValidationCacheStorage,
+    MessageStorage, OutboundFanoutStorage, OutboundIntentStorage, OwnCommitIntent,
+    PrivateKeyPackageStorage, QueuedOutboundIntent, RosterRevision, RosterTagKey,
+    RosterTagKeyStorage, SiblingAdd, SiblingAddStorage, StorageError, StorageProvider,
+    StorageResult, StoredKeyPackageBundle, WelcomeStorage, SIBLING_ADD_RETENTION_SECS,
 };
 use cgka_traits::transport_adapter::OutboundFanout;
 use cgka_traits::app_event::PendingAppMessageAuthority;
@@ -121,6 +131,37 @@ struct StoredCapabilityRequirement {
     requires: Capability,
     level: RequirementLevel,
     description: String,
+}
+
+/// `RosterTagKey` and `SiblingAdd` don't derive `Serialize`/`Deserialize`
+/// upstream either (same situation as `CommittedRoster`/`RosterRevision`
+/// — see `StoredRoster`'s doc), so these are direct, lossless shadows for
+/// mirroring them.
+#[derive(Serialize, Deserialize)]
+struct StoredRosterTagKey {
+    slot: [u8; 32],
+    tag_signature_key: Vec<u8>,
+    held_as_removed: bool,
+}
+
+impl From<&RosterTagKey> for StoredRosterTagKey {
+    fn from(key: &RosterTagKey) -> Self {
+        StoredRosterTagKey {
+            slot: key.slot,
+            tag_signature_key: key.tag_signature_key.clone(),
+            held_as_removed: key.held_as_removed,
+        }
+    }
+}
+
+impl From<StoredRosterTagKey> for RosterTagKey {
+    fn from(stored: StoredRosterTagKey) -> Self {
+        RosterTagKey {
+            slot: stored.slot,
+            tag_signature_key: stored.tag_signature_key,
+            held_as_removed: stored.held_as_removed,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -218,6 +259,33 @@ pub struct WasmStubStorage {
     /// keys" per its own doc comment — same reasoning as
     /// `account_device_history_keys`.
     key_package_bundles: RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>,
+
+    // ── Optional StorageProvider accessors (MaintenanceStorage,
+    // PrivateKeyPackageStorage, RosterTagKeyStorage, SiblingAddStorage) ──
+    // All four default to `None` on `StorageProvider` itself; this crate
+    // backs every one of them instead, so `maintenance_storage()` and co.
+    // all return `Some(self)` — see the `StorageProvider` impl below.
+    key_package_lifecycle: RwLock<Option<KeyPackageLifecycleState>>,
+    group_maintenance: RwLock<HashMap<GroupId, GroupMaintenanceState>>,
+    maintenance_obligations: RwLock<HashMap<MessageId, MaintenanceObligation>>,
+    group_evolutions: RwLock<HashMap<MessageId, DurableGroupEvolution>>,
+    transport_fanouts: RwLock<HashMap<MessageId, DurableTransportFanout>>,
+    periodic_maintenance_policy: RwLock<PeriodicMaintenancePolicy>,
+    /// Keyed by `key_package_ref`, the trait's own lookup key. Safe to
+    /// mirror despite the name: per `IssuedPrivateKeyPackage`'s own doc,
+    /// "its private bundle sits in OpenMLS storage", separate from this
+    /// record — nothing private lives in the fields stored here.
+    issued_private_key_packages: RwLock<HashMap<Vec<u8>, IssuedPrivateKeyPackage>>,
+    /// Keyed by `(group_id, slot)`: each bucket is one device-group roster
+    /// slot's tag-signature-key history, newest-call-wins per
+    /// `tag_signature_key` (see `RosterTagKeyStorage::record_roster_tag_keys`'s
+    /// doc). The `u64` alongside each key is its last-seen time; `RosterTagKey`
+    /// itself carries no timestamp.
+    roster_tag_keys: RwLock<HashMap<(GroupId, [u8; 32]), Vec<(RosterTagKey, u64)>>>,
+    /// Keyed by `(group_id, slot)`: the recorded `added_at` for that pair,
+    /// "the later time" when recorded more than once (trait doc). `SiblingAdd`
+    /// itself is reconstructed from the key + this value at read time.
+    sibling_adds: RwLock<HashMap<(GroupId, [u8; 32]), u64>>,
 
     mls: MemoryStorage,
 }
@@ -1216,6 +1284,405 @@ impl DeferredPeelGenerationStorage for WasmStubStorage {
     }
 }
 
+impl MaintenanceStorage for WasmStubStorage {
+    fn key_package_lifecycle(&self) -> StorageResult<Option<KeyPackageLifecycleState>> {
+        Ok(self.key_package_lifecycle.read().unwrap().clone())
+    }
+
+    fn put_key_package_lifecycle(&self, state: &KeyPackageLifecycleState) -> StorageResult<()> {
+        mirror_put("key_package_lifecycle", b"singleton".to_vec(), state);
+        *self.key_package_lifecycle.write().unwrap() = Some(state.clone());
+        Ok(())
+    }
+
+    fn group_maintenance(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Option<GroupMaintenanceState>> {
+        Ok(self.group_maintenance.read().unwrap().get(group_id).cloned())
+    }
+
+    fn put_group_maintenance(&self, state: &GroupMaintenanceState) -> StorageResult<()> {
+        mirror_put("group_maintenance", state.group_id.as_slice().to_vec(), state);
+        self.group_maintenance
+            .write()
+            .unwrap()
+            .insert(state.group_id.clone(), state.clone());
+        Ok(())
+    }
+
+    fn delete_group_maintenance(&self, group_id: &GroupId) -> StorageResult<()> {
+        self.group_maintenance.write().unwrap().remove(group_id);
+        mirror_delete("group_maintenance", group_id.as_slice().to_vec());
+        Ok(())
+    }
+
+    fn put_maintenance_obligation(&self, record: &MaintenanceObligation) -> StorageResult<()> {
+        mirror_put("maintenance_obligations", record.id.as_slice().to_vec(), record);
+        self.maintenance_obligations
+            .write()
+            .unwrap()
+            .insert(record.id.clone(), record.clone());
+        Ok(())
+    }
+
+    fn maintenance_obligation(
+        &self,
+        id: &MessageId,
+    ) -> StorageResult<Option<MaintenanceObligation>> {
+        Ok(self.maintenance_obligations.read().unwrap().get(id).cloned())
+    }
+
+    fn list_maintenance_obligations(&self) -> StorageResult<Vec<MaintenanceObligation>> {
+        Ok(self.maintenance_obligations.read().unwrap().values().cloned().collect())
+    }
+
+    fn list_maintenance_obligations_for_group(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Vec<MaintenanceObligation>> {
+        Ok(self
+            .maintenance_obligations
+            .read()
+            .unwrap()
+            .values()
+            .filter(|record| &record.group_id == group_id)
+            .cloned()
+            .collect())
+    }
+
+    fn delete_maintenance_obligation(&self, id: &MessageId) -> StorageResult<()> {
+        self.maintenance_obligations.write().unwrap().remove(id);
+        mirror_delete("maintenance_obligations", id.as_slice().to_vec());
+        Ok(())
+    }
+
+    fn put_group_evolution(&self, record: &DurableGroupEvolution) -> StorageResult<()> {
+        mirror_put("group_evolutions", record.id.as_slice().to_vec(), record);
+        self.group_evolutions
+            .write()
+            .unwrap()
+            .insert(record.id.clone(), record.clone());
+        Ok(())
+    }
+
+    fn group_evolution(&self, id: &MessageId) -> StorageResult<Option<DurableGroupEvolution>> {
+        Ok(self.group_evolutions.read().unwrap().get(id).cloned())
+    }
+
+    fn list_group_evolutions(&self) -> StorageResult<Vec<DurableGroupEvolution>> {
+        Ok(self.group_evolutions.read().unwrap().values().cloned().collect())
+    }
+
+    fn list_group_evolutions_for_group(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Vec<DurableGroupEvolution>> {
+        Ok(self
+            .group_evolutions
+            .read()
+            .unwrap()
+            .values()
+            .filter(|record| &record.group_id == group_id)
+            .cloned()
+            .collect())
+    }
+
+    fn delete_group_evolution(&self, id: &MessageId) -> StorageResult<()> {
+        self.group_evolutions.write().unwrap().remove(id);
+        mirror_delete("group_evolutions", id.as_slice().to_vec());
+        Ok(())
+    }
+
+    fn put_transport_fanout(&self, record: &DurableTransportFanout) -> StorageResult<()> {
+        mirror_put("transport_fanouts", record.id.as_slice().to_vec(), record);
+        self.transport_fanouts
+            .write()
+            .unwrap()
+            .insert(record.id.clone(), record.clone());
+        Ok(())
+    }
+
+    fn transport_fanout(&self, id: &MessageId) -> StorageResult<Option<DurableTransportFanout>> {
+        Ok(self.transport_fanouts.read().unwrap().get(id).cloned())
+    }
+
+    fn list_transport_fanouts(&self) -> StorageResult<Vec<DurableTransportFanout>> {
+        Ok(self.transport_fanouts.read().unwrap().values().cloned().collect())
+    }
+
+    fn delete_transport_fanout(&self, id: &MessageId) -> StorageResult<()> {
+        self.transport_fanouts.write().unwrap().remove(id);
+        mirror_delete("transport_fanouts", id.as_slice().to_vec());
+        Ok(())
+    }
+
+    fn periodic_maintenance_policy(&self) -> StorageResult<PeriodicMaintenancePolicy> {
+        Ok(*self.periodic_maintenance_policy.read().unwrap())
+    }
+
+    fn put_periodic_maintenance_policy(
+        &self,
+        policy: PeriodicMaintenancePolicy,
+    ) -> StorageResult<()> {
+        mirror_put("periodic_maintenance_policy", b"singleton".to_vec(), &policy);
+        *self.periodic_maintenance_policy.write().unwrap() = policy;
+        Ok(())
+    }
+}
+
+impl PrivateKeyPackageStorage for WasmStubStorage {
+    fn put_issued_private_key_package(
+        &self,
+        record: &IssuedPrivateKeyPackage,
+    ) -> StorageResult<()> {
+        mirror_put(
+            "issued_private_key_packages",
+            record.key_package_ref.clone(),
+            record,
+        );
+        self.issued_private_key_packages
+            .write()
+            .unwrap()
+            .insert(record.key_package_ref.clone(), record.clone());
+        Ok(())
+    }
+
+    fn issued_private_key_package(
+        &self,
+        key_package_ref: &[u8],
+    ) -> StorageResult<Option<IssuedPrivateKeyPackage>> {
+        Ok(self
+            .issued_private_key_packages
+            .read()
+            .unwrap()
+            .get(key_package_ref)
+            .cloned())
+    }
+
+    fn list_issued_private_key_packages(&self) -> StorageResult<Vec<IssuedPrivateKeyPackage>> {
+        let mut records: Vec<IssuedPrivateKeyPackage> = self
+            .issued_private_key_packages
+            .read()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect();
+        records.sort_by_key(|record| record.issued_at);
+        Ok(records)
+    }
+
+    fn delete_issued_private_key_package(&self, key_package_ref: &[u8]) -> StorageResult<()> {
+        self.issued_private_key_packages.write().unwrap().remove(key_package_ref);
+        mirror_delete("issued_private_key_packages", key_package_ref.to_vec());
+        Ok(())
+    }
+}
+
+impl RosterTagKeyStorage for WasmStubStorage {
+    fn record_roster_tag_keys(
+        &self,
+        group_id: &GroupId,
+        keys: &[RosterTagKey],
+        seen_at: u64,
+    ) -> StorageResult<()> {
+        let mut table = self.roster_tag_keys.write().unwrap();
+        for key in keys {
+            let bucket_key = (group_id.clone(), key.slot);
+            let bucket = table.entry(bucket_key).or_default();
+            match bucket
+                .iter_mut()
+                .find(|(existing, _)| existing.tag_signature_key == key.tag_signature_key)
+            {
+                // "A pair already recorded keeps the later of the two
+                // times, and is held as removed once either sighting was."
+                Some((existing, existing_seen_at)) => {
+                    *existing_seen_at = (*existing_seen_at).max(seen_at);
+                    existing.held_as_removed = existing.held_as_removed || key.held_as_removed;
+                }
+                None => bucket.push((key.clone(), seen_at)),
+            }
+        }
+        for key in keys {
+            let bucket_key = (group_id.clone(), key.slot);
+            if let Some(bucket) = table.get(&bucket_key) {
+                mirror_roster_tag_bucket(group_id, &key.slot, bucket);
+            }
+        }
+        Ok(())
+    }
+
+    fn prune_roster_tag_keys(&self, before: u64, per_slot: usize) -> StorageResult<()> {
+        let mut table = self.roster_tag_keys.write().unwrap();
+        let mut emptied = Vec::new();
+        for (bucket_key, entries) in table.iter_mut() {
+            // Drop by time first; the per-slot rank exception below applies
+            // only to entries that already survived this.
+            entries.retain(|(_, seen_at)| *seen_at >= before);
+            if entries.is_empty() {
+                emptied.push(bucket_key.clone());
+                continue;
+            }
+            let mut ranked: Vec<usize> = (0..entries.len()).collect();
+            ranked.sort_by_key(|&index| std::cmp::Reverse(entries[index].1));
+            let mut keep = vec![false; entries.len()];
+            for &index in ranked.iter().take(per_slot) {
+                keep[index] = true;
+            }
+            // "except the slot's most recently seen key held as removed:
+            // that one goes only by time" — exempt from the rank cutoff,
+            // not from the `before` cutoff already applied above.
+            if let Some((exception_index, _)) = entries
+                .iter()
+                .enumerate()
+                .filter(|(_, (key, _))| key.held_as_removed)
+                .max_by_key(|(_, (_, seen_at))| *seen_at)
+            {
+                keep[exception_index] = true;
+            }
+            let mut position = 0;
+            entries.retain(|_| {
+                let kept = keep[position];
+                position += 1;
+                kept
+            });
+        }
+        for bucket_key in &emptied {
+            table.remove(bucket_key);
+        }
+        let updates: Vec<((GroupId, [u8; 32]), Vec<(RosterTagKey, u64)>)> = table
+            .iter()
+            .map(|(key, bucket)| (key.clone(), bucket.clone()))
+            .collect();
+        drop(table);
+        for ((group_id, slot), bucket) in &updates {
+            mirror_roster_tag_bucket(group_id, slot, bucket);
+        }
+        for (group_id, slot) in &emptied {
+            mirror_delete("roster_tag_keys", group_slot_key(group_id, slot));
+        }
+        Ok(())
+    }
+
+    fn renew_roster_tag_keys(
+        &self,
+        group_id: &GroupId,
+        slot: &[u8; 32],
+        since: u64,
+        seen_at: u64,
+    ) -> StorageResult<()> {
+        let mut table = self.roster_tag_keys.write().unwrap();
+        if let Some(bucket) = table.get_mut(&(group_id.clone(), *slot)) {
+            for (_, existing_seen_at) in bucket.iter_mut() {
+                if *existing_seen_at >= since {
+                    *existing_seen_at = (*existing_seen_at).max(seen_at);
+                }
+            }
+            mirror_roster_tag_bucket(group_id, slot, bucket);
+        }
+        Ok(())
+    }
+
+    fn hold_roster_tag_keys_as_removed(
+        &self,
+        group_id: &GroupId,
+        slot: &[u8; 32],
+        since: u64,
+    ) -> StorageResult<()> {
+        let mut table = self.roster_tag_keys.write().unwrap();
+        if let Some(bucket) = table.get_mut(&(group_id.clone(), *slot)) {
+            for (key, seen_at) in bucket.iter_mut() {
+                if *seen_at >= since {
+                    key.held_as_removed = true;
+                }
+            }
+            mirror_roster_tag_bucket(group_id, slot, bucket);
+        }
+        Ok(())
+    }
+
+    fn roster_tag_keys(&self, group_id: &GroupId, since: u64) -> StorageResult<Vec<RosterTagKey>> {
+        let table = self.roster_tag_keys.read().unwrap();
+        let mut slots: Vec<[u8; 32]> = table
+            .keys()
+            .filter(|(group, _)| group == group_id)
+            .map(|(_, slot)| *slot)
+            .collect();
+        slots.sort();
+        let mut result = Vec::new();
+        for slot in slots {
+            if let Some(bucket) = table.get(&(group_id.clone(), slot)) {
+                let mut matching: Vec<&(RosterTagKey, u64)> = bucket
+                    .iter()
+                    .filter(|(_, seen_at)| *seen_at >= since)
+                    .collect();
+                matching.sort_by_key(|(_, seen_at)| std::cmp::Reverse(*seen_at));
+                result.extend(matching.into_iter().map(|(key, _)| key.clone()));
+            }
+        }
+        Ok(result)
+    }
+}
+
+impl SiblingAddStorage for WasmStubStorage {
+    fn record_sibling_adds(
+        &self,
+        group_id: &GroupId,
+        slots: &[[u8; 32]],
+        added_at: u64,
+    ) -> StorageResult<()> {
+        let mut table = self.sibling_adds.write().unwrap();
+        for slot in slots {
+            let key = (group_id.clone(), *slot);
+            let entry = table.entry(key).or_insert(added_at);
+            *entry = (*entry).max(added_at);
+            mirror_put("sibling_adds", group_slot_key(group_id, slot), entry);
+        }
+        let cutoff = added_at.saturating_sub(SIBLING_ADD_RETENTION_SECS);
+        let mut pruned = Vec::new();
+        table.retain(|key, at| {
+            let keep = *at >= cutoff;
+            if !keep {
+                pruned.push(key.clone());
+            }
+            keep
+        });
+        for (group_id, slot) in &pruned {
+            mirror_delete("sibling_adds", group_slot_key(group_id, slot));
+        }
+        Ok(())
+    }
+
+    fn sibling_adds(&self) -> StorageResult<Vec<SiblingAdd>> {
+        let mut adds: Vec<SiblingAdd> = self
+            .sibling_adds
+            .read()
+            .unwrap()
+            .iter()
+            .map(|((group_id, slot), added_at)| SiblingAdd {
+                group_id: group_id.clone(),
+                slot: *slot,
+                added_at: *added_at,
+            })
+            .collect();
+        adds.sort_by_key(|add| add.added_at);
+        Ok(adds)
+    }
+
+    fn forget_sibling_add(&self, add: &SiblingAdd) -> StorageResult<()> {
+        let key = (add.group_id.clone(), add.slot);
+        let mut table = self.sibling_adds.write().unwrap();
+        // "unless the pair was recorded again since" — only forget if the
+        // stored time still matches exactly what's being forgotten; a
+        // later `record_sibling_adds` call already bumped it past this.
+        if table.get(&key) == Some(&add.added_at) {
+            table.remove(&key);
+            mirror_delete("sibling_adds", group_slot_key(&add.group_id, &add.slot));
+        }
+        Ok(())
+    }
+}
+
 impl StorageProvider for WasmStubStorage {
     type Mls = MemoryStorage;
 
@@ -1242,6 +1709,22 @@ impl StorageProvider for WasmStubStorage {
         // upstream needs a new variant before any caller can tell backends
         // apart via this method.
         Backend::Sqlite
+    }
+
+    fn maintenance_storage(&self) -> Option<&dyn MaintenanceStorage> {
+        Some(self)
+    }
+
+    fn private_key_package_storage(&self) -> Option<&dyn PrivateKeyPackageStorage> {
+        Some(self)
+    }
+
+    fn roster_tag_key_storage(&self) -> Option<&dyn RosterTagKeyStorage> {
+        Some(self)
+    }
+
+    fn sibling_add_storage(&self) -> Option<&dyn SiblingAddStorage> {
+        Some(self)
     }
 }
 
@@ -1282,6 +1765,28 @@ fn composite_key(group_id: &GroupId, message_id: &MessageId) -> Vec<u8> {
     key
 }
 
+/// Same shape as `composite_key`, for the `(GroupId, [u8; 32])`-keyed
+/// stores (`roster_tag_keys`, `sibling_adds`) — a fixed-size slot doesn't
+/// need length-prefixing itself, but the leading `GroupId` still does, for
+/// the same reason `composite_key` prefixes it.
+fn group_slot_key(group_id: &GroupId, slot: &[u8; 32]) -> Vec<u8> {
+    let group_bytes = group_id.as_slice();
+    let mut key = (group_bytes.len() as u32).to_be_bytes().to_vec();
+    key.extend_from_slice(group_bytes);
+    key.extend_from_slice(slot);
+    key
+}
+
+/// Mirrors one `roster_tag_keys` bucket, converting each `RosterTagKey` to
+/// its `StoredRosterTagKey` shadow first (see that type's doc for why).
+fn mirror_roster_tag_bucket(group_id: &GroupId, slot: &[u8; 32], bucket: &[(RosterTagKey, u64)]) {
+    let shadow: Vec<(StoredRosterTagKey, u64)> = bucket
+        .iter()
+        .map(|(key, seen_at)| (StoredRosterTagKey::from(key), *seen_at))
+        .collect();
+    mirror_put("roster_tag_keys", group_slot_key(group_id, slot), &shadow);
+}
+
 /// Every IndexedDB store this crate's `mirror_put`/`mirror_delete` calls
 /// write to, except `account_device_history_keys` and `key_package_bundles`
 /// (never mirrored — see their field docs on `WasmStubStorage`). `hydrate`
@@ -1309,6 +1814,22 @@ const MIRRORED_STORES: &[&str] = &[
     "member_validation_markers",
     "account_device_signers",
     "device_group_welcome_expectations",
+    // The four optional-accessor stores (MaintenanceStorage,
+    // PrivateKeyPackageStorage, RosterTagKeyStorage, SiblingAddStorage).
+    // Listed here so `idb.rs`'s schema creation makes the object stores
+    // `mirror_put`/`mirror_delete` need — NOT yet consumed by
+    // `hydrate_from_rows` (see its doc comment): these mirror writes but
+    // are not read back on hydrate yet, same as every store was before its
+    // own hydration support was added.
+    "key_package_lifecycle",
+    "group_maintenance",
+    "maintenance_obligations",
+    "group_evolutions",
+    "transport_fanouts",
+    "periodic_maintenance_policy",
+    "issued_private_key_packages",
+    "roster_tag_keys",
+    "sibling_adds",
 ];
 
 impl WasmStubStorage {
@@ -2143,5 +2664,197 @@ mod tests {
             "hydrating the same content twice must not grow the intern pool"
         );
         assert_eq!(first.description.as_ptr(), second.description.as_ptr());
+    }
+
+    #[test]
+    fn record_roster_tag_keys_keeps_later_time_and_unions_held_as_removed() {
+        let storage = WasmStubStorage::default();
+        let id = group_id(1);
+        let slot = [7u8; 32];
+        let key_a = RosterTagKey {
+            slot,
+            tag_signature_key: vec![1],
+            held_as_removed: false,
+        };
+
+        storage.record_roster_tag_keys(&id, &[key_a.clone()], 10).unwrap();
+        // Same (slot, tag_signature_key) pair, earlier time and not held as
+        // removed this call — the trait doc says the pair "keeps the later
+        // of the two times, and is held as removed once either sighting
+        // was", so neither of these must downgrade the stored entry.
+        let key_a_removed = RosterTagKey {
+            held_as_removed: true,
+            ..key_a.clone()
+        };
+        storage.record_roster_tag_keys(&id, &[key_a_removed], 5).unwrap();
+
+        let stored = storage.roster_tag_keys(&id, 0).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert!(stored[0].held_as_removed);
+
+        // Seen again later still extends the time even though it's already
+        // held as removed.
+        storage
+            .record_roster_tag_keys(&id, &[key_a.clone()], 20)
+            .unwrap();
+        assert_eq!(storage.roster_tag_keys(&id, 15).unwrap().len(), 1);
+        assert_eq!(storage.roster_tag_keys(&id, 25).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn prune_roster_tag_keys_respects_per_slot_limit_and_removed_exception() {
+        let storage = WasmStubStorage::default();
+        let id = group_id(1);
+        let slot = [1u8; 32];
+        // Four keys in one slot, seen at times 10..40; `per_slot` below
+        // keeps only the two most recent by rank (30, 40) — except key at
+        // time 10 is held-as-removed and is this slot's most-recently-seen
+        // held-as-removed key, so it must survive the rank cutoff anyway.
+        let removed_key = RosterTagKey {
+            slot,
+            tag_signature_key: vec![10],
+            held_as_removed: true,
+        };
+        storage
+            .record_roster_tag_keys(&id, &[removed_key.clone()], 10)
+            .unwrap();
+        for seen_at in [20u64, 30, 40] {
+            let key = RosterTagKey {
+                slot,
+                tag_signature_key: vec![seen_at as u8],
+                held_as_removed: false,
+            };
+            storage.record_roster_tag_keys(&id, &[key], seen_at).unwrap();
+        }
+
+        storage.prune_roster_tag_keys(0, 2).unwrap();
+
+        let remaining = storage.roster_tag_keys(&id, 0).unwrap();
+        let remaining_tags: Vec<Vec<u8>> = remaining
+            .iter()
+            .map(|key| key.tag_signature_key.clone())
+            .collect();
+        assert_eq!(remaining.len(), 3, "rank-2 plus the removed exception");
+        assert!(remaining_tags.contains(&vec![10]), "removed exception kept");
+        assert!(remaining_tags.contains(&vec![30]));
+        assert!(remaining_tags.contains(&vec![40]));
+        assert!(!remaining_tags.contains(&vec![20]), "ranked out, no exception");
+    }
+
+    #[test]
+    fn prune_roster_tag_keys_drops_by_time_even_the_removed_exception() {
+        // "that one goes only by time" — the removed-exception entry is
+        // exempt from the per-slot RANK cutoff, not from the `before` time
+        // cutoff.
+        let storage = WasmStubStorage::default();
+        let id = group_id(1);
+        let slot = [2u8; 32];
+        let removed_key = RosterTagKey {
+            slot,
+            tag_signature_key: vec![1],
+            held_as_removed: true,
+        };
+        storage.record_roster_tag_keys(&id, &[removed_key], 5).unwrap();
+
+        storage.prune_roster_tag_keys(10, 100).unwrap();
+
+        assert_eq!(storage.roster_tag_keys(&id, 0).unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn renew_roster_tag_keys_extends_only_keys_at_or_after_since() {
+        let storage = WasmStubStorage::default();
+        let id = group_id(1);
+        let slot = [3u8; 32];
+        let old_key = RosterTagKey {
+            slot,
+            tag_signature_key: vec![1],
+            held_as_removed: false,
+        };
+        let recent_key = RosterTagKey {
+            slot,
+            tag_signature_key: vec![2],
+            held_as_removed: false,
+        };
+        storage.record_roster_tag_keys(&id, &[old_key], 5).unwrap();
+        storage.record_roster_tag_keys(&id, &[recent_key], 50).unwrap();
+
+        storage.renew_roster_tag_keys(&id, &slot, 20, 100).unwrap();
+
+        // Only the key already at or after `since` (50) gets renewed to
+        // 100; the older one (5) is untouched and still prunes at before=10.
+        storage.prune_roster_tag_keys(10, 100).unwrap();
+        let remaining: Vec<Vec<u8>> = storage
+            .roster_tag_keys(&id, 0)
+            .unwrap()
+            .into_iter()
+            .map(|key| key.tag_signature_key)
+            .collect();
+        assert_eq!(remaining, vec![vec![2]]);
+    }
+
+    #[test]
+    fn sibling_add_retention_and_forget_unless_recorded_since() {
+        let storage = WasmStubStorage::default();
+        let id = group_id(1);
+        let slot_a = [1u8; 32];
+        let slot_b = [2u8; 32];
+
+        storage.record_sibling_adds(&id, &[slot_a], 1_000).unwrap();
+        // A later call with a much later `added_at` prunes anything older
+        // than `added_at - SIBLING_ADD_RETENTION_SECS`.
+        let later = 1_000 + SIBLING_ADD_RETENTION_SECS + 10;
+        storage.record_sibling_adds(&id, &[slot_b], later).unwrap();
+
+        let remaining = storage.sibling_adds().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].slot, slot_b);
+
+        // Re-recording slot_b bumps its time; forgetting the stale
+        // (pre-bump) record must then be a no-op.
+        let stale = SiblingAdd {
+            group_id: id.clone(),
+            slot: slot_b,
+            added_at: later,
+        };
+        storage.record_sibling_adds(&id, &[slot_b], later + 5).unwrap();
+        storage.forget_sibling_add(&stale).unwrap();
+        assert_eq!(storage.sibling_adds().unwrap().len(), 1, "not forgotten — recorded again since");
+
+        let current = SiblingAdd {
+            group_id: id,
+            slot: slot_b,
+            added_at: later + 5,
+        };
+        storage.forget_sibling_add(&current).unwrap();
+        assert_eq!(storage.sibling_adds().unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn issued_private_key_packages_list_oldest_first() {
+        use cgka_traits::storage::IssuedPrivateKeyPackage;
+        let storage = WasmStubStorage::default();
+        let make = |key_package_ref: u8, issued_at: u64| IssuedPrivateKeyPackage {
+            key_package_ref: vec![key_package_ref],
+            recipient_slot: [0u8; 32],
+            not_before: 0,
+            not_after: 0,
+            key_package: Vec::new(),
+            issued_at,
+            hand_off_queued: false,
+            counted: true,
+            request_id: None,
+        };
+        storage.put_issued_private_key_package(&make(2, 20)).unwrap();
+        storage.put_issued_private_key_package(&make(1, 10)).unwrap();
+
+        let listed = storage.list_issued_private_key_packages().unwrap();
+        assert_eq!(
+            listed.iter().map(|r| r.key_package_ref.clone()).collect::<Vec<_>>(),
+            vec![vec![1], vec![2]]
+        );
+
+        storage.delete_issued_private_key_package(&[1]).unwrap();
+        assert_eq!(storage.list_issued_private_key_packages().unwrap().len(), 1);
     }
 }

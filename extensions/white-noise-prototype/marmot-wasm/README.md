@@ -9,8 +9,10 @@ uses `marmot-ts` exclusively.
 ## What's here
 
 - `src/lib.rs` / `src/idb.rs`: `WasmStubStorage`, a complete `impl
-  StorageProvider` for `cgka-engine` — every required sub-trait is
-  implemented (not `unimplemented!()`), backed by an in-memory cache with a
+  StorageProvider` for `cgka-engine` — every required sub-trait, *and* every
+  optional accessor (`MaintenanceStorage`, `PrivateKeyPackageStorage`,
+  `RosterTagKeyStorage`, `SiblingAddStorage` all return `Some(self)`, not the
+  default `None`) is implemented, backed by an in-memory cache with a
   best-effort async IndexedDB mirror for the non-sensitive stores, plus a
   minimal `MarmotStorageHandle` wasm-bindgen class exposing it to JS. Two
   stores (`account_device_history_keys`, `key_package_bundles`) hold private
@@ -78,11 +80,19 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
   honestly report an in-memory/IndexedDB-backed provider. `backend()`
   currently returns `Sqlite` anyway, which is wrong, not a placeholder;
   upstream needs a new variant before this can be fixed properly.
-- This stub implements every *required* sub-trait, but `StorageProvider`'s optional accessors
-  (`maintenance_storage`, `private_key_package_storage`,
-  `roster_tag_key_storage`) all still default to `None` — `MaintenanceStorage`,
-  `PrivateKeyPackageStorage`, `RosterTagKeyStorage`, `SiblingAddStorage` have
-  no backing implementation here at all.
+- `MaintenanceStorage`, `PrivateKeyPackageStorage`, `RosterTagKeyStorage`
+  and `SiblingAddStorage` are implemented and mirror their writes to
+  IndexedDB (9 new stores — `key_package_lifecycle`, `group_maintenance`,
+  `maintenance_obligations`, `group_evolutions`, `transport_fanouts`,
+  `periodic_maintenance_policy`, `issued_private_key_packages`,
+  `roster_tag_keys`, `sibling_adds`), but **none of the nine are read back
+  on hydrate yet** — same write-only state every other store was in before
+  its own hydration support landed (see `MIRRORED_STORES`'s comment on
+  these entries). `RosterTagKeyStorage`'s prune/renew/hold semantics
+  (per-slot rank limits, the held-as-removed exception that survives the
+  rank cutoff but not the time cutoff, dedup-keeping-the-later-time) are
+  implemented to the letter of the trait doc and covered by tests, since
+  they're the one part of this round with real room to get subtly wrong.
 - No real MLS/CGKA session API is exposed yet — just the storage layer.
   `cgka-engine` itself (`EngineBuilder`/`Engine`) is a dependency but nothing
   in this crate drives it; `MarmotStorageHandle` only exposes storage CRUD.
