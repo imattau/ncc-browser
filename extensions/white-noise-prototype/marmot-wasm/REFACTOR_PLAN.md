@@ -1316,9 +1316,13 @@ empty. Opening that conversation loaded both saved messages. Its Group details
 page showed the Rust-projected one-member roster, admin role and two-device
 count, chat relays, retention state, and `Enabled · blossom-v1` encrypted-media
 policy. The renderer log remained empty through the chat and details views.
-This confirms the selector and read-only populated-group views without
-resetting the paired-device profile; invite actions, mutations, media transfer,
-and relay recovery remain separate live gates.
+The test added a heart reaction to the labeled Android smoke message; MDK's
+timeline projection showed `❤️ 1`, then showed no reaction after the same
+control removed it. Both mutations completed through the Rust-backed sidebar,
+and the renderer log stayed empty. This confirms the selector, populated-group
+views, and reaction add/remove without resetting the paired-device profile;
+invite actions, membership/admin mutations, media transfer, and relay recovery
+remain separate live gates.
 
 ---
 
