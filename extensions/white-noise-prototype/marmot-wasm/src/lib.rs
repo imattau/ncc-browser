@@ -1,9 +1,9 @@
 //! `WasmStubStorage`: a full `impl StorageProvider` for `cgka-engine`, backed
-//! by an in-memory cache with a best-effort async IndexedDB mirror for
-//! durability across reloads. Two required pieces are deliberately left
-//! in-memory-only — see `account_device_history_keys` and
-//! `key_package_bundles` below, both of which hold private key material
-//! this stub's unencrypted IndexedDB mirror has no business persisting.
+//! by an in-memory cache with a best-effort async, account-encrypted
+//! IndexedDB mirror for durability across reloads. The required
+//! `account_device_history_keys` piece remains in-memory-only because its
+//! durable lifecycle is not yet implemented. `key_package_bundles` is
+//! persisted inside the encrypted account snapshot.
 //!
 //! Why in-memory is the source of truth and not IndexedDB directly: every
 //! `StorageProvider` method here is synchronous (see cgka-traits' own
@@ -19,9 +19,9 @@
 //! `WasmStubStorage::hydrate` (wasm32) / `hydrate_from_rows` (the pure,
 //! host-testable core it calls) read back every store `mirror_put`/
 //! `mirror_delete` write to (see `MIRRORED_STORES`), restoring the
-//! in-memory cache on startup — except `account_device_history_keys` and
-//! `key_package_bundles`, which were never mirrored in the first place
-//! (see their field docs).
+//! in-memory cache on startup — except `account_device_history_keys`, whose
+//! durable lifecycle remains unimplemented (see its field doc). Private
+//! KeyPackage bundles load from the separate encrypted account snapshot.
 //!
 //! **Closed gap:** `messages` and `outbound_fanouts` are order-sensitive in
 //! their owning traits (arrival/staging order), but `IDBCursor` iteration
@@ -67,6 +67,31 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
+
+#[cfg(target_arch = "wasm32")]
+struct WasmBrowserTime;
+
+#[cfg(target_arch = "wasm32")]
+impl universal_time::WallClock for WasmBrowserTime {
+    fn system_time(&self) -> universal_time::SystemTime {
+        let millis = js_sys::Date::now().max(0.0) as u64;
+        universal_time::SystemTime::from_unix_duration(std::time::Duration::from_millis(millis))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl universal_time::MonotonicClock for WasmBrowserTime {
+    fn instant(&self) -> universal_time::Instant {
+        let millis = web_sys::window()
+            .and_then(|window| window.performance())
+            .map(|performance| performance.now().max(0.0) as u64)
+            .unwrap_or_else(|| js_sys::Date::now().max(0.0) as u64);
+        universal_time::Instant::from_ticks(std::time::Duration::from_millis(millis))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+universal_time::define_time_provider!(WasmBrowserTime);
 
 #[cfg(target_arch = "wasm32")]
 mod idb;
@@ -261,19 +286,14 @@ pub struct WasmStubStorage {
     /// engine construction must use this identity, never infer one from a
     /// persisted binding.
     prepared_account_identity: RwLock<Option<MemberId>>,
-    /// No IndexedDB mirror, deliberately: `private_key` is key material, and
-    /// this stub's IndexedDB mirror is unencrypted per-origin storage with no
-    /// business holding it in plaintext. A real implementation needs an
-    /// encrypted store (or at minimum OS keychain-backed storage) for this,
-    /// not an extension of the same mirror used for public group/message
-    /// metadata.
+    /// No IndexedDB mirror, deliberately: `private_key` is key material.
+    /// This required store stays in-memory until its device-group lifecycle
+    /// persistence is designed and covered by recovery behavior.
     account_device_history_keys: RwLock<HashMap<MemberId, AccountDeviceHistoryKey>>,
     device_group_welcome_expectations: RwLock<HashMap<GroupId, DeviceGroupWelcomeExpectation>>,
-    /// No IndexedDB mirror, deliberately: `StoredKeyPackageBundle::value` is
-    /// "Serialized `KeyPackageBundle`, including its private init and leaf
-    /// keys" per its own doc comment — same reasoning as
-    /// `account_device_history_keys`. The account-bound host snapshot includes
-    /// this map only inside AES-GCM ciphertext with an account-wrapped key.
+    /// No general mirror: `StoredKeyPackageBundle::value` is serialized private
+    /// key material. The account-bound host snapshot includes this map only
+    /// inside AES-GCM ciphertext with an account-wrapped key.
     key_package_bundles: Arc<RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>>,
 
     // ── Optional StorageProvider accessors (MaintenanceStorage,
@@ -2196,7 +2216,13 @@ impl WasmStubStorage {
         idb::flush(&self.idb_namespace).await?;
         let mut rows_by_store = HashMap::with_capacity(MIRRORED_STORES.len());
         for store in MIRRORED_STORES {
-            rows_by_store.insert(*store, idb::get_all(&self.idb_namespace, store).await?);
+            let rows = idb::get_all(&self.idb_namespace, store).await?;
+            let mut plaintext_rows = Vec::with_capacity(rows.len());
+            for (key, value) in rows {
+                let plaintext = idb::decrypt_or_migrate_row(&self.idb_namespace, store, &key, &value).await?;
+                plaintext_rows.push((key, plaintext));
+            }
+            rows_by_store.insert(*store, plaintext_rows);
         }
         self.hydrate_from_rows(rows_by_store)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
@@ -2339,6 +2365,12 @@ impl MarmotStorageHandle {
             storage.idb_namespace = namespace.to_ascii_lowercase();
         }
         Ok(MarmotStorageHandle(storage))
+    }
+
+    /// Install the account-bound AES-GCM key used for all IndexedDB mirror
+    /// values. The browser host must unwrap it with the account signer first.
+    pub async fn set_mirror_encryption_key(&self, mut raw_key: Vec<u8>) -> Result<(), wasm_bindgen::JsValue> {
+        idb::set_encryption_key(&self.0.idb_namespace, &mut raw_key).await
     }
 
     /// Load whatever this origin's IndexedDB already holds. Call once,
@@ -3059,6 +3091,37 @@ mod tests {
             local_copy_welcome_created_at: None,
             device_roster_departures: Vec::new(),
         }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
+
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen_test::wasm_bindgen_test]
+    async fn account_mirror_encrypts_and_hydrates_through_browser_indexeddb() {
+        let namespace = format!("{:064x}", js_sys::Date::now() as u64);
+        let mut storage = WasmStubStorage::default();
+        storage.idb_namespace = namespace.clone();
+
+        let id = group_id(43);
+        let group = sample_group(id.clone());
+        storage
+            .put_group_with_roster(&group, &CommittedMembers::from_ids(Vec::new()))
+            .unwrap();
+        idb::flush(&namespace).await.unwrap();
+
+        let old_rows = idb::get_all(&namespace, "groups").await.unwrap();
+        assert_eq!(old_rows.len(), 1);
+        assert!(!old_rows[0].1.starts_with(b"NCCMIRR1"));
+
+        let mut restored = WasmStubStorage::default();
+        restored.idb_namespace = namespace.clone();
+        let mut restore_key = [0x35; 32];
+        idb::set_encryption_key(&namespace, &mut restore_key).await.unwrap();
+        restored.hydrate().await.unwrap();
+        assert_eq!(restored.get_group(&id).unwrap(), group);
+        let encrypted_rows = idb::get_all(&namespace, "groups").await.unwrap();
+        assert!(encrypted_rows[0].1.starts_with(b"NCCMIRR1"));
     }
 
     #[test]

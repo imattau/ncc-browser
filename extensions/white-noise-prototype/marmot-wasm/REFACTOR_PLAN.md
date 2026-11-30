@@ -38,14 +38,12 @@ The wasm account path now has a two-step signer preflight: Rust synchronously
 retains the MLS signing key in the current storage handle and returns the exact
 proof event to JS; JS asynchronously asks the account-bound signer to sign it;
 Rust synchronously verifies and stores the result, then builds the engine only
-from that retained proof. The throwaway
-identity builder is explicitly named smoke-only. This does not yet make the
-live companion path reloadable: OpenMLS private state is held in Rust memory,
-but the account-bound JS helper snapshots it into AES-GCM ciphertext with its
-key wrapped by account-self NIP-44, restores it before engine construction,
-and awaits a new encrypted snapshot after each mutating engine call. The
-helper is not yet wired to the existing companion connection flow, and the
-general IndexedDB metadata/history mirror remains unencrypted.
+from that retained proof. The throwaway identity builder is explicitly named
+smoke-only. The account-bound JS helper snapshots OpenMLS private state into
+AES-GCM ciphertext with its key wrapped by account-self NIP-44, restores it
+before engine construction, and awaits a new encrypted snapshot after each
+mutating engine call. The general IndexedDB mirror is also account-encrypted
+(§3).
 
 **Engine surface progress (2026-11-30):** the wasm API now also completes a
 sealed inbox ingestion after the host unseals it, and exposes member and epoch
@@ -59,9 +57,8 @@ uses AES-GCM to encrypt account-scoped, chunked IndexedDB records and the
 account's NIP-44 self-encryption to wrap the data key. A new snapshot is
 committed by writing its encrypted manifest last; load authenticates every
 chunk before restoring. This protects MLS private values at rest and across reloads when the same signer is
-available. It does not encrypt the separate general-purpose storage mirror,
-does not make the helper part of the live connection yet, and cannot recover
-if the account signer is unavailable.
+available. It does not make the helper part of the live connection yet, and
+cannot recover if the account signer is unavailable.
 
 **Packaged bootstrap progress (2026-11-30):** the extension entry now has an
 explicit `connectWasm()` path that imports the separately packaged wasm glue
@@ -86,11 +83,11 @@ inbox-relay publication, outbound invites, incoming Welcome review, group
 name/description updates, and member removal now use the wasm engine. Admin
 projection for the visible group controls comes from the engine's current
 app-component state. Media, broader group administration, and real-browser
-verification remain outstanding. Removed, unrecoverable, and disbanded groups
-are projected as read-only in the panel. The general
-IndexedDB mirror is still unencrypted, and non-wasm parts of `marmot-ts` remain
-in the bundle. Do not treat the UI cutover as Phase 7 complete until Phase 6
-verification and the required data-shape/application flows are covered.
+verification remain outstanding. Removed, unrecoverable, and disbanded groups are projected as read-only in
+the panel. General IndexedDB mirror values now use account-bound encryption,
+and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
+cutover as Phase 7 complete until Phase 6 verification and the required
+data-shape/application flows are covered.
 
 **KeyPackage publication progress (2026-11-30):** the wasm engine exposes
 fresh KeyPackage generation and deletion of its private bundle after a failed
@@ -98,7 +95,7 @@ publication. The adapter uses the existing canonical kind-30443 encoder to
 derive protocol tags from the generated leaf, supports both framed and
 MDK/0.8 raw wire encodings, and publishes the account inbox relay list. Private
 KeyPackage bundles are included in the account-encrypted MLS snapshot, never
-the plaintext IndexedDB mirror; older OpenMLS-only snapshots still load.
+the general IndexedDB mirror; older OpenMLS-only snapshots still load.
 Remote KeyPackages are fetched and validated before the engine receives an
 Invite intent; the adapter acknowledges its commit publication before sealing
 and sending the NIP-59 Welcome. Incoming Welcome payloads stay pending until
@@ -118,8 +115,8 @@ extension-owned history facade over the existing account-scoped IndexedDB
 store. It preserves newest-first queries, Nostr filter matching, rumor add
 and removal events, and history clearing while keeping the existing record
 keys readable. `GroupRumorHistory` and its key/value backend remain only on
-the parallel legacy MarmotClient path; the general history mirror remains
-unencrypted pending the threat-model decision in §3.
+the parallel legacy MarmotClient path; general mirror values are encrypted at
+rest under the account-bound key described in §3.
 
 **CI packaging progress (2026-11-30):** the CI workflow now has a dedicated
 job that installs the Rust wasm target, `wasm-pack`, and clang, then runs the
@@ -191,9 +188,9 @@ claim mobile-runtime parity.
   (`MaintenanceStorage`, `PrivateKeyPackageStorage`, `RosterTagKeyStorage`,
   `SiblingAddStorage`). Backed by an in-memory cache with a best-effort
   async IndexedDB mirror, write-through and now read-back (`hydrate`) for
-  every store except two deliberately-unmirrored ones holding private key
-  material (`account_device_history_keys`, `key_package_bundles` — see
-  their field docs in `lib.rs`).
+  all public/session stores. `account_device_history_keys` remains
+  unmirrored pending durable lifecycle support; `key_package_bundles` is
+  persisted inside the encrypted private-state snapshot.
 - A real `cgka_engine::engine::Engine<WasmStubStorage>`, built via
   `transport-nostr-peeler`'s `NostrMlsPeeler` and a throwaway
   `EphemeralIdentityProofSigner`. Proven to create a real MLS group, both
@@ -205,28 +202,28 @@ claim mobile-runtime parity.
 - No real transport (relay I/O) — `NostrMlsPeeler` only *peels* already-received
   messages; `transport-nostr`/`transport-nostr-adapter` (the crates that
   actually hold WebSocket connections to relays) are not vendored.
-- The account proof preflight now connects an account pubkey to a retained
-  MLS key using the browser's actual async Nostr signer. The MLS key itself
-  remains in-memory only, so it cannot survive reloads; the separate
-  ephemeral smoke path generates and discards a throwaway account key.
+- The account proof preflight connects the account pubkey to a retained MLS key
+  using the browser's async Nostr signer. Account-bound private state is
+  restored before engine construction; the separate ephemeral smoke path still
+  generates and discards a throwaway account key.
 - `CgkaEngine` exposes group creation, Nostr-signature-verified JSON inbound
   ingestion, Welcome acceptance, JSON outbound intents, convergence, publish
   confirmation/failure, and drains for ordered events and engine-generated
   lifecycle work. Not every trait operation is wrapped yet; complete surface
   audit and application flow mapping remain.
-- Encryption at rest is partial. OpenMLS private state and private
-  KeyPackage bundles are AES-GCM encrypted with an account NIP-44-wrapped
-  data key, but general group, message, metadata, and history mirror rows
-  remain plaintext in IndexedDB. Mobile's `storage-sqlite` is SQLCipher-backed;
-  §3 still needs an explicit browser threat-model decision.
+- Account values in the general IndexedDB mirror use AES-GCM with a random
+  account data key wrapped by the account signer using NIP-44. OpenMLS private
+  state and private KeyPackage bundles use the encrypted snapshot path. Store
+  names and row keys remain visible metadata. Mobile's `storage-sqlite` remains
+  SQLCipher-backed; §3 records the browser threat-model boundary and limits.
 - Packaging and the live wasm bootstrap are implemented: the `.wasm` is a
   separate extension asset, `connectWasm()` loads it by extension URL, and
   the CI package job validates the packaged asset layout and CSP. Current
   release builds enable Binaryen `wasm-opt`; Phase 6 still needs browser
   verification of the packaged extension and UI flows.
-- Zero coverage inside an actual browser. Every verification so far is
-  `cargo test` (native) or the compiled wasm executed in Node. IndexedDB
-  calls have never run against a real `indexedDB`.
+- The account mirror encryption/hydration path now runs against real
+  `indexedDB` in headless Chrome. Packaged NCC Browser integration and UI
+  verification remain outstanding (Phase 6).
 - `marmot-ts`'s actual application-facing surface (see the inventory below)
   has no equivalent at any layer touched so far.
 
@@ -377,8 +374,7 @@ live `connectWasm()` path. The package and CI work in this phase is in place:
   JavaScript glue rather than inlined in the bundle.
 - The packaged extension includes the wasm asset, and its MV3 CSP includes
   `'wasm-unsafe-eval'`. Package validation confirms the asset layout; loading
-  the actual extension in a browser remains a Phase 6 check because a Vite
-  build cannot reveal an extension-page CSP failure.
+  the actual extension in an NCC Browser dev build remains a Phase 6 check.
 - Enables `wasm-opt` for release builds and installs Binaryen in the package
   CI job.
 - Runs `wasm-pack build` from `scripts/package-white-noise-companion.mjs` and
@@ -386,20 +382,15 @@ live `connectWasm()` path. The package and CI work in this phase is in place:
   and Binaryen available.
 
 ### Phase 6 — Real-browser verification
-Everything in this session was verified either natively (`cargo test`) or
-via the compiled wasm executed in Node — never inside an actual browser.
-Before this ships in any form:
-- Run the `wasm-bindgen-test` suite (scaffolded once already this session,
-  then abandoned specifically because of a chromedriver/Chromium version
-  mismatch in the sandbox — that blocker doesn't exist in a normal dev
-  machine or CI runner with a matched chromedriver) against a real
-  Chromium/Firefox.
-- Exercise `hydrate()`/the IndexedDB mirror against a real `indexedDB` —
-  every test so far either skips it (Node has no `window`) or asserts
-  against hand-built row data, never a real round trip through a real
-  browser's storage engine.
-- Load the extension unpacked in a real browser and exercise the actual UI
-  flows this refactor touches (not just call wasm methods from a console).
+The encryption and hydration path now passes `wasm-bindgen-test` in headless
+Chrome using actual IndexedDB, including the ordering-prefix format used by
+message and outbound-fanout records. The desktop NCC Browser integration remains
+unverified in this session: `npm run dev` built the app and package, but
+Electron exited before a window appeared in this headless environment, and
+the NCC Browser automation endpoint was unavailable. Exercise the packaged
+account connection, reload/hydration, and sidebar with a test account and
+disposable group data in a visible NCC Browser dev build; the wasm-only test
+does not validate extension signer wiring or the rendered panel.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -461,26 +452,27 @@ sidebar's supported widths.
 
 ## 3. Cross-cutting: encryption at rest
 
-Mobile's storage is SQLCipher — encrypted at rest by construction. This
-crate's IndexedDB mirror is not, which is why `account_device_history_keys`
-and `key_package_bundles` are excluded from it today rather than fixed.
-That exclusion doesn't scale to "like for like with mobile": a real
-integration needs a real answer, likely one of:
-- Encrypt the IndexedDB-mirrored bytes with a key derived from something
-  the browser can't read back out as plaintext (the account's own key
-  material, which is circular — needs its own answer) or an OS-level
-  secret store the browser exposes (e.g., WebAuthn-backed, or the
-  browser extension platform's own secure storage if one exists for this
-  browser).
-- Or decide the threat model doesn't require it for a browser extension
-  (different from a mobile OS sandbox) and document that explicitly as a
-  considered trade-off, not a silent gap.
+The browser mirror now encrypts account-scoped row values with AES-GCM. Each
+account has a random 256-bit data key; the account signer wraps that key to
+itself with NIP-44, and the wrapped value is stored in Chrome local storage.
+The key is installed into the wasm storage handle before hydration. Existing
+plaintext rows are rewritten during migration/hydration, and source rows are
+removed only after the encrypted target has been read back and verified.
+Ciphertexts authenticate the account namespace, store, and row key as
+associated data, so records cannot be moved between rows undetected. The
+browser test covers legacy-row migration, decrypt-and-hydrate, and namespace
+isolation.
 
-This needs a decision before Phase 1 ships anything a real account depends
-on, not deferred to "later." The current implementation encrypts OpenMLS
-private state with AES-GCM and wraps its data key using account NIP-44, but
-general mirrored group/message/history records still need an explicit
-threat-model decision.
+This is the selected browser threat-model boundary: copied profile data is
+not directly readable without the account signer, while a running extension
+with an unlocked signer can access plaintext in memory. IndexedDB store names
+and row keys remain visible metadata. The same key-unavailable limitation
+applies as to the account-bound private-state snapshot. The two private-key
+stores remain outside the general mirror: `account_device_history_keys` has
+no implemented durable lifecycle yet, and `key_package_bundles` is persisted
+inside the encrypted private-state snapshot. This resolves the previous
+browser encryption decision for mirrored values; it does not claim parity
+with the OS-backed SQLCipher boundary on mobile.
 
 ---
 
@@ -495,13 +487,13 @@ threat-model decision.
   breaks post-compilation (link errors, ABI mismatches) — keep the
   `vite.config.marmot-wasm-smoketest.mjs` pattern, but treat it as a
   compile/link smoke test, not a substitute for real-browser testing.
-- **Real browser (`wasm-bindgen-test`):** the missing tier. Needs a
-  chromedriver that actually matches whatever Chromium/Electron build runs
-  it — this session's attempt died on exactly that version mismatch.
-  Resolve this once, in CI, rather than per-session.
-- **Extension-loaded manual testing:** for CSP/manifest/packaging issues
-  that only surface when the extension is actually loaded by a browser
-  from its packaged form, not a dev server.
+- **Real browser (`wasm-bindgen-test`):** account mirror encryption and
+  hydration now pass in headless Chrome with a real IndexedDB implementation.
+- **NCC Browser dev-build integration:** still required. The app compiled with
+  the updated `.nccx` package, but Electron exited before presenting a window
+  in this headless environment, and the NCC Browser automation endpoint was
+  unavailable. Load the package in a visible dev build and verify account
+  connect, reload/hydration, and sidebar flows.
 
 ---
 

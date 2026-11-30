@@ -14,7 +14,7 @@ import { planLegacyAccountMigration } from './legacy-storage-migration.js'
 import { ExtensionStore, IndexedDbStorageArea, migrateMarmotStorage, restoreStoredValue } from './extension-store.js'
 import { watchGroups } from './group-watch.js'
 import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissal } from './existing-group-invites.js'
-import { bindSignerToAccount, buildAccountBoundWasmEngine } from './account-bound-signer.js'
+import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
 import { createInboxRelayListEvent, createKeyPackageEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
@@ -117,7 +117,6 @@ async function durableMarmotStorage() {
   if (!marmotStoragePromise) {
     marmotStoragePromise = (async () => {
       const area = new IndexedDbStorageArea()
-      await migrateMarmotStorage(chrome.storage.local, area)
       marmotStorage = area
       return area
     })().catch(error => {
@@ -126,6 +125,20 @@ async function durableMarmotStorage() {
     })
   }
   return marmotStoragePromise
+}
+
+async function prepareAccountStorage(pubkey, provider, storage) {
+  const signer = bindSignerToAccount(provider, pubkey)
+  const rawKey = await loadOrCreateAccountStorageKey(signer, pubkey)
+  try {
+    await storage.setAccountEncryptionKey(pubkey, rawKey)
+    await storage.encryptAccountEntries(pubkey)
+    await migrateMarmotStorage(chrome.storage.local, storage, pubkey)
+    return rawKey
+  } catch (error) {
+    rawKey.fill(0)
+    throw error
+  }
 }
 
 async function loadMarmotWasmModule() {
@@ -449,6 +462,15 @@ async function restoreRecoveryBackup(pubkey) {
   marmotStorage = null
   marmotStoragePromise = null
   const fresh = await durableMarmotStorage()
+  const provider = {
+    getPublicKey: () => ncc.nostr.getPublicKey(),
+    nip44: {
+      encrypt: (peer, plaintext) => ncc.nostr.nip44.encrypt(peer, plaintext),
+      decrypt: (peer, ciphertext) => ncc.nostr.nip44.decrypt(peer, ciphertext)
+    }
+  }
+  const storageKey = await prepareAccountStorage(pubkey, provider, fresh)
+  storageKey.fill(0)
   await fresh.replaceEntries(prefix, snapshot.entries)
   return { createdAt: manifest.createdAt, entries: snapshot.entries.length }
 }
@@ -852,8 +874,11 @@ const api = {
       }
     }
     const durableStorage = await durableMarmotStorage()
+    const accountStorageKey = await prepareAccountStorage(pubkey, provider, durableStorage)
     const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, durableStorage)
-    const engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey)
+    let engine
+    try { engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey, accountStorageKey) }
+    finally { accountStorageKey.fill(0) }
     const signer = bindSignerToAccount(provider, pubkey)
     const accountPrefix = `account:${pubkey}:`
     const histories = new Map()
@@ -988,6 +1013,8 @@ const api = {
     await removeStoredMedia()
     await migrateLegacyAccountData(pubkey, accountPrefix)
     const storage = await durableMarmotStorage()
+    const accountStorageKey = await prepareAccountStorage(pubkey, signer, storage)
+    accountStorageKey.fill(0)
     // Saved chats do not depend on the media server list, so don't hold them up for it.
     const blossomReady = resolveBlossomServers(pubkey, relays)
     const clientIdKey = `marmot:${accountPrefix}clientId`

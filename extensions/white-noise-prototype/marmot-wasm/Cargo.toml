@@ -32,14 +32,18 @@ futures = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
+universal-time = "0.3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies.web-sys]
 version = "0.3"
 features = [
   "Window", "IdbFactory", "IdbDatabase", "IdbOpenDbRequest", "IdbRequest",
   "IdbTransaction", "IdbObjectStore", "IdbTransactionMode", "IdbCursor",
-  "IdbCursorWithValue", "DomStringList", "DomException", "Event", "console",
+  "IdbCursorWithValue", "DomStringList", "DomException", "Event", "Performance", "console",
 ]
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = true

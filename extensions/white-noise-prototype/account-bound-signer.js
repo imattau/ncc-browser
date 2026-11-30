@@ -37,6 +37,7 @@ export function bindSignerToAccount(provider, expectedPubkey) {
 }
 
 const MLS_SNAPSHOT_FORMAT = 'ncc-white-noise-mls-vault-v1'
+const ACCOUNT_STORAGE_KEY_FORMAT = 'ncc-white-noise-storage-key-v1'
 const MLS_SNAPSHOT_CHUNK_CHARS = 48 * 1024
 const MLS_SNAPSHOT_MAX_CHUNKS = 2048
 
@@ -56,6 +57,39 @@ function bytesToBase64(bytes) {
 function base64ToBytes(value) {
   const binary = atob(value)
   return Uint8Array.from(binary, character => character.charCodeAt(0))
+}
+
+/** Load the account-wrapped key used to encrypt all account-scoped IDB rows. */
+export async function loadOrCreateAccountStorageKey(signer, account) {
+  const storageKey = `ncc:white-noise:storage-key:${account}`
+  const stored = (await chrome.storage.local.get(storageKey))[storageKey]
+  if (stored != null) {
+    let record
+    try { record = JSON.parse(await signer.nip44.decrypt(account, stored)) }
+    catch { throw new Error('The account storage key could not be opened. The saved chat data was not modified.') }
+    if (record?.format !== ACCOUNT_STORAGE_KEY_FORMAT || typeof record.key !== 'string') {
+      throw new Error('The encrypted account storage key is invalid. The saved chat data was not modified.')
+    }
+    const rawKey = base64ToBytes(record.key)
+    if (rawKey.byteLength !== 32) {
+      rawKey.fill(0)
+      throw new Error('The encrypted account storage key has an invalid length.')
+    }
+    return rawKey
+  }
+
+  const rawKey = crypto.getRandomValues(new Uint8Array(32))
+  try {
+    const wrapped = await signer.nip44.encrypt(account, JSON.stringify({
+      format: ACCOUNT_STORAGE_KEY_FORMAT,
+      key: bytesToBase64(rawKey)
+    }))
+    await chrome.storage.local.set({ [storageKey]: wrapped })
+    return rawKey
+  } catch (error) {
+    rawKey.fill(0)
+    throw error
+  }
 }
 
 function snapshotAad(snapshotId, index, chunks) {
@@ -147,13 +181,17 @@ const MLS_MUTATIONS = new Set([
 ])
 
 /** Build an account-bound wasm engine with NIP-44 encrypted MLS persistence. */
-export async function buildAccountBoundWasmEngine(storage, provider, vault, expectedAccount) {
+export async function buildAccountBoundWasmEngine(storage, provider, vault, expectedAccount, accountStorageKey) {
   if (!vault) throw new Error('An account-scoped encrypted MLS vault is required.')
   const account = await provider.getPublicKey()
   if (expectedAccount && account !== expectedAccount) {
     throw new Error('The active browser account changed while initializing the wasm engine.')
   }
   const signer = bindSignerToAccount(provider, account)
+  if (!(accountStorageKey instanceof Uint8Array) || accountStorageKey.byteLength !== 32) {
+    throw new Error('An account-bound storage encryption key is required.')
+  }
+  await storage.set_mirror_encryption_key([...accountStorageKey])
   await storage.hydrate()
   await loadMlsSnapshot(storage, signer, account, vault)
   const proofJson = storage.prepare_account_identity_proof(account, Math.floor(Date.now() / 1000))

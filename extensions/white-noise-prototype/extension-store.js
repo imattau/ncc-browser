@@ -38,6 +38,9 @@ const OBJECT_STORE_NAME = 'key-value'
 
 /** IndexedDB-backed durable store for Marmot state, without storage.local's fixed quota. */
 export class IndexedDbStorageArea {
+  encryptionKeys = new Map()
+  defaultEncryptionAccount = null
+
   constructor({ indexedDBImpl = globalThis.indexedDB, databaseName = DATABASE_NAME } = {}) {
     if (!indexedDBImpl) throw new Error('This browser does not provide IndexedDB.')
     this.databasePromise = openDatabase(indexedDBImpl, databaseName)
@@ -64,15 +67,20 @@ export class IndexedDbStorageArea {
       result = Object.fromEntries(allKeys.map((key, index) => [key, values[index] === undefined ? keys[key] : values[index]]))
     }
     await done
-    return result
+    return this.#decryptEntries(result)
   }
 
   async set(items) {
+    const encrypted = {}
+    for (const [key, value] of Object.entries(items)) {
+      const account = accountForStorageKey(key) || (key.startsWith('marmot:') ? this.defaultEncryptionAccount : null)
+      encrypted[key] = account ? await this.#encrypt(account, key, value) : value
+    }
     const db = await this.databasePromise
     const tx = db.transaction(OBJECT_STORE_NAME, 'readwrite')
     const done = transactionDone(tx)
     const store = tx.objectStore(OBJECT_STORE_NAME)
-    for (const [key, value] of Object.entries(items)) store.put(value, key)
+    for (const [key, value] of Object.entries(encrypted)) store.put(value, key)
     await done
   }
 
@@ -111,7 +119,66 @@ export class IndexedDbStorageArea {
     const store = tx.objectStore(OBJECT_STORE_NAME)
     const [keys, values] = await Promise.all([requestResult(store.getAllKeys(range)), requestResult(store.getAll(range))])
     await done
-    return keys.map((key, index) => [key, values[index]])
+    const decoded = await this.#decryptEntries(Object.fromEntries(keys.map((key, index) => [key, values[index]])))
+    return keys.map(key => [key, decoded[key]])
+  }
+
+  async setAccountEncryptionKey(pubkey, rawKey) {
+    if (!/^[a-f0-9]{64}$/.test(pubkey) || !(rawKey instanceof Uint8Array) || rawKey.byteLength !== 32) {
+      throw new Error('Invalid account key for encrypted Marmot storage.')
+    }
+    const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
+    this.encryptionKeys.set(pubkey, key)
+    this.defaultEncryptionAccount = pubkey
+  }
+
+  async encryptAccountEntries(pubkey) {
+    const prefix = `marmot:account:${pubkey}:`
+    const entries = await this.entries(prefix)
+    if (entries.length) await this.set(Object.fromEntries(entries))
+    // Read every row again through authenticated decryption before allowing
+    // callers to remove the plaintext source copy.
+    const verified = await this.entries(prefix)
+    if (verified.length !== entries.length) throw new Error('Could not verify encrypted account storage migration.')
+  }
+
+  async #decryptEntries(entries) {
+    const decoded = {}
+    for (const [key, value] of Object.entries(entries)) {
+      decoded[key] = value?.__nccEncrypted === STORAGE_ENCRYPTION_FORMAT
+        ? await this.#decrypt(value.account || accountForStorageKey(key), key, value)
+        : value
+    }
+    return decoded
+  }
+
+  async #encrypt(account, storageKey, value) {
+    const key = this.encryptionKeys.get(account)
+    if (!key) throw new Error(`Encrypted Marmot storage key is unavailable for account ${account}.`)
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const plaintext = new TextEncoder().encode(JSON.stringify(value))
+    const ciphertext = await crypto.subtle.encrypt({
+      name: 'AES-GCM', iv, additionalData: storageAad(account, storageKey)
+    }, key, plaintext)
+    return {
+      __nccEncrypted: STORAGE_ENCRYPTION_FORMAT,
+      account,
+      iv: bytesToBase64(iv),
+      ciphertext: bytesToBase64(new Uint8Array(ciphertext))
+    }
+  }
+
+  async #decrypt(account, storageKey, envelope) {
+    const key = this.encryptionKeys.get(account)
+    if (!key) throw new Error(`Encrypted Marmot storage key is unavailable for account ${account}.`)
+    if (typeof envelope.iv !== 'string' || typeof envelope.ciphertext !== 'string') {
+      throw new Error('Encrypted Marmot storage record is malformed.')
+    }
+    const plaintext = await crypto.subtle.decrypt({
+      name: 'AES-GCM', iv: base64ToBytes(envelope.iv), additionalData: storageAad(account, storageKey)
+    }, key, base64ToBytes(envelope.ciphertext))
+    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext)) }
+    catch { throw new Error('Encrypted Marmot storage record could not be decoded.') }
   }
 
   async replaceEntries(prefix, entries) {
@@ -119,6 +186,11 @@ export class IndexedDbStorageArea {
     if (entries.some(entry => !Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || !entry[0].startsWith(prefix))) {
       throw new Error('Recovery snapshot contains a record for another account.')
     }
+    const encrypted = await Promise.all(entries.map(async ([key, value]) => {
+      const account = accountForStorageKey(key)
+      if (!account) throw new Error('Recovery snapshot contains a record outside the account namespace.')
+      return [key, await this.#encrypt(account, key, value)]
+    }))
     const db = await this.databasePromise
     const tx = db.transaction(OBJECT_STORE_NAME, 'readwrite')
     const done = transactionDone(tx)
@@ -126,7 +198,7 @@ export class IndexedDbStorageArea {
     const range = globalThis.IDBKeyRange.bound(prefix, `${prefix}\uffff`)
     const keys = await requestResult(store.getAllKeys(range))
     for (const key of keys) store.delete(key)
-    for (const [key, value] of entries) store.put(value, key)
+    for (const [key, value] of encrypted) store.put(value, key)
     await done
   }
 
@@ -137,9 +209,9 @@ export class IndexedDbStorageArea {
 }
 
 /** Move existing Marmot records out of chrome.storage.local before first IDB use. */
-export async function migrateMarmotStorage(sourceStorage, targetStorage) {
+export async function migrateMarmotStorage(sourceStorage, targetStorage, accountPubkey = null) {
   const source = await sourceStorage.get(null)
-  const legacy = Object.fromEntries(Object.entries(source).filter(([key]) => isDurableMarmotKey(key)))
+  const legacy = Object.fromEntries(Object.entries(source).filter(([key]) => isDurableMarmotKey(key, accountPubkey)))
   const keys = Object.keys(legacy)
   if (!keys.length) return 0
 
@@ -155,12 +227,23 @@ export async function migrateMarmotStorage(sourceStorage, targetStorage) {
   return keys.length
 }
 
-function isDurableMarmotKey(key) {
+function isDurableMarmotKey(key, accountPubkey = null) {
   const stores = '(?:groups|rewind|keypackages|invites|ingest|history):'
-  return new RegExp(`^marmot:${stores}`).test(key) ||
-    /^marmot:clientId$/.test(key) ||
-    new RegExp(`^marmot:account:[^:]+:${stores}`).test(key) ||
-    /^marmot:account:[^:]+:clientId$/.test(key)
+  const legacy = new RegExp(`^marmot:${stores}`).test(key) || /^marmot:clientId$/.test(key)
+  const account = key.match(/^marmot:account:([^:]+):/)
+  if (account && accountPubkey && account[1] !== accountPubkey) return false
+  const accountStore = new RegExp(`^marmot:account:[^:]+:${stores}`).test(key) || /^marmot:account:[^:]+:clientId$/.test(key)
+  return legacy || accountStore
+}
+
+const STORAGE_ENCRYPTION_FORMAT = 'ncc-marmot-storage-v1'
+
+function accountForStorageKey(key) {
+  return key.match(/^marmot:account:([a-f0-9]{64}):/)?.[1] || null
+}
+
+function storageAad(account, key) {
+  return new TextEncoder().encode(`${STORAGE_ENCRYPTION_FORMAT}:${account}:${key}`)
 }
 
 function openDatabase(indexedDBImpl, databaseName) {
