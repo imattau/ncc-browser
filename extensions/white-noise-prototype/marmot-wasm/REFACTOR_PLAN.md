@@ -6,12 +6,11 @@ mobile apps bind via `MarmotKit` (UniFFI), so the extension shares the
 mobile apps' actual protocol implementation rather than a separate
 JavaScript reimplementation of it.
 
-**Status at time of writing:** `marmot-wasm/` exists and proves the
-foundations — a complete `StorageProvider`, a real `cgka-engine` `Engine`
-that can create an MLS group, running inside this project's real Vite
-bundle. `marmot-entry.js` is untouched; `marmot-ts` is still what ships.
-Everything below is what's left, organized as phases with explicit
-go/no-go decision points, not a schedule with dates.
+**Status at time of writing:** the implementation progress below records
+completed foundations and the first basic live UI translation. `marmot-ts`
+still supplies legacy-only features; the wasm path is not yet browser-verified
+or a complete replacement. Everything below is organized as phases with
+explicit go/no-go decision points, not a schedule with dates.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -74,9 +73,20 @@ confirm or roll back pending commits from relay acknowledgements. It is
 available for side-by-side integration work. The wasm session now watches
 kind-445 and account-addressed kind-1059 events, serializes ingestion, host-
 unseals NIP-59 Welcomes, schedules convergence, publishes automatic lifecycle
-work, and emits ordered engine events. The existing UI connection still uses
-`marmot-ts` until its group, history and application-message flows are
-translated.
+work, and emits ordered engine events.
+
+**Basic UI translation progress (2026-11-30):** the panel now connects through
+the account-bound wasm engine. The JS adapter projects engine group records
+into the shape the existing chat list expects, stores authenticated inbound
+application rumors in the companion history store, and routes plain chat,
+contact, poll, vote, and reaction messages through wasm `AppMessage` intents.
+The panel hides controls whose operations are not translated. This is a
+limited single-account/single-member foundation, not a complete chat client:
+remote KeyPackage/invitation and multi-member group flows, group administration,
+media, and real-browser verification remain outstanding. The general
+IndexedDB mirror is still unencrypted, and non-wasm parts of `marmot-ts` remain
+in the bundle. Do not treat the UI cutover as Phase 7 complete until Phase 6
+verification and the required data-shape/application flows are covered.
 
 ---
 

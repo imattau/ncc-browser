@@ -507,8 +507,10 @@ function watchClient(client) {
   groupWatchStop = window.MarmotCompanion.watchGroups(client, () => {
     if (connection?.client === client) void refreshGroups()
   }, error => console.warn('[white-noise] group watcher failed', error))
-  client.invites.on('decrypted', () => void refreshInvites())
-  client.invites.on('read', () => void refreshInvites())
+  if (client.backend !== 'marmot-wasm') {
+    client.invites.on('decrypted', () => void refreshInvites())
+    client.invites.on('read', () => void refreshInvites())
+  }
 }
 
 async function loadGroups() {
@@ -670,8 +672,9 @@ async function connect() {
       return url.toString().replace(/\/$/, '')
     }))]
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
-    const runtime = await window.MarmotCompanion.connect(relays, null, fallbackRelays)
+    const runtime = await window.MarmotCompanion.connectWasm(relays, null)
     connection = { ...runtime, relays, fallbackRelays }
+    document.body.dataset.backend = runtime.backend
     liveConnection = runtime.live
     watchClient(runtime.client)
     useBlossomServers(connection)
@@ -688,7 +691,7 @@ async function connect() {
     signerWatchTimer = setInterval(() => { void checkActiveSigner() }, 5000)
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
     setStatus(`Connected · ${relays.length} relays`, true)
-    message('Account connected. Your chats and group invitations are ready.')
+    message('Account connected. Basic encrypted chat is ready. Invitations and multi-member groups are not available yet.')
     void profileFor(runtime.pubkey)
   } catch (error) {
     setStatus('Connection failed')
@@ -2150,6 +2153,16 @@ $('saveButton').addEventListener('click', async () => {
   await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, desktopNotifications, keyPackageEncoding })
   selectedRelays = normalizedRelays
   if (connection) {
+    if (connection.backend === 'marmot-wasm') {
+      connection.client.relays = selectedRelays
+      connection = { ...connection, relays: selectedRelays, fallbackRelays: withWhiteNoiseFallbacks(selectedRelays) }
+      groupWatchStop?.()
+      watchClient(connection.client)
+      await refreshGroups()
+      await refreshInvites()
+      message('Relay list saved and wasm chat subscriptions refreshed.')
+      return
+    }
     liveConnection?.unsubscribe()
     connection.inviteListener?.unsubscribe()
     const fallbackRelays = withWhiteNoiseFallbacks(selectedRelays)

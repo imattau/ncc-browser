@@ -621,7 +621,7 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer) {
   }
   const emitEngineEvents = async () => {
     const events = JSON.parse(await engine.drain_events_json())
-    if (events.length) observer.next?.({ type: 'engine-events', events })
+    if (events.length) await observer.next?.({ type: 'engine-events', events })
   }
   const drainPublishWork = async () => {
     try {
@@ -670,7 +670,7 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer) {
     }
     await drainPublishWork()
     await armPendingConvergence()
-    observer.next?.({ type: 'transport-event', eventId: event.id, kind: event.kind, outcome })
+    await observer.next?.({ type: 'transport-event', eventId: event.id, kind: event.kind, outcome })
   }
   const subscription = network.subscription(targets, [
     { kinds: [445] },
@@ -694,6 +694,66 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer) {
   }
 }
 
+function wasmIdHex(value) {
+  return [...value].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function createWasmGroupHandle(record, history) {
+  const id = Uint8Array.from(record.id)
+  const idStr = wasmIdHex(id)
+  const listeners = new Map()
+  return {
+    id,
+    idStr,
+    snapshot: {
+      id,
+      epoch: BigInt(record.epoch),
+      members: (record.members || []).map(member => wasmIdHex(member.id)),
+      groupData: { name: record.name || '', description: record.description || '', adminPubkeys: [], messageRetention: 0n }
+    },
+    history,
+    on(name, listener) {
+      const entries = listeners.get(name) || new Set()
+      entries.add(listener)
+      listeners.set(name, entries)
+      return () => entries.delete(listener)
+    },
+    emit(name, value) { for (const listener of listeners.get(name) || []) listener(value) }
+  }
+}
+
+function createWasmRumor(pubkey, kind, content, tags = []) {
+  const rumor = { pubkey, created_at: Math.floor(Date.now() / 1000), kind, tags, content }
+  return { ...rumor, id: getEventHash(rumor) }
+}
+
+async function sendWasmRumor(client, relays, groupId, rumor) {
+  if (rumor.pubkey !== client.pubkey || rumor.id !== getEventHash(rumor)) throw new Error('The application message is not authored by the active account.')
+  const payload = new TextEncoder().encode(JSON.stringify({
+    id: rumor.id,
+    pubkey: rumor.pubkey,
+    created_at: rumor.created_at,
+    kind: rumor.kind,
+    tags: rumor.tags,
+    content: rumor.content
+  }))
+  const intent = {
+    AppMessage: {
+      group_id: [...groupId],
+      payload: [...payload],
+      expected_epoch: null,
+      only_to_members: null
+    }
+  }
+  const delivery = await client.wasm.sendIntent(relays, intent)
+  if (delivery.variant === 'ApplicationMessage' && !delivery.accepted) {
+    throw new Error('No relay acknowledged this message. It was not added to local chat history.')
+  }
+  const group = await client.groups.get(groupId)
+  await group.history.saveRumor(rumor)
+  return rumor
+}
+
 const api = {
   quickReactions: QUICK_REACTIONS,
   reactionLabel,
@@ -701,11 +761,13 @@ const api = {
   formatPubkey,
   createRecoveryBackup,
   restoreRecoveryBackup,
-  async connectWasm(expectedPubkey) {
+  async connectWasm(relaysOrExpectedPubkey, maybeExpectedPubkey) {
+    const relays = Array.isArray(relaysOrExpectedPubkey) ? relaysOrExpectedPubkey : DEFAULT_RELAYS
+    const expectedPubkey = Array.isArray(relaysOrExpectedPubkey) ? maybeExpectedPubkey : relaysOrExpectedPubkey
     const pubkey = await ncc.nostr.getPublicKey()
     if (expectedPubkey && pubkey !== expectedPubkey) throw new Error('The active NCC account has changed. Select the previous account to reopen its chats.')
     activeSignerPubkey = pubkey
-    relayConfig = DEFAULT_RELAYS
+    relayConfig = relays
     const module = await loadMarmotWasmModule()
     const storage = new module.MarmotStorageHandle(pubkey)
     const provider = {
@@ -719,22 +781,100 @@ const api = {
     const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, await durableMarmotStorage())
     const engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey)
     const signer = bindSignerToAccount(provider, pubkey)
+    const accountPrefix = `account:${pubkey}:`
+    const histories = new Map()
+    const groupHandles = new Map()
+    const historyFor = groupId => {
+      const id = Uint8Array.from(groupId)
+      const key = wasmIdHex(id)
+      if (!histories.has(key)) histories.set(key, historyFactory(accountPrefix)(id))
+      return histories.get(key)
+    }
+    const loadWasmGroups = async () => {
+      const records = JSON.parse(await engine.list_groups_json())
+      return records.map(record => {
+        const idStr = wasmIdHex(record.id)
+        let group = groupHandles.get(idStr)
+        if (!group) {
+          group = createWasmGroupHandle(record, historyFor(record.id))
+          groupHandles.set(idStr, group)
+        } else {
+          group.snapshot.epoch = BigInt(record.epoch)
+          group.snapshot.members = (record.members || []).map(member => wasmIdHex(member.id))
+          group.snapshot.groupData.name = record.name || ''
+          group.snapshot.groupData.description = record.description || ''
+        }
+        return group
+      })
+    }
+    const client = {
+      backend: 'marmot-wasm',
+      pubkey,
+      relays,
+      signer,
+      wasm: {
+        engine,
+        sendIntent: async (targetRelays, intent) => {
+          const json = typeof intent === 'string' ? intent : JSON.stringify(intent)
+          const result = await engine.send_json(json)
+          return publishWasmSendResult(engine, targetRelays, result, signer)
+        },
+        createGroup: async (targetRelays, request) => {
+          const json = await engine.create_group_json(JSON.stringify(request))
+          const created = JSON.parse(json)
+          const delivery = await publishWasmSendResult(engine, targetRelays, JSON.stringify(created.send_result), signer)
+          return { groupId: created.group_id, delivery }
+        }
+      },
+      groups: {
+        loadAll: loadWasmGroups,
+        async get(groupId) {
+          const key = typeof groupId === 'string' ? groupId.toLowerCase() : wasmIdHex(groupId)
+          const group = (await loadWasmGroups()).find(candidate => candidate.idStr === key)
+          if (!group) throw new Error('The requested wasm group is unavailable.')
+          return group
+        }
+      },
+      invites: {
+        on() { return () => {} },
+        async getUnread() { return [] },
+        async listen() { return { unsubscribe() {} } }
+      },
+      watch(observer) {
+        return watchWasmEngine(engine, signer, pubkey, client.relays, {
+          next: async update => {
+            if (update.type === 'engine-events') {
+              for (const item of update.events) {
+                const event = item?.MessageReceived
+                if (!event) continue
+                const rumor = deserializeApplicationData(Uint8Array.from(event.payload))
+                await historyFor(event.group_id).saveRumor(rumor)
+              }
+            }
+            observer.next?.(update)
+          },
+          error: error => observer.error?.(error)
+        })
+      }
+    }
     return {
+      client,
       engine,
       pubkey,
+      relays,
       backend: 'marmot-wasm',
-      publishResult: (relays, result) => publishWasmSendResult(engine, relays, result, signer),
+      live: { unsubscribe() {} },
+      publishResult: (targetRelays, result) => publishWasmSendResult(engine, targetRelays, result, signer),
+      watch: observer => client.watch(observer),
+      listGroups: loadWasmGroups,
+      async history(group) { return group.history.queryRumors({ limit: 200 }) },
       async sendIntent(relays, intent) {
         const json = typeof intent === 'string' ? intent : JSON.stringify(intent)
         const result = await engine.send_json(json)
         return publishWasmSendResult(engine, relays, result, signer)
       },
-      watch: (relays, observer) => watchWasmEngine(engine, signer, pubkey, relays, observer),
-      async createGroup(relays, request) {
-        const json = await engine.create_group_json(JSON.stringify(request))
-        const created = JSON.parse(json)
-        const delivery = await publishWasmSendResult(engine, relays, JSON.stringify(created.send_result), signer)
-        return { groupId: created.group_id, delivery }
+      async createGroup(targetRelays, request) {
+        return client.wasm.createGroup(targetRelays, request)
       }
     }
   },
@@ -803,6 +943,7 @@ const api = {
     return { keyPackage, publication: lastKeyPackagePublication, inboxPublication }
   },
   async getInvites(client) {
+    if (client.backend === 'marmot-wasm') return []
     const suppressionStore = await inviteSuppressionStore(client)
     const invites = await discardInvitesForExistingGroups(client, await client.invites.getUnread(), suppressionStore)
     return Promise.all(invites.map(async rumor => ({
@@ -820,6 +961,10 @@ const api = {
     await persistInviteDismissal(client, await inviteSuppressionStore(client), rumor)
   },
   async createGroup(client, relays, name, description = '', messageRetention = 0, { seedNote = false } = {}) {
+    if (client.backend === 'marmot-wasm') {
+      const created = await client.wasm.createGroup(relays, { name, description: description.trim() })
+      return client.groups.get(created.groupId)
+    }
     await client.keyPackages.ensurePublished({ relays })
     const servers = await resolveBlossomServers(await client.signer.getPublicKey(), relays)
     const group = await client.groups.create(name, { description: description.trim(), relays, adminPubkeys: [await client.signer.getPublicKey()], encryptedMedia: encryptedMediaBlossomDefaultV2(servers) })
@@ -947,7 +1092,10 @@ const api = {
   },
   leaveGroup(client, groupId) { return client.groups.leave(groupId) },
   async listGroups(client) { return client.groups.loadAll() },
-  watchGroups(client, onChange, onError) { return watchGroups(client.groups, onChange, onError) },
+  watchGroups(client, onChange, onError) {
+    if (client.backend === 'marmot-wasm') return client.watch({ next: () => onChange(), error: onError })
+    return watchGroups(client.groups, onChange, onError)
+  },
   async history(group) { return group.history.queryRumors({ limit: 200 }) },
   decodeContactNpub(value) {
     try {
@@ -965,6 +1113,9 @@ const api = {
     }
     if (!/^[0-9a-f]{64}$/i.test(pubkey)) throw new Error('Enter a valid npub or 64-character public key.')
     pubkey = pubkey.toLowerCase()
+    if (client.backend === 'marmot-wasm') {
+      return sendWasmRumor(client, client.relays, groupId, createWasmRumor(client.pubkey, 9, `nostr:${nip19.npubEncode(pubkey)}`, [['p', pubkey]]))
+    }
     const rumor = createRumor({
       pubkey: await client.signer.getPublicKey(),
       kind: 9,
@@ -986,6 +1137,11 @@ const api = {
     if (new Set(normalizedOptions.map(option => option.toLocaleLowerCase())).size !== normalizedOptions.length) {
       throw new Error('Poll options must be different.')
     }
+    if (client.backend === 'marmot-wasm') {
+      const wasmRumor = createWasmRumor(client.pubkey, 1068, normalizedQuestion, [...normalizedOptions.map((option, index) => ['option', String(index), option]), ['polltype', pollType === 'multiplechoice' ? 'multiplechoice' : 'singlechoice']])
+      await sendWasmRumor(client, client.relays, groupId, wasmRumor)
+      return wasmRumor
+    }
     const rumor = createRumor({
       pubkey: await client.signer.getPublicKey(),
       kind: 1068,
@@ -1000,6 +1156,11 @@ const api = {
   async votePoll(client, groupId, pollId, optionIds) {
     const ids = [...new Set(optionIds.map(String))]
     if (!ids.length) throw new Error('Select at least one poll option.')
+    if (client.backend === 'marmot-wasm') {
+      const wasmRumor = createWasmRumor(client.pubkey, 1018, '', [['e', pollId], ...ids.map(id => ['response', id])])
+      await sendWasmRumor(client, client.relays, groupId, wasmRumor)
+      return wasmRumor
+    }
     const rumor = createRumor({
       pubkey: await client.signer.getPublicKey(),
       kind: 1018,
@@ -1017,6 +1178,15 @@ const api = {
     const existing = await group.history.queryRumors({ limit: 200 })
     if (!existing.some(rumor => rumor.id === target.id)) throw new Error('This message is no longer in the loaded chat history.')
     const pubkey = await client.signer.getPublicKey()
+    if (client.backend === 'marmot-wasm') {
+      const activeReactionIds = ownReactionEventIds(existing, target.id, emoji, pubkey)
+      const reaction = activeReactionIds.length
+        ? createReactionDeletionRumor({ pubkey, reactionIds: activeReactionIds })
+        : createReactionRumor({ pubkey, target, emoji })
+      const rumor = createWasmRumor(pubkey, reaction.kind, reaction.content, reaction.tags)
+      await sendWasmRumor(client, client.relays, groupId, rumor)
+      return { action: activeReactionIds.length ? 'removed' : 'added', rumor }
+    }
     const activeReactionIds = ownReactionEventIds(existing, target.id, emoji, pubkey)
     const reaction = activeReactionIds.length
       ? createReactionDeletionRumor({ pubkey, reactionIds: activeReactionIds })
@@ -1030,6 +1200,13 @@ const api = {
   // to history before it reaches any relay.
   async send(client, groupId, text, replyTo = null, onPrepared = () => {}) {
     const pubkey = await client.signer.getPublicKey()
+    if (client.backend === 'marmot-wasm') {
+      const tags = replyTo?.id && replyTo?.pubkey ? [['q', replyTo.id, '', replyTo.pubkey]] : []
+      const rumor = createWasmRumor(pubkey, 9, text, tags)
+      onPrepared(rumor.id)
+      await sendWasmRumor(client, client.relays, groupId, rumor)
+      return rumor
+    }
     let rumor
     if (replyTo?.id && replyTo?.pubkey) {
       // NIP-C7's q tag is the reply reference. The parent rumor is MLS-only,

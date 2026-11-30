@@ -169,7 +169,7 @@ pub struct WasmStubStorage {
     /// isolated smoke/native harness; connected browser storage sets this to
     /// the validated account public key before hydration.
     idb_namespace: String,
-    groups: RwLock<HashMap<GroupId, Group>>,
+    groups: Arc<RwLock<HashMap<GroupId, Group>>>,
     /// Outside every group snapshot by design (see `CommittedRosterStorage`'s
     /// trait doc: rewinding a group leaves its roster as it is), so this is
     /// deliberately not part of `GroupSnapshot`.
@@ -189,8 +189,8 @@ pub struct WasmStubStorage {
     /// happens only the first time an id is seen, so this already reflects
     /// true arrival order for as long as the process runs. It does NOT by
     /// itself survive a reload — see `message_sequences`.
-    message_order: RwLock<Vec<MessageId>>,
-    messages: RwLock<HashMap<MessageId, MessageRecord>>,
+    message_order: Arc<RwLock<Vec<MessageId>>>,
+    messages: Arc<RwLock<HashMap<MessageId, MessageRecord>>>,
     /// Durable arrival order, independent of `MessageId`'s bytes: each id's
     /// `next_mirror_sequence` value at the time it was *first* mirrored.
     /// `get_all`'s `IDBCursor` only ever returns rows in ascending *key*
@@ -2358,8 +2358,11 @@ impl MarmotStorageHandle {
     /// `MarmotStorageHandle` and a `MarmotEngineHandle` at once.
     pub fn into_engine(self) -> Result<MarmotEngineHandle, wasm_bindgen::JsValue> {
         let mls = self.0.mls.clone();
+        let groups = self.0.groups.clone();
+        let messages = self.0.messages.clone();
+        let message_order = self.0.message_order.clone();
         engine_session::build_account_engine(self.0)
-            .map(|engine| MarmotEngineHandle(engine, mls))
+            .map(|engine| MarmotEngineHandle(engine, mls, groups, messages, message_order))
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
     }
 
@@ -2369,8 +2372,11 @@ impl MarmotStorageHandle {
         self,
     ) -> Result<MarmotEngineHandle, wasm_bindgen::JsValue> {
         let mls = self.0.mls.clone();
+        let groups = self.0.groups.clone();
+        let messages = self.0.messages.clone();
+        let message_order = self.0.message_order.clone();
         engine_session::build_ephemeral_engine(self.0)
-            .map(|engine| MarmotEngineHandle(engine, mls))
+            .map(|engine| MarmotEngineHandle(engine, mls, groups, messages, message_order))
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
     }
 }
@@ -2384,6 +2390,9 @@ impl MarmotStorageHandle {
 pub struct MarmotEngineHandle(
     cgka_engine::engine::Engine<WasmStubStorage>,
     Arc<MemoryStorage>,
+    Arc<RwLock<HashMap<GroupId, Group>>>,
+    Arc<RwLock<HashMap<MessageId, MessageRecord>>>,
+    Arc<RwLock<Vec<MessageId>>>,
 );
 
 #[cfg(target_arch = "wasm32")]
@@ -2403,6 +2412,35 @@ impl MarmotEngineHandle {
             .into_iter()
             .map(|id| id.to_string())
             .collect()
+    }
+
+    /// Return stored group records in stable id order for the browser's
+    /// projection layer. Byte ids and protocol fields keep their serde shape.
+    pub fn list_groups_json(&self) -> Result<String, wasm_bindgen::JsValue> {
+        let mut groups: Vec<Group> = self.2.read().unwrap().values().cloned().collect();
+        groups.sort_by_key(|group| group.id.to_string());
+        serde_json::to_string(&groups).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))
+        })
+    }
+
+    /// Return stored message records in the trait-required arrival order.
+    pub fn list_messages_json(
+        &self,
+        group_id_hex: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let order = self.4.read().unwrap();
+        let messages = self.3.read().unwrap();
+        let records: Vec<MessageRecord> = order
+            .iter()
+            .filter_map(|id| messages.get(id))
+            .filter(|record| record.group_id == group_id)
+            .cloned()
+            .collect();
+        serde_json::to_string(&records).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode group messages: {error}"))
+        })
     }
 
     /// Validate a signed Nostr transport event and return the canonical
