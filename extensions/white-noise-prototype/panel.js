@@ -2326,11 +2326,16 @@ async function setMarmotAppMemberAdmin(group, member, isAdmin) {
     : `Remove ${name}'s admin access from “${group.name}”?`
   if (!confirm(question)) return
   try {
-    await ncc.marmot.setGroupMemberAdmin(marmotAccountRef, group.idStr, member.member_id_hex, isAdmin)
+    const result = await ncc.marmot.setGroupMemberAdmin(marmotAccountRef, group.idStr, member.member_id_hex, isAdmin)
     await refreshGroups()
     const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
     await showMarmotAppGroupDetails(current)
-    message(isAdmin ? 'Admin access granted.' : 'Admin access removed.')
+    message(result?.accept_disposition === 'completion_unknown'
+      ? 'MarmotApp could not confirm the admin update. Check the group before retrying.'
+      : result?.accept_disposition === 'accepted_pending'
+        ? 'Admin update queued in MarmotApp; relay delivery is pending.'
+        : isAdmin ? 'Admin access update submitted.' : 'Admin access removal submitted.',
+    result?.accept_disposition === 'completion_unknown')
   } catch (error) { message(error?.message || String(error), true) }
 }
 
@@ -2338,11 +2343,15 @@ async function removeMarmotAppGroupMember(group, member) {
   const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
   if (!confirm(`Remove ${name} from “${group.name}”?`)) return
   try {
-    await ncc.marmot.removeGroupMember(marmotAccountRef, group.idStr, member.member_id_hex)
+    const result = await ncc.marmot.removeGroupMember(marmotAccountRef, group.idStr, member.member_id_hex)
     await refreshGroups()
     const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
     await showMarmotAppGroupDetails(current)
-    message('Member removed from the group.')
+    message(result?.accept_disposition === 'completion_unknown'
+      ? 'MarmotApp could not confirm member removal. Check the group before retrying.'
+      : result?.accept_disposition === 'accepted_pending'
+        ? 'Member removal queued in MarmotApp; relay delivery is pending.'
+        : 'Member removal submitted.', result?.accept_disposition === 'completion_unknown')
   } catch (error) { message(error?.message || String(error), true) }
 }
 
@@ -2696,31 +2705,41 @@ $('groupSettingsForm').addEventListener('submit', async event => {
   submit.disabled = true
   try {
     if (isMarmotAppGroup(group)) {
+      const summaries = []
       const photo = $('editGroupPhoto').files?.[0]
       if (photo) {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
         const bytes = new Uint8Array(await photo.arrayBuffer())
         try {
-          await ncc.marmot.updateGroupImage(marmotAccountRef, group.idStr, bytesToBase64(bytes), photo.type)
+          summaries.push(await ncc.marmot.updateGroupImage(marmotAccountRef, group.idStr, bytesToBase64(bytes), photo.type))
         } finally { bytes.fill(0) }
         invalidateMarmotGroupPhoto(group.idStr)
       }
-      await ncc.marmot.updateGroupProfile(
+      summaries.push(await ncc.marmot.updateGroupProfile(
         marmotAccountRef,
         group.idStr,
         $('editGroupName').value.trim(),
         $('editGroupDescription').value.trim()
-      )
+      ))
       const retention = Number($('editGroupRetention').value)
       if (!Number.isSafeInteger(retention) || retention < 0) throw new Error('Choose a valid disappearing-message duration.')
-      await ncc.marmot.updateMessageRetention(marmotAccountRef, group.idStr, retention)
+      summaries.push(await ncc.marmot.updateMessageRetention(marmotAccountRef, group.idStr, retention))
+      const disposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
+        ? 'completion_unknown'
+        : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
+          ? 'accepted_pending'
+          : 'complete'
       closeModal('groupSettingsDialog')
       await refreshGroups()
       const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
       if (activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase()) activeGroup = refreshed
       $('conversationTitle').textContent = refreshed.name
       showGroupDetails(refreshed)
-      message('Group details updated for members.')
+      message(disposition === 'completion_unknown'
+        ? 'MarmotApp could not confirm the group update. Check the group before retrying.'
+        : disposition === 'accepted_pending'
+          ? 'Group update queued in MarmotApp; relay delivery is pending.'
+          : 'Group update submitted through MarmotApp.', disposition === 'completion_unknown')
       return
     }
     const photo = $('editGroupPhoto').files?.[0]

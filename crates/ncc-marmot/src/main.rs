@@ -668,10 +668,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let name = string_param(&params, "name")?;
             let description = string_param(&params, "description")?;
-            host.update_group_profile(&account_ref, &group_id_hex, name, description)
-                .await
-                .map_err(display)?;
-            Ok(json!({ "ok": true }))
+            serde_json::to_value(
+                host.update_group_profile(&account_ref, &group_id_hex, name, description)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
         }
         "update_message_retention" => {
             let account_ref = string_param(&params, "account_ref")?;
@@ -697,10 +699,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let member_id_hex = string_param(&params, "member_id_hex")?;
-            host.remove_group_member(&account_ref, &group_id_hex, member_id_hex)
-                .await
-                .map_err(display)?;
-            Ok(json!({ "ok": true }))
+            serde_json::to_value(
+                host.remove_group_member(&account_ref, &group_id_hex, member_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
         }
         "set_group_member_admin" => {
             let account_ref = string_param(&params, "account_ref")?;

@@ -538,12 +538,11 @@ impl MarmotHost {
         group_id_hex: &str,
         name: String,
         description: String,
-    ) -> Result<(), AppError> {
+    ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
         self.runtime
             .update_group_profile(account_ref, &group_id, Some(name), Some(description))
-            .await?;
-        Ok(())
+            .await
     }
 
     pub async fn update_message_retention(
@@ -563,12 +562,11 @@ impl MarmotHost {
         account_ref: &str,
         group_id_hex: &str,
         member_id_hex: String,
-    ) -> Result<(), AppError> {
+    ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
         self.runtime
             .remove_members(account_ref, &group_id, &[member_id_hex])
-            .await?;
-        Ok(())
+            .await
     }
 
     pub async fn set_group_member_admin(
