@@ -910,6 +910,15 @@ instead of a modal. Back and Escape return to the conversation and restore
 focus to the composer action button; submissions still route to MarmotApp's
 Rust poll API for active accounts and the compatibility adapter otherwise.
 
+Shared reaction and poll actions now go through the connection's UI operation
+facade instead of branching on backend inside the panel event handlers. The
+facade binds Rust calls to the active MarmotApp account, normalizes Rust poll
+inputs, and preserves the compatibility client's existing arguments. Six
+focused tests cover Rust and compatibility reaction add/remove and poll create
+and vote dispatch. The rebuilt workspace extension passed a live reaction
+add/remove round trip in the paired NCC Browser profile; the renderer reported
+no errors. Poll creation and voting still need a populated live poll flow.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

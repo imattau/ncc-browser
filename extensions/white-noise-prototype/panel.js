@@ -1,7 +1,7 @@
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
-import { createMarmotAppSession } from './marmot-app-session.js'
+import { createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -1084,7 +1084,15 @@ async function connect() {
     if (!runtime) {
       runtime = await window.MarmotCompanion.connectWasm(relays, null, stage => setStatus(stage))
     }
-    connection = { ...runtime, relays, fallbackRelays }
+    connection = {
+      ...runtime,
+      relays,
+      fallbackRelays,
+      operations: createMarmotUiOperations(runtime, {
+        marmot: ncc.marmot,
+        compatibility: window.MarmotCompanion
+      })
+    }
     document.body.dataset.backend = runtime.backend
     updateComposerAvailability()
     liveConnection = runtime.live
@@ -2368,20 +2376,8 @@ function renderReactions(row, target, history, group) {
 async function sendReaction(target, emoji, group, control) {
   control.disabled = true
   try {
-    let action
-    if (isMarmotAppGroup(group)) {
-      const active = reactionSummaryFor(target, [], group).some(reaction => reaction.emoji === emoji && reaction.reacted)
-      if (active) {
-        await ncc.marmot.unreactFromMessage(marmotAccountRef, group.idStr, target.id, emoji)
-        action = 'removed'
-      } else {
-        await ncc.marmot.reactToMessage(marmotAccountRef, group.idStr, target.id, emoji)
-        action = 'added'
-      }
-    } else {
-      const result = await window.MarmotCompanion.react(connection.client, group.id, target, emoji)
-      action = result.action
-    }
+    const removing = reactionSummaryFor(target, [], group).some(reaction => reaction.emoji === emoji && reaction.reacted)
+    const action = await connection.operations.toggleReaction(group, target, emoji, removing)
     await showMessages()
     control.disabled = false
     message(action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
@@ -2505,11 +2501,7 @@ function renderPoll(row, poll, history, group) {
       }
       choice.disabled = true
       try {
-        if (isMarmotAppGroup(group)) {
-          await ncc.marmot.castPollVote(marmotAccountRef, group.idStr, poll.id, next)
-        } else {
-          await window.MarmotCompanion.votePoll(connection.client, group.id, poll.id, next)
-        }
+        await connection.operations.castPollVote(group, poll.id, next)
         await showMessages()
         message('Vote sent.')
       } catch (error) { message(error?.message || String(error), true) }
@@ -4175,11 +4167,7 @@ $('pollForm').addEventListener('submit', async event => {
   const options = [...$('pollOptions').querySelectorAll('input')].map(input => input.value)
   button.disabled = true
   try {
-    if (isMarmotAppGroup(activeGroup)) {
-      await ncc.marmot.createPoll(marmotAccountRef, activeGroup.idStr, $('pollQuestion').value.trim(), options.map(option => option.trim()), $('pollType').value)
-    } else {
-      await window.MarmotCompanion.createPoll(connection.client, activeGroup.id, $('pollQuestion').value, options, $('pollType').value)
-    }
+    await connection.operations.createPoll(activeGroup, $('pollQuestion').value, options, $('pollType').value)
     closeConversationSubview()
     await showMessages()
     message('Poll posted.')
