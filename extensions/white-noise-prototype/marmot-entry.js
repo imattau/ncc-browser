@@ -17,7 +17,7 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, createInboxRelayListEvent, createKeyPackageEvent, deserializeApplicationData, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encryptedMediaBlossomDefaultV2, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createInboxRelayListEvent, createKeyPackageEvent, deserializeApplicationData, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encodeGroupProfileV1, encodeMessageRetentionV1, encodeNostrRoutingV1, encryptedMediaBlossomDefaultV2, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 
@@ -803,7 +803,8 @@ function createWasmGroupHandle(record, history) {
       groupData: {
         name: record.name || '', description: record.description || '',
         adminPubkeys: record.admin_pubkeys || [], relays: record.relays || [],
-        messageRetention: BigInt(record.message_retention || 0)
+        messageRetention: BigInt(record.message_retention || 0),
+        requiredComponents: record.required_components || []
       }
     },
     history,
@@ -847,6 +848,16 @@ async function sendWasmRumor(client, relays, groupId, rumor) {
   const group = await client.groups.get(groupId)
   await group.history.saveRumor(rumor)
   return rumor
+}
+
+async function updateWasmGroupComponents(client, groupId, updates, relays = client.relays) {
+  const result = await client.wasm.sendIntent(relays, {
+    UpdateAppComponents: { group_id: [...groupId], updates }
+  })
+  if (result.variant === 'Queued') {
+    throw new Error('The group update was queued while this group converges. Reopen the group details after it completes.')
+  }
+  return client.groups.get(groupId)
 }
 
 const api = {
@@ -908,6 +919,9 @@ const api = {
           group.snapshot.groupData.adminPubkeys = record.admin_pubkeys || []
           group.snapshot.groupData.relays = record.relays || []
           group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
+          group.snapshot.groupData.requiredComponents = record.required_components || []
+          group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
+          group.snapshot.groupData.requiredComponents = record.required_components || []
           group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active'
         }
         return group
@@ -1150,7 +1164,13 @@ const api = {
   async createGroup(client, relays, name, description = '', messageRetention = 0, { seedNote = false } = {}) {
     if (client.backend === 'marmot-wasm') {
       const created = await client.wasm.createGroup(relays, { name, description: description.trim() })
-      return client.groups.get(created.groupId)
+      let group = await client.groups.get(created.groupId)
+      if (Number.isSafeInteger(messageRetention) && messageRetention > 0) {
+        group = await updateWasmGroupComponents(client, group.snapshot.id, [
+          { component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeMessageRetentionV1(messageRetention)] }
+        ], relays)
+      }
+      return group
     }
     await client.keyPackages.ensurePublished({ relays })
     const servers = await resolveBlossomServers(await client.signer.getPublicKey(), relays)
@@ -1169,6 +1189,18 @@ const api = {
   },
   async updateGroupRelays(client, groupId, relays) {
     const group = await client.groups.get(groupId)
+    if (client.backend === 'marmot-wasm') {
+      const ownPubkey = await client.signer.getPublicKey()
+      if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) throw new Error('Only a group admin can update its relay list.')
+      const normalized = [...new Set(relays.map(relayUrl))]
+      if (!normalized.length || normalized.length > 16) throw new Error('Choose between 1 and 16 group relays.')
+      if (sameRelayList(group.snapshot.groupData.relays, normalized)) return group
+      const updated = await updateWasmGroupComponents(client, group.snapshot.id, [
+        { component_id: NOSTR_ROUTING_COMPONENT_ID, data: [...encodeNostrRoutingV1({ nostrGroupId: group.snapshot.id, relays: normalized })] }
+      ], [...new Set([...(group.snapshot.groupData.relays || []), ...normalized])])
+      if (!sameRelayList(updated.snapshot.groupData.relays, normalized)) throw new Error('The group relay update was not applied.')
+      return updated
+    }
     await group.propose(Proposals.proposeUpdateMetadata({ relays }))
     return client.groups.commit(groupId)
   },
@@ -1194,14 +1226,22 @@ const api = {
       const changes = {}
       if (name !== undefined && name !== groupData.name) changes.name = name
       if (description !== undefined && description !== groupData.description) changes.description = description
-      if (!Object.keys(changes).length) return group
-      const result = await client.wasm.sendIntent(client.relays, {
-        UpdateGroupData: { group_id: [...group.snapshot.id], ...changes }
-      })
-      if (result.variant === 'Queued') throw new Error('Group settings were queued while this group converges. Reopen the group details after the update completes.')
-      const updated = await client.groups.get(groupId)
+      const retentionChanged = Number.isInteger(metadata.messageRetention) && metadata.messageRetention >= 0 && BigInt(metadata.messageRetention) !== BigInt(groupData.messageRetention ?? 0)
+      if (!Object.keys(changes).length && !retentionChanged) return group
+      const updates = []
+      if (changes.name !== undefined || changes.description !== undefined) {
+        updates.push({ component_id: GROUP_PROFILE_COMPONENT_ID, data: [...encodeGroupProfileV1({
+          name: changes.name ?? groupData.name,
+          description: changes.description ?? groupData.description
+        })] })
+      }
+      if (retentionChanged) {
+        updates.push({ component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeMessageRetentionV1(metadata.messageRetention)] })
+      }
+      const updated = await updateWasmGroupComponents(client, group.snapshot.id, updates)
       if ((name !== undefined && updated.snapshot.groupData.name !== name) ||
-          (description !== undefined && updated.snapshot.groupData.description !== description)) {
+          (description !== undefined && updated.snapshot.groupData.description !== description) ||
+          (Number.isInteger(metadata.messageRetention) && metadata.messageRetention >= 0 && updated.snapshot.groupData.messageRetention !== BigInt(metadata.messageRetention))) {
         throw new Error('The group details update was not applied.')
       }
       return updated
@@ -1287,17 +1327,12 @@ const api = {
     if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) throw new Error('Only a group admin can enable encrypted media.')
     if (client.backend === 'marmot-wasm') {
       const policy = encryptedMediaBlossomDefaultV2(normalizeBlossomServers(servers))
-      const result = await client.wasm.sendIntent(client.relays, {
-        UpdateAppComponents: {
-          group_id: [...group.snapshot.id],
-          updates: [
-            { component_id: APP_COMPONENTS_COMPONENT_ID, data: [...encodeComponentsList([GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID])] },
-            { component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, data: [...encodeEncryptedMediaPolicyV2(policy)] }
-          ]
-        }
-      })
-      if (result.variant === 'Queued') throw new Error('Encrypted media setup was queued while this group converges. Reopen the group details after the update completes.')
-      return client.groups.get(groupId)
+      const requiredComponents = new Set(group.snapshot.groupData.requiredComponents || [])
+      requiredComponents.add(GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID)
+      return updateWasmGroupComponents(client, group.snapshot.id, [
+        { component_id: APP_COMPONENTS_COMPONENT_ID, data: [...encodeComponentsList(requiredComponents)] },
+        { component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, data: [...encodeEncryptedMediaPolicyV2(policy)] }
+      ])
     }
     await group.propose(Proposals.proposeSetEncryptedMediaPolicy(encryptedMediaBlossomDefaultV2(normalizeBlossomServers(servers)), true))
     await client.groups.commit(groupId)
@@ -1318,10 +1353,7 @@ const api = {
       const result = await client.wasm.sendIntent(client.relays, {
         UpdateAppComponents: {
           group_id: [...group.snapshot.id],
-          updates: [
-            { component_id: APP_COMPONENTS_COMPONENT_ID, data: [...encodeComponentsList([GROUP_ADMIN_POLICY_COMPONENT_ID])] },
-            { component_id: GROUP_ADMIN_POLICY_COMPONENT_ID, data: [...encodeAdminPolicyV1(nextAdmins)] }
-          ]
+          updates: [{ component_id: GROUP_ADMIN_POLICY_COMPONENT_ID, data: [...encodeAdminPolicyV1(nextAdmins)] }]
         }
       })
       if (result.variant === 'Queued') throw new Error('Admin transfer was queued while this group converges. Reopen the group details after the update completes.')

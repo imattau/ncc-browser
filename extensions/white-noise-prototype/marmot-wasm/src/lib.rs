@@ -32,7 +32,7 @@
 
 use cgka_traits::capabilities::{Capability, CapabilityRequirement, Feature, RequirementLevel};
 use cgka_traits::app_components::{
-    GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+    APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID,
     NOSTR_ROUTING_COMPONENT_ID, decode_nostr_routing_v1, decode_quic_varint,
 };
 use cgka_engine::account_identity_proof::AccountIdentityProofRequest;
@@ -2498,6 +2498,7 @@ struct WasmGroupProjection {
     admin_pubkeys: Vec<String>,
     relays: Vec<String>,
     message_retention: u64,
+    required_components: Vec<u16>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2531,13 +2532,26 @@ impl MarmotEngineHandle {
             let components = self.0.app_components(
                 &group.id,
                 &[
+                    APP_COMPONENTS_COMPONENT_ID,
                     GROUP_ADMIN_POLICY_COMPONENT_ID,
                     NOSTR_ROUTING_COMPONENT_ID,
                     GROUP_MESSAGE_RETENTION_COMPONENT_ID,
                 ],
             ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
-            let mut admins = Vec::new();
+            let mut required_components = Vec::new();
             if let Some(data) = components.first().and_then(Option::as_ref) {
+                let (length, prefix) = decode_quic_varint(data).map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
+                let length = usize::try_from(length).map_err(|_| wasm_bindgen::JsValue::from_str("app component list length overflow"))?;
+                if length % 2 != 0 || prefix.checked_add(length) != Some(data.len()) {
+                    return Err(wasm_bindgen::JsValue::from_str("malformed app component list"));
+                }
+                required_components.extend(data[prefix..].chunks_exact(2).map(|bytes| u16::from_be_bytes([bytes[0], bytes[1]])));
+                if required_components.windows(2).any(|pair| pair[0] >= pair[1]) {
+                    return Err(wasm_bindgen::JsValue::from_str("app component list is not strictly increasing"));
+                }
+            }
+            let mut admins = Vec::new();
+            if let Some(data) = components.get(1).and_then(Option::as_ref) {
                 let (length, prefix) = decode_quic_varint(data).map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
                 let length = usize::try_from(length).map_err(|_| wasm_bindgen::JsValue::from_str("admin policy length overflow"))?;
                 if length % 32 != 0 || prefix.checked_add(length) != Some(data.len()) {
@@ -2545,16 +2559,16 @@ impl MarmotEngineHandle {
                 }
                 admins.extend(data[prefix..].chunks_exact(32).map(hex::encode));
             }
-            let relays = components.get(1).and_then(Option::as_ref).map(|data| {
+            let relays = components.get(2).and_then(Option::as_ref).map(|data| {
                 decode_nostr_routing_v1(data).map(|routing| routing.relays)
                     .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
             }).transpose()?.unwrap_or_default();
-            let message_retention = match components.get(2).and_then(Option::as_ref) {
+            let message_retention = match components.get(3).and_then(Option::as_ref) {
                 None => 0,
                 Some(data) if data.len() == 8 => u64::from_be_bytes(data.as_slice().try_into().unwrap()),
                 Some(_) => return Err(wasm_bindgen::JsValue::from_str("malformed group message-retention data")),
             };
-            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, message_retention });
+            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, message_retention, required_components });
         }
         serde_json::to_string(&projections).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))

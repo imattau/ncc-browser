@@ -79,14 +79,16 @@ the account-bound wasm engine. The JS adapter projects engine group records
 into the shape the existing chat list expects, stores authenticated inbound
 application rumors in the companion history store, and routes plain chat,
 contact, poll, vote, and reaction messages through wasm `AppMessage` intents.
-The panel hides controls whose operations are not translated. This is a
-limited single-account foundation, not a complete chat client: KeyPackage and
+The panel hides controls whose operations are not translated. KeyPackage and
 inbox-relay publication, outbound invites, incoming Welcome review, group
-name/description updates, and member removal now use the wasm engine. Admin
-projection for the visible group controls comes from the engine's current
-app-component state. Media, broader group administration, and real-browser
-verification remain outstanding. Removed, unrecoverable, and disbanded groups are projected as read-only in
-the panel. General IndexedDB mirror values now use account-bound encryption,
+name/description and retention settings, group relay routing, admin transfer,
+member removal, encrypted-media policy setup, and leave now use the wasm
+engine. The adapter projects the group's required component ids from engine
+state and preserves that list when enabling encrypted media; admin policy
+updates do not rewrite it. Removed, unrecoverable, and disbanded groups are
+projected as read-only. Media payload upload/download and group-image
+operations, other group administration, and live browser verification remain
+outstanding. General IndexedDB mirror values now use account-bound encryption,
 and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
 cutover as Phase 7 complete until Phase 6 verification and the required
 data-shape/application flows are covered.
@@ -386,13 +388,15 @@ live `connectWasm()` path. The package and CI work in this phase is in place:
 ### Phase 6 — Real-browser verification
 The encryption and hydration path now passes `wasm-bindgen-test` in headless
 Chrome using actual IndexedDB, including the ordering-prefix format used by
-message and outbound-fanout records. The desktop NCC Browser integration remains
-unverified in this session: `npm run dev` built the app and package, but
-Electron exited before a window appeared in this headless environment, and
-the NCC Browser automation endpoint was unavailable. Exercise the packaged
-account connection, reload/hydration, and sidebar with a test account and
-disposable group data in a visible NCC Browser dev build; the wasm-only test
-does not validate extension signer wiring or the rendered panel.
+message and outbound-fanout records. The NCC Browser host build and `.nccx`
+package also pass. A dev launch was attempted with
+`NCC_DEV_USER_DATA_DIR=/tmp/ncc-browser-refactor-dev` and explicit X11/no-GPU
+flags so it would use a clean profile; this session still exposed no native
+window, and the NCC Browser automation endpoint at `127.0.0.1:47821` failed to
+connect. The packaged account connection, reload/hydration, and sidebar must
+still be exercised with a test account and disposable group data in a visible
+NCC Browser dev build; the wasm-only test does not validate extension signer
+wiring or the rendered panel.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
