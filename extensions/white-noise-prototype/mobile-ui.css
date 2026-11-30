@@ -244,6 +244,15 @@ textarea:focus {
   color: var(--wn-on-surface-variant);
 }
 
+.account-copy .identity-value {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .empty {
   margin: 8vh auto 0;
   padding: var(--wn-space-5) var(--wn-space-4);

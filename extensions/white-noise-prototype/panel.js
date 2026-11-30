@@ -227,6 +227,16 @@ async function load() {
   const accountProfile = connection ? profileCache.get(connection.pubkey) : null
   renderAccountProfile(accountProfile)
   $('accountKey').textContent = connection ? `Public key · ${window.MarmotCompanion.formatPubkey(connection.pubkey)}` : 'Connect your browser account to begin'
+  const nostrIdentity = $('nostrIdentity')
+  nostrIdentity.classList.toggle('hidden', !connection?.pubkey)
+  nostrIdentity.textContent = connection?.pubkey ? `Nostr identity · ${connection.pubkey}` : ''
+  nostrIdentity.title = connection?.pubkey || ''
+  nostrIdentity.setAttribute('aria-label', connection?.pubkey ? `Nostr identity ${connection.pubkey}` : 'Nostr identity unavailable')
+  const identity = $('marmotIdentity')
+  identity.classList.toggle('hidden', !connection?.marmotIdentity)
+  identity.textContent = connection?.marmotIdentity ? `Marmot identity · ${connection.marmotIdentity}` : ''
+  identity.title = connection?.marmotIdentity || ''
+  identity.setAttribute('aria-label', connection?.marmotIdentity ? `Marmot identity ${connection.marmotIdentity}` : 'Marmot identity unavailable')
   $('connectButton').textContent = 'Connect account'
   $('connectButton').classList.toggle('hidden', Boolean(connection))
   $('connectButton').disabled = Boolean(connection || connectionAttempt)

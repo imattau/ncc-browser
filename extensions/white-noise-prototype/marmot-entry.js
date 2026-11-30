@@ -962,6 +962,7 @@ const api = {
     reportProgress('Restoring encrypted messaging state…')
     try { engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey, accountStorageKey) }
     finally { accountStorageKey.fill(0) }
+    const marmotIdentity = engine.self_id_hex()
     const signer = bindSignerToAccount(provider, pubkey)
     const blossomReady = resolveBlossomServers(pubkey, relays)
     const mediaTransport = createWasmBlossomMediaTransport({ signer, fetch: blossomMediaFetch })
@@ -1005,6 +1006,7 @@ const api = {
     const client = {
       backend: 'marmot-wasm',
       pubkey,
+      marmotIdentity,
       relays,
       network,
       signer,
@@ -1079,6 +1081,7 @@ const api = {
       client,
       engine,
       pubkey,
+      marmotIdentity,
       relays,
       blossomServers: DEFAULT_BLOSSOM_SERVERS,
       blossomReady,

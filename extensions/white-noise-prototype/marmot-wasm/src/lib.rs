@@ -2675,6 +2675,14 @@ impl MarmotEngineHandle {
     pub fn export_mls_storage_json(&self) -> Result<String, wasm_bindgen::JsValue> {
         serialize_private_mls_state(&self.1, &self.5)
     }
+
+    /// Stable Marmot account identity shared by every group on this client.
+    /// This is public identity material and is exposed for account diagnostics.
+    pub fn self_id_hex(&self) -> String {
+        use cgka_traits::engine::CgkaEngine;
+        self.0.self_id().to_string()
+    }
+
     /// Smoke-test accessor proving the engine itself is alive, not just
     /// storage CRUD — every stored group id, hex-encoded.
     pub fn live_group_ids_hex(&self) -> Vec<String> {
