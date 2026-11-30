@@ -88,6 +88,14 @@ IndexedDB mirror is still unencrypted, and non-wasm parts of `marmot-ts` remain
 in the bundle. Do not treat the UI cutover as Phase 7 complete until Phase 6
 verification and the required data-shape/application flows are covered.
 
+**KeyPackage engine boundary progress (2026-11-30):** the wasm engine now
+exposes fresh KeyPackage generation and deletion of its private bundle after
+a failed publication. The public bytes cross to JS while the matching private
+MLS material stays in Rust storage and the encrypted MLS snapshot. This does
+not yet advertise KeyPackages: kind-30443 construction must derive protocol
+tags from the signed leaf, and group invitation UI remains disabled until that
+transport path and member-add intent are connected.
+
 ---
 
 ## 0. The decision this plan can't make for you

@@ -2443,6 +2443,39 @@ impl MarmotEngineHandle {
         })
     }
 
+    /// Produce a fresh account-bound MLS KeyPackage. The returned public
+    /// package is safe to hand to the browser transport; its matching private
+    /// bundle remains inside the engine storage and encrypted MLS snapshot.
+    pub async fn fresh_key_package_json(&mut self) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        let key_package = self
+            .0
+            .fresh_key_package()
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&key_package).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode KeyPackage: {error}"))
+        })
+    }
+
+    /// Remove private bundle material for a KeyPackage that failed to
+    /// publish. The host must call this on every failed publication path.
+    pub async fn delete_key_package_json(
+        &mut self,
+        key_package_json: String,
+    ) -> Result<(), wasm_bindgen::JsValue> {
+        use cgka_traits::engine::{CgkaEngine, KeyPackage};
+
+        let key_package: KeyPackage = serde_json::from_str(&key_package_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid KeyPackage: {error}"))
+        })?;
+        self.0
+            .delete_key_package(&key_package)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
+
     /// Validate a signed Nostr transport event and return the canonical
     /// `TransportMessage` envelope without ingesting it. The browser uses
     /// this only to hand a host-unsealed NIP-59 Welcome back to the engine.
