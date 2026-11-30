@@ -1180,7 +1180,15 @@ function renderDeviceLinkState() {
 
 async function refreshDeviceLinkState() {
   if (!marmotAccountRef) return
-  marmotDeviceLinkState = await ncc.marmot.deviceLinkSnapshot(marmotAccountRef)
+  const accountRef = marmotAccountRef
+  const [linkState, accountState] = await Promise.all([
+    ncc.marmot.deviceLinkSnapshot(accountRef),
+    ncc.marmot.accountOverview(accountRef)
+  ])
+  if (marmotAccountRef !== accountRef) return
+  marmotDeviceLinkState = linkState
+  marmotDeviceState = accountState
+  renderMarmotDeviceStatus()
   renderDeviceLinkState()
 }
 
@@ -2896,8 +2904,8 @@ $('startDeviceLink').addEventListener('click', async event => {
   if (!marmotAccountRef) return
   button.disabled = true
   try {
-    marmotDeviceLinkState = await ncc.marmot.startDeviceLink(marmotAccountRef)
-    renderDeviceLinkState()
+    await ncc.marmot.startDeviceLink(marmotAccountRef)
+    await refreshDeviceLinkState()
     message('Device link request started. Confirm the matching code on both devices before linking.')
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
@@ -2909,17 +2917,17 @@ $('deviceLinkState').addEventListener('click', async event => {
   try {
     const action = button.dataset.deviceAction
     const promptId = button.dataset.promptId
-    if (action === 'confirm') marmotDeviceLinkState = await ncc.marmot.confirmDeviceLinkMatch(marmotAccountRef)
-    else if (action === 'cancel') marmotDeviceLinkState = await ncc.marmot.cancelDeviceLink(marmotAccountRef)
-    else if (action === 'link') marmotDeviceLinkState = await ncc.marmot.linkDevice(
+    if (action === 'confirm') await ncc.marmot.confirmDeviceLinkMatch(marmotAccountRef)
+    else if (action === 'cancel') await ncc.marmot.cancelDeviceLink(marmotAccountRef)
+    else if (action === 'link') await ncc.marmot.linkDevice(
       marmotAccountRef,
       promptId,
       $('deviceLinkLabel').value.trim() || 'NCC Browser',
       $('deviceLinkAddAll').checked,
       $('deviceLinkBringHistory').checked
     )
-    else if (action === 'decline') marmotDeviceLinkState = await ncc.marmot.declineDeviceLink(marmotAccountRef, promptId)
-    renderDeviceLinkState()
+    else if (action === 'decline') await ncc.marmot.declineDeviceLink(marmotAccountRef, promptId)
+    await refreshDeviceLinkState()
     await refreshGroups()
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
@@ -2948,6 +2956,7 @@ $('linkedDeviceList').addEventListener('click', async event => {
     }
     marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
     renderMarmotDeviceStatus()
+    await refreshDeviceLinkState()
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
 })

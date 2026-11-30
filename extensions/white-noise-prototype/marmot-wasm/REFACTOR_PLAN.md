@@ -616,6 +616,16 @@ that package was installed into the profile. Reinstall the current bundle,
 confirm its version in the panel, and register a disposable Agent Control
 agent before using the clean profile for flow verification.
 
+**Parallel-profile retry (2026-12-01):** confirmed that the repository's
+`NCC_DEV_USER_DATA_DIR=/tmp/...` plus `NCC_DEV_ALLOW_PARALLEL=1` flags create
+the requested isolated profile; `XDG_CONFIG_HOME` alone does not. The new
+profile again has an empty automation agent list and the MCP endpoint remains
+unauthenticated. No matching `electron-vite dev` process is running now, and
+this attempt did not verify the UI in the real dev browser. Continue code-side
+work while waiting for a disposable Agent Control agent to be registered in
+that profile; do not treat earlier stale-panel observations as evidence for
+the current build.
+
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
@@ -719,6 +729,13 @@ avatar, and role. Sidebar spacing keeps identity readable beside administration
 actions at narrow widths. This is a focused Compose pattern port; the broader
 mobile group-details navigation, media library, and notification destinations
 remain outstanding.
+
+Device-link actions now refresh both the MarmotApp device-link snapshot and
+linked-device/account overview after starting, confirming, cancelling,
+accepting, declining, renaming, changing settings, or requesting removal. This
+keeps the onboarding and linked-device cards in sync with the sidecar mutation
+instead of relying on the next periodic refresh. The live paired-device flow
+still requires verification in the NCC dev browser and Android emulator.
 
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
