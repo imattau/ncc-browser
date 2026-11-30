@@ -179,6 +179,11 @@ the Rust decoder, and the encrypted-media enable flow uses the Rust encoder;
 the JavaScript copy is no longer used by the wasm path. A generated-wasm
 round-trip confirmed sorted component ids and canonical bytes.
 
+**Group profile codec progress (2026-11-30):** wasm group metadata updates now
+encode `marmot.group.profile.v1` through the Rust MDK codec. A generated-wasm
+comparison against MarmotTS confirmed matching bytes for a Unicode profile;
+the JS implementation remains available only to the parallel legacy path.
+
 ---
 
 ## 0. The decision this plan can't make for you

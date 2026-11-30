@@ -2310,6 +2310,15 @@ pub fn decode_components_list_json(bytes: Vec<u8>) -> Result<String, wasm_bindge
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
+pub fn encode_group_profile_v1_json(profile_json: String) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::{encode_group_profile_v1, GroupProfileV1};
+    let profile: GroupProfileV1 = serde_json::from_str(&profile_json)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid group profile: {error}")))?;
+    encode_group_profile_v1(&profile).map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
 pub struct MarmotStorageHandle(WasmStubStorage);
 
 #[cfg(target_arch = "wasm32")]

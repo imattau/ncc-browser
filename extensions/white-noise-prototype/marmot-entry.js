@@ -22,7 +22,7 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, encodeAdminPolicyV1, encodeGroupProfileV1, encodeMessageRetentionV1, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, encodeAdminPolicyV1, encodeMessageRetentionV1, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -837,6 +837,10 @@ function encodeWasmComponentsList(module, componentIds) {
   return module.encode_components_list_json(JSON.stringify([...componentIds]))
 }
 
+function encodeWasmGroupProfile(module, profile) {
+  return module.encode_group_profile_v1_json(JSON.stringify(profile))
+}
+
 function createWasmGroupHandle(record, history, mediaSources, module) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
@@ -1330,7 +1334,7 @@ const api = {
       if (!Object.keys(changes).length && !retentionChanged) return group
       const updates = []
       if (changes.name !== undefined || changes.description !== undefined) {
-        updates.push({ component_id: GROUP_PROFILE_COMPONENT_ID, data: [...encodeGroupProfileV1({
+        updates.push({ component_id: GROUP_PROFILE_COMPONENT_ID, data: [...encodeWasmGroupProfile(client.wasm.module, {
           name: changes.name ?? groupData.name,
           description: changes.description ?? groupData.description
         })] })
