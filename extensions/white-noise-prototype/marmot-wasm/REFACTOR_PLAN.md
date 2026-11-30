@@ -145,8 +145,10 @@ also extension-owned: MIME canonicalization, strict tag parsing/encoding,
 attachment extraction, and ordered per-attachment outcomes no longer come
 from MarmotTS. Parity tests compare the extension adapter with MarmotTS for
 wire tags, accepted attachments, rejection categories, and MIME behavior.
-Media key derivation and file encryption/decryption still use MarmotTS crypto;
-the parallel legacy client also retains its MarmotTS media helpers.
+The WASM path's v2 media key derivation, encryption, and decryption now also
+live in extension-owned code. Interop tests prove identical derived keys and
+cross-decryption in both directions, and cover ciphertext integrity and wrong
+keys. The parallel legacy client still retains its MarmotTS media helpers.
 
 ---
 
