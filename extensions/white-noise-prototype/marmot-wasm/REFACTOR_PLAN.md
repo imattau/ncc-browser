@@ -121,6 +121,13 @@ keys readable. `GroupRumorHistory` and its key/value backend remain only on
 the parallel legacy MarmotClient path; the general history mirror remains
 unencrypted pending the threat-model decision in §3.
 
+**CI packaging progress (2026-11-30):** the CI workflow now has a dedicated
+job that installs the Rust wasm target, `wasm-pack`, and clang, then runs the
+actual White Noise companion package script. This makes the separately
+staged wasm asset and `.nccx` manifest/CSP packaging checks part of pull
+request validation. `wasm-opt` remains disabled because Binaryen is not
+installed in the current environment.
+
 ---
 
 ## 0. The decision this plan can't make for you

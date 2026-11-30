@@ -6,6 +6,30 @@ on:
   pull_request:
 
 jobs:
+  wasm-extension:
+    name: White Noise wasm extension package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            extensions/white-noise-prototype/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack and clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang
+          cargo install wasm-pack --locked
+      - run: npm ci
+      - run: npm ci --prefix extensions/white-noise-prototype
+      - run: node scripts/package-white-noise-companion.mjs /tmp/white-noise-ci.nccx
+
   test:
     runs-on: ubuntu-latest
     steps:
