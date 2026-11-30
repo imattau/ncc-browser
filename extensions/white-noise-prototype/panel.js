@@ -410,7 +410,7 @@ function renderGroups(filter = '') {
   for (const group of matching) {
     const row = document.createElement('div')
     row.className = `chat-row${group.unread ? ' unread' : ''}`
-    row.innerHTML = `<button type="button" class="chat-row-open"><span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><span class="chat-heading"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned" aria-label="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted" aria-label="Muted">🔕</span>' : ''}</span></strong><time class="chat-row-time"></time></span><small>${group.memberCount || 1} members${group.status !== 'active' ? ` · ${escapeHtml(group.status)}` : ''}</small><span class="last-message"></span></span>${group.unread ? '<span class="unread-indicator" aria-hidden="true"></span>' : ''}</button><button type="button" class="row-menu icon-button" aria-label="Chat options">⋯</button>`
+    row.innerHTML = `<button type="button" class="chat-row-open"><span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><span class="chat-heading"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned" aria-label="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted" aria-label="Muted">🔕</span>' : ''}</span></strong><time class="chat-row-time"></time></span><span class="last-message"></span></span>${group.unread ? '<span class="unread-indicator" aria-hidden="true"></span>' : ''}</button><button type="button" class="row-menu icon-button" aria-label="Chat options">⋯</button>`
     const avatar = row.querySelector('.chat-avatar')
     const openButton = row.querySelector('.chat-row-open')
     openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
@@ -422,8 +422,9 @@ function renderGroups(filter = '') {
       if (unnamed && names.length) row.querySelector('.chat-copy strong').prepend(document.createTextNode(`${names.join(', ')} · `))
       if (!hasGroupPhoto && otherMembers.length === 1) setAvatar(avatar, profiles[0], (group.name || profiles[0]?.name || 'W').slice(0, 1).toUpperCase())
     })
+    const preview = row.querySelector('.last-message')
     if (group.last) {
-      row.querySelector('.last-message').textContent = group.last.content.slice(0, 72)
+      preview.textContent = group.last.content.slice(0, 72)
       const sentAt = Number(group.last.created_at)
       if (Number.isFinite(sentAt) && sentAt > 0) {
         const time = row.querySelector('.chat-row-time')
@@ -431,7 +432,7 @@ function renderGroups(filter = '') {
         time.dateTime = date.toISOString()
         time.textContent = chatListTimestamp(date)
       }
-    }
+    } else preview.textContent = group.status === 'active' ? 'No messages yet' : group.status
     openButton.addEventListener('click', () => openGroup(group))
     row.querySelector('.row-menu').addEventListener('click', event => {
       event.stopPropagation()

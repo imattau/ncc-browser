@@ -488,6 +488,15 @@ the WASM package. The fresh package run passed that parity suite and produced
 `resources/extensions/white-noise-companion.nccx` (3.8 MB); the existing
 companion test suite also passes locally.
 
+**Sidebar UI follow-up (2026-11-30):** the chat row now keeps the group title
+and latest-message preview together, with timestamp and unread state trailing;
+member count no longer displaces the preview. Empty active chats show “No
+messages yet”. The companion package rebuilt successfully and the generated
+WASM codec parity test passed. Reloading this row change in the NCC Browser
+dev profile remains pending because the current automation MCP session returns
+HTTP 401, including for its permission-status call. The prior live verification
+above applies to the earlier package and empty chat store only.
+
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
