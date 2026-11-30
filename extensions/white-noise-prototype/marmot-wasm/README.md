@@ -126,7 +126,9 @@ as `marmot.bundle.js` being generated from source rather than committed).
   exposes group creation, signed Nostr event ingestion (including the
   follow-up handoff for host-unsealed inbox messages), Welcome acceptance,
   generic intents, convergence, publish acknowledgement, event/lifecycle
-  drains, and member/epoch inspection. The Node smoke test still uses an
+  drains, and member/epoch inspection. The extension's side-by-side bootstrap
+  can publish kind-445 results and NIP-59 Welcomes, then confirm or roll back
+  staged commits from relay acknowledgements. The Node smoke test still uses an
   explicitly throwaway identity. This is a useful engine boundary, but not a
   usable replacement session: relay orchestration, KeyPackage management,
   and the companion's history/media/UI mapping remain incomplete. The account

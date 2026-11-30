@@ -19,7 +19,7 @@ import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, 
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
 import { createInboxRelayListEvent, deserializeApplicationData, encryptedMediaBlossomDefaultV2, getInboxRelays, getMediaAttachmentOutcomes, getMediaAttachments } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
-import { getEventHash, nip19, verifyEvent } from 'nostr-tools'
+import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 
 // The library reads and decodes every stored message on each query, and the panel
 // queries every chat on each refresh. Serve those from memory.
@@ -141,6 +141,113 @@ async function loadMarmotWasmModule() {
       })
   }
   return marmotWasmModulePromise
+}
+
+function transportMessageEvent(message) {
+  if (!Array.isArray(message?.payload)) throw new Error('The wasm engine returned an invalid Nostr transport payload.')
+  let event
+  try { event = JSON.parse(new TextDecoder().decode(Uint8Array.from(message.payload))) }
+  catch { throw new Error('The wasm engine returned malformed Nostr event data.') }
+  if (event.kind !== 445 || !verifyEvent(event)) throw new Error('The wasm engine returned an unauthenticated kind-445 event.')
+  return event
+}
+
+function randomGiftWrapTime() {
+  return Math.round(Date.now() / 1000 - Math.random() * 2 * 24 * 60 * 60)
+}
+
+async function sealWasmWelcome(welcome, signer) {
+  const metadata = welcome?.metadata
+  if (!metadata || !Array.isArray(metadata.relays) || metadata.relays.length < 1 || metadata.relays.length > 16) {
+    throw new Error('The wasm engine returned a Welcome without valid relay metadata.')
+  }
+  if (!welcome.payload || welcome.payload.aad?.length || !Array.isArray(welcome.payload.ciphertext) || !welcome.payload.ciphertext.length) {
+    throw new Error('The wasm engine returned an invalid encrypted Welcome payload.')
+  }
+  const recipient = [...(welcome.recipient || [])].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  const keyPackageEventId = [...(metadata.key_package_event_id || [])].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  if (!/^[0-9a-f]{64}$/.test(recipient) || !/^[0-9a-f]{64}$/.test(keyPackageEventId)) {
+    throw new Error('The wasm engine returned invalid Welcome routing metadata.')
+  }
+  const relays = metadata.relays.map(endpoint => relayUrl(endpoint))
+  const account = await signer.getPublicKey()
+  const rumor = JSON.stringify({
+    pubkey: account,
+    created_at: Math.floor(Date.now() / 1000),
+    kind: 444,
+    tags: [['e', keyPackageEventId], ['relays', ...relays]],
+    content: recoveryBase64(Uint8Array.from(welcome.payload.ciphertext))
+  })
+  const seal = await signer.signEvent({
+    kind: 13,
+    created_at: randomGiftWrapTime(),
+    tags: [],
+    content: await signer.nip44.encrypt(recipient, rumor)
+  })
+  if (!verifyEvent(seal) || seal.pubkey !== account) throw new Error('The account signer returned an invalid Welcome seal.')
+
+  const ephemeralSecret = generateSecretKey()
+  try {
+    const conversationKey = nip44.v2.utils.getConversationKey(ephemeralSecret, recipient)
+    const wrap = finalizeEvent({
+      kind: 1059,
+      created_at: randomGiftWrapTime(),
+      tags: [['p', recipient]],
+      content: nip44.v2.encrypt(JSON.stringify(seal), conversationKey)
+    }, ephemeralSecret)
+    if (!verifyEvent(wrap)) throw new Error('Could not authenticate the NIP-59 Welcome wrap.')
+    return { event: wrap, relays }
+  } finally {
+    ephemeralSecret.fill(0)
+  }
+}
+
+async function publishWasmWelcomes(welcomes, signer) {
+  const results = []
+  for (const welcome of welcomes || []) {
+    const { event, relays } = await sealWasmWelcome(welcome, signer)
+    const responses = await network.publish(relays, event)
+    results.push({ recipient: [...welcome.recipient].map(byte => byte.toString(16).padStart(2, '0')).join(''), eventId: event.id, responses, accepted: Object.values(responses).some(response => response.ok) })
+  }
+  return results
+}
+
+async function publishWasmSendResult(engine, relays, resultJson, signer) {
+  const result = typeof resultJson === 'string' ? JSON.parse(resultJson) : resultJson
+  if (!result || typeof result !== 'object' || Array.isArray(result) || Object.keys(result).length !== 1) {
+    throw new Error('The wasm engine returned an invalid SendResult.')
+  }
+  const [variant] = Object.keys(result)
+  const value = result[variant]
+  if (variant === 'NoChange' || variant === 'Queued' || variant === 'LeaveRequested' || variant === 'DisbandRequested') {
+    return { variant, published: false, result: value }
+  }
+  if (variant === 'ApplicationMessage' || variant === 'Proposal' || variant === 'GroupEvolution') {
+    const event = transportMessageEvent(value?.msg)
+    const responses = await network.publish(relays, event)
+    const accepted = Object.values(responses).some(response => response.ok)
+    if (variant === 'GroupEvolution') {
+      if (accepted) await engine.confirm_published_json(BigInt(value.pending))
+      else await engine.publish_failed(BigInt(value.pending))
+      const welcomes = accepted ? await publishWasmWelcomes(value.welcomes, signer) : []
+      if (!accepted) throw new Error('No relay accepted the group commit; the wasm engine rolled it back.')
+      return { variant, eventId: event.id, responses, confirmed: true, welcomes }
+    }
+    return { variant, eventId: event.id, responses, accepted }
+  }
+  if (variant === 'FoundingGroupCreated') {
+    const welcomes = await publishWasmWelcomes(value.welcomes, signer)
+    return { variant, welcomes, allAccepted: welcomes.every(item => item.accepted) }
+  }
+  if (variant === 'GroupCreated') {
+    const welcomes = await publishWasmWelcomes(value.welcomes, signer)
+    const allAccepted = welcomes.every(item => item.accepted)
+    if (allAccepted) await engine.confirm_published_json(BigInt(value.pending))
+    else await engine.publish_failed(BigInt(value.pending))
+    if (!allAccepted) throw new Error('Not every legacy group Welcome reached a relay; the wasm engine rolled the group creation back.')
+    return { variant, confirmed: true, welcomes }
+  }
+  throw new Error(`The wasm SendResult variant ${variant} is not supported by the browser publisher.`)
 }
 
 async function inviteSuppressionStore(client) {
@@ -485,7 +592,24 @@ const api = {
     }
     const vault = new ExtensionStore(`account:${pubkey}:mls-vault`, await durableMarmotStorage())
     const engine = await buildAccountBoundWasmEngine(storage, provider, vault, pubkey)
-    return { engine, pubkey, backend: 'marmot-wasm' }
+    const signer = bindSignerToAccount(provider, pubkey)
+    return {
+      engine,
+      pubkey,
+      backend: 'marmot-wasm',
+      publishResult: (relays, result) => publishWasmSendResult(engine, relays, result, signer),
+      async sendIntent(relays, intent) {
+        const json = typeof intent === 'string' ? intent : JSON.stringify(intent)
+        const result = await engine.send_json(json)
+        return publishWasmSendResult(engine, relays, result, signer)
+      },
+      async createGroup(relays, request) {
+        const json = await engine.create_group_json(JSON.stringify(request))
+        const created = JSON.parse(json)
+        const delivery = await publishWasmSendResult(engine, relays, JSON.stringify(created.send_result), signer)
+        return { groupId: created.group_id, delivery }
+      }
+    }
   },
   async connect(relays, expectedPubkey, fallbackRelays = relays) {
     relayConfig = relays

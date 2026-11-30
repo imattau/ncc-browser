@@ -68,9 +68,11 @@ if the account signer is unavailable.
 explicit `connectWasm()` path that imports the separately packaged wasm glue
 and binary by extension URL, then runs account proof and encrypted-state
 restore. Its IndexedDB mirror is partitioned by account public key, as is the
-encrypted private-state vault. It is available for side-by-side integration
-work; the existing UI connection still uses `marmot-ts` until its relay, group
-and history flows are translated.
+encrypted private-state vault. The bootstrap can create a configured group,
+publish engine-produced kind-445 events, seal and publish NIP-59 Welcomes, and
+confirm or roll back pending commits from relay acknowledgements. It is
+available for side-by-side integration work; the existing UI connection still
+uses `marmot-ts` until its full relay, group and history flows are translated.
 
 ---
 

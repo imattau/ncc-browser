@@ -2494,6 +2494,63 @@ impl MarmotEngineHandle {
         Ok(group_id.to_string())
     }
 
+    /// Create a group from a serialized `CreateGroupRequest` and return both
+    /// its hexadecimal id and the exact `SendResult` publication obligations.
+    /// The host must publish/acknowledge that result before treating a staged
+    /// legacy-profile creation as complete.
+    pub async fn create_group_json(
+        &mut self,
+        request_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::app_components::AppComponentData;
+        use cgka_traits::capabilities::Feature;
+        use cgka_traits::engine::{CgkaEngine, CreateGroupRequest, KeyPackage};
+        use cgka_traits::types::MemberId;
+
+        #[derive(Deserialize)]
+        struct WasmCreateGroupRequest {
+            name: String,
+            #[serde(default)]
+            description: String,
+            #[serde(default)]
+            members: Vec<KeyPackage>,
+            #[serde(default)]
+            required_features: Vec<String>,
+            #[serde(default)]
+            app_components: Vec<AppComponentData>,
+            #[serde(default)]
+            initial_admins: Vec<MemberId>,
+        }
+
+        let request: WasmCreateGroupRequest =
+            serde_json::from_str(&request_json).map_err(|error| {
+                wasm_bindgen::JsValue::from_str(&format!("invalid create-group request: {error}"))
+            })?;
+        let (group_id, result) = self
+            .0
+            .create_group(CreateGroupRequest {
+                name: request.name,
+                description: request.description,
+                members: request.members,
+                required_features: request
+                    .required_features
+                    .into_iter()
+                    .map(|feature| Feature(Box::leak(feature.into_boxed_str())))
+                    .collect(),
+                app_components: request.app_components,
+                initial_admins: request.initial_admins,
+            })
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&serde_json::json!({
+            "group_id": group_id.to_string(),
+            "send_result": result
+        }))
+        .map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode group creation result: {error}"))
+        })
+    }
+
     /// Ingest a serialized Nostr `TransportMessage` and return the serialized
     /// `IngestOutcome`. The outer Nostr event signature is verified here, and
     /// its canonical transport conversion must match the supplied message.
