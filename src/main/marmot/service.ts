@@ -49,7 +49,7 @@ export class MarmotNativeService {
     this.extensionName = manifest.name
     if (method === 'marmot.configure_relays') return this.configureRelays(params.relays)
     await this.ensureStarted()
-    return this.request(method, params)
+    return this.request(method.replace(/^marmot\./, ''), params)
   }
 
   private async configureRelays(value: unknown): Promise<{ applied: true; relays: string[] }> {
