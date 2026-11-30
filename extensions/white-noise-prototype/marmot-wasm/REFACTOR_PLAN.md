@@ -220,21 +220,25 @@ injection point is likely where this extension's existing relay machinery
 
 **Implementation update (2026-11-30):** the extension is free to change its
 relay architecture; `relay-live.js` is a reference implementation, not a
-constraint. The pinned `transport-nostr-adapter` core is relay-client
-agnostic, and its optional `sdk` feature is what adds `nostr-sdk` and native
-socket dependencies. However, an isolated `wasm32-unknown-unknown` check of
-the adapter without default features currently fails in transitive OpenMLS
-crypto dependencies: `getrandom 0.4.3` rejects the target because its
-`wasm_js` feature is not enabled. The adapter core also uses Tokio
-synchronization, channels, task sets, and timers throughout, so enabling a
-browser WebSocket implementation is not just an implementation of one small
-trait. The Rust adapter remains the desired shared transport boundary, but
-first prove a wasm-compatible dependency/runtime configuration. If feasible,
-refactor the extension's current relay/auth/retry lifecycle into a
-`NostrRelayClient` implementation backed by browser WebSockets; if not,
-isolate and reuse the platform-neutral route and event-conversion logic.
-Preserve account-scoped signing, replay/recovery, and per-relay publish
-acknowledgements. `NostrMlsPeeler` alone does not provide relay I/O.
+constraint. `cgka-engine` itself does not consume a `TransportAdapter`: the
+engine ingests transport messages supplied by its host. `marmot-session` owns
+the adapter-backed account runtime, but its storage and runtime dependencies
+are not browser-ready at the pinned MDK revision. The pinned
+`transport-nostr-adapter` core is relay-client agnostic, and its optional
+`sdk` feature is what adds `nostr-sdk` and native socket dependencies. Its
+first isolated wasm check failed because transitive OpenMLS crypto pulls in
+`getrandom 0.4.3` without the `wasm_js` feature. A downstream check crate
+enabling that feature successfully compiles the adapter core for wasm32, so
+this is a solvable feature-unification issue rather than an adapter-level
+target rejection. The adapter core also uses Tokio synchronization,
+channels, task sets, and timers throughout; it still needs a wasm-compatible
+runtime configuration and a browser WebSocket `NostrRelayClient`. A full
+reuse path would need a browser-compatible MDK session/storage/runtime
+boundary, or this extension must implement the session orchestration around
+`cgka-engine` and use `transport-nostr-adapter` directly. The extension is
+free to refactor its existing relay/auth/retry lifecycle to implement that
+client. Preserve account-scoped signing, replay/recovery, and per-relay
+publish acknowledgements. `NostrMlsPeeler` alone does not provide relay I/O.
 
 ### Phase 3 — Engine surface: beyond `create_group`
 Expose the rest of `CgkaEngine` needed for a working chat: `ingest`,
