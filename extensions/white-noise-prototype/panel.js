@@ -662,9 +662,21 @@ function renderInvites() {
     const title = document.createElement('strong')
     title.textContent = item.preview.group?.name || 'Encrypted group invitation'
     const detail = document.createElement('small')
-    detail.textContent = item.canJoin
-      ? `${item.preview.group?.relays?.length || item.preview.relays?.length || 0} group relays`
-      : 'This account no longer has the information needed to accept this invite.'
+    const inviter = item.preview.inviter
+    const relayCount = item.preview.group?.relays?.length || item.preview.relays?.length || 0
+    const inviterName = inviter ? window.MarmotCompanion.formatPubkey(inviter) : null
+    detail.textContent = !item.canJoin
+      ? 'This account no longer has the information needed to accept this invite.'
+      : inviterName ? `Invited by ${inviterName} · ${relayCount} group relays` : `${relayCount} group relays`
+    if (item.canJoin && inviter) {
+      const inviteId = item.rumor.id
+      const inviteConnection = connection
+      void profileFor(inviter).then(profile => {
+        if (!profile?.name || !card.isConnected || connection !== inviteConnection ||
+            !pendingInvites.some(pending => pending.rumor.id === inviteId)) return
+        detail.textContent = `Invited by ${profile.name} · ${relayCount} group relays`
+      })
+    }
     const actions = document.createElement('div')
     actions.className = 'invite-card-actions'
     const join = document.createElement('button')

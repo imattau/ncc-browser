@@ -1225,7 +1225,7 @@ const api = {
       const entries = await client.pendingWelcomeStore.entries()
       return [...entries].flatMap(([key, welcome]) => key.startsWith('pending:') ? [{
         rumor: { id: welcome.rumorId, wasmPending: true },
-        preview: { group: { name: 'Encrypted group invitation', relays: welcome.relays }, relays: welcome.relays },
+        preview: { group: { name: 'Encrypted group invitation', relays: welcome.relays }, relays: welcome.relays, inviter: welcome.inviter },
         canJoin: true
       }] : [])
     }

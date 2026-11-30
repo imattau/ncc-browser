@@ -568,6 +568,11 @@ zero renderer errors. This profile has no group history, so populated list,
 conversation, invite, and group-photo flows remain unverified. This is a
 foundation, not the completed UI migration.
 
+The WASM-backed invitation review now identifies the authenticated inviter
+using their fetched profile name when available, with a formatted public-key
+fallback. The group title remains generic because the current engine facade
+does not expose a Welcome preview with group metadata.
+
 Account settings now have an expandable identity comparison section showing
 the full Nostr public key and the Rust engine's stable Marmot `self_id()` as
 selectable public identifiers. This gives the required Android/browser
