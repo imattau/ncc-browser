@@ -7,56 +7,26 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_PLAINTEXT_BYTES = MAX_IMAGE_BYTES - 16
 const DOMAIN = new TextEncoder().encode('marmot-group-image-v1\0')
 
-function opaque(bytes) {
-  if (bytes.length >= 16384) throw new Error('Group photo metadata is too large.')
-  const length = bytes.length < 64
-    ? Uint8Array.of(bytes.length)
-    : Uint8Array.of(0x40 | (bytes.length >> 8), bytes.length & 0xff)
-  return concatBytes(length, bytes)
+function encodeMetadata(metadata, wasm) {
+  const image = metadata.kind === 'empty' ? {
+    imageHash: new Uint8Array(), imageKey: new Uint8Array(), imageNonce: new Uint8Array(),
+    imageUploadKey: new Uint8Array(), mediaType: ''
+  } : metadata
+  return wasm.encode_group_blossom_image_v1_json(JSON.stringify({
+    image_hash: Array.from(image.imageHash), image_key: Array.from(image.imageKey),
+    image_nonce: Array.from(image.imageNonce), image_upload_key: Array.from(image.imageUploadKey),
+    media_type: metadata.kind === 'empty' ? '' : normalizeMediaType(image.mediaType)
+  }))
 }
 
-function readOpaque(data, offset, expectedLength) {
-  if (offset >= data.length) throw new Error('Group photo metadata is truncated.')
-  const prefixBits = data[offset] >> 6
-  const prefixLength = 1 << prefixBits
-  if (offset + prefixLength > data.length) throw new Error('Group photo metadata is truncated.')
-  let length = data[offset] & 0x3f
-  for (let index = 1; index < prefixLength; index++) length = length * 256 + data[offset + index]
-  const minimum = [0, 64, 16384, 1073741824][prefixBits]
-  if (length < minimum || !Number.isSafeInteger(length)) throw new Error('Group photo metadata has a non-canonical length.')
-  const start = offset + prefixLength
-  const end = start + length
-  if (end > data.length || (expectedLength !== null && length !== expectedLength)) {
-    throw new Error('Group photo metadata has an invalid field length.')
+function decodeMetadata(data, wasm) {
+  const image = JSON.parse(wasm.decode_group_blossom_image_v1_json(data))
+  if (!image.is_present) return { kind: 'empty' }
+  return {
+    kind: 'present', imageHash: Uint8Array.from(image.image_hash), imageKey: Uint8Array.from(image.image_key),
+    imageNonce: Uint8Array.from(image.image_nonce), imageUploadKey: Uint8Array.from(image.image_upload_key),
+    mediaType: image.media_type
   }
-  return [data.slice(start, end), end]
-}
-
-function encodeMetadata(metadata) {
-  if (metadata.kind === 'empty') return new Uint8Array(5)
-  const mime = normalizeMediaType(metadata.mediaType)
-  return concatBytes(
-    opaque(metadata.imageHash), opaque(metadata.imageKey), opaque(metadata.imageNonce),
-    opaque(metadata.imageUploadKey), opaque(new TextEncoder().encode(mime))
-  )
-}
-
-function decodeMetadata(data) {
-  let offset = 0
-  const fields = []
-  for (const size of [32, 32, 12, 32, null]) {
-    const [field, next] = readOpaque(data, offset, size)
-    fields.push(field)
-    offset = next
-  }
-  if (offset !== data.length) throw new Error('Group photo metadata has trailing bytes.')
-  if (fields.every(field => field.length === 0)) return { kind: 'empty' }
-  if (fields[0].length !== 32 || fields[1].length !== 32 || fields[2].length !== 12 || fields[3].length !== 32 || !fields[4].length) {
-    throw new Error('Group photo metadata has an invalid partial state.')
-  }
-  const mediaType = new TextDecoder('utf-8', { fatal: true }).decode(fields[4])
-  if (normalizeMediaType(mediaType) !== mediaType) throw new Error('Group photo media type is not canonical.')
-  return { kind: 'present', imageHash: fields[0], imageKey: fields[1], imageNonce: fields[2], imageUploadKey: fields[3], mediaType }
 }
 
 function normalizeMediaType(value) {
@@ -117,9 +87,9 @@ async function request(url, method, headers, body, maxBytes) {
   return result
 }
 
-export async function readGroupImageData(data, endpoints) {
+export async function readGroupImageData(data, endpoints, wasm) {
   if (!(data instanceof Uint8Array)) return { kind: 'unavailable', reason: 'no-image' }
-  const metadata = decodeMetadata(data)
+  const metadata = decodeMetadata(data, wasm)
   if (metadata.kind === 'empty') return { kind: 'unavailable', reason: 'no-image' }
   const servers = normalizeServers(endpoints)
   let lastError
@@ -136,7 +106,7 @@ export async function readGroupImageData(data, endpoints) {
   return { kind: 'unavailable', reason: 'no-image' }
 }
 
-export async function uploadGroupImageData(bytes, mediaType, endpoints) {
+export async function uploadGroupImageData(bytes, mediaType, endpoints, wasm) {
   const servers = normalizeServers(endpoints)
   const { ciphertext, metadata } = encryptImage(bytes, mediaType)
   const hash = bytesToHex(metadata.imageHash)
@@ -163,12 +133,12 @@ export async function uploadGroupImageData(bytes, mediaType, endpoints) {
     throw failure?.reason || new Error('No permitted Blossom server accepted the group photo.')
   }
   ciphertext.fill(0)
-  const data = encodeMetadata(metadata)
+  const data = encodeMetadata(metadata, wasm)
   keyWipe(metadata)
   return data
 }
 
-export function emptyGroupImageData() { return encodeMetadata({ kind: 'empty' }) }
+export function emptyGroupImageData(wasm) { return encodeMetadata({ kind: 'empty' }, wasm) }
 
 function keyWipe(metadata) {
   metadata.imageKey.fill(0)

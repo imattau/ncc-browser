@@ -184,6 +184,14 @@ encode `marmot.group.profile.v1` through the Rust MDK codec. A generated-wasm
 comparison against MarmotTS confirmed matching bytes for a Unicode profile;
 the JS implementation remains available only to the parallel legacy path.
 
+**Group image codec progress (2026-11-30):** the wasm wrapper now exposes
+MDK's group Blossom image encoder/decoder. The wasm UI uses them to encode
+empty and uploaded image component state and to decode state before the
+extension performs Blossom transport and decryption. The component wire codec
+has been removed from `group-image.js`; Rust's secret-bearing image type also
+zeroizes its key material on drop. A generated-wasm byte comparison matched
+MarmotTS, and the companion upload/read tests pass through the codec boundary.
+
 ---
 
 ## 0. The decision this plan can't make for you

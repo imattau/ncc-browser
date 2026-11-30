@@ -1254,7 +1254,7 @@ const api = {
       if (!groupRelays.length || groupRelays.length > 16) throw new Error('Choose between 1 and 16 group relays.')
       const mediaServers = await resolveBlossomServers(client.pubkey, groupRelays)
       const appComponents = [
-        { component_id: 0x8002, data: [...emptyGroupImageData()] },
+        { component_id: 0x8002, data: [...emptyGroupImageData(module)] },
         {
           component_id: NOSTR_ROUTING_COMPONENT_ID,
           data: [...encodeWasmNostrRouting(module, { nostrGroupId: crypto.getRandomValues(new Uint8Array(32)), relays: groupRelays })]
@@ -1370,7 +1370,7 @@ const api = {
   },
   async readGroupImage(client, groupId, endpoints) {
     const group = await client.groups.get(groupId)
-    if (client.backend === 'marmot-wasm') return readGroupImageData(group.snapshot.groupData.groupImageData, endpoints)
+    if (client.backend === 'marmot-wasm') return readGroupImageData(group.snapshot.groupData.groupImageData, endpoints, client.wasm.module)
     const result = await group.image.read({
       endpoints: normalizeBlossomServers(endpoints),
       transport: groupImageTransport,
@@ -1387,7 +1387,7 @@ const api = {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength > 5 * 1024 * 1024) throw new Error('Choose an image smaller than 5 MB.')
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(mediaType)) throw new Error('Choose a JPEG, PNG or WebP image.')
     if (client.backend === 'marmot-wasm') {
-      const data = await uploadGroupImageData(bytes, mediaType, endpoints)
+      const data = await uploadGroupImageData(bytes, mediaType, endpoints, client.wasm.module)
       const updated = await updateWasmGroupComponents(client, group.snapshot.id, [{ component_id: 0x8002, data: [...data] }])
       if (!updated.snapshot.groupData.groupImageData?.length) throw new Error('The group photo update was not applied.')
       return { kind: 'published' }
@@ -1403,7 +1403,7 @@ const api = {
     const ownPubkey = await client.signer.getPublicKey()
     if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) throw new Error('Only a group admin can change the group photo.')
     if (client.backend === 'marmot-wasm') {
-      await updateWasmGroupComponents(client, group.snapshot.id, [{ component_id: 0x8002, data: [...emptyGroupImageData()] }])
+      await updateWasmGroupComponents(client, group.snapshot.id, [{ component_id: 0x8002, data: [...emptyGroupImageData(client.wasm.module)] }])
       return { kind: 'published' }
     }
     const result = await client.groups.clearGroupImage(groupId)

@@ -16,6 +16,24 @@ import {
 
 const server = 'https://images.example'
 const image = new TextEncoder().encode('small image fixture bytes')
+const rustCodecBridge = {
+  encode_group_blossom_image_v1_json(json) {
+    const value = JSON.parse(json)
+    const empty = !value.image_hash.length && !value.image_key.length && !value.image_nonce.length && !value.image_upload_key.length && !value.media_type
+    return encodeGroupBlossomImage(empty ? { kind: 'empty' } : {
+      kind: 'present', imageHash: Uint8Array.from(value.image_hash), imageKey: Uint8Array.from(value.image_key),
+      imageNonce: Uint8Array.from(value.image_nonce), imageUploadKey: Uint8Array.from(value.image_upload_key), mediaType: value.media_type
+    })
+  },
+  decode_group_blossom_image_v1_json(bytes) {
+    const value = decodeGroupBlossomImage(bytes)
+    return JSON.stringify({
+      image_hash: [...(value.imageHash || [])], image_key: [...(value.imageKey || [])],
+      image_nonce: [...(value.imageNonce || [])], image_upload_key: [...(value.imageUploadKey || [])],
+      media_type: value.mediaType || '', is_present: value.kind === 'present'
+    })
+  }
+}
 
 afterEach(() => { delete globalThis.ncc })
 
@@ -32,7 +50,7 @@ test('reads and decrypts the canonical Marmot group-image component', async () =
     }
   }
 
-  const result = await readGroupImageData(data, [server])
+  const result = await readGroupImageData(data, [server], rustCodecBridge)
   assert.equal(result.kind, 'available')
   assert.equal(result.mediaType, 'image/png')
   assert.deepEqual(result.bytes, image)
@@ -62,7 +80,7 @@ test('writes component bytes and upload authorization accepted by Marmot', async
     }
   }
 
-  const data = await uploadGroupImageData(image, 'image/png', [server])
+  const data = await uploadGroupImageData(image, 'image/png', [server], rustCodecBridge)
   const metadata = decodeGroupBlossomImage(data)
   assert.equal(metadata.kind, 'present')
   assert.deepEqual(decryptGroupImage(requestBody, metadata), image)
@@ -75,5 +93,5 @@ test('writes component bytes and upload authorization accepted by Marmot', async
 })
 
 test('encodes the canonical empty image component', () => {
-  assert.deepEqual(emptyGroupImageData(), encodeGroupBlossomImage({ kind: 'empty' }))
+  assert.deepEqual(emptyGroupImageData(rustCodecBridge), encodeGroupBlossomImage({ kind: 'empty' }))
 })
