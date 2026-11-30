@@ -427,6 +427,15 @@ against a populated group in the NCC Browser dev build, including
 paired-device onboarding, media, and relay interruption/recovery, before
 compatibility paths are removed.
 
+New direct conversations and creator-only groups now also go through the
+MarmotApp runtime. Direct starts use MDK's canonical/idempotent
+`start_direct_conversation`; group creation uses MarmotApp's group options,
+including the selected initial retention duration. These creation flows no
+longer create a parallel `cgka-engine` group when an NCC MarmotApp account is
+active. Existing compatibility creation remains only for sessions without an
+available MarmotApp account, pending the Phase 6 populated-flow and identity
+gates.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event
@@ -565,14 +574,18 @@ runs, keeping the author at the start of each run and breaking runs on author,
 day, or five-minute boundaries. The timeline now has stable localized day
 separators (Today, Yesterday, or a calendar date). `panel.html` loads this layer after the
 prototype stylesheet, and package staging includes it. Existing event
-handlers and the wasm-backed client facade remain the integration boundary.
+handlers remain the shell integration boundary; active browser accounts now
+use the MarmotApp Rust sidecar for the shared account-backed flows implemented
+so far, while the wasm compatibility engine remains for unported features.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
-WASM-backed direct-chat creation, encrypted media/file attachments, and
-message-retention controls are now exposed in the panel; authenticated inbound
-application rumors are strictly decoded and id-verified by an
-extension-owned adapter rather than MarmotTS. Group details report
-the real encrypted-media policy and allow admins to enable it. WASM group-photo
+Direct-chat and creator-only group creation, encrypted media/file attachments,
+and initial group-retention settings now use the MarmotApp runtime for active
+accounts. The compatibility path still uses the wasm-backed engine for
+unported operations; authenticated inbound application rumors on that path
+are strictly decoded and id-verified by an extension-owned adapter rather
+than MarmotTS. Group details report the real encrypted-media policy and allow
+admins to enable it. WASM group-photo
 read, replace, and clear now use an extension adapter over the Rust image
 component codec: browser code handles image encryption/decryption and uses
 the scoped Blossom request permission for transfer. Newly created WASM groups seed an empty image

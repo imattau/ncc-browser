@@ -8,10 +8,10 @@ use std::{fmt, future::Future, path::Path, pin::Pin};
 use cgka_traits::GroupId;
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
-    AccountIdentityProofRequest, AccountIdentityProofSigner, AppError, MarmotApp, MarmotAppConfig,
-    MarmotAppRuntime, MediaDownloadResult, MediaUploadAttachmentRequest, MediaUploadRequest,
-    OnboardingOptions, OnboardingSnapshot, TimelineAttachmentType, TimelineMessageQuery,
-    TimelinePage, TimelinePagination,
+    AccountIdentityProofRequest, AccountIdentityProofSigner, AppCreateGroupOptions, AppError,
+    MarmotApp, MarmotAppConfig, MarmotAppRuntime, MediaDownloadResult,
+    MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingOptions, OnboardingSnapshot,
+    TimelineAttachmentType, TimelineMessageQuery, TimelinePage, TimelinePagination,
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
@@ -610,6 +610,44 @@ impl MarmotHost {
         self.runtime
             .download_media(account_ref, &group_id, reference)
             .await
+    }
+
+    pub async fn create_group(
+        &self,
+        account_ref: &str,
+        name: &str,
+        description: String,
+        disappearing_message_secs: u64,
+    ) -> Result<serde_json::Value, AppError> {
+        let result = self
+            .runtime
+            .create_group_with_options(
+                account_ref,
+                name,
+                &[],
+                AppCreateGroupOptions {
+                    description,
+                    disappearing_message_secs,
+                    ..Default::default()
+                },
+            )
+            .await?;
+        Ok(serde_json::json!({
+            "group_id_hex": result.operation.map(|group_id| group_id.to_string()),
+            "member_outcomes": result.member_outcomes
+        }))
+    }
+
+    pub async fn start_direct_conversation(
+        &self,
+        account_ref: &str,
+        peer_account_id: &str,
+    ) -> Result<String, AppError> {
+        let group_id = self
+            .runtime
+            .start_direct_conversation(account_ref, peer_account_id)
+            .await?;
+        Ok(group_id.to_string())
     }
 
     pub async fn chat_action(

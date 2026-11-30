@@ -2829,7 +2829,7 @@ async function startDirectChat(address, name, button = null) {
   catch (error) { message(error?.message || String(error), true); return }
   if (!name || name === 'New chat') name = `Chat · ${shortPubkey(pubkey)}`
   const existing = groups.find(group => {
-    const members = group.instance.snapshot.members || []
+    const members = group.instance?.snapshot?.members || []
     return members.length === 2 && members.includes(connection.pubkey) && members.includes(pubkey)
   })
   if (existing) {
@@ -2840,11 +2840,13 @@ async function startDirectChat(address, name, button = null) {
   if (button) button.disabled = true
   $('contactsList').setAttribute('aria-busy', 'true')
   try {
-    message(`Starting an encrypted chat with ${name}. Approve the invite key lookup and group creation when prompted.`)
-    const group = await window.MarmotCompanion.createDirectChat(connection.client, connection.relays, pubkey, name)
+    message(`Starting an encrypted chat with ${name}.`)
+    const groupId = marmotAccountRef
+      ? (await ncc.marmot.startDirectConversation(marmotAccountRef, pubkey)).group_id_hex
+      : (await window.MarmotCompanion.createDirectChat(connection.client, connection.relays, pubkey, name)).snapshot.id
     $('contactsPicker').classList.add('hidden')
     await refreshGroups()
-    const entry = groups.find(item => item.id === group.snapshot.id)
+    const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
     if (entry) await openGroup(entry)
     message(`Chat started with ${name}.`)
   } catch (error) { message(error?.message || String(error), true) }
@@ -2876,13 +2878,16 @@ $('createGroupButton').addEventListener('click', async () => {
   if (!name) { message('Enter a group name.', true); return }
   $('createGroupButton').disabled = true
   try {
-    message(`Creating “${name}”. Approve the request in your browser when prompted.`)
-    const group = await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value), { seedNote: false })
+    message(`Creating “${name}”.`)
+    const groupId = marmotAccountRef
+      ? (await ncc.marmot.createGroup(marmotAccountRef, name, $('groupDescription').value, Number($('groupRetention').value))).group_id_hex
+      : (await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value), { seedNote: false })).snapshot.id
+    if (!groupId) throw new Error('MarmotApp did not create the group. Check member readiness and try again.')
     $('createGroupForm').classList.add('hidden')
     $('groupDescription').value = ''
     $('groupRetention').value = '0'
     await refreshGroups()
-    const entry = groups.find(item => item.id === group.snapshot.id)
+    const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
     if (entry) await openGroup(entry)
     message('Group created.')
   } catch (error) { message(error?.message || String(error), true) }

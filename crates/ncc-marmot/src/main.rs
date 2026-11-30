@@ -447,6 +447,30 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 "size_bytes": result.size_bytes
             }))
         }
+        "create_group" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let name = string_param(&params, "name")?;
+            let description = params
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let disappearing_message_secs = params
+                .get("disappearing_message_secs")
+                .and_then(Value::as_u64)
+                .unwrap_or_default();
+            host.create_group(&account_ref, &name, description, disappearing_message_secs)
+                .await
+                .map_err(display)
+        }
+        "start_direct_conversation" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let peer_account_id = string_param(&params, "peer_account_id")?;
+            host.start_direct_conversation(&account_ref, &peer_account_id)
+                .await
+                .map(|group_id_hex| json!({ "group_id_hex": group_id_hex }))
+                .map_err(display)
+        }
         "chat_action" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

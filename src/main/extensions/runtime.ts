@@ -541,6 +541,8 @@ export class ExtensionService {
       case 'marmot.remove_linked_device':
       case 'marmot.upload_media':
       case 'marmot.download_media':
+      case 'marmot.create_group':
+      case 'marmot.start_direct_conversation':
       case 'marmot.account_overview':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':

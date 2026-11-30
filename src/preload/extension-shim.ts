@@ -287,6 +287,12 @@ export const EXTENSION_SHIM = String.raw`
     downloadMedia: function (accountRef, groupIdHex, tag, sourceEpoch) {
       return bridge.invoke('marmot.download_media', [{ account_ref: accountRef, group_id_hex: groupIdHex, tag: tag || [], source_epoch: sourceEpoch }])
     },
+    createGroup: function (accountRef, name, description, disappearingMessageSecs) {
+      return bridge.invoke('marmot.create_group', [{ account_ref: accountRef, name: name, description: description || '', disappearing_message_secs: disappearingMessageSecs || 0 }])
+    },
+    startDirectConversation: function (accountRef, peerAccountId) {
+      return bridge.invoke('marmot.start_direct_conversation', [{ account_ref: accountRef, peer_account_id: peerAccountId }])
+    },
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },
