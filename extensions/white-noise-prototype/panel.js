@@ -1584,10 +1584,11 @@ function openGroupSettings(group) {
 }
 
 async function loadGroupPhoto(group, image) {
-  if (!connection || !image || connection.client.backend === 'marmot-wasm') return false
+  if (!connection || !image) return false
   const attempt = `${group.idStr}:${group.epoch}`
   if (Date.now() - (photoFailures.get(attempt) ?? -PHOTO_RETRY) < PHOTO_RETRY) return false
   try {
+    await connection.blossomReady
     const result = await window.MarmotCompanion.readGroupImage(connection.client, group.id, connection.blossomServers)
     if (result.kind !== 'available' && result.reason !== 'no-image') photoFailures.set(attempt, Date.now())
     if (result.kind !== 'available' || !image.isConnected) return false

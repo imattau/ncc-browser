@@ -23,6 +23,7 @@ import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEve
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { isMalformedMarmotRelayEventError } from './wasm-relay.js'
+import { emptyGroupImageData, readGroupImageData, uploadGroupImageData } from './group-image.js'
 
 // The library reads and decodes every stored message on each query, and the panel
 // queries every chat on each refresh. Serve those from memory.
@@ -820,7 +821,8 @@ function createWasmGroupHandle(record, history, mediaSources) {
         nostrGroupId: record.nostr_group_id?.length === 32 ? Uint8Array.from(record.nostr_group_id) : null,
         messageRetention: BigInt(record.message_retention || 0),
         requiredComponents: record.required_components || [],
-        encryptedMedia: record.encrypted_media_policy_data ? decodeEncryptedMediaPolicyV2(Uint8Array.from(record.encrypted_media_policy_data)) : null
+        encryptedMedia: record.encrypted_media_policy_data ? decodeEncryptedMediaPolicyV2(Uint8Array.from(record.encrypted_media_policy_data)) : null,
+        groupImageData: record.group_image_data ? Uint8Array.from(record.group_image_data) : null
       }
     },
     history,
@@ -948,6 +950,7 @@ const api = {
           group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
           group.snapshot.groupData.requiredComponents = record.required_components || []
           group.snapshot.groupData.encryptedMedia = record.encrypted_media_policy_data ? decodeEncryptedMediaPolicyV2(Uint8Array.from(record.encrypted_media_policy_data)) : null
+          group.snapshot.groupData.groupImageData = record.group_image_data ? Uint8Array.from(record.group_image_data) : null
           group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active'
         }
         return group
@@ -1212,6 +1215,7 @@ const api = {
       if (!groupRelays.length || groupRelays.length > 16) throw new Error('Choose between 1 and 16 group relays.')
       const mediaServers = await resolveBlossomServers(client.pubkey, groupRelays)
       const appComponents = [
+        { component_id: 0x8002, data: [...emptyGroupImageData()] },
         {
           component_id: NOSTR_ROUTING_COMPONENT_ID,
           data: [...encodeNostrRoutingV1({ nostrGroupId: crypto.getRandomValues(new Uint8Array(32)), relays: groupRelays })]
@@ -1327,6 +1331,7 @@ const api = {
   },
   async readGroupImage(client, groupId, endpoints) {
     const group = await client.groups.get(groupId)
+    if (client.backend === 'marmot-wasm') return readGroupImageData(group.snapshot.groupData.groupImageData, endpoints)
     const result = await group.image.read({
       endpoints: normalizeBlossomServers(endpoints),
       transport: groupImageTransport,
@@ -1342,6 +1347,12 @@ const api = {
     if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) throw new Error('Only a group admin can change the group photo.')
     if (!(bytes instanceof Uint8Array) || bytes.byteLength > 5 * 1024 * 1024) throw new Error('Choose an image smaller than 5 MB.')
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(mediaType)) throw new Error('Choose a JPEG, PNG or WebP image.')
+    if (client.backend === 'marmot-wasm') {
+      const data = await uploadGroupImageData(bytes, mediaType, endpoints)
+      const updated = await updateWasmGroupComponents(client, group.snapshot.id, [{ component_id: 0x8002, data: [...data] }])
+      if (!updated.snapshot.groupData.groupImageData?.length) throw new Error('The group photo update was not applied.')
+      return { kind: 'published' }
+    }
     const servers = normalizeBlossomServers(endpoints)
     const profile = { endpoints: servers, transport: groupImageTransport, maxUploadBytes: 5 * 1024 * 1024, maxEndpointCandidates: 8, contactPolicy: ({ url, method }) => method === 'PUT' && servers.some(endpoint => new URL(url).origin === new URL(endpoint).origin) }
     const result = await client.groups.replaceGroupImage(groupId, bytes, mediaType, profile)
@@ -1352,6 +1363,10 @@ const api = {
     const group = await client.groups.get(groupId)
     const ownPubkey = await client.signer.getPublicKey()
     if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) throw new Error('Only a group admin can change the group photo.')
+    if (client.backend === 'marmot-wasm') {
+      await updateWasmGroupComponents(client, group.snapshot.id, [{ component_id: 0x8002, data: [...emptyGroupImageData()] }])
+      return { kind: 'published' }
+    }
     const result = await client.groups.clearGroupImage(groupId)
     if (result.kind !== 'published') throw new Error(`Group photo could not be removed (${result.reason}).`)
     return result

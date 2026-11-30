@@ -34,7 +34,7 @@ use cgka_traits::capabilities::{Capability, CapabilityRequirement, Feature, Requ
 use cgka_traits::app_components::{
     APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID,
     GROUP_ENCRYPTED_MEDIA_EXPORTER_CACHE_KEY, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
-    NOSTR_ROUTING_COMPONENT_ID, decode_nostr_routing_v1, decode_quic_varint,
+    NOSTR_ROUTING_COMPONENT_ID, GROUP_BLOSSOM_IMAGE_COMPONENT_ID, decode_nostr_routing_v1, decode_quic_varint,
 };
 use cgka_engine::account_identity_proof::AccountIdentityProofRequest;
 use cgka_traits::convergence_pass::DurableConvergencePass;
@@ -2502,6 +2502,7 @@ struct WasmGroupProjection {
     message_retention: u64,
     required_components: Vec<u16>,
     encrypted_media_policy_data: Option<Vec<u8>>,
+    group_image_data: Option<Vec<u8>>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2540,6 +2541,7 @@ impl MarmotEngineHandle {
                     NOSTR_ROUTING_COMPONENT_ID,
                     GROUP_MESSAGE_RETENTION_COMPONENT_ID,
                     GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
+                    GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
                 ],
             ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
             let mut required_components = Vec::new();
@@ -2575,7 +2577,8 @@ impl MarmotEngineHandle {
                 Some(_) => return Err(wasm_bindgen::JsValue::from_str("malformed group message-retention data")),
             };
             let encrypted_media_policy_data = components.get(4).and_then(Clone::clone);
-            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components, encrypted_media_policy_data });
+            let group_image_data = components.get(5).and_then(Clone::clone);
+            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components, encrypted_media_policy_data, group_image_data });
         }
         serde_json::to_string(&projections).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))

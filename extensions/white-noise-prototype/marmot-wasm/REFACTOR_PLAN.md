@@ -414,7 +414,8 @@ kind-445 events, and relay rate limits; the adapter ignores only the engine's
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
 before Phase 7 cutover; the current disposable browser profile is not enough
-to satisfy it.
+to satisfy it. This checkout currently has no Android SDK, `adb`, emulator
+binary, or Android app source tree available, so the gate remains pending.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -458,8 +459,13 @@ Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
 WASM-backed direct-chat creation, encrypted media/file attachments, and
 message-retention controls are now exposed in the panel; group details report
-the real encrypted-media policy and allow admins to enable it. Group-photo
-editing stays hidden on WASM until its image adapter is ported.
+the real encrypted-media policy and allow admins to enable it. WASM group-photo
+read, replace, and clear now use an extension-owned adapter: the Rust
+projection exposes the component data, and browser code encodes and validates
+it, encrypts/decrypts image bytes, and uses the scoped Blossom request
+permission for transfer. Newly created WASM groups seed an empty image
+component so later updates have a negotiated slot. The populated-group photo
+flow still needs live verification.
 Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
 focus into the active dialog, contain keyboard tab movement, close on Escape,
 and restore focus when dismissed.
@@ -468,9 +474,10 @@ chat-loading stages through a polite status region instead of a single
 indeterminate label. The built `.nccx` was installed in an isolated NCC Browser
 development profile and opened at the supported 380 px sidebar width. The
 disposable account connected and the invitation refresh completed without
-renderer errors. This profile has no group history, so populated list,
-conversation, and invite flows remain unverified. This is a foundation, not
-the completed UI migration.
+renderer errors. The latest package reconnected after a dev-app restart with
+zero renderer errors. This profile has no group history, so populated list,
+conversation, invite, and group-photo flows remain unverified. This is a
+foundation, not the completed UI migration.
 
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
