@@ -17,14 +17,11 @@
 //! on a fire-and-forget async task for crash/reload durability.
 //!
 //! `WasmStubStorage::hydrate` (wasm32) / `hydrate_from_rows` (the pure,
-//! host-testable core it calls) read back most stores `mirror_put`/
+//! host-testable core it calls) read back every store `mirror_put`/
 //! `mirror_delete` write to (see `MIRRORED_STORES`), restoring the
 //! in-memory cache on startup — except `account_device_history_keys` and
-//! `key_package_bundles` (never mirrored at all — see their field docs),
-//! and the four optional-accessor stores added for `MaintenanceStorage`,
-//! `PrivateKeyPackageStorage`, `RosterTagKeyStorage` and
-//! `SiblingAddStorage` (mirrored on write, not yet read back on hydrate —
-//! see `MIRRORED_STORES`'s own comment on those entries).
+//! `key_package_bundles`, which were never mirrored in the first place
+//! (see their field docs).
 //!
 //! **Closed gap:** `messages` and `outbound_fanouts` are order-sensitive in
 //! their owning traits (arrival/staging order), but `IDBCursor` iteration
@@ -1777,6 +1774,31 @@ fn group_slot_key(group_id: &GroupId, slot: &[u8; 32]) -> Vec<u8> {
     key
 }
 
+/// Inverse of `group_slot_key`, needed on hydrate for `roster_tag_keys` and
+/// `sibling_adds`: neither store's mirrored *value* carries its own
+/// `GroupId` (a `roster_tag_keys` bucket's entries carry `slot` but not
+/// which group they belong to; `sibling_adds`' value is a bare `u64`), so
+/// the raw IndexedDB key is the only source of it. A malformed key here
+/// would mean this crate's own `group_slot_key` and this decoder have
+/// drifted apart — an internal bug, not bad persisted data — so this
+/// reports it as a decode error rather than silently dropping the row.
+fn decode_group_slot_key(bytes: &[u8]) -> Result<(GroupId, [u8; 32]), serde_json::Error> {
+    use serde::de::Error as _;
+    let malformed = || serde_json::Error::custom("malformed group_slot_key");
+    if bytes.len() < 4 {
+        return Err(malformed());
+    }
+    let group_len = u32::from_be_bytes(bytes[0..4].try_into().unwrap()) as usize;
+    let group_end = 4usize.checked_add(group_len).ok_or_else(malformed)?;
+    if bytes.len() != group_end + 32 {
+        return Err(malformed());
+    }
+    let group_id = GroupId::new(bytes[4..group_end].to_vec());
+    let mut slot = [0u8; 32];
+    slot.copy_from_slice(&bytes[group_end..group_end + 32]);
+    Ok((group_id, slot))
+}
+
 /// Mirrors one `roster_tag_keys` bucket, converting each `RosterTagKey` to
 /// its `StoredRosterTagKey` shadow first (see that type's doc for why).
 fn mirror_roster_tag_bucket(group_id: &GroupId, slot: &[u8; 32], bucket: &[(RosterTagKey, u64)]) {
@@ -1816,11 +1838,6 @@ const MIRRORED_STORES: &[&str] = &[
     "device_group_welcome_expectations",
     // The four optional-accessor stores (MaintenanceStorage,
     // PrivateKeyPackageStorage, RosterTagKeyStorage, SiblingAddStorage).
-    // Listed here so `idb.rs`'s schema creation makes the object stores
-    // `mirror_put`/`mirror_delete` need — NOT yet consumed by
-    // `hydrate_from_rows` (see its doc comment): these mirror writes but
-    // are not read back on hydrate yet, same as every store was before its
-    // own hydration support was added.
     "key_package_lifecycle",
     "group_maintenance",
     "maintenance_obligations",
@@ -2070,6 +2087,72 @@ impl WasmStubStorage {
             expectations.insert(expectation.group_id.clone(), expectation);
         }
         drop(expectations);
+
+        // Singleton stores: `mirror_put` always overwrites the same
+        // `b"singleton"` key, so `get_all` returns at most one row for each.
+        if let Some((_, bytes)) = take("key_package_lifecycle").into_iter().next() {
+            *self.key_package_lifecycle.write().unwrap() = Some(serde_json::from_slice(&bytes)?);
+        }
+        if let Some((_, bytes)) = take("periodic_maintenance_policy").into_iter().next() {
+            *self.periodic_maintenance_policy.write().unwrap() = serde_json::from_slice(&bytes)?;
+        }
+
+        let mut group_maintenance = self.group_maintenance.write().unwrap();
+        for (_, bytes) in take("group_maintenance") {
+            let state: GroupMaintenanceState = serde_json::from_slice(&bytes)?;
+            group_maintenance.insert(state.group_id.clone(), state);
+        }
+        drop(group_maintenance);
+
+        let mut obligations = self.maintenance_obligations.write().unwrap();
+        for (_, bytes) in take("maintenance_obligations") {
+            let record: MaintenanceObligation = serde_json::from_slice(&bytes)?;
+            obligations.insert(record.id.clone(), record);
+        }
+        drop(obligations);
+
+        let mut evolutions = self.group_evolutions.write().unwrap();
+        for (_, bytes) in take("group_evolutions") {
+            let record: DurableGroupEvolution = serde_json::from_slice(&bytes)?;
+            evolutions.insert(record.id.clone(), record);
+        }
+        drop(evolutions);
+
+        let mut transport_fanouts = self.transport_fanouts.write().unwrap();
+        for (_, bytes) in take("transport_fanouts") {
+            let record: DurableTransportFanout = serde_json::from_slice(&bytes)?;
+            transport_fanouts.insert(record.id.clone(), record);
+        }
+        drop(transport_fanouts);
+
+        let mut issued = self.issued_private_key_packages.write().unwrap();
+        for (_, bytes) in take("issued_private_key_packages") {
+            let record: IssuedPrivateKeyPackage = serde_json::from_slice(&bytes)?;
+            issued.insert(record.key_package_ref.clone(), record);
+        }
+        drop(issued);
+
+        // The group id and slot both come from the raw key here, not the
+        // value — see `decode_group_slot_key`'s doc.
+        let mut roster_tag_keys = self.roster_tag_keys.write().unwrap();
+        for (key, bytes) in take("roster_tag_keys") {
+            let (group_id, slot) = decode_group_slot_key(&key)?;
+            let stored: Vec<(StoredRosterTagKey, u64)> = serde_json::from_slice(&bytes)?;
+            let bucket: Vec<(RosterTagKey, u64)> = stored
+                .into_iter()
+                .map(|(key, seen_at)| (key.into(), seen_at))
+                .collect();
+            roster_tag_keys.insert((group_id, slot), bucket);
+        }
+        drop(roster_tag_keys);
+
+        let mut sibling_adds = self.sibling_adds.write().unwrap();
+        for (key, bytes) in take("sibling_adds") {
+            let (group_id, slot) = decode_group_slot_key(&key)?;
+            let added_at: u64 = serde_json::from_slice(&bytes)?;
+            sibling_adds.insert((group_id, slot), added_at);
+        }
+        drop(sibling_adds);
 
         Ok(())
     }
@@ -2856,5 +2939,175 @@ mod tests {
 
         storage.delete_issued_private_key_package(&[1]).unwrap();
         assert_eq!(storage.list_issued_private_key_packages().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn hydrate_from_rows_restores_every_optional_accessor_store() {
+        use cgka_traits::maintenance::{
+            DurableGroupEvolution, GroupEvolutionPhase, GroupEvolutionSemantic,
+            GroupMaintenanceState, KeyPackageLifecycleState, MaintenanceObligation,
+            MaintenancePhase, MaintenanceTrigger, PeriodicMaintenancePolicy,
+        };
+        use cgka_traits::storage::{IssuedPrivateKeyPackage, MaintenanceStorage, SiblingAddStorage};
+        use cgka_traits::transport::Timestamp;
+
+        let id = group_id(4);
+        let message = MessageId::new(vec![1]);
+
+        let lifecycle = KeyPackageLifecycleState {
+            stable_slot_id: "slot".into(),
+            phase: MaintenancePhase::Complete,
+            current_key_package: None,
+            current_key_package_ref: None,
+            current_not_before: None,
+            current_not_after: None,
+            authored_event_id: None,
+            authored_event_created_at: None,
+            authored_signed_event: None,
+            publication_targets: Vec::new(),
+            refresh_at: None,
+            upgrade_rotation_recorded: false,
+            generation_revision: 0,
+            last_consumed_key_package_ref: None,
+            last_consumed_at: None,
+            retained_private_material: Vec::new(),
+            pending_replacement: None,
+            unusable_artifact_replaced_by: None,
+            slot_withdrawn_at: None,
+        };
+        let group_maintenance = GroupMaintenanceState {
+            group_id: id.clone(),
+            enrolled_at: Some(Timestamp(1)),
+            periodic_enrolled: true,
+            last_own_leaf_rotation_at: None,
+            next_periodic_rotation_at: None,
+            leaf_refresh_due_at: None,
+            post_join_history: None,
+        };
+        let obligation = MaintenanceObligation {
+            id: message.clone(),
+            group_id: id.clone(),
+            trigger: MaintenanceTrigger::Manual,
+            phase: MaintenancePhase::Complete,
+            created_at: Timestamp(1),
+            operational_target_at: None,
+            overdue: false,
+            eose_deadline_at: None,
+            grace_until: None,
+            quiet_since: None,
+            own_leaf_baseline_hash: None,
+            sampled_jitter_ms: 0,
+            not_before: None,
+            attempt_count: 0,
+            semantic_rearm_count: 0,
+            last_failure_code: None,
+        };
+        let evolution = DurableGroupEvolution {
+            id: message.clone(),
+            group_id: id.clone(),
+            source_epoch: EpochId(0),
+            target_epoch: EpochId(1),
+            phase: GroupEvolutionPhase::Preparing,
+            semantic: GroupEvolutionSemantic::Invite,
+            own_leaf_before_hash: None,
+            removal_members: Vec::new(),
+            signed_message_id: None,
+            pending_ref: None,
+        };
+        // `DurableTransportFanout` is deliberately not exercised here: its
+        // fields (`TransportMessage`, `TransportPublishTarget`) have no
+        // `Default` and constructing valid ones isn't worth the cost for a
+        // test of plain id-keyed CRUD — the same shape already proven by
+        // `group_evolutions`/`maintenance_obligations` above.
+        let policy = PeriodicMaintenancePolicy::Disabled;
+        let issued = IssuedPrivateKeyPackage {
+            key_package_ref: vec![9],
+            recipient_slot: [0u8; 32],
+            not_before: 0,
+            not_after: 0,
+            key_package: Vec::new(),
+            issued_at: 1,
+            hand_off_queued: false,
+            counted: true,
+            request_id: None,
+        };
+        let slot = [5u8; 32];
+        let roster_key = RosterTagKey {
+            slot,
+            tag_signature_key: vec![1, 2, 3],
+            held_as_removed: false,
+        };
+
+        let mut rows_by_store = HashMap::new();
+        rows_by_store.insert(
+            "key_package_lifecycle",
+            vec![(b"singleton".to_vec(), serde_json::to_vec(&lifecycle).unwrap())],
+        );
+        rows_by_store.insert(
+            "periodic_maintenance_policy",
+            vec![(b"singleton".to_vec(), serde_json::to_vec(&policy).unwrap())],
+        );
+        rows_by_store.insert(
+            "group_maintenance",
+            vec![(
+                id.as_slice().to_vec(),
+                serde_json::to_vec(&group_maintenance).unwrap(),
+            )],
+        );
+        rows_by_store.insert(
+            "maintenance_obligations",
+            vec![(message.as_slice().to_vec(), serde_json::to_vec(&obligation).unwrap())],
+        );
+        rows_by_store.insert(
+            "group_evolutions",
+            vec![(message.as_slice().to_vec(), serde_json::to_vec(&evolution).unwrap())],
+        );
+        rows_by_store.insert(
+            "issued_private_key_packages",
+            vec![(vec![9], serde_json::to_vec(&issued).unwrap())],
+        );
+        rows_by_store.insert(
+            "roster_tag_keys",
+            vec![(
+                group_slot_key(&id, &slot),
+                serde_json::to_vec(&vec![(StoredRosterTagKey::from(&roster_key), 42u64)]).unwrap(),
+            )],
+        );
+        rows_by_store.insert(
+            "sibling_adds",
+            vec![(group_slot_key(&id, &slot), serde_json::to_vec(&77u64).unwrap())],
+        );
+
+        let storage = WasmStubStorage::default();
+        storage.hydrate_from_rows(rows_by_store).unwrap();
+
+        assert_eq!(storage.key_package_lifecycle().unwrap(), Some(lifecycle));
+        assert_eq!(storage.periodic_maintenance_policy().unwrap(), policy);
+        assert_eq!(
+            storage.group_maintenance(&id).unwrap(),
+            Some(group_maintenance)
+        );
+        assert_eq!(
+            storage.maintenance_obligation(&message).unwrap(),
+            Some(obligation)
+        );
+        assert_eq!(storage.group_evolution(&message).unwrap(), Some(evolution));
+        assert_eq!(
+            storage.issued_private_key_package(&[9]).unwrap(),
+            Some(issued)
+        );
+        // The real test of `decode_group_slot_key`: both the group id and
+        // the slot had to be recovered correctly from the raw IndexedDB
+        // key, not from the stored value (sibling_adds' value is a bare
+        // u64 with no identifying information at all).
+        assert_eq!(storage.roster_tag_keys(&id, 0).unwrap(), vec![roster_key]);
+        assert_eq!(
+            storage.sibling_adds().unwrap(),
+            vec![SiblingAdd {
+                group_id: id,
+                slot,
+                added_at: 77
+            }]
+        );
     }
 }

@@ -81,18 +81,22 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
   currently returns `Sqlite` anyway, which is wrong, not a placeholder;
   upstream needs a new variant before this can be fixed properly.
 - `MaintenanceStorage`, `PrivateKeyPackageStorage`, `RosterTagKeyStorage`
-  and `SiblingAddStorage` are implemented and mirror their writes to
-  IndexedDB (9 new stores — `key_package_lifecycle`, `group_maintenance`,
-  `maintenance_obligations`, `group_evolutions`, `transport_fanouts`,
-  `periodic_maintenance_policy`, `issued_private_key_packages`,
-  `roster_tag_keys`, `sibling_adds`), but **none of the nine are read back
-  on hydrate yet** — same write-only state every other store was in before
-  its own hydration support landed (see `MIRRORED_STORES`'s comment on
-  these entries). `RosterTagKeyStorage`'s prune/renew/hold semantics
-  (per-slot rank limits, the held-as-removed exception that survives the
-  rank cutoff but not the time cutoff, dedup-keeping-the-later-time) are
-  implemented to the letter of the trait doc and covered by tests, since
-  they're the one part of this round with real room to get subtly wrong.
+  and `SiblingAddStorage` are implemented, mirror their writes to
+  IndexedDB, and are now read back on hydrate too (9 stores —
+  `key_package_lifecycle`, `group_maintenance`, `maintenance_obligations`,
+  `group_evolutions`, `transport_fanouts`, `periodic_maintenance_policy`,
+  `issued_private_key_packages`, `roster_tag_keys`, `sibling_adds`).
+  `roster_tag_keys` and `sibling_adds` needed a `decode_group_slot_key`
+  (the inverse of the key encoder, `group_slot_key`) specifically because
+  neither store's mirrored *value* carries its own `GroupId` — a
+  `sibling_adds` value is a bare `u64`, and a `roster_tag_keys` bucket's
+  entries carry `slot` but not which group they belong to — so the raw
+  IndexedDB key is the only source of it on the way back in.
+  `RosterTagKeyStorage`'s prune/renew/hold semantics (per-slot rank limits,
+  the held-as-removed exception that survives the rank cutoff but not the
+  time cutoff, dedup-keeping-the-later-time) are implemented to the letter
+  of the trait doc and covered by tests, since they're the one part of
+  that round with real room to get subtly wrong.
 - No real MLS/CGKA session API is exposed yet — just the storage layer.
   `cgka-engine` itself (`EngineBuilder`/`Engine`) is a dependency but nothing
   in this crate drives it; `MarmotStorageHandle` only exposes storage CRUD.
@@ -101,12 +105,13 @@ fs.writeFileSync('pkg/marmot_wasm_bg.wasm.base64.mjs',
   equivalent shaped for JS consumption; MDK's nearest analog
   (`marmot-session`/`marmot-app`) targets native apps via UniFFI.
 - The wasm binary is currently embedded as base64 text to fit this project's
-  single-file bundle model — now ~1.2MB of bundle output (up from ~460KB a
+  single-file bundle model — now ~1.4MB of bundle output (up from ~460KB a
   few rounds ago; most of the growth is serde-based (de)serialization code
-  for more types, not the hand-written logic). A real integration should
-  probably ship it as its own web-accessible resource instead and pay a
-  one-time fetch/compile cost rather than inflating every load of the main
-  bundle — this growth curve makes that more urgent, not less.
+  for more types, not the hand-written logic — this round alone added
+  ~250KB for the 9 optional-accessor stores' hydration). A real integration
+  should probably ship it as its own web-accessible resource instead and
+  pay a one-time fetch/compile cost rather than inflating every load of the
+  main bundle — this growth curve makes that more urgent, not less.
 - IndexedDB calls have been verified to compile/link against real
   `web-sys` bindings, but have not yet been exercised inside an actual
   browser (see the `WasmStubStorage`/`idb.rs` doc comments for specifics).
