@@ -942,6 +942,7 @@ async function ensureMarmotAppAccount(publicKey, relays) {
 function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
+  renderLinkedDevices()
   $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
   if (marmotAccountError) {
     target.textContent = `MarmotApp account setup: ${marmotAccountError}`
@@ -968,6 +969,71 @@ function renderMarmotDeviceStatus() {
     return device.is_this_device ? `${label} (this device)` : label
   })
   target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
+}
+
+function renderLinkedDevices() {
+  const target = $('linkedDeviceList')
+  if (!target) return
+  target.replaceChildren()
+  for (const device of marmotDeviceState?.devices || []) {
+    const card = document.createElement('section')
+    card.className = 'device-link-card'
+    const heading = document.createElement('strong')
+    heading.textContent = `${device.label || device.client || device.platform || 'Unnamed device'}${device.is_this_device ? ' · This device' : ''}`
+    const details = document.createElement('p')
+    const joined = Number.isSafeInteger(device.linked_at) ? new Date(device.linked_at * 1000).toLocaleDateString() : ''
+    details.textContent = [device.platform, device.client, joined && `Linked ${joined}`, device.inactive && 'Inactive', device.removal_pending && 'Removal pending']
+      .filter(Boolean).join(' · ')
+    card.append(heading, details)
+    const name = document.createElement('input')
+    name.type = 'text'
+    name.maxLength = 64
+    name.value = device.label || ''
+    name.placeholder = device.client || device.platform || 'Device name'
+    name.dataset.deviceLabel = ''
+    card.append(name)
+    const rename = document.createElement('button')
+    rename.type = 'button'
+    rename.className = 'secondary'
+    rename.dataset.deviceAction = 'rename'
+    rename.dataset.slotId = device.slot_id_hex
+    rename.textContent = 'Save device name'
+    card.append(rename)
+    const options = document.createElement('div')
+    options.className = 'device-link-options'
+    for (const [key, label, checked] of [
+      ['addToAllChats', 'Add to my chats', device.add_to_all_chats],
+      ['bringHistory', 'Bring available chat history', device.bring_history],
+      ['keepWhileInactive', 'Keep while inactive', device.keep_while_inactive]
+    ]) {
+      const row = document.createElement('label')
+      row.className = 'settings-toggle'
+      const checkbox = document.createElement('input')
+      checkbox.type = 'checkbox'
+      checkbox.checked = Boolean(checked)
+      checkbox.dataset.deviceSetting = key
+      row.append(checkbox, document.createTextNode(label))
+      options.append(row)
+    }
+    card.append(options)
+    const saveSettings = document.createElement('button')
+    saveSettings.type = 'button'
+    saveSettings.className = 'secondary'
+    saveSettings.dataset.deviceAction = 'settings'
+    saveSettings.dataset.slotId = device.slot_id_hex
+    saveSettings.textContent = 'Save device settings'
+    card.append(saveSettings)
+    if (!device.is_this_device && !device.removal_pending) {
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'secondary'
+      remove.dataset.deviceAction = 'remove'
+      remove.dataset.slotId = device.slot_id_hex
+      remove.textContent = 'Remove device'
+      card.append(remove)
+    }
+    target.append(card)
+  }
 }
 
 function renderDeviceLinkState() {
@@ -2517,6 +2583,33 @@ $('deviceLinkState').addEventListener('click', async event => {
     else if (action === 'decline') marmotDeviceLinkState = await ncc.marmot.declineDeviceLink(marmotAccountRef, promptId)
     renderDeviceLinkState()
     await refreshGroups()
+  } catch (error) { message(error?.message || String(error), true) }
+  finally { button.disabled = false }
+})
+$('linkedDeviceList').addEventListener('click', async event => {
+  const button = event.target.closest('[data-device-action]')
+  if (!button || !marmotAccountRef) return
+  const card = button.closest('.device-link-card')
+  const slotIdHex = button.dataset.slotId
+  button.disabled = true
+  try {
+    if (button.dataset.deviceAction === 'rename') {
+      await ncc.marmot.renameLinkedDevice(marmotAccountRef, slotIdHex, card.querySelector('[data-device-label]').value.trim())
+      message('Device name updated.')
+    } else if (button.dataset.deviceAction === 'settings') {
+      const settings = Object.fromEntries([...card.querySelectorAll('[data-device-setting]')]
+        .map(input => [input.dataset.deviceSetting, input.checked]))
+      await ncc.marmot.updateLinkedDeviceSettings(marmotAccountRef, slotIdHex, settings)
+      message('Device settings updated.')
+    } else if (button.dataset.deviceAction === 'remove') {
+      const device = (marmotDeviceState?.devices || []).find(item => item.slot_id_hex === slotIdHex)
+      const name = device?.label || device?.client || device?.platform || 'this device'
+      if (!window.confirm(`Remove ${name} from this account? MarmotApp will request removal from the device group and chats. The change may remain pending until the device group processes it.`)) return
+      await ncc.marmot.removeLinkedDevice(marmotAccountRef, slotIdHex)
+      message('Device removal requested. MarmotApp will show when it is still pending.')
+    }
+    marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
+    renderMarmotDeviceStatus()
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
 })

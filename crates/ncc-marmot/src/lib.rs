@@ -367,6 +367,46 @@ impl MarmotHost {
         Ok(device_link_snapshot_json(snapshot))
     }
 
+    pub async fn rename_linked_device(
+        &self,
+        account_ref: &str,
+        slot_id_hex: String,
+        label: String,
+    ) -> Result<(), AppError> {
+        self.runtime
+            .rename_linked_device(account_ref, slot_id_hex, label)
+            .await
+    }
+
+    pub async fn update_linked_device_settings(
+        &self,
+        account_ref: &str,
+        slot_id_hex: String,
+        add_to_all_chats: Option<bool>,
+        bring_history: Option<bool>,
+        keep_while_inactive: Option<bool>,
+    ) -> Result<(), AppError> {
+        self.runtime
+            .update_linked_device_settings(
+                account_ref,
+                slot_id_hex,
+                add_to_all_chats,
+                bring_history,
+                keep_while_inactive,
+            )
+            .await
+    }
+
+    pub async fn remove_linked_device(
+        &self,
+        account_ref: &str,
+        slot_id_hex: String,
+    ) -> Result<(), AppError> {
+        self.runtime
+            .remove_linked_device(account_ref, slot_id_hex)
+            .await
+    }
+
     /// A small account-scoped view backed entirely by MarmotApp projections.
     /// This lets the sidebar verify the native runtime's groups and invites
     /// without reading or migrating the compatibility WASM store.
@@ -385,7 +425,12 @@ impl MarmotHost {
                 "client": device.client,
                 "platform": device.platform,
                 "linked_at": device.linked_at,
+                "linked_by_slot_id_hex": device.linked_by_slot_id_hex,
                 "status": format!("{:?}", device.status),
+                "add_to_all_chats": device.add_to_all_chats,
+                "bring_history": device.bring_history,
+                "keep_while_inactive": device.keep_while_inactive,
+                "last_active_at": device.last_active_at,
                 "inactive": device.inactive,
                 "removal_pending": device.removal_pending
             })).collect::<Vec<_>>()

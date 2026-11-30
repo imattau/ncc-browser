@@ -271,6 +271,16 @@ export const EXTENSION_SHIM = String.raw`
     declineDeviceLink: function (accountRef, promptId) {
       return bridge.invoke('marmot.decline_device_link', [{ account_ref: accountRef, prompt_id: promptId }])
     },
+    renameLinkedDevice: function (accountRef, slotIdHex, label) {
+      return bridge.invoke('marmot.rename_linked_device', [{ account_ref: accountRef, slot_id_hex: slotIdHex, label: label }])
+    },
+    updateLinkedDeviceSettings: function (accountRef, slotIdHex, settings) {
+      settings = settings || {}
+      return bridge.invoke('marmot.update_linked_device_settings', [{ account_ref: accountRef, slot_id_hex: slotIdHex, add_to_all_chats: settings.addToAllChats, bring_history: settings.bringHistory, keep_while_inactive: settings.keepWhileInactive }])
+    },
+    removeLinkedDevice: function (accountRef, slotIdHex) {
+      return bridge.invoke('marmot.remove_linked_device', [{ account_ref: accountRef, slot_id_hex: slotIdHex }])
+    },
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },

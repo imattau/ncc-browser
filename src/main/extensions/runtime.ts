@@ -536,6 +536,9 @@ export class ExtensionService {
       case 'marmot.cancel_device_link':
       case 'marmot.link_device':
       case 'marmot.decline_device_link':
+      case 'marmot.rename_linked_device':
+      case 'marmot.update_linked_device_settings':
+      case 'marmot.remove_linked_device':
       case 'marmot.account_overview':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':

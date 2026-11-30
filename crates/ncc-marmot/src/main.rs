@@ -174,7 +174,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                         "client": device.client,
                         "platform": device.platform,
                         "linked_at": device.linked_at,
+                        "linked_by_slot_id_hex": device.linked_by_slot_id_hex,
                         "status": format!("{:?}", device.status),
+                        "add_to_all_chats": device.add_to_all_chats,
+                        "bring_history": device.bring_history,
+                        "keep_while_inactive": device.keep_while_inactive,
+                        "last_active_at": device.last_active_at,
                         "inactive": device.inactive,
                         "removal_pending": device.removal_pending
                     })).collect::<Vec<_>>()
@@ -229,6 +234,38 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             host.decline_device_link(&account_ref, &prompt_id)
                 .await
                 .map_err(display)
+        }
+        "rename_linked_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let slot_id_hex = string_param(&params, "slot_id_hex")?;
+            let label = string_param(&params, "label")?;
+            host.rename_linked_device(&account_ref, slot_id_hex, label)
+                .await
+                .map_err(display)?;
+            Ok(json!({ "ok": true }))
+        }
+        "update_linked_device_settings" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let slot_id_hex = string_param(&params, "slot_id_hex")?;
+            let parse_bool = |key| params.get(key).and_then(Value::as_bool);
+            host.update_linked_device_settings(
+                &account_ref,
+                slot_id_hex,
+                parse_bool("add_to_all_chats"),
+                parse_bool("bring_history"),
+                parse_bool("keep_while_inactive"),
+            )
+            .await
+            .map_err(display)?;
+            Ok(json!({ "ok": true }))
+        }
+        "remove_linked_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let slot_id_hex = string_param(&params, "slot_id_hex")?;
+            host.remove_linked_device(&account_ref, slot_id_hex)
+                .await
+                .map_err(display)?;
+            Ok(json!({ "ok": true }))
         }
         "account_overview" => {
             let account_ref = string_param(&params, "account_ref")?;
