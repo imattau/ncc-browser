@@ -225,6 +225,28 @@ textarea:focus {
   box-shadow: none;
 }
 
+.message-bubble.message-grouped {
+  margin-top: 3px;
+}
+
+.message-bubble.own-message.message-grouped {
+  border-top-right-radius: var(--wn-corner-small);
+}
+
+.message-bubble.received-message.message-grouped {
+  border-top-left-radius: var(--wn-corner-small);
+}
+
+.message-author {
+  min-height: 28px;
+}
+
+.message-author strong {
+  color: var(--wn-on-surface-variant);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .composer-wrap {
   padding: var(--wn-space-2) var(--wn-space-3) max(var(--wn-space-3), env(safe-area-inset-bottom));
   border-top: 1px solid var(--wn-outline-variant);

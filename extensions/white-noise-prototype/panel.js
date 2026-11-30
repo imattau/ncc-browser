@@ -825,7 +825,14 @@ async function renderMessages(group) {
   const query = $('messageSearch').value.trim().toLowerCase()
   const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || window.MarmotCompanion.mediaAttachments(rumor).some(item => item.filename.toLowerCase().includes(query)))
   const sending = new Set(outbox.pending(group.idStr).map(entry => entry.rumorId).filter(Boolean))
-  const items = [...matches].reverse().filter(rumor => query || !sending.has(rumor.id)).map(rumor => messageItem(rumor, history, group))
+  const orderedMatches = [...matches].reverse().filter(rumor => query || !sending.has(rumor.id))
+  const items = orderedMatches.map((rumor, index) => {
+    const previous = orderedMatches[index - 1]
+    const startsRun = !previous || previous.pubkey !== rumor.pubkey ||
+      new Date(previous.created_at * 1000).toDateString() !== new Date(rumor.created_at * 1000).toDateString() ||
+      rumor.created_at - previous.created_at > 5 * 60
+    return messageItem(rumor, history, group, { startsRun })
+  })
   if (!query) items.push(...outbox.pending(group.idStr).map(pendingItem))
   if (!items.length) {
     const text = query ? 'No messages match this search.' : allHistory.length > history.length ? 'No messages remain under this group’s disappearing-message timer.' : 'No messages yet. Messages are end-to-end encrypted.'
@@ -864,8 +871,8 @@ function timePart(createdAt) {
   } }
 }
 
-function messageItem(rumor, history, group) {
-  const parts = [authorPart(rumor.pubkey)]
+function messageItem(rumor, history, group, { startsRun = true } = {}) {
+  const parts = startsRun ? [authorPart(rumor.pubkey)] : []
   if (rumor.kind === 1068) {
     const options = pollOptions(rumor)
     const votes = [...pollVotes(rumor, history, options)].map(([pubkey, entry]) => [pubkey, entry.responses])
@@ -909,7 +916,11 @@ function messageItem(rumor, history, group) {
   }
   const reactions = window.MarmotCompanion.summarizeReactions(history, rumor.id, connection.pubkey)
   parts.push({ name: 'reactions', signature: JSON.stringify(reactions), render: wrapper => renderReactions(wrapper, rumor, history, group) })
-  return { key: rumor.id, className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}`, parts }
+  return {
+    key: rumor.id,
+    className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}${startsRun ? '' : ' message-grouped'}`,
+    parts
+  }
 }
 
 function pendingItem(entry) {

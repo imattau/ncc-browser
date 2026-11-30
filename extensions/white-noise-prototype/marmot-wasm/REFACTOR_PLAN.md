@@ -441,7 +441,9 @@ logic and state. The archived Flutter app is not the reference.
 **Progress:** the first browser translation is in `mobile-ui.css`: semantic
 monochrome light/dark tokens, relationship-based spacing, mobile-style chat
 rows, accessible control sizes, persistent-field treatment, a bottom composer,
-and consistent menu/dialog surfaces. `panel.html` loads this layer after the
+and consistent menu/dialog surfaces. Conversation messages now render sender
+runs, keeping the author at the start of each run and breaking runs on author,
+day, or five-minute boundaries. `panel.html` loads this layer after the
 prototype stylesheet, and package staging includes it. Existing event
 handlers and the wasm-backed client facade remain the integration boundary.
 This is a foundation, not the completed UI migration.
