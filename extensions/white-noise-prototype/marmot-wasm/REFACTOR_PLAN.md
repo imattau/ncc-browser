@@ -253,13 +253,14 @@ That gap is the single biggest strategic choice in this whole plan:
   refactor exists to eliminate. It is *not* "like for like with mobile" in
   any meaningful sense; it's "built on the same bottom layer as mobile."
 
-**Recommendation:** spend the first week of Phase 1 finding out whether
-`marmot-app` (or at minimum `marmot-session` + `marmot-account`) compiles
-for `wasm32-unknown-unknown` at all, the same way this session proved
-`cgka-engine` does. If yes, switch this crate to bind that layer instead —
-it's less total work, not more, despite looking like a detour. If no (or
-not within reach), proceed with Option B deliberately, with this tradeoff
-written down so nobody rediscovers it mid-project.
+**Decision (Phase 0):** this was checked at the pinned MDK revision.
+`marmot-app` fails its wasm32 build through Tokio networking/`mio`, and
+`marmot-session` fails through native storage/`errno` dependencies. The browser
+storage boundary is also incompatible with its SQLCipher-backed session store.
+This refactor therefore proceeds with Option B at this pin. Reopen Option A
+only after upstream provides a browser-compatible session storage/runtime
+boundary and the resulting runtime is proven in a browser; do not treat sharing
+`cgka-engine` as mobile-runtime parity.
 
 **Current branch direction:** Phase 0 ruled out Option A at the pinned
 upstream revision, so the remaining work here follows Option B. Items below
@@ -326,7 +327,7 @@ claim mobile-runtime parity.
 
 About 1.9k lines, with 20 MarmotTS named imports across four subpaths. The
 imports remain because the legacy client is still supported beside the wasm
-adapter; the wasm/legacy split is more useful than counting imports alone:
+adapter. The wasm/legacy split is more useful than counting imports alone:
 
 | Group | Imports | What it's for |
 |---|---|---|
