@@ -606,6 +606,16 @@ has no groups, so the changed populated chat-row rendering and other group
 flows are still unverified. The console snapshot ended before this reload and
 is not fresh evidence of error-free behavior.
 
+**Pinned-sidecar verification attempt (2026-12-01):** rebuilt the `.nccx` and
+MarmotApp release sidecar after aligning MDK with Android's pin, then launched
+`npm run dev` with `NCC_AUTOMATION=1` and a new `/tmp` profile. Its
+`automation.json` had an empty `agents` list, so the MCP endpoint returned
+HTTP 401. The visible panel showed a legacy empty-state sentence absent from
+both the current source and freshly built package, so this run did not verify
+that package was installed into the profile. Reinstall the current bundle,
+confirm its version in the panel, and register a disposable Agent Control
+agent before using the clean profile for flow verification.
+
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
@@ -957,9 +967,10 @@ because this checkout has no Android SDK, `adb`, or emulator binary. That's
 still true: no `adb`/`emulator`/`sdkmanager` on this machine, no
 `ANDROID_HOME`, and spinning one up needs hardware virtualization (KVM) this
 sandboxed container doesn't have. **The literal gate as written cannot be run
-here.** Rather than leave it at that, I cloned
+here.** To inspect the mobile implementation and runtime pin, I cloned the
+Phase 8 source revision
 [`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
-(latest default branch, `e4dde3bb8f...`) and the full
+(`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30`) and the full
 [`marmot-protocol/mdk`](https://github.com/marmot-protocol/mdk) history and
 did the equivalent check by reading real code on both sides.
 
