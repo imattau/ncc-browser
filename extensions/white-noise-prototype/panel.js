@@ -499,6 +499,36 @@ function renderGroups(filter = '') {
   }
 }
 
+function renderMutedChats() {
+  const list = $('mutedChatsList')
+  list.replaceChildren()
+  const muted = groups.filter(group => group.muted).sort((left, right) => (left.name || '').localeCompare(right.name || ''))
+  if (!muted.length) {
+    const empty = document.createElement('p')
+    empty.className = 'field-hint'
+    empty.textContent = connection ? 'No chats are muted.' : 'Connect your account to manage muted chats.'
+    list.append(empty)
+    return
+  }
+  for (const group of muted) {
+    const row = document.createElement('div')
+    row.className = 'muted-chat-row'
+    const name = document.createElement('strong')
+    name.textContent = group.name || 'Encrypted group'
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'secondary'
+    button.textContent = 'Unmute'
+    button.addEventListener('click', async () => {
+      button.disabled = true
+      await manageGroup(group, 'mute')
+      renderMutedChats()
+    })
+    row.append(name, button)
+    list.append(row)
+  }
+}
+
 function renderFolderBar() {
   const bar = $('folderBar')
   bar.replaceChildren()
@@ -3138,6 +3168,11 @@ $('confirmRestoreChats').addEventListener('click', () => {
   void restoreChats()
 })
 $('settingsButton').addEventListener('click', showSettings)
+$('manageMutedChats').addEventListener('click', () => {
+  renderMutedChats()
+  openModal('mutedChatsDialog')
+})
+$('closeMutedChats').addEventListener('click', () => closeModal('mutedChatsDialog'))
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
   if (activeGroup) updateGroupMenu(activeGroup)

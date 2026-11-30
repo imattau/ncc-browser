@@ -779,6 +779,36 @@ textarea:focus {
   outline-offset: 2px;
 }
 
+.muted-chats-list {
+  display: grid;
+  gap: var(--wn-space-2);
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.muted-chat-row {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wn-space-3);
+  padding: var(--wn-space-2) 0;
+  border-bottom: 1px solid var(--wn-outline-variant);
+}
+
+.muted-chat-row strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.muted-chat-row button {
+  min-height: 36px;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 11px;
+}
+
 .member-row .text-button {
   flex: 0 0 auto;
   min-height: 32px;

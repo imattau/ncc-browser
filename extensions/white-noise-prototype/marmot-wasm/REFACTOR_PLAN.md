@@ -656,13 +656,14 @@ the new bundle; this is build evidence only, not browser-flow verification.
 account in a White Noise Android emulator and NCC Browser. Verify that both
 clients report the same Nostr public key and the same Marmot identity. Run this
 before Phase 7 cutover; the current disposable browser profile is not enough
-to satisfy it. The Android SDK and emulator binaries are present under
-`~/Android/Sdk`, and the Android app source is available under `/tmp`, but
-`emulator -list-avds` reports no configured AVD, `/dev/kvm` is absent, and
-`adb devices -l` reports no attached device. The NCC Browser automation
-endpoint also still returns HTTP 401. These are environment access issues; the
-gate remains pending until the shared emulator and dev-browser automation are
-exposed to this runtime.
+to satisfy it. The repo-local `.android-toolchain` AVD
+`ncc-api-37-x86_64` is now booted with software emulation (`/dev/kvm` is
+absent), and the pinned White Noise Dev `devPlayDebug` APK is installed at
+fresh onboarding. The NCC Browser automation endpoint still returns HTTP 401
+because the clean profile has no Agent Control identity. The emulator
+prerequisite is satisfied; the same-account gate remains pending until the
+disposable desktop profile connects and both apps are signed into the same
+controlled test identity.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -769,9 +770,16 @@ cross-device account recognition.
 Group details now use the same member identity hierarchy on both Rust-backed
 and compatibility paths: profile name (or formatted-key fallback), public key,
 avatar, and role. Sidebar spacing keeps identity readable beside administration
-actions at narrow widths. This is a focused Compose pattern port; the broader
-mobile group-details navigation and notification destinations remain
-outstanding. The media library is now partially ported (see below).
+actions at narrow widths. This is a focused Compose pattern port; broader
+mobile group-details navigation and Android-specific notification
+sub-destinations remain outstanding. The desktop Muted chats notification
+destination is implemented below. The media library is now partially ported
+(see below).
+
+The desktop Notifications settings now include a Muted chats destination. It
+lists muted conversations and unmutes through the existing host operation,
+covering MarmotApp-backed and compatibility chats while keeping mute state
+local to the current installation.
 
 The desktop MarmotApp sidebar now has a Shared media destination with Photos, Videos,
 Audio, Files, and Links tabs. The desktop host asks the native Rust timeline
@@ -1054,10 +1062,13 @@ group exists at all.
 Phase 6 lists a **required cross-device identity gate** — install the same
 account in a White Noise Android emulator and NCC Browser, confirm both
 report the same Nostr pubkey and Marmot identity — and marks it pending. The
-shared SDK is at `~/Android/Sdk`, but `emulator -list-avds` returns no AVD,
-`/dev/kvm` is absent, and `adb devices -l` returns no attached device in this
-runtime. The NCC Browser automation endpoint returns HTTP 401. The literal
-gate cannot proceed until those shared surfaces are exposed or attached. To
+repo-local `.android-toolchain` now provides the booted
+`ncc-api-37-x86_64` AVD; the pinned White Noise Dev APK is installed at fresh
+onboarding. `/dev/kvm` is absent, so this uses software emulation. The NCC
+Browser automation endpoint still returns HTTP 401 because its clean profile
+has no Agent Control identity. The remaining gate is to connect the disposable
+NCC dev profile and sign in to both apps with the same controlled test account.
+To
 inspect the mobile implementation and runtime pin, I cloned the
 Phase 8 source revision
 [`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
@@ -1126,10 +1137,9 @@ chats/history. Source inspection and KeyPackage creation cannot settle that.
    this only covers the compatibility fallback; it does not exchange a
    device-link code or verify a paired-device roster.
 2. **The gate as originally written** (same account literally open in a
-   White Noise Android emulator and NCC Browser side by side) still needs a
-   machine with hardware virtualization (KVM) — propose running it on the
-   user's own machine or a CI runner with Android emulator support, not in
-   this sandboxed container.
+   White Noise Android emulator and NCC Browser side by side) is now runnable
+   here with the repo-local software-emulated AVD. The browser side still
+   needs a disposable NCC dev profile with a usable Agent Control identity.
 3. **Production account path implemented:** NCC now runs `marmot-app` in the
    native `ncc-marmot` sidecar and routes account onboarding, device linking,
    linked-device settings, and Marmot conversations through its runtime, as

@@ -188,6 +188,7 @@
         <div class="settings-card">
           <label class="check"><span class="settings-copy"><strong>Desktop notifications</strong><small>Show a generic alert for new messages. Chat names and message text stay hidden.</small></span><input id="desktopNotifications" type="checkbox"></label>
           <div class="field-hint">Muted chats stay silent.</div>
+          <button id="manageMutedChats" type="button" class="secondary settings-action">Manage muted chats</button>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="aboutSettingsTitle">
@@ -199,6 +200,14 @@
       </section>
       <button id="saveButton" class="primary full settings-save">Save settings</button>
     </section>
+    <div id="mutedChatsDialog" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mutedChatsTitle" tabindex="-1">
+        <h2 id="mutedChatsTitle">Muted chats</h2>
+        <p class="field-hint">Muting is local to this browser installation. Unmute a chat here or from its chat options.</p>
+        <div id="mutedChatsList" class="muted-chats-list" aria-live="polite"></div>
+        <div class="invite-actions"><button id="closeMutedChats" type="button" class="secondary">Done</button></div>
+      </section>
+    </div>
     <div id="restoreChatsDialog" class="modal-backdrop hidden">
       <section class="modal-card restore-confirm-card" role="dialog" aria-modal="true" aria-labelledby="restoreChatsTitle" aria-describedby="restoreChatsDescription" tabindex="-1">
         <h2 id="restoreChatsTitle">Restore chats from your vault?</h2>
