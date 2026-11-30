@@ -116,6 +116,13 @@
           <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
           <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
           <p id="marmotDeviceStatus" class="field-hint" aria-live="polite">MarmotApp account setup and linked-device status appear here after connecting.</p>
+          <div id="marmotDeviceLink" class="device-link-controls hidden" aria-live="polite">
+            <label for="deviceLinkLabel">New device name</label><input id="deviceLinkLabel" maxlength="64" value="NCC Browser">
+            <label class="settings-toggle"><input id="deviceLinkAddAll" type="checkbox" checked><span>Add this device to my chats</span></label>
+            <label class="settings-toggle"><input id="deviceLinkBringHistory" type="checkbox" checked><span>Bring available chat history</span></label>
+            <div class="invite-actions"><button id="refreshDeviceLink" type="button" class="secondary">Refresh device links</button><button id="startDeviceLink" type="button" class="secondary">Link this device</button></div>
+            <div id="deviceLinkState" class="device-link-state"></div>
+          </div>
           <button id="cancelMarmotSetup" class="secondary settings-action hidden">Cancel account setup</button>
           <details id="identityDetails" class="identity-details hidden">
             <summary>Compare device identities</summary>

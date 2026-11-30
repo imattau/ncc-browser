@@ -184,6 +184,52 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 }
             }
         }
+        "device_link_snapshot"
+        | "start_device_link"
+        | "confirm_device_link_match"
+        | "cancel_device_link" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let result = match method {
+                "device_link_snapshot" => host.device_link_snapshot(&account_ref).await,
+                "start_device_link" => host.start_device_link(&account_ref).await,
+                "confirm_device_link_match" => host.confirm_device_link_match(&account_ref).await,
+                _ => host.cancel_device_link(&account_ref).await,
+            };
+            result.map_err(display)
+        }
+        "link_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let prompt_id = string_param(&params, "prompt_id")?;
+            let label = params
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("NCC Browser")
+                .to_owned();
+            let add_to_all_chats = params
+                .get("add_to_all_chats")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let bring_history = params
+                .get("bring_history")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            host.link_device(
+                &account_ref,
+                &prompt_id,
+                label,
+                add_to_all_chats,
+                bring_history,
+            )
+            .await
+            .map_err(display)
+        }
+        "decline_device_link" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let prompt_id = string_param(&params, "prompt_id")?;
+            host.decline_device_link(&account_ref, &prompt_id)
+                .await
+                .map_err(display)
+        }
         "account_overview" => {
             let account_ref = string_param(&params, "account_ref")?;
             serde_json::to_value(host.account_overview(&account_ref).await.map_err(display)?)

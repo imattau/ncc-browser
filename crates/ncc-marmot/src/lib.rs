@@ -303,6 +303,70 @@ impl MarmotHost {
         self.runtime.linked_devices(account_ref).await
     }
 
+    pub async fn device_link_snapshot(
+        &self,
+        account_ref: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let snapshot = self.runtime.device_link_snapshot(account_ref).await?;
+        Ok(device_link_snapshot_json(snapshot))
+    }
+
+    pub async fn start_device_link(
+        &self,
+        account_ref: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let snapshot = self.runtime.start_device_link(account_ref).await?;
+        Ok(device_link_snapshot_json(snapshot))
+    }
+
+    pub async fn confirm_device_link_match(
+        &self,
+        account_ref: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let snapshot = self.runtime.confirm_device_link_match(account_ref).await?;
+        Ok(device_link_snapshot_json(snapshot))
+    }
+
+    pub async fn cancel_device_link(
+        &self,
+        account_ref: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let snapshot = self.runtime.cancel_device_link(account_ref).await?;
+        Ok(device_link_snapshot_json(snapshot))
+    }
+
+    pub async fn link_device(
+        &self,
+        account_ref: &str,
+        prompt_id: &str,
+        label: String,
+        add_to_all_chats: bool,
+        bring_history: bool,
+    ) -> Result<serde_json::Value, AppError> {
+        let choices = marmot_app::DeviceLinkChoices {
+            label,
+            add_to_all_chats,
+            bring_history,
+        };
+        let snapshot = self
+            .runtime
+            .link_device(account_ref, prompt_id, choices)
+            .await?;
+        Ok(device_link_snapshot_json(snapshot))
+    }
+
+    pub async fn decline_device_link(
+        &self,
+        account_ref: &str,
+        prompt_id: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let snapshot = self
+            .runtime
+            .decline_device_link(account_ref, prompt_id)
+            .await?;
+        Ok(device_link_snapshot_json(snapshot))
+    }
+
     /// A small account-scoped view backed entirely by MarmotApp projections.
     /// This lets the sidebar verify the native runtime's groups and invites
     /// without reading or migrating the compatibility WASM store.
@@ -601,4 +665,111 @@ impl MarmotHost {
             .cancel_onboarding(account_ref)
             .await
     }
+}
+
+fn device_link_snapshot_json(snapshot: marmot_app::DeviceLinkSnapshot) -> serde_json::Value {
+    use marmot_app::{DeviceLinkPromptState as Prompt, NewDeviceLinkState as NewDevice};
+
+    let new_device = snapshot.new_device.map(|state| match state {
+        NewDevice::WaitingForAnswer => serde_json::json!({ "state": "waiting_for_answer" }),
+        NewDevice::Comparing { code } => serde_json::json!({
+            "state": "comparing",
+            "code": device_link_code_json(code)
+        }),
+        NewDevice::WaitingForOtherDevice => {
+            serde_json::json!({ "state": "waiting_for_other_device" })
+        }
+        NewDevice::Joining => serde_json::json!({ "state": "joining" }),
+        NewDevice::Linked => serde_json::json!({ "state": "linked" }),
+        NewDevice::Ended { reason } => serde_json::json!({
+            "state": "ended",
+            "reason": debug_snake_case(&format!("{reason:?}"))
+        }),
+    });
+    let prompts = snapshot
+        .prompts
+        .into_iter()
+        .map(|prompt| {
+            let state = match prompt.state {
+                Prompt::Preparing => serde_json::json!({ "state": "preparing" }),
+                Prompt::Comparing { code } => serde_json::json!({
+                    "state": "comparing",
+                    "code": device_link_code_json(code)
+                }),
+                Prompt::CompetingRequests => serde_json::json!({ "state": "competing_requests" }),
+                Prompt::RateLimited { retry_at } => {
+                    serde_json::json!({ "state": "rate_limited", "retry_at": retry_at })
+                }
+                Prompt::CannotLink { missing } => {
+                    serde_json::json!({ "state": "cannot_link", "missing": missing })
+                }
+                Prompt::TooManyDevices => serde_json::json!({ "state": "too_many_devices" }),
+                Prompt::Linking => serde_json::json!({ "state": "linking" }),
+                Prompt::Linked => serde_json::json!({ "state": "linked" }),
+                Prompt::AddedElsewhere {
+                    device_label,
+                    added_by_label,
+                } => serde_json::json!({
+                    "state": "added_elsewhere",
+                    "device_label": device_label,
+                    "added_by_label": added_by_label
+                }),
+                Prompt::Ended { reason } => serde_json::json!({
+                    "state": "ended",
+                    "reason": debug_snake_case(&format!("{reason:?}"))
+                }),
+            };
+            serde_json::json!({
+                "prompt_id": prompt.prompt_id,
+                "slot_id_hex": prompt.slot_id_hex,
+                "requested_at": prompt.requested_at,
+                "status": state
+            })
+        })
+        .collect::<Vec<_>>();
+    let moves = snapshot
+        .moves
+        .into_iter()
+        .map(|item| {
+            serde_json::json!({
+                "move_id": item.move_id,
+                "state": debug_snake_case(&format!("{:?}", item.state)),
+                "old_siblings": item.old_siblings.into_iter().map(|sibling| serde_json::json!({
+                    "slot_id_hex": sibling.slot_id_hex,
+                    "label": sibling.label,
+                    "question_suppressed": sibling.question_suppressed
+                })).collect::<Vec<_>>(),
+                "overridden_rejection_slots": item.overridden_rejection_slots
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({
+        "new_device": new_device,
+        "prompts": prompts,
+        "moves": moves,
+        "device_group_stalled": snapshot.device_group_stalled,
+        "chat_progress": snapshot.chat_progress
+    })
+}
+
+fn debug_snake_case(value: &str) -> String {
+    let mut result = String::with_capacity(value.len() + 4);
+    for (index, character) in value.chars().enumerate() {
+        if character.is_uppercase() && index != 0 {
+            result.push('_');
+        }
+        result.extend(character.to_lowercase());
+    }
+    result
+}
+
+fn device_link_code_json(code: Vec<marmot_app::DeviceLinkEmoji>) -> Vec<serde_json::Value> {
+    code.into_iter()
+        .map(|item| {
+            serde_json::json!({
+                "emoji": item.emoji,
+                "description": item.description
+            })
+        })
+        .collect()
 }

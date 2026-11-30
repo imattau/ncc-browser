@@ -465,3 +465,25 @@ textarea:focus {
   outline: 2px solid var(--wn-on-surface);
   outline-offset: 2px;
 }
+
+.device-link-state {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.device-link-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-medium);
+  background: var(--wn-surface-container);
+}
+
+.device-link-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 1.5rem;
+}

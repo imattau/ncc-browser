@@ -414,9 +414,13 @@ chats and paged message history, sends messages and replies, reviews pending
 invites, edits group profiles, removes members, and invites members. Contact
 sharing sends a contact card through MarmotApp as well. Invitation feedback
 reports MarmotApp submission and compatible device selection; it does not
-claim relay delivery or recipient acceptance. These paths still need
+claim relay delivery or recipient acceptance. The settings view now starts and
+reviews MarmotApp device links, displays the seven-emoji comparison code on
+both sides, requires explicit confirmation on each device, and exposes the
+new-device name plus add-to-all-chats/history choices. These paths still need
 verification against a populated group in the NCC Browser dev build, including
-media and relay interruption/recovery, before compatibility paths are removed.
+paired-device onboarding, media, and relay interruption/recovery, before
+compatibility paths are removed.
 
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome

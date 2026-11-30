@@ -530,6 +530,12 @@ export class ExtensionService {
       case 'marmot.list_accounts':
       case 'marmot.attach_external_signer':
       case 'marmot.linked_devices':
+      case 'marmot.device_link_snapshot':
+      case 'marmot.start_device_link':
+      case 'marmot.confirm_device_link_match':
+      case 'marmot.cancel_device_link':
+      case 'marmot.link_device':
+      case 'marmot.decline_device_link':
       case 'marmot.account_overview':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':
