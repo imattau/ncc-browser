@@ -1,5 +1,6 @@
-const defaults = { relays: ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub'], desktopNotifications: false, keyPackageEncoding: 'framed' }
+const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 import { filesFromClipboard } from './clipboard-files.js'
+import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -1148,6 +1149,7 @@ async function ensureMarmotAppAccount(publicKey, relays) {
   const account = accounts.find(item => String(item.account_id_hex || '').toLowerCase() === publicKey.toLowerCase())
   let accountRef
   let snapshot
+  let discoveryRelays
   if (account) {
     accountRef = account.account_id_hex
     if (account.unlinked) throw new Error('This device was removed from the Marmot account. Start a fresh device link from an already linked device.')
@@ -1156,10 +1158,11 @@ async function ensureMarmotAppAccount(publicKey, relays) {
     snapshot = await ncc.marmot.onboardingSnapshot(accountRef)
   } else {
     setStatus('Starting MarmotApp onboarding…')
+    discoveryRelays = await resolveAccountDiscoveryRelays(ncc.nostr, publicKey, relays)
     snapshot = await ncc.marmot.beginExternalSignerOnboarding(publicKey, {
       default_relays: relays,
       inbox_relays: relays,
-      discovery_relays: relays
+      discovery_relays: discoveryRelays
     })
     accountRef = snapshot.account_id_hex
   }
@@ -1170,6 +1173,21 @@ async function ensureMarmotAppAccount(publicKey, relays) {
   if (snapshot && !snapshot.ready) {
     setStatus('Resuming MarmotApp onboarding…')
     snapshot = await ncc.marmot.runOnboarding(accountRef)
+    if (!snapshot.ready && !snapshot.proposal) {
+      discoveryRelays ||= await resolveAccountDiscoveryRelays(ncc.nostr, publicKey, relays)
+      const discoveryActionStep = (snapshot.steps || [])
+        .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
+      if (discoveryActionStep) {
+        snapshot = await ncc.marmot.onboardingAction(
+          accountRef,
+          'EditDiscoveryRelays',
+          discoveryActionStep,
+          snapshot.revision,
+          snapshot.recovery_epoch,
+          { discovery_relays: discoveryRelays }
+        )
+      }
+    }
     marmotOnboardingSnapshot = snapshot
     marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
     renderMarmotDeviceStatus()
@@ -4387,7 +4405,7 @@ $('saveButton').addEventListener('click', async () => {
     message(summary.join(' '), failedRelayGroups.length > 0)
   } else message('Relay list saved. It will be used when you connect your browser account.')
 })
-$('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White Noise EU/US are appended as fallbacks.')
+$('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White Noise EU/US are selected by default.')
 $('search').addEventListener('input', debounce(() => renderGroups($('search').value)))
 async function initialize() {
   const { connectedSignerPubkey } = await chrome.storage.local.get('connectedSignerPubkey')

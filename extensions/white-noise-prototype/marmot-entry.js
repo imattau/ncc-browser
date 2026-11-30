@@ -114,9 +114,9 @@ function sameRelayList(left, right) {
   return Array.isArray(left) && left.length === right.length && left.every(relay => right.includes(relay))
 }
 
-// Keep the companion's general-purpose relay defaults primary. White Noise's
-// hosted relays are added by the panel as Marmot group connection fallbacks.
-const DEFAULT_RELAYS = ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub']
+// White Noise's hosted relays are the companion defaults; users can add other
+// relays in settings when they need additional routes.
+const DEFAULT_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 // Widely-used relays for discovering another user's own kind-10050 inbox relay
 // list, since it may live outside this session's own connected relays.
 const INBOX_DISCOVERY_RELAYS = ['wss://purplepag.es', 'wss://relay.nostr.band', 'wss://nos.lol', 'wss://relay.damus.io', 'wss://relay.primal.net']

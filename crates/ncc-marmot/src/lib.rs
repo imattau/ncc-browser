@@ -1156,7 +1156,10 @@ impl MarmotHost {
 
 fn onboarding_action_step_is_valid(action: &str, step: OnboardingStep) -> bool {
     match action {
-        "ContinueAnyway" | "EditDiscoveryRelays" => step == OnboardingStep::SingleDevice,
+        "ContinueAnyway" => step == OnboardingStep::SingleDevice,
+        // MarmotApp offers this recovery action on whichever onboarding step
+        // encountered the discovery failure; the current snapshot still gates it.
+        "EditDiscoveryRelays" => true,
         "EditProfile" => step == OnboardingStep::Profile,
         "EditFollows" => step == OnboardingStep::Follows,
         "EditRelays" | "UseRecommendedRelays" | "RemoveUnusableRelays" => {
@@ -1221,7 +1224,10 @@ mod onboarding_action_tests {
                 step: OnboardingStep::Profile,
                 status: OnboardingStatus::NeedsInput,
                 findings: vec![],
-                actions: vec![OnboardingAction::EditProfile],
+                actions: vec![
+                    OnboardingAction::EditProfile,
+                    OnboardingAction::EditDiscoveryRelays,
+                ],
                 checked_at: None,
             }],
             proposal: None,
@@ -1246,6 +1252,13 @@ mod onboarding_action_tests {
             "EditProfile",
             OnboardingStep::Profile,
             8,
+            Some("epoch-a")
+        ));
+        assert!(onboarding_action_matches_snapshot(
+            &current,
+            "EditDiscoveryRelays",
+            OnboardingStep::Profile,
+            9,
             Some("epoch-a")
         ));
         assert!(!onboarding_action_matches_snapshot(
@@ -1322,14 +1335,18 @@ mod onboarding_action_tests {
     }
 
     #[test]
-    fn profile_follow_and_discovery_edits_are_bound_to_their_steps() {
+    fn profile_and_follow_edits_are_bound_to_their_steps_discovery_edits_are_snapshot_gated() {
         let cases = [
             ("EditProfile", OnboardingStep::Profile, true),
             ("EditProfile", OnboardingStep::Follows, false),
             ("EditFollows", OnboardingStep::Follows, true),
             ("EditFollows", OnboardingStep::Profile, false),
+            ("EditDiscoveryRelays", OnboardingStep::Profile, true),
+            ("EditDiscoveryRelays", OnboardingStep::Follows, true),
+            ("EditDiscoveryRelays", OnboardingStep::Relays, true),
+            ("EditDiscoveryRelays", OnboardingStep::InboxRelays, true),
             ("EditDiscoveryRelays", OnboardingStep::SingleDevice, true),
-            ("EditDiscoveryRelays", OnboardingStep::Relays, false),
+            ("EditDiscoveryRelays", OnboardingStep::KeyPackage, true),
         ];
 
         for (action, step, expected) in cases {

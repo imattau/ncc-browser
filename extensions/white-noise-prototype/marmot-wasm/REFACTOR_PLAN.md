@@ -1148,16 +1148,31 @@ hardcoded as discovery fallbacks and onboarding's Profile/Relays/InboxRelays
 steps all probe them regardless of the configured chat relay, failing the
 step even when the account's real relay works fine.
 
-**Default-relay recommendation (2026-12-01):** `extensions/white-noise-prototype/panel.js`
-currently defaults `relayInput` to `['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub']`
-and only uses `WHITE_NOISE_FALLBACK_RELAYS` (`relay.eu.whitenoise.chat` /
-`relay.us.whitenoise.chat`) as an appended fallback, not the primary choice.
-Given this live testing, the White Noise relays should be the *default*
-chat-relay selection, not a fallback: they're purpose-built for this app, and
-both connected and published reliably in testing while one of the three
-current defaults (`relay.damus.io`) returned HTTP 503 on the Nostr WebSocket
-handshake. This is a product/UX decision, not yet implemented — `defaults.relays`
-and the onboarding discovery-relay seed should be revisited together.
+**Default-relay change (2026-12-01):** the companion now selects only
+`wss://relay.eu.whitenoise.chat` and `wss://relay.us.whitenoise.chat` by
+default, and the wasm compatibility runtime uses the same pair when no relay
+list is supplied. These purpose-built relays connected and published reliably
+in live testing, while `relay.damus.io` returned HTTP 503 and `nos.lol` was
+unreachable. General-purpose relays remain available as user-selected routes
+and as additional inbox discovery sources. The old built-in selections are
+recognized by the existing settings migration so they move to the new default.
+
+New MarmotApp onboarding receives the user's selected relays as its default
+chat relays and inbox relays. Profile and follow data are Nostr kind 0 and kind
+3 events owned by the connected account's public key; discovery now uses the
+responsive NCC configured read relays for those lookups, not just the
+companion's chat relay selection. The companion probes those read relays for
+the account's kind 0/3 records, then seeds MarmotApp with the sources that
+answered. Onboarding makes that discovery set explicit and avoids adding the
+unreliable generic indexers. Connecting an account with an incomplete setup
+refreshes the sources and retries discovery automatically. It does not sign or
+publish a repair without the existing user review step.
+
+This also fixes an action-routing mismatch: MarmotApp offers
+`EditDiscoveryRelays` on the step that reported a discovery problem, while the
+sidecar previously accepted that action only when the step was
+`SingleDevice`. The current snapshot and revision still gate the action; the
+host now accepts the step MarmotApp actually reports.
 
 ---
 
