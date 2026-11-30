@@ -138,7 +138,7 @@ function updateComposerAvailability() {
   $('composer').disabled = !enabled
   $('sendButton').disabled = !enabled
   $('plusButton').disabled = !enabled || appGroup
-  $('groupActions').disabled = appGroup
+  $('groupActions').disabled = !enabled
   $('composer').placeholder = appGroup ? 'Message with MarmotApp' : enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
 }
 
@@ -446,7 +446,7 @@ function renderGroups(filter = '') {
     } else preview.textContent = group.status === 'active' ? 'No messages yet' : group.status
     openButton.addEventListener('click', () => openGroup(group))
     const rowMenu = row.querySelector('.row-menu')
-    rowMenu.classList.toggle('hidden', isMarmotAppGroup(group))
+    rowMenu.classList.toggle('hidden', false)
     rowMenu.addEventListener('click', event => {
       event.stopPropagation()
       activeGroup = group
@@ -455,7 +455,6 @@ function renderGroups(filter = '') {
     })
     row.addEventListener('contextmenu', event => {
       event.preventDefault()
-      if (isMarmotAppGroup(group)) return
       activeGroup = group
       updateGroupMenu(group)
       $('groupMenu').classList.remove('hidden')
@@ -1549,7 +1548,7 @@ async function openGroup(group) {
   activeGroup = group
   showDraft(group.idStr)
   followLatest = true
-  await setChatUiState(group.idStr, { unread: false })
+  if (!isMarmotAppGroup(group)) await setChatUiState(group.idStr, { unread: false })
   group.unread = false
   renderGroups($('search').value)
   $('messageSearch').value = ''
@@ -1560,10 +1559,38 @@ async function openGroup(group) {
   mainView.classList.add('hidden')
   updateComposerAvailability()
   await showMessages()
+  if (isMarmotAppGroup(group)) {
+    await markMarmotChatRead(group)
+    await refreshGroups()
+  }
+}
+
+async function markMarmotChatRead(group) {
+  const row = (marmotDeviceState?.chats || []).find(chat => chat.row?.group_id_hex?.toLowerCase() === group.idStr.toLowerCase())?.row
+  await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'mark_read', false, row?.last_message?.message_id_hex)
 }
 
 async function manageGroup(group, action) {
   $('groupMenu').classList.add('hidden')
+  if (isMarmotAppGroup(group)) {
+    try {
+      if (action === 'pin' || action === 'mute' || action === 'archive') {
+        await ncc.marmot.chatAction(marmotAccountRef, group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
+      } else if (action === 'unread') {
+        const shouldMarkUnread = !group.unread
+        if (shouldMarkUnread) await ncc.marmot.chatAction(marmotAccountRef, group.idStr, 'mark_unread', true)
+        else await markMarmotChatRead(group)
+      } else {
+        return
+      }
+      await refreshGroups()
+      message(action === 'pin' ? (group.pinned ? 'Chat unpinned.' : 'Chat pinned.')
+        : action === 'mute' ? (group.muted ? 'Notifications unmuted.' : 'Notifications muted.')
+          : action === 'archive' ? (group.archived ? 'Chat restored.' : 'Chat archived.')
+            : group.unread ? 'Chat marked read.' : 'Chat marked unread.')
+    } catch (error) { message(error?.message || String(error), true) }
+    return
+  }
   if (action === 'details') {
     showGroupDetails(group)
     return
@@ -1669,6 +1696,10 @@ function updateGroupMenu(group) {
   for (const [action, label] of Object.entries(labels)) {
     const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
     if (button) button.textContent = label
+  }
+  for (const action of ['details', 'rename', 'folder', 'move-up', 'move-down', 'clear', 'delete', 'leave']) {
+    const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
+    if (button) button.classList.toggle('hidden', isMarmotAppGroup(group))
   }
 }
 

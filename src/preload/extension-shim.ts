@@ -263,6 +263,9 @@ export const EXTENSION_SHIM = String.raw`
     sendText: function (accountRef, groupIdHex, content, tags, replyToMessageId) {
       return bridge.invoke('marmot.send_text', [{ account_ref: accountRef, group_id_hex: groupIdHex, content: content, tags: tags || [], reply_to_message_id: replyToMessageId }])
     },
+    chatAction: function (accountRef, groupIdHex, action, enabled, messageIdHex) {
+      return bridge.invoke('marmot.chat_action', [{ account_ref: accountRef, group_id_hex: groupIdHex, action: action, enabled: Boolean(enabled), message_id_hex: messageIdHex }])
+    },
     beginExternalSignerOnboarding: function (publicKey, options) {
       return bridge.invoke('marmot.begin_external_signer_onboarding', [{ public_key: publicKey, options: options || {} }])
     },

@@ -3,10 +3,10 @@ use std::{collections::HashMap, sync::Arc};
 use marmot_app::OnboardingOptions;
 use ncc_marmot::{MarmotHost, SignerRequest};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    sync::{Mutex, mpsc, oneshot},
+    sync::{mpsc, oneshot, Mutex},
 };
 
 #[derive(Deserialize)]
@@ -57,7 +57,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let writer = tokio::spawn(async move {
         let mut stdout = tokio::io::stdout();
         while let Some(message) = out_rx.recv().await {
-            let Ok(mut line) = serde_json::to_vec(&message) else { continue };
+            let Ok(mut line) = serde_json::to_vec(&message) else {
+                continue;
+            };
             line.push(b'\n');
             if stdout.write_all(&line).await.is_err() || stdout.flush().await.is_err() {
                 break;
@@ -132,7 +134,14 @@ async fn forward_signer_request(
 ) {
     let (id, account_id, operation, response) = request.into_parts();
     pending.lock().await.insert(id, response);
-    if out.send(Outgoing::SignerRequest { id, account_id, operation }).is_err() {
+    if out
+        .send(Outgoing::SignerRequest {
+            id,
+            account_id,
+            operation,
+        })
+        .is_err()
+    {
         if let Some(response) = pending.lock().await.remove(&id) {
             let _ = response.send(Err("NCC signer host is unavailable".into()));
         }
@@ -141,10 +150,17 @@ async fn forward_signer_request(
 
 async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Value, String> {
     match method {
-        "list_accounts" => serde_json::to_value(host.list_accounts().map_err(display)?).map_err(display),
+        "list_accounts" => {
+            serde_json::to_value(host.list_accounts().map_err(display)?).map_err(display)
+        }
         "attach_external_signer" => {
             let public_key = string_param(&params, "public_key")?;
-            serde_json::to_value(host.attach_external_signer(&public_key).await.map_err(display)?).map_err(display)
+            serde_json::to_value(
+                host.attach_external_signer(&public_key)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
         }
         "linked_devices" => {
             let account_ref = string_param(&params, "account_ref")?;
@@ -163,50 +179,128 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                         "removal_pending": device.removal_pending
                     })).collect::<Vec<_>>()
                 })),
-                Err(error) => Ok(json!({ "available": false, "devices": [], "error": error.to_string() })),
+                Err(error) => {
+                    Ok(json!({ "available": false, "devices": [], "error": error.to_string() }))
+                }
             }
         }
         "account_overview" => {
             let account_ref = string_param(&params, "account_ref")?;
-            serde_json::to_value(host.account_overview(&account_ref).await.map_err(display)?).map_err(display)
+            serde_json::to_value(host.account_overview(&account_ref).await.map_err(display)?)
+                .map_err(display)
         }
         "timeline_messages" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
             let before = params.get("before").and_then(Value::as_u64);
-            let before_message_id = params.get("before_message_id").and_then(Value::as_str).map(str::to_owned);
-            serde_json::to_value(host.timeline_messages(&account_ref, &group_id_hex, limit, before, before_message_id).await.map_err(display)?).map_err(display)
+            let before_message_id = params
+                .get("before_message_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            serde_json::to_value(
+                host.timeline_messages(
+                    &account_ref,
+                    &group_id_hex,
+                    limit,
+                    before,
+                    before_message_id,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
         }
         "send_text" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let content = string_param(&params, "content")?;
-            let reply_to_message_id = params.get("reply_to_message_id").and_then(Value::as_str).map(str::to_owned);
-            let tags = params.get("tags").and_then(Value::as_array).map(|rows| {
-                rows.iter().filter_map(Value::as_array).map(|row| row.iter().filter_map(Value::as_str).map(str::to_owned).collect()).collect()
-            }).unwrap_or_default();
-            serde_json::to_value(host.send_text(&account_ref, &group_id_hex, content, tags, reply_to_message_id).await.map_err(display)?).map_err(display)
+            let reply_to_message_id = params
+                .get("reply_to_message_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let tags = params
+                .get("tags")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(Value::as_array)
+                        .map(|row| {
+                            row.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            serde_json::to_value(
+                host.send_text(
+                    &account_ref,
+                    &group_id_hex,
+                    content,
+                    tags,
+                    reply_to_message_id,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "chat_action" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let action = string_param(&params, "action")?;
+            let enabled = params
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let message_id_hex = params
+                .get("message_id_hex")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            host.chat_action(
+                &account_ref,
+                &group_id_hex,
+                &action,
+                enabled,
+                message_id_hex,
+            )
+            .await
+            .map_err(display)
         }
         "begin_external_signer_onboarding" => {
             let public_key = string_param(&params, "public_key")?;
-            let options: OnboardingOptions = serde_json::from_value(
-                params.get("options").cloned().unwrap_or_else(|| json!({})),
-            ).map_err(display)?;
-            serde_json::to_value(host.begin_external_signer_onboarding(public_key, options).await.map_err(display)?).map_err(display)
+            let options: OnboardingOptions =
+                serde_json::from_value(params.get("options").cloned().unwrap_or_else(|| json!({})))
+                    .map_err(display)?;
+            serde_json::to_value(
+                host.begin_external_signer_onboarding(public_key, options)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
         }
         "onboarding_snapshot" => {
             let account_ref = string_param(&params, "account_ref")?;
-            serde_json::to_value(host.onboarding_snapshot(&account_ref).map_err(display)?).map_err(display)
+            serde_json::to_value(host.onboarding_snapshot(&account_ref).map_err(display)?)
+                .map_err(display)
         }
         "run_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
             let public_key = string_param(&params, "public_key")?;
-            serde_json::to_value(host.run_onboarding(&account_ref, public_key).await.map_err(display)?).map_err(display)
+            serde_json::to_value(
+                host.run_onboarding(&account_ref, public_key)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
         }
         "cancel_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
-            host.cancel_onboarding(&account_ref).await.map_err(display)?;
+            host.cancel_onboarding(&account_ref)
+                .await
+                .map_err(display)?;
             Ok(Value::Null)
         }
         _ => Err("unknown Marmot host method".into()),
@@ -214,7 +308,9 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
 }
 
 fn string_param(params: &Value, name: &str) -> Result<String, String> {
-    params.get(name).and_then(Value::as_str)
+    params
+        .get(name)
+        .and_then(Value::as_str)
         .map(str::to_owned)
         .ok_or_else(|| format!("missing string parameter: {name}"))
 }

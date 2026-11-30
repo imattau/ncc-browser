@@ -3,27 +3,21 @@
 //! Account keys remain in NCC's signer. The runtime receives an external
 //! signer whose requests are delivered to the host over a duplex channel.
 
-use std::{
-    fmt,
-    future::Future,
-    path::Path,
-    pin::Pin,
-};
+use std::{fmt, future::Future, path::Path, pin::Pin};
 
+use cgka_traits::GroupId;
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
-    AccountIdentityProofRequest, AccountIdentityProofSigner, AppError, MarmotApp,
-    MarmotAppConfig, MarmotAppRuntime, OnboardingOptions, OnboardingSnapshot,
-    TimelineAttachmentType, TimelineMessageQuery, TimelinePage, TimelinePagination,
+    AccountIdentityProofRequest, AccountIdentityProofSigner, AppError, MarmotApp, MarmotAppConfig,
+    MarmotAppRuntime, OnboardingOptions, OnboardingSnapshot, TimelineAttachmentType,
+    TimelineMessageQuery, TimelinePage, TimelinePagination,
 };
-use cgka_traits::GroupId;
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 use transport_nostr_peeler::{MarmotNostrSigner, MarmotSignerError, SignerFuture};
 
-static NEXT_SIGNER_REQUEST_ID: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(1);
+static NEXT_SIGNER_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 pub type HostFuture<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 
@@ -127,7 +121,9 @@ impl HostSigner {
         account_identity: &[u8],
     ) -> Result<oneshot::Receiver<Result<String, String>>, MarmotSignerError> {
         if account_identity != self.public_key.to_bytes().as_slice() {
-            return Err(MarmotSignerError::new("Marmot account changed during signing"));
+            return Err(MarmotSignerError::new(
+                "Marmot account changed during signing",
+            ));
         }
         let id = NEXT_SIGNER_REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let (response, receiver) = oneshot::channel();
@@ -173,9 +169,12 @@ impl MarmotNostrSigner for HostSigner {
                     unsigned_event: unsigned.as_json(),
                 })
                 .await?;
-            let event = Event::from_json(signed).map_err(|error| MarmotSignerError::new(error.to_string()))?;
+            let event = Event::from_json(signed)
+                .map_err(|error| MarmotSignerError::new(error.to_string()))?;
             if event.pubkey != expected_key || expected_id.is_some_and(|id| event.id != id) {
-                return Err(MarmotSignerError::new("NCC signer returned a different event"));
+                return Err(MarmotSignerError::new(
+                    "NCC signer returned a different event",
+                ));
             }
             Ok(event)
         })
@@ -190,7 +189,8 @@ impl MarmotNostrSigner for HostSigner {
             self.request(SignerOperation::Nip04Encrypt {
                 peer: public_key.to_hex(),
                 plaintext: content.to_owned(),
-            }).await
+            })
+            .await
         })
     }
 
@@ -203,7 +203,8 @@ impl MarmotNostrSigner for HostSigner {
             self.request(SignerOperation::Nip04Decrypt {
                 peer: public_key.to_hex(),
                 ciphertext: payload.to_owned(),
-            }).await
+            })
+            .await
         })
     }
 
@@ -253,10 +254,7 @@ pub struct MarmotHost {
 }
 
 impl MarmotHost {
-    pub fn open(
-        root: impl AsRef<Path>,
-        relays: Vec<String>,
-    ) -> Result<Self, AppError> {
+    pub fn open(root: impl AsRef<Path>, relays: Vec<String>) -> Result<Self, AppError> {
         let account_home = AccountHome::open(root.as_ref());
         let config = MarmotAppConfig::white_noise().with_device_groups(true);
         let app = MarmotApp::try_with_relays_and_account_home_and_config(
@@ -349,7 +347,8 @@ impl MarmotHost {
             },
             ..TimelineMessageQuery::default()
         };
-        self.runtime.timeline_messages_with_query(account_ref, query)
+        self.runtime
+            .timeline_messages_with_query(account_ref, query)
     }
 
     pub async fn send_text(
@@ -374,6 +373,67 @@ impl MarmotHost {
                 .send_tagged_text(account_ref, &group_id, content, tags)
                 .await
         }
+    }
+
+    pub async fn chat_action(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        action: &str,
+        enabled: bool,
+        message_id_hex: Option<String>,
+    ) -> Result<serde_json::Value, AppError> {
+        let result = match action {
+            "mark_read" => {
+                let row = if let Some(message_id) = message_id_hex {
+                    self.runtime.mark_timeline_message_read(
+                        account_ref,
+                        group_id_hex,
+                        &message_id,
+                    )?
+                } else {
+                    self.runtime
+                        .initialize_chat_read_state(account_ref, group_id_hex)?
+                };
+                self.runtime
+                    .set_chat_manually_unread(account_ref, group_id_hex, false)?
+                    .or(row)
+            }
+            "mark_unread" => {
+                self.runtime
+                    .set_chat_manually_unread(account_ref, group_id_hex, enabled)?
+            }
+            "pin" => {
+                return Ok(serde_json::to_value(self.runtime.set_chat_pinned(
+                    account_ref,
+                    group_id_hex,
+                    enabled,
+                )?)?)
+            }
+            "mute" => {
+                if enabled {
+                    self.runtime
+                        .set_chat_muted(account_ref, group_id_hex, None)?;
+                } else {
+                    self.runtime.clear_chat_muted(account_ref, group_id_hex)?;
+                }
+                self.runtime.chat_list_row(account_ref, group_id_hex)?
+            }
+            "archive" => {
+                self.runtime
+                    .set_group_archived(account_ref, group_id_hex, enabled)
+                    .await?;
+                self.runtime.chat_list_row(account_ref, group_id_hex)?
+            }
+            _ => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "unsupported Marmot chat action",
+                )
+                .into())
+            }
+        };
+        Ok(serde_json::to_value(result)?)
     }
 
     pub async fn next_signer_request(&self) -> Option<SignerRequest> {
@@ -440,4 +500,3 @@ impl MarmotHost {
             .await
     }
 }
-
