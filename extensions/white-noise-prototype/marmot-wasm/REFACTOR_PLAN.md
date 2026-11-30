@@ -671,19 +671,18 @@ still returned HTTP 401 because no Agent Control identity was registered in
 that disposable profile. The app was stopped without installing or inspecting
 the new bundle; this is build evidence only, not browser-flow verification.
 
-**Clean-profile install retry (2026-12-01):** rebuilt the WASM package and
-native MarmotApp sidecar using workspace-local Cargo/temp directories, then
-launched the existing clean `/tmp/ncc-marmot-parity-clean-03` profile. Its
-registered Agent Control credential connected successfully to MCP (HTTP 200).
-The profile already contained two test installs of White Noise Companion; the
-active staged install opened at 380 px, but the current source copy failed with
-OS error `-122` while NCC was staging the extension. Global `/tmp` still had
-3.2 GB free, so this is likely a profile/user quota limit rather than overall
-filesystem exhaustion. The app also logged `RuntimeBusy` from a sidecar left by
-the prior test run and `-122` while saving browser session state. The stale
-sidecar was stopped; no current-source UI behavior or onboarding flow was
-verified. Try the supported in-app bundled-package update in a clean profile
-with adequate profile quota before relying on the older installed copy.
+**Clean-profile install retry and resolution (2026-12-01):** the clean
+`/tmp/ncc-marmot-parity-clean-03` profile had four registered Agent Control
+agents and authenticated to MCP (HTTP 200). NCC initially failed to stage the
+current extension with OS error `-122`. A same-size write probe confirmed that
+the `/tmp` per-user quota was exhausted despite 3.2 GB of global tmpfs space
+remaining. Removing the inactive, regenerable `/tmp/ncc-ci-test/node_modules`
+cache freed quota; the same probe then succeeded. Two orphaned `electron-vite
+dev` launchers were also stopped, releasing the Marmot runtime lock. A single
+subsequent launch updated the existing staged extension successfully; its
+installed `panel.js` hash matches the branch source. The current-source panel
+connected to the paired disposable account and rendered its populated Rust
+group at 380 px.
 
 **Required cross-device identity gate:** install the same controlled test
 account in a White Noise Android emulator and NCC Browser. Verify that both
@@ -714,9 +713,15 @@ shows an empty chat list. Its displayed npub
 (`npub1lujavptqgnww5snzrpgwj39uuwg807mwev7gf9mv45hsf4n8527segt3qk`) matches
 the public key derived from `/tmp/ncc-refactor-test-nsec`, which is also the
 `NCC_IDENTITY_NSEC` loaded in the clean NCC dev profile. This verifies Nostr
-identity parity only. The clean profile's automation endpoint still returns
-HTTP 401 with zero registered Agent Control agents, so the companion's
-MarmotApp account overview and device roster have not yet been compared.
+identity parity only. At this point the clean profile automation setup had no
+registered Agent Control agents, so the companion's MarmotApp account overview
+and device roster had not yet been compared.
+
+The clean profile now retains four Agent Control agents; the current isolated
+NCC dev session authenticates to its MCP endpoint and the current-source
+companion connects to the same disposable account. This resolves the earlier
+automation setup blocker. The paired-device identity/history gate is recorded
+below; new live sidebar coverage is tracked in the Phase 8 evidence.
 
 **Populated NCC Browser group smoke (2026-12-01):** in the isolated
 `/tmp/ncc-marmot-parity-clean-03` NCC Browser dev profile, connected the same
@@ -982,16 +987,19 @@ opening it focuses the first available menu item; ArrowUp/ArrowDown wrap, Home
 and End move to the first/last item, Escape closes and restores focus to the
 trigger, and Tab closes the menu. Selecting New group moves focus into the group
 name field. Source syntax and repository diff checks pass. Live keyboard
-verification in the NCC Browser dev profile is still pending because the
-temporary profile’s MCP endpoint returned HTTP 401 during this pass.
+verification in the NCC Browser dev profile now passes: at 380 px the menu
+opened, ArrowDown focused New group, End focused Set up invitations, Escape
+closed it, and Enter reopened it from the restored New trigger. The renderer
+log contained no errors.
 
 The conversation composer’s action menu now has an explicit accessible name,
 and all dismissal paths share one state update for the menu and trigger. Escape
 returns focus when the menu owned focus; outside clicks, Tab, and transitions
 into the invite, attachment, and poll flows close it without stealing focus.
 The companion suite passes (43 tests), as do `node --check` and `git diff
---check`. Live keyboard verification remains part of the pending dev-profile
-check above.
+--check`. In the current-source 380 px Rust-backed conversation, ArrowDown and
+End moved focus through the action menu and Escape closed it; the renderer log
+contained no errors.
 
 The facade now also owns shared group membership changes, group photo download
 and update, profile and retention edits, direct/group creation, text/media
