@@ -1,6 +1,7 @@
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
+import { createMarmotAppSession } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -1075,23 +1076,13 @@ async function connect() {
     catch (error) { console.warn('[white-noise] MarmotApp device-link snapshot failed', error?.message || error) }
     renderMarmotDeviceStatus()
     renderDeviceLinkState()
-    let runtime
-    try {
+    let runtime = createMarmotAppSession(
+      publicKey,
+      marmotAccountRef,
+      marmotDeviceState?.marmot_identity_hex || marmotAccountRef
+    )
+    if (!runtime) {
       runtime = await window.MarmotCompanion.connectWasm(relays, null, stage => setStatus(stage))
-    } catch (error) {
-      const signerKeyAfterFailure = await ncc.nostr.getPublicKey()
-      if (signerKeyAfterFailure.toLowerCase() !== publicKey.toLowerCase()) {
-        throw new Error('The active browser account changed during connection. Connect again with the intended account.')
-      }
-      console.warn('[white-noise] compatibility engine unavailable; using MarmotApp account runtime', error?.message || error)
-      runtime = {
-        backend: 'marmot-app',
-        pubkey: publicKey,
-        marmotIdentity: marmotDeviceState?.marmot_identity_hex || marmotAccountRef,
-        client: null,
-        live: null,
-        blossomReady: Promise.resolve([])
-      }
     }
     connection = { ...runtime, relays, fallbackRelays }
     document.body.dataset.backend = runtime.backend

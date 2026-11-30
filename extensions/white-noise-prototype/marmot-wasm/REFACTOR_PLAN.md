@@ -1298,6 +1298,17 @@ prove the missing-kind-0 or subsequent kind-3 import cases. Those still need a
 fresh disposable Marmot account/profile; do not reset the paired-device test
 account to obtain one.
 
+**Rust-only active account session (2026-12-01):** when MarmotApp account setup
+returns an account reference, the sidebar now selects a lightweight
+`marmot-app` session with no MarmotTS/wasm client. The compatibility engine is
+started only when no MarmotApp account reference is available. This avoids
+opening the fallback engine and its group watcher for an account whose group
+list, inbox, messages, and updates are already served by the native Rust
+sidecar. The full companion test suite and panel syntax check pass. This
+specific session change still needs a freshly rebuilt NCC Browser dev check:
+verify the linked account's conversation and device views load and that no new
+compatibility watcher warning appears.
+
 ---
 
 ## 8. Cross-device identity gate (2026-12-01): verified through pairing and history sync
