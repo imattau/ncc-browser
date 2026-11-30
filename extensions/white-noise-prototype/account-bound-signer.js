@@ -194,7 +194,7 @@ export async function buildAccountBoundWasmEngine(storage, provider, vault, expe
   await storage.set_mirror_encryption_key([...accountStorageKey])
   await storage.hydrate()
   await loadMlsSnapshot(storage, signer, account, vault)
-  const proofJson = storage.prepare_account_identity_proof(account, Math.floor(Date.now() / 1000))
+  const proofJson = storage.prepare_account_identity_proof(account, BigInt(Math.floor(Date.now() / 1000)))
 
   if (proofJson) {
     const proof = JSON.parse(proofJson)

@@ -22,6 +22,7 @@ import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, 
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { isMalformedMarmotRelayEventError } from './wasm-relay.js'
 
 // The library reads and decodes every stored message on each query, and the panel
 // queries every chat on each refresh. Serve those from memory.
@@ -147,7 +148,7 @@ async function loadMarmotWasmModule() {
   if (!marmotWasmModulePromise) {
     marmotWasmModulePromise = import(chrome.runtime.getURL('marmot-wasm/marmot_wasm.js'))
       .then(async module => {
-        await module.default(chrome.runtime.getURL('marmot-wasm/marmot_wasm_bg.wasm'))
+        await module.default({ module_or_path: chrome.runtime.getURL('marmot-wasm/marmot_wasm_bg.wasm') })
         return module
       })
       .catch(error => {
@@ -706,7 +707,16 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
           ? JSON.parse(await engine.ingest_unsealed_json(JSON.stringify(prepared.transport), JSON.stringify(prepared.unsealed)))
           : sealed
       }
-    } else outcome = JSON.parse(await engine.ingest_nostr_event_json(JSON.stringify(event)))
+    } else {
+      try { outcome = JSON.parse(await engine.ingest_nostr_event_json(JSON.stringify(event))) }
+      catch (error) {
+        if (event.kind === 445 && isMalformedMarmotRelayEventError(error)) {
+          observer.next?.({ type: 'transport-event-ignored', eventId: event.id, kind: event.kind })
+          return
+        }
+        throw error
+      }
+    }
     await drainPublishWork()
     await armPendingConvergence()
     await observer.next?.({ type: 'transport-event', eventId: event.id, kind: event.kind, outcome })
@@ -959,7 +969,7 @@ const api = {
           return { groupId: created.group_id, delivery }
         },
         currentMediaSecret: async groupId => Uint8Array.from(await engine.current_encrypted_media_secret(wasmIdHex(groupId))),
-        retainedMediaSecret: async (groupId, epoch) => Uint8Array.from(await engine.retained_encrypted_media_secret(wasmIdHex(groupId), Number(epoch)))
+        retainedMediaSecret: async (groupId, epoch) => Uint8Array.from(await engine.retained_encrypted_media_secret(wasmIdHex(groupId), BigInt(epoch)))
       },
       groups: {
         loadAll: loadWasmGroups,
@@ -987,7 +997,7 @@ const api = {
                   let secret = event.encrypted_media_secret ? Uint8Array.from(event.encrypted_media_secret) : null
                   if (!secret || secret.length !== 32) {
                     secret?.fill(0)
-                    try { secret = await engine.retained_encrypted_media_secret(wasmIdHex(event.group_id), Number(event.epoch)) }
+                    try { secret = await engine.retained_encrypted_media_secret(wasmIdHex(event.group_id), BigInt(event.epoch)) }
                     catch { secret = null }
                   }
                   if (secret?.length === 32) {

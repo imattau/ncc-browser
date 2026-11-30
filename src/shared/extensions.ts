@@ -48,6 +48,7 @@ export interface ExtensionManifest {
   options_page: string | null
   icons: Record<string, string>
   web_accessible_resources: string[]
+  content_security_policy?: { extension_pages?: string }
   ncc: { min_version?: string; side_panel?: string }
 }
 
@@ -412,6 +413,20 @@ export function normalizeExtensionManifest(input: unknown): NormalizedManifest {
       : {})
   }
 
+  let contentSecurityPolicy: ExtensionManifest['content_security_policy']
+  if (raw.content_security_policy !== undefined) {
+    if (!raw.content_security_policy || typeof raw.content_security_policy !== 'object' || Array.isArray(raw.content_security_policy)) {
+      throw new Error('content_security_policy must be an object')
+    }
+    const rawPolicy = raw.content_security_policy as Record<string, unknown>
+    if (rawPolicy.extension_pages !== undefined && typeof rawPolicy.extension_pages !== 'string') {
+      throw new Error('content_security_policy.extension_pages must be a string')
+    }
+    contentSecurityPolicy = typeof rawPolicy.extension_pages === 'string'
+      ? { extension_pages: rawPolicy.extension_pages }
+      : {}
+  }
+
   return {
     manifest: {
       manifest_version: 3,
@@ -427,6 +442,7 @@ export function normalizeExtensionManifest(input: unknown): NormalizedManifest {
       options_page: optionsPage,
       icons,
       web_accessible_resources: webAccessible,
+      ...(contentSecurityPolicy ? { content_security_policy: contentSecurityPolicy } : {}),
       ncc
     },
     warnings

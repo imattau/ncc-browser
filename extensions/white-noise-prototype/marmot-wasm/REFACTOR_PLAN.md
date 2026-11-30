@@ -8,8 +8,8 @@ JavaScript reimplementation of it.
 
 **Status (2026-11-30):** the implementation progress below records completed
 foundations and the first live UI translation. The wasm path passes a real
-Chrome IndexedDB hydration test, but is not yet verified inside an NCC Browser
-dev build and is not a complete replacement. `marmot-ts` still supplies
+Chrome IndexedDB hydration test and its account bootstrap has connected in an
+NCC Browser dev build, but is not a complete replacement. `marmot-ts` still supplies
 legacy-only features. Everything below is organized as phases with explicit
 go/no-go decision points, not a schedule with dates.
 
@@ -92,8 +92,8 @@ transport id), encrypted-media policy, and optional message retention in its
   transport id. Media policy projection and v2 payload upload/download now use
   the engine's current or retained epoch exporter, the policy-approved Blossom
   transport, and an account-partitioned source-secret cache. Group-image
-  operations, other group administration, and live browser verification remain
-  outstanding. General IndexedDB mirror values now use account-bound encryption,
+  operations and other group administration remain outstanding. General
+  IndexedDB mirror values now use account-bound encryption,
 and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
 cutover as Phase 7 complete until Phase 6 verification and the required
 data-shape/application flows are covered.
@@ -391,17 +391,23 @@ live `connectWasm()` path. The package and CI work in this phase is in place:
   and Binaryen available.
 
 ### Phase 6 — Real-browser verification
-The encryption and hydration path now passes `wasm-bindgen-test` in headless
-Chrome using actual IndexedDB, including the ordering-prefix format used by
-message and outbound-fanout records. The NCC Browser host build and `.nccx`
-package also pass. A dev launch was attempted with
-`NCC_DEV_USER_DATA_DIR=/tmp/ncc-browser-refactor-dev` and explicit X11/no-GPU
-flags so it would use a clean profile; this session still exposed no native
-window, and the NCC Browser automation endpoint at `127.0.0.1:47821` failed to
-connect. The packaged account connection, reload/hydration, and sidebar must
-still be exercised with a test account and disposable group data in a visible
-NCC Browser dev build; the wasm-only test does not validate extension signer
-wiring or the rendered panel.
+The encryption and hydration path passes `wasm-bindgen-test` in headless Chrome
+using actual IndexedDB, including the ordering-prefix format used by message
+and outbound-fanout records. The NCC Browser host build and `.nccx` package also
+pass. A real host run now uses `NCC_DEV_USER_DATA_DIR=/tmp/ncc-browser-refactor-dev`
+with `NCC_AUTOMATION=1` and the loopback MCP endpoint. In that clean profile,
+the packaged companion was installed and opened at the 380 px sidebar width;
+the account-bound WASM bootstrap initialized and connected using a disposable
+local identity. That run found and fixed the host dropping the manifest's
+`'wasm-unsafe-eval'` declaration and a JS-number-to-WASM-`u64` conversion error.
+It also exposed invalid kind-445 relay events. The adapter now classifies only
+the engine's `malformed Nostr event:` errors as ignorable for kind 445, while
+propagating unrelated failures. The updated package contains this filter, but
+the restarted host was blocked by the environment's Electron sandbox/DRM
+restrictions, so the updated filter has not been confirmed against live relay
+traffic. Full reload/hydration and single-group invite, message, and media
+flows still need live verification; the test identity has no groups, and this
+environment reports intermittent relay connection failures.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
