@@ -44,6 +44,12 @@ identity builder is explicitly named smoke-only. This does not yet make the
 account path reloadable: OpenMLS private state remains in memory and needs an
 encrypted durable store, and the live companion has not switched over.
 
+**Engine surface progress (2026-11-30):** the wasm API now also completes a
+sealed inbox ingestion after the host unseals it, and exposes member and epoch
+inspection for the JS translation layer. This closes a needed handoff in the
+inbound path; it does not provide relay subscriptions, group history, or a
+live companion cutover.
+
 ---
 
 ## 0. The decision this plan can't make for you

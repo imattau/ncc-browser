@@ -2327,6 +2327,50 @@ impl MarmotEngineHandle {
         })
     }
 
+    /// Finish a sealed account-inbox delivery after the host has decrypted
+    /// and authenticated its inner Marmot message. This is the second half of
+    /// `ingest_nostr_event_json` when that call returns `InboxSealed`.
+    pub async fn ingest_unsealed_json(
+        &mut self,
+        message_json: String,
+        unsealed_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        use cgka_traits::ingest::PeeledMessage;
+        use cgka_traits::transport::TransportMessage;
+
+        let message: TransportMessage = serde_json::from_str(&message_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid transport message: {error}"))
+        })?;
+        let nostr_event: transport_nostr_peeler::NostrTransportEvent =
+            serde_json::from_slice(&message.payload).map_err(|error| {
+                wasm_bindgen::JsValue::from_str(&format!("invalid Nostr event payload: {error}"))
+            })?;
+        nostr_event
+            .to_verified_nostr_event()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        if nostr_event
+            .to_transport_message()
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?
+            != message
+        {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "transport message does not match its signed Nostr event",
+            ));
+        }
+        let unsealed: PeeledMessage = serde_json::from_str(&unsealed_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid unsealed inbox message: {error}"))
+        })?;
+        let outcome = self
+            .0
+            .ingest_unsealed(message, Ok(unsealed))
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&outcome).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode ingest outcome: {error}"))
+        })
+    }
+
     /// Creates a bare MLS group (no invitees, no required features or app
     /// components) and returns its id, hex-encoded.
     pub async fn create_group(&mut self, name: String) -> Result<String, wasm_bindgen::JsValue> {
@@ -2592,6 +2636,38 @@ impl MarmotEngineHandle {
             ))
         })
     }
+
+    /// Return the current members of a group. The id is hexadecimal; member
+    /// records use their serde JSON representation for the JS translation
+    /// layer.
+    pub fn members_json(&self, group_id_hex: String) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let members = self
+            .0
+            .members(&group_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&members).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode group members: {error}"))
+        })
+    }
+
+    /// Return the current epoch number for a group identified by hex.
+    pub fn epoch(&self, group_id_hex: String) -> Result<u64, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        self.0
+            .epoch(&group_id)
+            .map(|epoch| epoch.0)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn decode_group_id_hex(value: &str) -> Result<cgka_traits::types::GroupId, wasm_bindgen::JsValue> {
+    let bytes = hex::decode(value)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid group id hex: {error}")))?;
+    Ok(cgka_traits::types::GroupId::new(bytes))
 }
 
 #[cfg(test)]

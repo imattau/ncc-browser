@@ -122,13 +122,15 @@ as `marmot.bundle.js` being generated from source rather than committed).
   time cutoff, dedup-keeping-the-later-time) are implemented to the letter
   of the trait doc and covered by tests, since they're the one part of
   that round with real room to get subtly wrong.
-- A real engine now exists (`build_engine`/`MarmotEngineHandle`) and can
-  create a real MLS group — verified by both a native test
-  (`create_group_persists_through_wasm_stub_storage`) and the Node-executed
-  wasm smoke test. But exactly one engine operation is exposed
-  (`create_group`); everything else `CgkaEngine` offers (ingest, drain
-  events, accept welcomes, leave, disband, ...) is untouched. This is proof
-  the engine works over this storage, not a usable session API.
+- A real engine now exists (`build_account_engine`/`MarmotEngineHandle`) and
+  exposes group creation, signed Nostr event ingestion (including the
+  follow-up handoff for host-unsealed inbox messages), Welcome acceptance,
+  generic intents, convergence, publish acknowledgement, event/lifecycle
+  drains, and member/epoch inspection. The Node smoke test still uses an
+  explicitly throwaway identity. This is a useful engine boundary, but not a
+  usable replacement session: relay orchestration, durable encrypted OpenMLS
+  state, KeyPackage management, and the companion's history/media/UI mapping
+  remain incomplete.
 - `marmot-ts`'s actual surface (`MarmotClient`, `GroupRumorHistory`, Blossom
   media transport, invite-intent/proposal helpers) has no Rust/MDK
   equivalent shaped for JS consumption; MDK's nearest analog
