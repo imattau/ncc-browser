@@ -110,6 +110,19 @@ Invite intent; the adapter acknowledges its commit publication before sealing
 and sending the NIP-59 Welcome. Incoming Welcome payloads stay pending until
 the user accepts or dismisses them, with account-scoped dismissal markers.
 
+**Upstream KeyPackage bug-fix watch (2026-11-30):** MDK
+[#3875](https://github.com/marmot-protocol/mdk/pull/3875) is an open PR for a
+relay that acknowledged a device's current KeyPackage and later serves an older
+publication from that same device. It retries the still-current signed event to
+the stale relay using the existing fanout backoff, while preserving empty-slot
+repair after a failed retry. This change is in MDK's `marmot-app`,
+`marmot-session`, and `nostr-directory` readback path; this crate pins MDK commit
+`b2037171456ae5725de69a65aac5491040287f5d` and binds `cgka-engine` directly,
+so it does not inherit that fix. Before adopting a newer MDK revision or
+claiming KeyPackage relay recovery, compare the wasm adapter's publication and
+readback behavior against this regression case and add equivalent coverage if
+the extension still owns that flow.
+
 **Sidebar feature integration progress (2026-11-30):** group rename now uses
 the wasm `UpdateGroupData` intent, local history clearing is available on the
 wasm path, and leaving a group uses `Leave` or `StepDownAndLeave` according
