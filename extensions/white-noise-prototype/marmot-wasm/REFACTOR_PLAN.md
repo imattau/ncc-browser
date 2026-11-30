@@ -406,6 +406,18 @@ relay interruption and recovery, and per-relay publish outcomes before treating
 the host transport as complete. `NostrMlsPeeler` only peels messages supplied
 by the host; it does not provide relay I/O.
 
+**MarmotApp sidebar integration (2026-12-01):** NCC now builds the pinned
+`marmot-app` Rust sidecar and exposes its account, onboarding, conversation,
+timeline, invitation, and group-administration operations through the
+permission-gated extension bridge. The sidebar uses those APIs for synced
+chats and paged message history, sends messages and replies, reviews pending
+invites, edits group profiles, removes members, and invites members. Contact
+sharing sends a contact card through MarmotApp as well. Invitation feedback
+reports MarmotApp submission and compatible device selection; it does not
+claim relay delivery or recipient acceptance. These paths still need
+verification against a populated group in the NCC Browser dev build, including
+media and relay interruption/recovery, before compatibility paths are removed.
+
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event
