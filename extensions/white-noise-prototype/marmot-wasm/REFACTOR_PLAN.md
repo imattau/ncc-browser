@@ -287,9 +287,12 @@ claim mobile-runtime parity.
   proving the wasm output loads and runs in this project's real bundler.
 
 ### What it doesn't have
-- No real transport (relay I/O) — `NostrMlsPeeler` only *peels* already-received
-  messages; `transport-nostr`/`transport-nostr-adapter` (the crates that
-  actually hold WebSocket connections to relays) are not vendored.
+- No Rust-owned relay transport or reuse of `marmot-session`'s transport
+  lifecycle. The browser host performs relay I/O in JavaScript over its NCC
+  relay bridge and browser WebSockets, then feeds events and publish results
+  to the wasm engine. `transport-nostr-adapter` is not integrated; reconnect,
+  malformed remote event, and relay rate-limit behavior still needs broader
+  live-flow verification.
 - The account proof preflight connects the account pubkey to a retained MLS key
   using the browser's async Nostr signer. Account-bound private state is
   restored before engine construction; the separate ephemeral smoke path still
@@ -306,32 +309,33 @@ claim mobile-runtime parity.
   SQLCipher-backed; §3 records the browser threat-model boundary and limits.
 - Packaging and the live wasm bootstrap are implemented: the `.wasm` is a
   separate extension asset, `connectWasm()` loads it by extension URL, and
-  the CI package job validates the packaged asset layout and CSP. Current
-  release builds enable Binaryen `wasm-opt`; Phase 6 still needs browser
-  verification of the packaged extension and UI flows.
+  the CI package job validates the packaged asset layout and CSP. Release
+  builds enable Binaryen `wasm-opt`. Phase 6 verified installation and account
+  bootstrap in NCC Browser; populated group and message flows remain.
 - The account mirror encryption/hydration path now runs against real
-  `indexedDB` in headless Chrome. Packaged NCC Browser integration and UI
-  verification remain outstanding (Phase 6).
-- The remaining `marmot-ts` surface is concentrated in the legacy client and
-  unported UI flows, plus non-media component codecs and policy helpers still
-  used by the WASM adapter (see the inventory below). WASM application-rumor
-  validation and encrypted-media v2 policy, tags, crypto, and Blossom
-  transport now have extension-owned implementations.
+  `indexedDB` in headless Chrome. Phase 6 still needs same-account
+  cross-device identity verification and populated group, invite, conversation,
+  administration, and media flows.
+- The remaining `marmot-ts` surface is concentrated in the parallel legacy
+  client and its helpers. The wasm adapter still uses its KeyPackage event
+  codec and account-proof validator at bootstrap; profile, routing, image,
+  component-list, retention, and encrypted-media policy codecs now come from
+  Rust MDK or extension-owned code (see the inventory below).
 
 ### What `marmot-entry.js` actually uses from `marmot-ts` (the real surface area)
 
-873 lines, ~25 named imports across four subpaths. Grouping by what each
-does, since the replacement plan is organized around these groups, not the
-import list itself:
+About 1.9k lines, with 20 MarmotTS named imports across four subpaths. The
+imports remain because the legacy client is still supported beside the wasm
+adapter; the wasm/legacy split is more useful than counting imports alone:
 
 | Group | Imports | What it's for |
 |---|---|---|
-| Session/account | `MarmotClient` | The whole client object — account identity, group lifecycle, send/receive. This is what Option A's `marmot-app`/`marmot-session` binding would replace most directly. |
-| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Durable per-group message history, backed by a pluggable KV store. No Rust/MDK equivalent found in this session's research. |
-| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` on the legacy client path | The WASM path owns encrypted-media policy codecs, v2 `imeta` tags, MIME canonicalization, file crypto, and bounded Blossom BUD-01/02 transport. The legacy MarmotClient path still uses MarmotTS media helpers. `encrypted-media.md` remains the wire contract. |
-| Invites/proposals | `createInviteIntent`, `Proposals` | JS-shaped helpers over MLS proposals/invites. `cgka-engine`'s equivalents are lower-level (`CreateGroupRequest`, raw proposal types) and not JS-ergonomic by design. |
-| Application messages | `createApplicationMessageIntent`, `createChatRumor`, `deserializeApplicationData` | Encoding/decoding the actual chat-message payloads carried inside MLS application messages. |
-| Transport/relay | Inbox relay list helpers are now extension-owned; remaining KeyPackage event/proof helpers are used by bootstrap | NIP-65-style relay-list bookkeeping is extension-owned. KeyPackage encoding and account-proof validation remain part of WASM bootstrap integration. |
+| Session/account | `MarmotClient` | The legacy client still supplies the complete client object. The wasm path uses the account-bound `cgka-engine` adapter; Option A's `marmot-app`/`marmot-session` runtime remains blocked by the wasm/storage boundary. |
+| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Legacy history remains on MarmotTS. The wasm path uses the extension-owned account-scoped IndexedDB history facade; MDK does not expose a matching history API. |
+| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve the legacy path. The wasm path owns encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
+| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve legacy invites and proposals. The wasm path translates invite, removal, admin, and metadata actions into lower-level engine intents. |
+| Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve legacy sends. The wasm path builds and validates application rumors in extension-owned code and submits `AppMessage` intents. |
+| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. MarmotTS still provides the canonical kind-30443 KeyPackage event helper and proof validator used at wasm bootstrap; those imports remain to be removed or replaced. |
 | Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
 
 The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,
@@ -358,27 +362,17 @@ Option B for this refactor, and revisit only if upstream introduces a
 browser-compatible session storage boundary.
 
 ### Phase 1 — Real identity and signing
-The two-step account proof preflight and encrypted durable OpenMLS snapshot
-are implemented as groundwork. The remaining work is to integrate them into
-the live companion connection flow and validate cancellation/reload behavior
-before account-backed sessions are enabled. `account-bound-signer.js`
-already owns the async signer flow against `marmot-ts`; its wasm counterpart
-uses the same account-scoped checks. Concretely:
-- An `AccountIdentityProofSigner` (or, under Option A, whatever
-  `marmot-account`/`marmot-session` expects for its signing callback) that
-  calls back into JS to sign with the account's real Nostr key, rather than
-  holding a Rust-side secret.
-- Decide where the account's actual secret key lives: if it's a NIP-07-style
-  external signer, the Rust side never sees it and only gets asked to sign
-  specific digests (closer to how `bindSignerToAccount` already works for
-  `marmot-ts`); if it's extension-managed, decide whether it's exposed to
-  the wasm boundary at all, or kept JS-side with all signing done via a
-  callback.
-- This phase blocks everything after it: every real engine operation
-  (`create_group` included) already calls into the signer during
-  `EngineBuilder::build()`, so "fake it for now" stops being viable the
-  moment any multi-user flow needs a verifiable identity.
+**Implemented in the live wasm connection path:** the two-step proof preflight
+uses the active NCC signer, binds encrypted OpenMLS snapshots and mirrored
+account data to that public key, and restores private state before engine
+construction. The disposable NCC Browser run connected and reconnected this
+account-bound engine. The browser signer secret stays outside Rust.
 
+Remaining Phase 1 work is lifecycle verification with a controlled account:
+signer account changes during operations, cancellation and retry, profile
+restart with non-empty encrypted state, and the same account on Android and
+NCC Browser. The empty disposable profile run does not prove data recovery or
+cross-device identity parity.
 **Signing boundary decision:** there is no direct synchronous call available
 in the extension today. `ncc.nostr.getPublicKey()` and `signEvent()` return
 Promises (`packages/extension-sdk/types.d.ts`), so wasm cannot synchronously
@@ -390,73 +384,46 @@ event, validates and stores that signature, then builds the engine through
 MDK's retained-proof reuse path. Cancellation reuses the same MLS key on
 retry, and the helper verifies the signer account before and after signing.
 This path is still experimental: encrypted MLS snapshots depend on the same
-account signer being available at reload, and the general metadata/history
-mirror is not encrypted. The separate ephemeral builder is
-smoke-only and must not be presented as account-backed.
+account signer being available at reload. The account mirror is encrypted too,
+with visible store names and row keys; §3 records that boundary. The separate
+ephemeral builder is smoke-only and must not be presented as account-backed.
 
 ### Phase 2 — Real transport
-Wire actual relay I/O. Under Option A, this is largely `marmot-session`'s
-job already; under Option B, vendor `transport-nostr`/`transport-nostr-adapter`
-and confirm they compile for wasm32 (unlike `cgka-engine`/`cgka-traits`/
-`transport-nostr-peeler`, these were **not** part of upstream's own
-`wasm-check` gate — treat their wasm32-readiness as unverified until proven,
-the same way this session had to prove `cgka-engine`'s). The adapter crate's
-README describes it as "Relay I/O behind an injectable client" — the
-injection point is likely where this extension's existing relay machinery
-(`relay-wait.js`, `relay-live.js`) plugs in, via the browser's native
-`WebSocket`, not a ported socket stack.
+**Browser-host transport is implemented under Option B.** `marmot-entry.js`
+uses the NCC relay bridge for publication and browser WebSockets for relay
+requests and subscriptions. `relay-live.js` handles reconnect, resume filters,
+NIP-42 authentication, and retry pacing. The wasm session consumes kind-445
+and account-addressed kind-1059 events, serializes ingestion, and returns
+publish work and acknowledgements to that host. This does not reuse
+`marmot-session` or `transport-nostr-adapter`; their wasm runtime integration
+remains unproven and outside the current path.
 
-**Implementation update (2026-11-30):** the extension is free to change its
-relay architecture; `relay-live.js` is a reference implementation, not a
-constraint. `cgka-engine` itself does not consume a `TransportAdapter`: the
-engine ingests transport messages supplied by its host. `marmot-session` owns
-the adapter-backed account runtime, but its storage and runtime dependencies
-are not browser-ready at the pinned MDK revision. The pinned
-`transport-nostr-adapter` core is relay-client agnostic, and its optional
-`sdk` feature is what adds `nostr-sdk` and native socket dependencies. Its
-first isolated wasm check failed because transitive OpenMLS crypto pulls in
-`getrandom 0.4.3` without the `wasm_js` feature. A downstream check crate
-enabling that feature successfully compiles the adapter core for wasm32, so
-this is a solvable feature-unification issue rather than an adapter-level
-target rejection. The adapter core also uses Tokio synchronization,
-channels, task sets, and timers throughout; it still needs a wasm-compatible
-runtime configuration and a browser WebSocket `NostrRelayClient`. Tokio's
-current-thread runtime APIs do compile for this target, but the adapter's
-`tokio::spawn` workers still need to be continuously driven while browser
-WebSocket and signer futures yield back to JavaScript. A basic wasm compile
-does not prove that runtime integration. A full reuse path would need a
-browser-compatible MDK session/storage/runtime
-boundary, or this extension must implement the session orchestration around
-`cgka-engine` and use `transport-nostr-adapter` directly. The extension is
-free to refactor its existing relay/auth/retry lifecycle to implement that
-client. Preserve account-scoped signing, replay/recovery, and per-relay
-publish acknowledgements. `NostrMlsPeeler` alone does not provide relay I/O.
+**Remaining verification:** the NCC Browser run completed account bootstrap,
+but emitted repeated relay connection failures, malformed remote kind-445
+events, and read-bandwidth rate limits. Verify populated single-group flows,
+relay interruption and recovery, and per-relay publish outcomes before treating
+the host transport as complete. `NostrMlsPeeler` only peels messages supplied
+by the host; it does not provide relay I/O.
 
 ### Phase 3 — Engine surface: beyond `create_group`
-Expose the rest of `CgkaEngine` needed for a working chat: `ingest`,
-`drain_events`, accepting welcomes, leaving/disbanding, and whatever
-`marmot-session` needs if Option A. Each addition should get the same
-treatment `create_group` got — a native test proving the operation works
-against `WasmStubStorage`, then a wasm-bindgen method, then a Node or
-browser smoke-test call. Don't batch these; the ordering/sequencing bugs
-found in storage hydration this session (message/fanout arrival order) are
-exactly the class of bug that a real `ingest` path will surface, and they're
-much cheaper to isolate one operation at a time.
+The wasm API now wraps group creation, signed Nostr ingestion, Welcome
+acceptance, outbound intents, convergence, publication success/failure, event
+drains, pending Welcome handling, member/epoch inspection, and OpenMLS private
+state persistence. The adapter uses these operations for implemented chat,
+invitation, group administration, and media flows. Remaining work is a
+trait-by-trait engine surface audit and real-browser coverage against populated
+group state; an API existing is not proof that its application flow is correct.
 
 ### Phase 4 — Data-shape translation layer
-Build the mapping between the new binding's types (`Group`, `MessageRecord`,
-KeyPackages, etc., or `marmot-app`'s equivalents under Option A) and what
-the companion's existing JS modules (`direct-chat.js`, `group-watch.js`,
-`message-reactions.js`, `existing-group-invites.js`, ...) currently expect
-from `marmot-ts`. This is where `GroupRumorHistory`'s absence has to be
-resolved: either reimplement an equivalent on top of whatever message
-storage/listing the new binding exposes, or determine the companion's chat
-history should move to the browser side (IndexedDB queries over mirrored
-message rows) rather than wherever `marmot-ts` currently keeps it region.
-Media (Blossom transport) and invite/proposal helpers need the same
-treatment — there is no Rust/MDK equivalent to call into; these likely stay
-as this extension's own code, now built against the new engine's lower-level
-primitives instead of `marmot-ts`'s.
+The adapter projects engine group/member/epoch state into the panel's existing
+data model and stores authenticated inbound application rumors in an
+extension-owned, account-scoped history store. WASM chat, poll, vote, reaction,
+invitation, group policy, media, and administration operations have explicit
+translations. Remaining work includes edge-case parity and populated-flow
+verification, plus removal of legacy `MarmotClient` calls only after the Phase
+6 identity and behavior gates pass. MarmotTS parity alone does not prove
+interoperability; the pinned MDK wire behavior and mobile app remain the
+protocol references.
 
 ### Phase 5 — Packaging — implemented
 The wasm binary ships separately from `marmot-entry.js` and is loaded by the
@@ -464,8 +431,8 @@ live `connectWasm()` path. The package and CI work in this phase is in place:
 - The `.wasm` is a separate file loaded through wasm-pack's generated
   JavaScript glue rather than inlined in the bundle.
 - The packaged extension includes the wasm asset, and its MV3 CSP includes
-  `'wasm-unsafe-eval'`. Package validation confirms the asset layout; loading
-  the actual extension in an NCC Browser dev build remains a Phase 6 check.
+  `'wasm-unsafe-eval'`. Package validation confirms the asset layout; Phase 6
+  has installed this package in NCC Browser and connected its wasm bootstrap.
 - Enables `wasm-opt` for release builds and installs Binaryen in the package
   CI job.
 - Runs `wasm-pack build` from `scripts/package-white-noise-companion.mjs` and
