@@ -26,6 +26,7 @@ export interface NccManifest {
     | 'blossom:backup'
     | 'vault:white-noise-recovery'
     | 'contacts:read'
+    | 'marmot:runtime'
     | (string & {})
   >
   host_permissions?: string[]
@@ -229,6 +230,13 @@ export interface NccApi {
   contacts: {
     state(): Promise<NccContactsState>
     refresh(): Promise<NccContactsState>
+  }
+  marmot: {
+    listAccounts(): Promise<Array<Record<string, unknown>>>
+    beginExternalSignerOnboarding(publicKey: string, options: Record<string, unknown>): Promise<Record<string, unknown>>
+    onboardingSnapshot(accountRef: string): Promise<Record<string, unknown> | null>
+    runOnboarding(accountRef: string): Promise<Record<string, unknown>>
+    cancelOnboarding(accountRef: string): Promise<void>
   }
   runtime: {
     getURL(path: string): string

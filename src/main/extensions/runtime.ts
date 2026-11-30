@@ -34,6 +34,7 @@ import { publicProfileFromEvents } from './profile'
 import type { ExtensionStorage, StorageChanges } from './storage'
 import type { ContactsService } from '../contacts/service'
 import type { PasswordService } from '../passwords/service'
+import type { MarmotNativeService } from '../marmot/service'
 
 export interface ExtensionServiceDeps {
   /** Source of signed releases. */
@@ -46,6 +47,7 @@ export interface ExtensionServiceDeps {
   relays: RelayPool
   contacts: Pick<ContactsService, 'state' | 'refresh'>
   passwords: Pick<PasswordService, 'getWhiteNoiseRecovery' | 'setWhiteNoiseRecovery'>
+  marmot?: MarmotNativeService
   preloadPath: string
   partition: string
   backgroundIdleMs?: number
@@ -525,6 +527,17 @@ export class ExtensionService {
       case 'nostr.nip44Decrypt':
         this.require(manifest, 'nostr:nip44')
         return this.nostr().nip44Decrypt(this.caller(record, sender), String(args[0]), args[1])
+      case 'marmot.list_accounts':
+      case 'marmot.begin_external_signer_onboarding':
+      case 'marmot.onboarding_snapshot':
+      case 'marmot.run_onboarding':
+      case 'marmot.cancel_onboarding': {
+        if (!this.deps.marmot) throw new Error('Marmot runtime is not configured')
+        const params = args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])
+          ? args[0] as Record<string, unknown>
+          : {}
+        return this.deps.marmot.invoke(method, params, sender, manifest)
+      }
       default:
         throw new Error(`Unknown extension API: ${method}`)
     }
@@ -616,6 +629,7 @@ export class ExtensionService {
 
   dispose(): void {
     this.disposed = true
+    void this.deps.marmot?.close()
     for (const id of [...this.backgrounds.keys()]) this.closeBackground(id)
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer)

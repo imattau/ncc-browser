@@ -23,6 +23,7 @@ src-tauri/gen/android/tauri.settings.gradle
 tsconfig.tsbuildinfo
 resources/tor/*
 resources/nccsearch/
+resources/ncc-marmot/
 resources/site-publisher/
 resources/extensions/
 site-publisher/node_modules/

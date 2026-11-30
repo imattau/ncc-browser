@@ -1,0 +1,352 @@
+//! NCC Browser host adapter for the high-level MarmotApp runtime.
+//!
+//! Account keys remain in NCC's signer. The runtime receives an external
+//! signer whose requests are delivered to the host over a duplex channel.
+
+use std::{
+    fmt,
+    future::Future,
+    path::Path,
+    pin::Pin,
+};
+
+use marmot_account::{AccountHome, AccountHomeError};
+use marmot_app::{
+    AccountIdentityProofRequest, AccountIdentityProofSigner, AppError, MarmotApp,
+    MarmotAppConfig, MarmotAppRuntime, OnboardingOptions, OnboardingSnapshot,
+};
+use nostr::prelude::{Event, PublicKey, UnsignedEvent};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{mpsc, oneshot};
+use transport_nostr_peeler::{MarmotNostrSigner, MarmotSignerError, SignerFuture};
+
+static NEXT_SIGNER_REQUEST_ID: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+
+pub type HostFuture<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
+
+/// Operations that MarmotApp needs from NCC's NIP-07 signer.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case")]
+pub enum SignerOperation {
+    SignEvent { unsigned_event: String },
+    Nip04Encrypt { peer: String, plaintext: String },
+    Nip04Decrypt { peer: String, ciphertext: String },
+    Nip44Encrypt { peer: String, plaintext: String },
+    Nip44Decrypt { peer: String, ciphertext: String },
+}
+
+/// Duplex host callback. The NCC process forwards requests to its existing
+/// NIP-07 service and sends the result back by request id.
+pub struct SignerRequest {
+    pub id: u64,
+    pub account_id: String,
+    pub operation: SignerOperation,
+    response: oneshot::Sender<Result<String, String>>,
+}
+
+impl fmt::Debug for SignerRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SignerRequest")
+            .field("id", &self.id)
+            .field("account_id", &self.account_id)
+            .field("operation", &self.operation)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SignerRequest {
+    pub fn respond(self, result: Result<String, String>) {
+        let _ = self.response.send(result);
+    }
+
+    pub fn into_parts(
+        self,
+    ) -> (
+        u64,
+        String,
+        SignerOperation,
+        oneshot::Sender<Result<String, String>>,
+    ) {
+        (self.id, self.account_id, self.operation, self.response)
+    }
+}
+
+struct HostSigner {
+    account_id: String,
+    public_key: PublicKey,
+    requests: mpsc::UnboundedSender<SignerRequest>,
+}
+
+impl fmt::Debug for HostSigner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostSigner")
+            .field("account_id", &self.account_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl HostSigner {
+    async fn request(&self, operation: SignerOperation) -> Result<String, MarmotSignerError> {
+        let id = NEXT_SIGNER_REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (response, receiver) = oneshot::channel();
+        self.requests
+            .send(SignerRequest {
+                id,
+                account_id: self.account_id.clone(),
+                operation,
+                response,
+            })
+            .map_err(|_| MarmotSignerError::new("NCC signer host is unavailable"))?;
+        receiver
+            .await
+            .map_err(|_| MarmotSignerError::new("NCC signer request was cancelled"))?
+            .map_err(MarmotSignerError::new)
+    }
+
+    fn request_proof(&self, request: &AccountIdentityProofRequest) -> Result<[u8; 64], String> {
+        let event = request.proof_event()?;
+        let receiver = self
+            .request_sender(
+                SignerOperation::SignEvent {
+                    unsigned_event: event.as_json(),
+                },
+                request.account_identity.as_slice(),
+            )
+            .map_err(|error| error.to_string())?;
+        let signed = wait_for_host_response(receiver).map_err(|error| error.to_string())?;
+        let event = Event::from_json(signed).map_err(|error| error.to_string())?;
+        request.signature_from_signed_event(event)
+    }
+
+    fn request_sender(
+        &self,
+        operation: SignerOperation,
+        account_identity: &[u8],
+    ) -> Result<oneshot::Receiver<Result<String, String>>, MarmotSignerError> {
+        if account_identity != self.public_key.to_bytes().as_slice() {
+            return Err(MarmotSignerError::new("Marmot account changed during signing"));
+        }
+        let id = NEXT_SIGNER_REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (response, receiver) = oneshot::channel();
+        self.requests
+            .send(SignerRequest {
+                id,
+                account_id: self.account_id.clone(),
+                operation,
+                response,
+            })
+            .map_err(|_| MarmotSignerError::new("NCC signer host is unavailable"))?;
+        Ok(receiver)
+    }
+}
+
+fn wait_for_host_response(
+    receiver: oneshot::Receiver<Result<String, String>>,
+) -> Result<String, MarmotSignerError> {
+    let result = if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        tokio::task::block_in_place(|| handle.block_on(receiver))
+    } else {
+        receiver.blocking_recv()
+    };
+    result
+        .map_err(|_| MarmotSignerError::new("NCC signer request was cancelled"))?
+        .map_err(MarmotSignerError::new)
+}
+
+impl MarmotNostrSigner for HostSigner {
+    fn get_public_key(&self) -> SignerFuture<'_, Result<PublicKey, MarmotSignerError>> {
+        Box::pin(async { Ok(self.public_key) })
+    }
+
+    fn sign_event(
+        &self,
+        unsigned: UnsignedEvent,
+    ) -> SignerFuture<'_, Result<Event, MarmotSignerError>> {
+        Box::pin(async move {
+            let expected_id = unsigned.id;
+            let expected_key = unsigned.pubkey;
+            let signed = self
+                .request(SignerOperation::SignEvent {
+                    unsigned_event: unsigned.as_json(),
+                })
+                .await?;
+            let event = Event::from_json(signed).map_err(|error| MarmotSignerError::new(error.to_string()))?;
+            if event.pubkey != expected_key || expected_id.is_some_and(|id| event.id != id) {
+                return Err(MarmotSignerError::new("NCC signer returned a different event"));
+            }
+            Ok(event)
+        })
+    }
+
+    fn nip04_encrypt<'a>(
+        &'a self,
+        public_key: &'a PublicKey,
+        content: &'a str,
+    ) -> SignerFuture<'a, Result<String, MarmotSignerError>> {
+        Box::pin(async move {
+            self.request(SignerOperation::Nip04Encrypt {
+                peer: public_key.to_hex(),
+                plaintext: content.to_owned(),
+            }).await
+        })
+    }
+
+    fn nip04_decrypt<'a>(
+        &'a self,
+        public_key: &'a PublicKey,
+        payload: &'a str,
+    ) -> SignerFuture<'a, Result<String, MarmotSignerError>> {
+        Box::pin(async move {
+            self.request(SignerOperation::Nip04Decrypt {
+                peer: public_key.to_hex(),
+                ciphertext: payload.to_owned(),
+            }).await
+        })
+    }
+
+    fn nip44_encrypt<'a>(
+        &'a self,
+        public_key: &'a PublicKey,
+        content: &'a str,
+    ) -> SignerFuture<'a, Result<String, MarmotSignerError>> {
+        Box::pin(async move {
+            self.request(SignerOperation::Nip44Encrypt {
+                peer: public_key.to_hex(),
+                plaintext: content.to_owned(),
+            })
+            .await
+        })
+    }
+
+    fn nip44_decrypt<'a>(
+        &'a self,
+        public_key: &'a PublicKey,
+        payload: &'a str,
+    ) -> SignerFuture<'a, Result<String, MarmotSignerError>> {
+        Box::pin(async move {
+            self.request(SignerOperation::Nip44Decrypt {
+                peer: public_key.to_hex(),
+                ciphertext: payload.to_owned(),
+            })
+            .await
+        })
+    }
+}
+
+impl AccountIdentityProofSigner for HostSigner {
+    fn sign_account_identity_proof(
+        &self,
+        request: &AccountIdentityProofRequest,
+    ) -> Result<[u8; 64], String> {
+        self.request_proof(request)
+    }
+}
+
+pub struct MarmotHost {
+    _app: MarmotApp,
+    runtime: MarmotAppRuntime,
+    signer_requests: tokio::sync::Mutex<mpsc::UnboundedReceiver<SignerRequest>>,
+    _signer_request_tx: mpsc::UnboundedSender<SignerRequest>,
+}
+
+impl MarmotHost {
+    pub fn open(
+        root: impl AsRef<Path>,
+        relays: Vec<String>,
+    ) -> Result<Self, AppError> {
+        let account_home = AccountHome::open(root.as_ref());
+        let config = MarmotAppConfig::white_noise().with_device_groups(true);
+        let app = MarmotApp::try_with_relays_and_account_home_and_config(
+            root,
+            relays,
+            account_home,
+            config,
+        )?;
+        let runtime = app.runtime();
+        let (signer_request_tx, signer_requests) = mpsc::unbounded_channel();
+        Ok(Self {
+            _app: app,
+            runtime,
+            signer_requests: tokio::sync::Mutex::new(signer_requests),
+            _signer_request_tx: signer_request_tx,
+        })
+    }
+
+    pub async fn start(&self) -> Result<(), AppError> {
+        self.runtime.start().await
+    }
+
+    pub async fn shutdown(&self) {
+        let _ = self.runtime.shutdown_and_close().await;
+    }
+
+    pub fn list_accounts(&self) -> Result<Vec<marmot_app::ManagedAccount>, AppError> {
+        self.runtime.accounts().managed_accounts()
+    }
+
+    pub async fn next_signer_request(&self) -> Option<SignerRequest> {
+        self.signer_requests.lock().await.recv().await
+    }
+
+    pub async fn begin_external_signer_onboarding(
+        &self,
+        public_key: String,
+        options: OnboardingOptions,
+    ) -> Result<OnboardingSnapshot, AppError> {
+        let account_id = AccountHome::account_id_for_public_key(&public_key)?;
+        let parsed_key = PublicKey::parse(&public_key)
+            .map_err(|_| AppError::from(AccountHomeError::InvalidPublicKey))?;
+        let signer = self.signer_for(account_id, parsed_key);
+        self.runtime
+            .account_setup()
+            .begin_external_signer_onboarding(public_key, signer, options)
+            .await
+    }
+
+    pub fn onboarding_snapshot(
+        &self,
+        account_ref: &str,
+    ) -> Result<Option<OnboardingSnapshot>, AppError> {
+        self.runtime
+            .account_setup()
+            .onboarding_snapshot(account_ref)
+    }
+
+    pub async fn run_onboarding(
+        &self,
+        account_ref: &str,
+        public_key: String,
+    ) -> Result<OnboardingSnapshot, AppError> {
+        let account_id = AccountHome::account_id_for_public_key(&public_key)?;
+        if account_id != account_ref.to_lowercase() {
+            return Err(AppError::from(AccountHomeError::InvalidPublicKey));
+        }
+        let parsed_key = PublicKey::parse(&public_key)
+            .map_err(|_| AppError::from(AccountHomeError::InvalidPublicKey))?;
+        self.runtime
+            .register_external_signer(account_ref, self.signer_for(account_id, parsed_key))
+            .await?;
+        self.runtime.reconcile_accounts().await?;
+        self.runtime
+            .account_setup()
+            .run_onboarding(account_ref)
+            .await
+    }
+
+    fn signer_for(&self, account_id: String, public_key: PublicKey) -> HostSigner {
+        HostSigner {
+            account_id,
+            public_key,
+            requests: self._signer_request_tx.clone(),
+        }
+    }
+
+    pub async fn cancel_onboarding(&self, account_ref: &str) -> Result<(), AppError> {
+        self.runtime
+            .account_setup()
+            .cancel_onboarding(account_ref)
+            .await
+    }
+}
+

@@ -245,12 +245,31 @@ export const EXTENSION_SHIM = String.raw`
     refresh: function () { return bridge.invoke('contacts.refresh', []) }
   }
 
+  var marmot = {
+    listAccounts: function () { return bridge.invoke('marmot.list_accounts', []) },
+    beginExternalSignerOnboarding: function (publicKey, options) {
+      return bridge.invoke('marmot.begin_external_signer_onboarding', [{ public_key: publicKey, options: options || {} }])
+    },
+    onboardingSnapshot: function (accountRef) {
+      return bridge.invoke('marmot.onboarding_snapshot', [{ account_ref: accountRef }])
+    },
+    runOnboarding: function (accountRef) {
+      return Promise.all([nostr.getPublicKey()]).then(function (values) {
+        return bridge.invoke('marmot.run_onboarding', [{ account_ref: accountRef, public_key: values[0] }])
+      })
+    },
+    cancelOnboarding: function (accountRef) {
+      return bridge.invoke('marmot.cancel_onboarding', [{ account_ref: accountRef }])
+    }
+  }
+
   var ncc = {
     version: 1,
     nostr: nostr,
     blossom: blossom,
     vault: vault,
     contacts: contacts,
+    marmot: marmot,
     runtime: {
       getURL: runtime.getURL,
       closePanel: runtime.closePanel,

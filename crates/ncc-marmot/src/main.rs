@@ -1,0 +1,178 @@
+use std::{collections::HashMap, sync::Arc};
+
+use marmot_app::OnboardingOptions;
+use ncc_marmot::{MarmotHost, SignerRequest};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    sync::{Mutex, mpsc, oneshot},
+};
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Incoming {
+    Request {
+        id: String,
+        method: String,
+        #[serde(default)]
+        params: Value,
+    },
+    SignerResponse {
+        id: u64,
+        result: Option<String>,
+        error: Option<String>,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Outgoing {
+    Response {
+        id: String,
+        result: Value,
+        error: Option<String>,
+    },
+    SignerRequest {
+        id: u64,
+        account_id: String,
+        operation: ncc_marmot::SignerOperation,
+    },
+    Ready,
+}
+
+type PendingSigners = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<String, String>>>>>;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(1);
+    let root = args.next().ok_or("missing account root argument")?;
+    let relay_json = args.next().ok_or("missing relay list argument")?;
+    let relays: Vec<String> = serde_json::from_str(&relay_json)?;
+    let host = Arc::new(MarmotHost::open(root, relays)?);
+    host.start().await?;
+
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Outgoing>();
+    let pending: PendingSigners = Arc::new(Mutex::new(HashMap::new()));
+    let writer = tokio::spawn(async move {
+        let mut stdout = tokio::io::stdout();
+        while let Some(message) = out_rx.recv().await {
+            let Ok(mut line) = serde_json::to_vec(&message) else { continue };
+            line.push(b'\n');
+            if stdout.write_all(&line).await.is_err() || stdout.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+
+    out_tx.send(Outgoing::Ready)?;
+    let stdin = tokio::io::stdin();
+    let mut lines = BufReader::new(stdin).lines();
+    loop {
+        tokio::select! {
+            line = lines.next_line() => {
+                let Some(line) = line? else { break };
+                let incoming: Incoming = match serde_json::from_str(&line) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        let _ = out_tx.send(Outgoing::Response {
+                            id: String::new(), result: Value::Null,
+                            error: Some(format!("invalid request: {error}")),
+                        });
+                        continue;
+                    }
+                };
+                match incoming {
+                    Incoming::Request { id, method, params } => {
+                        if method == "shutdown" {
+                            host.shutdown().await;
+                            let _ = out_tx.send(Outgoing::Response { id, result: Value::Null, error: None });
+                            break;
+                        }
+                        let host = host.clone();
+                        let out_tx = out_tx.clone();
+                        tokio::spawn(async move {
+                            let result = dispatch(&host, &method, params).await;
+                            let response = match result {
+                                Ok(value) => Outgoing::Response { id, result: value, error: None },
+                                Err(error) => Outgoing::Response { id, result: Value::Null, error: Some(error) },
+                            };
+                            let _ = out_tx.send(response);
+                        });
+                    }
+                    Incoming::SignerResponse { id, result, error } => {
+                        if let Some(sender) = pending.lock().await.remove(&id) {
+                            let result = match (result, error) {
+                                (Some(value), None) => Ok(value),
+                                (_, Some(message)) => Err(message),
+                                _ => Err("invalid signer response".into()),
+                            };
+                            let _ = sender.send(result);
+                        }
+                    }
+                }
+            }
+            request = host.next_signer_request() => {
+                let Some(request) = request else { continue };
+                forward_signer_request(request, &out_tx, &pending).await;
+            }
+        }
+    }
+
+    host.shutdown().await;
+    drop(out_tx);
+    let _ = writer.await;
+    Ok(())
+}
+
+async fn forward_signer_request(
+    request: SignerRequest,
+    out: &mpsc::UnboundedSender<Outgoing>,
+    pending: &PendingSigners,
+) {
+    let (id, account_id, operation, response) = request.into_parts();
+    pending.lock().await.insert(id, response);
+    if out.send(Outgoing::SignerRequest { id, account_id, operation }).is_err() {
+        if let Some(response) = pending.lock().await.remove(&id) {
+            let _ = response.send(Err("NCC signer host is unavailable".into()));
+        }
+    }
+}
+
+async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Value, String> {
+    match method {
+        "list_accounts" => serde_json::to_value(host.list_accounts().map_err(display)?).map_err(display),
+        "begin_external_signer_onboarding" => {
+            let public_key = string_param(&params, "public_key")?;
+            let options: OnboardingOptions = serde_json::from_value(
+                params.get("options").cloned().unwrap_or_else(|| json!({})),
+            ).map_err(display)?;
+            serde_json::to_value(host.begin_external_signer_onboarding(public_key, options).await.map_err(display)?).map_err(display)
+        }
+        "onboarding_snapshot" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            serde_json::to_value(host.onboarding_snapshot(&account_ref).map_err(display)?).map_err(display)
+        }
+        "run_onboarding" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let public_key = string_param(&params, "public_key")?;
+            serde_json::to_value(host.run_onboarding(&account_ref, public_key).await.map_err(display)?).map_err(display)
+        }
+        "cancel_onboarding" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.cancel_onboarding(&account_ref).await.map_err(display)?;
+            Ok(Value::Null)
+        }
+        _ => Err("unknown Marmot host method".into()),
+    }
+}
+
+fn string_param(params: &Value, name: &str) -> Result<String, String> {
+    params.get(name).and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("missing string parameter: {name}"))
+}
+
+fn display(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}

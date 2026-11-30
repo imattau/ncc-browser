@@ -210,6 +210,7 @@ export const SUPPORTED_PERMISSIONS = new Set([
   'blossom:backup',
   'vault:white-noise-recovery',
   'contacts:read',
+  'marmot:runtime',
   'nostr:pubkey',
   'nostr:profile',
   'nostr:sign',

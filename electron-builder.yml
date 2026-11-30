@@ -27,6 +27,8 @@ extraResources:
     to: site-publisher
   - from: resources/extensions
     to: extensions
+  - from: resources/ncc-marmot
+    to: ncc-marmot
 
 asar: true
 asarUnpack:
