@@ -8,6 +8,39 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+const modalReturnFocus = new WeakMap()
+const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+
+function modalFocusables(modal) {
+  return [...modal.querySelectorAll(modalFocusableSelector)].filter(element =>
+    !element.closest('.hidden') && element.getClientRects().length > 0)
+}
+
+function openModal(id) {
+  const modal = $(id)
+  if (!modal || !modal.classList.contains('hidden')) return
+  modalReturnFocus.set(modal, document.activeElement)
+  modal.classList.remove('hidden')
+  const surface = modal.querySelector('[role="dialog"]')
+  const focusable = modalFocusables(modal)[0] || surface
+  focusable?.focus()
+}
+
+function closeModal(id) {
+  const modal = $(id)
+  if (!modal || modal.classList.contains('hidden')) return
+  modal.classList.add('hidden')
+  const remaining = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
+  if (remaining) {
+    const returnFocus = modalReturnFocus.get(modal)
+    if (returnFocus instanceof HTMLElement && returnFocus.isConnected && remaining.contains(returnFocus)) returnFocus.focus()
+    else (modalFocusables(remaining)[0] || remaining.querySelector('[role="dialog"]'))?.focus()
+    return
+  }
+  const returnFocus = modalReturnFocus.get(modal)
+  if (returnFocus instanceof HTMLElement && returnFocus.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
+}
+
 const mainView = $('mainView')
 const settingsView = $('settingsView')
 let connection = null
@@ -414,7 +447,7 @@ function renderFolderBar() {
   manage.type = 'button'
   manage.className = 'folder-manage text-button'
   manage.textContent = 'Manage'
-  manage.addEventListener('click', () => { renderFolderManager(); $('folderManagerDialog').classList.remove('hidden') })
+  manage.addEventListener('click', () => { renderFolderManager(); openModal('folderManagerDialog') })
   bar.append(manage)
 }
 
@@ -488,7 +521,7 @@ function openFolderAssignment(group) {
   select.value = group.folderId || ''
   $('folderAssignmentForm').dataset.groupId = group.idStr
   $('groupMenu').classList.add('hidden')
-  $('folderAssignmentDialog').classList.remove('hidden')
+  openModal('folderAssignmentDialog')
 }
 
 function escapeHtml(value) {
@@ -1497,7 +1530,7 @@ function showGroupDetails(group) {
     }
     content.append(row)
   }
-  $('groupDetailsDialog').classList.remove('hidden')
+  openModal('groupDetailsDialog')
 }
 
 function retentionLabel(value) {
@@ -1523,7 +1556,7 @@ function openGroupSettings(group) {
   }
   select.value = retention
   $('groupSettingsForm').dataset.groupId = group.idStr
-  $('groupSettingsDialog').classList.remove('hidden')
+  openModal('groupSettingsDialog')
 }
 
 async function loadGroupPhoto(group, image) {
@@ -1632,11 +1665,11 @@ function openAdminHandoff(group) {
     select.append(option)
   }
   $('adminHandoffDescription').textContent = `Choose a member to retain admin access for “${group.name}”. The companion first publishes the admin change, then requests your removal.`
-  $('adminHandoffDialog').classList.remove('hidden')
+  openModal('adminHandoffDialog')
   $('adminHandoffForm').dataset.groupId = group.idStr
 }
 
-$('cancelAdminHandoff').addEventListener('click', () => $('adminHandoffDialog').classList.add('hidden'))
+$('cancelAdminHandoff').addEventListener('click', () => closeModal('adminHandoffDialog'))
 $('adminHandoffForm').addEventListener('submit', async event => {
   event.preventDefault()
   const form = event.currentTarget
@@ -1646,7 +1679,7 @@ $('adminHandoffForm').addEventListener('submit', async event => {
   submit.disabled = true
   try {
     await window.MarmotCompanion.transferAdminAndLeave(connection.client, group.id, $('adminSuccessor').value)
-    $('adminHandoffDialog').classList.add('hidden')
+    closeModal('adminHandoffDialog')
     activeGroup = null
     $('conversationView').classList.add('hidden')
     mainView.classList.remove('hidden')
@@ -1699,16 +1732,15 @@ $('restoreChatsButton').addEventListener('click', () => {
   if (!connection) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
   $('restoreOldInstallRetired').checked = false
   $('confirmRestoreChats').disabled = true
-  $('restoreChatsDialog').classList.remove('hidden')
-  $('restoreOldInstallRetired').focus()
+  openModal('restoreChatsDialog')
 })
 $('restoreOldInstallRetired').addEventListener('change', event => {
   $('confirmRestoreChats').disabled = !event.currentTarget.checked
 })
-$('cancelRestoreChats').addEventListener('click', () => $('restoreChatsDialog').classList.add('hidden'))
+$('cancelRestoreChats').addEventListener('click', () => closeModal('restoreChatsDialog'))
 $('confirmRestoreChats').addEventListener('click', () => {
   if ($('confirmRestoreChats').disabled) return
-  $('restoreChatsDialog').classList.add('hidden')
+  closeModal('restoreChatsDialog')
   void restoreChats()
 })
 $('settingsButton').addEventListener('click', showSettings)
@@ -1735,20 +1767,20 @@ $('createFolderForm').addEventListener('submit', async event => {
   renderFolderManager()
   renderGroups($('search').value)
 })
-$('closeFolderManager').addEventListener('click', () => $('folderManagerDialog').classList.add('hidden'))
-$('cancelFolderAssignment').addEventListener('click', () => $('folderAssignmentDialog').classList.add('hidden'))
+$('closeFolderManager').addEventListener('click', () => closeModal('folderManagerDialog'))
+$('cancelFolderAssignment').addEventListener('click', () => closeModal('folderAssignmentDialog'))
 $('folderAssignmentForm').addEventListener('submit', async event => {
   event.preventDefault()
   const groupId = event.currentTarget.dataset.groupId
   const folderId = $('folderAssignmentSelect').value || null
   await setChatUiState(groupId, { folderId })
-  $('folderAssignmentDialog').classList.add('hidden')
+  closeModal('folderAssignmentDialog')
   await refreshGroups()
   const folder = folders.find(item => item.id === folderId)
   message(folder ? `Chat moved to ${folder.name}.` : 'Chat removed from its folder.')
 })
-$('closeGroupDetails').addEventListener('click', () => $('groupDetailsDialog').classList.add('hidden'))
-$('cancelGroupSettings').addEventListener('click', () => $('groupSettingsDialog').classList.add('hidden'))
+$('closeGroupDetails').addEventListener('click', () => closeModal('groupDetailsDialog'))
+$('cancelGroupSettings').addEventListener('click', () => closeModal('groupSettingsDialog'))
 $('clearGroupPhoto').addEventListener('click', async () => {
   const group = groups.find(item => item.idStr === $('groupSettingsForm').dataset.groupId)
   if (!group || !connection) return
@@ -1782,7 +1814,7 @@ $('groupSettingsForm').addEventListener('submit', async event => {
       description: $('editGroupDescription').value,
       messageRetention: Number($('editGroupRetention').value)
     })
-    $('groupSettingsDialog').classList.add('hidden')
+    closeModal('groupSettingsDialog')
     await refreshGroups()
     const refreshed = groups.find(item => item.idStr === group.idStr)
     if (refreshed) {
@@ -1815,6 +1847,30 @@ document.addEventListener('click', event => {
   }
 })
 document.addEventListener('keydown', event => {
+  const modal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
+  if (event.key === 'Escape' && modal) {
+    event.preventDefault()
+    closeModal(modal.id)
+    return
+  }
+  if (event.key === 'Tab' && modal) {
+    const focusable = modalFocusables(modal)
+    if (!focusable.length) {
+      event.preventDefault()
+      modal.querySelector('[role="dialog"]')?.focus()
+      return
+    }
+    const first = focusable[0]
+    const last = focusable.at(-1)
+    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+      event.preventDefault()
+      first.focus()
+    }
+    return
+  }
   if (event.key !== 'Escape') return
   $('groupMenu').classList.add('hidden')
   $('groupActions').setAttribute('aria-expanded', 'false')
@@ -2101,11 +2157,11 @@ $('createPollButton').addEventListener('click', () => {
   $('pollOptions').replaceChildren()
   addPollOption('Option 1')
   addPollOption('Option 2')
-  $('pollDialog').classList.remove('hidden')
+  openModal('pollDialog')
   $('pollQuestion').focus()
 })
 $('addPollOption').addEventListener('click', () => addPollOption())
-$('cancelPoll').addEventListener('click', () => $('pollDialog').classList.add('hidden'))
+$('cancelPoll').addEventListener('click', () => closeModal('pollDialog'))
 $('pollForm').addEventListener('submit', async event => {
   event.preventDefault()
   if (!connection || !activeGroup) { message('Open a group and connect your browser account first.', true); return }
@@ -2114,7 +2170,7 @@ $('pollForm').addEventListener('submit', async event => {
   button.disabled = true
   try {
     await window.MarmotCompanion.createPoll(connection.client, activeGroup.id, $('pollQuestion').value, options, $('pollType').value)
-    $('pollDialog').classList.add('hidden')
+    closeModal('pollDialog')
     await showMessages()
     message('Poll posted.')
   } catch (error) { message(error?.message || String(error), true) }

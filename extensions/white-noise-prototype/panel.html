@@ -60,14 +60,14 @@
         <button data-group-action="leave" role="menuitem">Leave group</button>
       </div>
       <div id="groupDetailsDialog" class="modal-backdrop hidden">
-        <section class="modal-card" aria-labelledby="groupDetailsTitle">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="groupDetailsTitle" tabindex="-1">
           <h2 id="groupDetailsTitle">Group details</h2>
           <div id="groupDetailsContent"></div>
           <div class="invite-actions"><button id="closeGroupDetails" class="secondary">Close</button></div>
         </section>
       </div>
       <div id="groupSettingsDialog" class="modal-backdrop hidden">
-        <section class="modal-card" aria-labelledby="groupSettingsTitle">
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="groupSettingsTitle" tabindex="-1">
           <h2 id="groupSettingsTitle">Edit group</h2>
           <form id="groupSettingsForm" class="poll-form">
             <div data-wasm-feature="group-image"><label>Group photo</label><div class="group-photo-editor"><img id="editGroupPhotoPreview" class="group-photo-preview hidden" alt="Current group photo"><input id="editGroupPhoto" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose group photo"><button id="clearGroupPhoto" type="button" class="secondary">Remove photo</button></div><p class="field-hint">JPEG, PNG or WebP, up to 5 MB. The image is encrypted before it is uploaded.</p></div>
@@ -95,8 +95,8 @@
         <div class="composer"><div class="composer-field"><button id="plusButton" class="plus-button" aria-label="More chat actions" aria-expanded="false" title="More chat actions">＋</button><textarea id="composer" rows="1" placeholder="Message"></textarea><button id="sendButton" class="send-button" aria-label="Send message" title="Send message">↑</button></div></div>
       </div>
       <form id="inviteForm" class="invite-form hidden"><label for="contactAddress" id="contactAddressLabel">Member’s profile address</label><input id="contactAddress" autocomplete="off" placeholder="Paste their profile address"><button type="button" id="chooseInviteContact" class="secondary invite-contact-select">Choose from contacts</button><div class="invite-actions"><button type="button" id="cancelInvite" class="secondary">Cancel</button><button class="primary" type="submit">Invite</button></div></form>
-      <div id="pollDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pollDialogTitle">
-        <form id="pollForm" class="modal-card poll-form">
+      <div id="pollDialog" class="modal-backdrop hidden">
+        <form id="pollForm" class="modal-card poll-form" role="dialog" aria-modal="true" aria-labelledby="pollDialogTitle" tabindex="-1">
           <h2 id="pollDialogTitle">Create poll</h2>
           <label for="pollQuestion">Question</label><input id="pollQuestion" required maxlength="500" autocomplete="off">
           <label for="pollType">Voting</label><select id="pollType"><option value="singlechoice">Single choice</option><option value="multiplechoice">Multiple choice</option></select>
@@ -157,8 +157,8 @@
       </section>
       <button id="saveButton" class="primary full settings-save">Save settings</button>
     </section>
-    <div id="restoreChatsDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restoreChatsTitle" aria-describedby="restoreChatsDescription">
-      <section class="modal-card restore-confirm-card">
+    <div id="restoreChatsDialog" class="modal-backdrop hidden">
+      <section class="modal-card restore-confirm-card" role="dialog" aria-modal="true" aria-labelledby="restoreChatsTitle" aria-describedby="restoreChatsDescription" tabindex="-1">
         <h2 id="restoreChatsTitle">Restore chats from your vault?</h2>
         <p id="restoreChatsDescription">Restoring replaces this install’s local chat data. Retire the previous install and don’t use both copies, or your chat state may split.</p>
         <label class="restore-acknowledgement"><input id="restoreOldInstallRetired" type="checkbox"><span>I’ve retired the previous install and will use this copy.</span></label>
@@ -166,8 +166,8 @@
       </section>
     </div>
     <div id="adminHandoffDialog" class="modal-backdrop hidden">
-      <form id="adminHandoffForm" class="modal-card">
-        <h2>Transfer admin and leave</h2>
+      <form id="adminHandoffForm" class="modal-card" role="dialog" aria-modal="true" aria-labelledby="adminHandoffTitle" tabindex="-1">
+        <h2 id="adminHandoffTitle">Transfer admin and leave</h2>
         <p id="adminHandoffDescription"></p>
         <label for="adminSuccessor">New admin</label>
         <select id="adminSuccessor" required></select>
@@ -178,7 +178,7 @@
       </form>
     </div>
     <div id="folderManagerDialog" class="modal-backdrop hidden">
-      <section class="modal-card" aria-labelledby="folderManagerTitle">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="folderManagerTitle" tabindex="-1">
         <h2 id="folderManagerTitle">Chat folders</h2>
         <form id="createFolderForm" class="folder-create-form"><input id="newFolderName" maxlength="40" placeholder="Folder name" aria-label="Folder name" required><button class="primary" type="submit">Create</button></form>
         <div id="folderManagerList" class="folder-manager-list"></div>
@@ -186,8 +186,8 @@
       </section>
     </div>
     <div id="folderAssignmentDialog" class="modal-backdrop hidden">
-      <form id="folderAssignmentForm" class="modal-card">
-        <h2>Move chat to folder</h2>
+      <form id="folderAssignmentForm" class="modal-card" role="dialog" aria-modal="true" aria-labelledby="folderAssignmentTitle" tabindex="-1">
+        <h2 id="folderAssignmentTitle">Move chat to folder</h2>
         <label for="folderAssignmentSelect">Folder</label><select id="folderAssignmentSelect"></select>
         <div class="invite-actions"><button type="button" id="cancelFolderAssignment" class="secondary">Cancel</button><button class="primary" type="submit">Save</button></div>
       </form>

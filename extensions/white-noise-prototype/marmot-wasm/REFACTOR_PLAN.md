@@ -453,6 +453,9 @@ WASM-backed direct-chat creation, encrypted media/file attachments, and
 message-retention controls are now exposed in the panel; group details report
 the real encrypted-media policy and allow admins to enable it. Group-photo
 editing stays hidden on WASM until its image adapter is ported.
+Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
+focus into the active dialog, contain keyboard tab movement, close on Escape,
+and restore focus when dismissed.
 This is a foundation, not the completed UI migration.
 
 Work items:
