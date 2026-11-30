@@ -458,7 +458,9 @@ handlers and the wasm-backed client facade remain the integration boundary.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
 WASM-backed direct-chat creation, encrypted media/file attachments, and
-message-retention controls are now exposed in the panel; group details report
+message-retention controls are now exposed in the panel; authenticated inbound
+application rumors are strictly decoded and id-verified by an
+extension-owned adapter rather than MarmotTS. Group details report
 the real encrypted-media policy and allow admins to enable it. WASM group-photo
 read, replace, and clear now use an extension-owned adapter: the Rust
 projection exposes the component data, and browser code encodes and validates

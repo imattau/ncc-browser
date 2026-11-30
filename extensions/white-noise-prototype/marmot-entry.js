@@ -17,13 +17,14 @@ import { discardInvitesForExistingGroups, dismissInvite as persistInviteDismissa
 import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountStorageKey } from './account-bound-signer.js'
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, canonicalizeMimeType, createInboxRelayListEvent, createKeyPackageEvent, decodeEncryptedMediaPolicyV2, decryptMediaFile, deriveMediaFileKey, deserializeApplicationData, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encodeGroupProfileV1, encodeMediaImetaTag, encodeMessageRetentionV1, encodeNostrRoutingV1, encryptedMediaBlossomDefaultV2, encryptMediaFile, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, canonicalizeMimeType, createInboxRelayListEvent, createKeyPackageEvent, decodeEncryptedMediaPolicyV2, decryptMediaFile, deriveMediaFileKey, encodeAdminPolicyV1, encodeComponentsList, encodeEncryptedMediaPolicyV2, encodeGroupProfileV1, encodeMediaImetaTag, encodeMessageRetentionV1, encodeNostrRoutingV1, encryptedMediaBlossomDefaultV2, encryptMediaFile, getInboxRelays, getKeyPackage, getMediaAttachmentOutcomes, getMediaAttachments, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { isMalformedMarmotRelayEventError } from './wasm-relay.js'
 import { emptyGroupImageData, readGroupImageData, uploadGroupImageData } from './group-image.js'
+import { deserializeApplicationRumor } from './application-rumor.js'
 
 // The library reads and decodes every stored message on each query, and the panel
 // queries every chat on each refresh. Serve those from memory.
@@ -1001,7 +1002,7 @@ const api = {
               for (const item of update.events) {
                 const event = item?.MessageReceived
                 if (!event) continue
-                const rumor = deserializeApplicationData(Uint8Array.from(event.payload))
+                const rumor = deserializeApplicationRumor(Uint8Array.from(event.payload))
                 if (getMediaAttachments(rumor.tags || []).length) {
                   let secret = event.encrypted_media_secret ? Uint8Array.from(event.encrypted_media_secret) : null
                   if (!secret || secret.length !== 32) {
@@ -1782,7 +1783,7 @@ const api = {
       }
     })
   },
-  decode: deserializeApplicationData
+  decode: deserializeApplicationRumor
 }
 
 function normalizeBlossomServers(values) {
