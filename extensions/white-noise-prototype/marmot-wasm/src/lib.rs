@@ -1,7 +1,9 @@
-//! Scoped stub: real, correct in-memory `GroupStorage` + `MessageStorage`,
-//! with a best-effort async IndexedDB mirror for durability across reloads.
-//! Every other required `StorageProvider` sub-trait stays `unimplemented!()`
-//! — this is one step of a larger implementation, not a working backend.
+//! `WasmStubStorage`: a full `impl StorageProvider` for `cgka-engine`, backed
+//! by an in-memory cache with a best-effort async IndexedDB mirror for
+//! durability across reloads. Two required pieces are deliberately left
+//! in-memory-only — see `account_device_history_keys` and
+//! `key_package_bundles` below, both of which hold private key material
+//! this stub's unencrypted IndexedDB mirror has no business persisting.
 //!
 //! Why in-memory is the source of truth and not IndexedDB directly: every
 //! `StorageProvider` method here is synchronous (see cgka-traits' own
@@ -12,20 +14,39 @@
 //! the only thread wasm has (no `spawn_blocking` equivalent). The standard
 //! answer, used here, is a write-through cache: reads/writes are answered
 //! synchronously from memory, and every mutation is mirrored to IndexedDB
-//! on a fire-and-forget async task for crash/reload durability. A real
-//! deployment must also *load* this cache from IndexedDB asynchronously
-//! before handing the engine its storage — see `WasmStubStorage::hydrate`
-//! (wasm32) and `hydrate_from_rows` (the pure, host-testable core it calls).
+//! on a fire-and-forget async task for crash/reload durability.
+//!
+//! **Known gap, not yet closed:** `WasmStubStorage::hydrate` (wasm32) /
+//! `hydrate_from_rows` (the pure, host-testable core it calls) only read
+//! back `groups`, `messages` and `rosters` on startup. Every sub-trait added
+//! after those three mirrors its writes to IndexedDB (see `mirror_put`
+//! below) but is not yet included in hydration — so today those stores are
+//! write-only: durable against inspection, not yet against a reload. The
+//! same write-through/read-back split that `hydrate_from_rows` already
+//! established for groups/messages/rosters needs extending to them next.
 
+use cgka_traits::capabilities::{CapabilityRequirement, Feature};
+use cgka_traits::convergence_pass::DurableConvergencePass;
 use cgka_traits::engine::GroupEvent;
-use cgka_traits::group::{Group, InvitationAdmission};
+use cgka_traits::group::{DisbandTombstone, Group, InvitationAdmission};
 use cgka_traits::message::{MessageRecord, MessageState};
 use cgka_traits::storage::{
-    CommittedMembers, CommittedRoster, CommittedRosterStorage, CommittedRosterWrite,
-    GroupStateCheckpointRef, GroupStorage, MessageStorage, RosterRevision, StorageError,
-    StorageResult,
+    AccountDeviceHistoryKey, AccountDeviceHistoryKeyStorage, AccountDeviceSignerBinding,
+    AccountDeviceSignerStorage, CapabilityStorage, ChangeNotDelivered, CommittedMembers,
+    CommittedRoster, CommittedRosterStorage, CommittedRosterWrite, ConvergencePassStorage,
+    ConvergencePolicyStorage, DeferredPeelGeneration, DeferredPeelGenerationStorage,
+    DeviceGroupWelcomeExpectation, DeviceGroupWelcomeStorage, DisbandCandidate,
+    DisbandCandidateStorage, DisbandRequest, DisbandRequestStorage, DisbandTombstoneStorage,
+    GroupStateCheckpointRef, GroupStorage, KeyPackageBundleStorage, LeaveRequest,
+    LeaveRequestStorage, MemberValidationCacheStorage, MessageStorage, OutboundFanoutStorage,
+    OutboundIntentStorage, OwnCommitIntent, QueuedOutboundIntent, RosterRevision, StorageError,
+    StorageProvider, StorageResult, StoredKeyPackageBundle, WelcomeStorage,
 };
-use cgka_traits::types::{EpochId, GroupId, MemberId, MessageId};
+use cgka_traits::transport_adapter::OutboundFanout;
+use cgka_traits::app_event::PendingAppMessageAuthority;
+use cgka_traits::types::{Backend, EpochId, GroupId, MemberId, MessageId};
+use cgka_traits::welcome::PendingWelcome;
+use openmls_memory_storage::MemoryStorage;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -107,6 +128,46 @@ pub struct WasmStubStorage {
     processed_transport_ids: RwLock<HashSet<MessageId>>,
     snapshots: RwLock<HashMap<(GroupId, String), GroupSnapshot>>,
     checkpoints: RwLock<HashMap<(GroupId, String), (GroupStateCheckpointRef, GroupSnapshot)>>,
+
+    queued_outbound_intents: RwLock<HashMap<MessageId, QueuedOutboundIntent>>,
+    own_commit_intents: RwLock<HashMap<MessageId, OwnCommitIntent>>,
+    /// Keyed by `(group_id, commit_id)`, matching the trait's own read/delete
+    /// shape; see `composite_key`.
+    changes_not_delivered: RwLock<HashMap<(GroupId, MessageId), ChangeNotDelivered>>,
+    /// Arrival order for `OutboundFanoutStorage::list_outbound_fanouts_for_group`,
+    /// whose doc requires "original staging order" — `HashMap` iteration
+    /// order can't provide that, so this mirrors `message_order`'s pattern.
+    fanout_order: RwLock<Vec<MessageId>>,
+    outbound_fanouts: RwLock<HashMap<MessageId, OutboundFanout>>,
+    leave_requests: RwLock<HashMap<GroupId, LeaveRequest>>,
+    disband_requests: RwLock<HashMap<GroupId, DisbandRequest>>,
+    disband_candidates: RwLock<HashMap<(GroupId, MessageId), DisbandCandidate>>,
+    /// Never touched by `delete_group`: the trait doc is explicit that this
+    /// guard "deliberately has no foreign key, so deleting local history
+    /// cannot make a disbanded MLS group id joinable again."
+    disband_tombstones: RwLock<HashMap<GroupId, DisbandTombstone>>,
+    welcomes: RwLock<HashMap<MessageId, PendingWelcome>>,
+    capability_requirements: RwLock<HashMap<Feature, CapabilityRequirement>>,
+    convergence_policies: RwLock<HashMap<GroupId, Vec<u8>>>,
+    convergence_passes: RwLock<HashMap<GroupId, DurableConvergencePass>>,
+    deferred_peel_generations: RwLock<HashMap<GroupId, DeferredPeelGeneration>>,
+    member_validation_markers: RwLock<HashMap<GroupId, Vec<u8>>>,
+    account_device_signers: RwLock<HashMap<MemberId, AccountDeviceSignerBinding>>,
+    /// No IndexedDB mirror, deliberately: `private_key` is key material, and
+    /// this stub's IndexedDB mirror is unencrypted per-origin storage with no
+    /// business holding it in plaintext. A real implementation needs an
+    /// encrypted store (or at minimum OS keychain-backed storage) for this,
+    /// not an extension of the same mirror used for public group/message
+    /// metadata.
+    account_device_history_keys: RwLock<HashMap<MemberId, AccountDeviceHistoryKey>>,
+    device_group_welcome_expectations: RwLock<HashMap<GroupId, DeviceGroupWelcomeExpectation>>,
+    /// No IndexedDB mirror, deliberately: `StoredKeyPackageBundle::value` is
+    /// "Serialized `KeyPackageBundle`, including its private init and leaf
+    /// keys" per its own doc comment — same reasoning as
+    /// `account_device_history_keys`.
+    key_package_bundles: RwLock<HashMap<Vec<u8>, StoredKeyPackageBundle>>,
+
+    mls: MemoryStorage,
 }
 
 impl WasmStubStorage {
@@ -184,7 +245,7 @@ impl GroupStorage for WasmStubStorage {
             .write()
             .unwrap()
             .insert(group.id.clone(), group.clone());
-        idb_mirror_group(group);
+        mirror_put("groups", group.id.as_slice().to_vec(), group);
         // Both writes join the same in-process call here, which is as much
         // of "the same transaction" as this stub's non-transactional storage
         // can offer; a real backend must make this atomic against a crash.
@@ -197,7 +258,7 @@ impl GroupStorage for WasmStubStorage {
             .write()
             .unwrap()
             .insert(group.id.clone(), group.clone());
-        idb_mirror_group(group);
+        mirror_put("groups", group.id.as_slice().to_vec(), group);
         Ok(())
     }
 
@@ -212,10 +273,10 @@ impl GroupStorage for WasmStubStorage {
 
     fn delete_group(&self, id: &GroupId) -> StorageResult<()> {
         self.groups.write().unwrap().remove(id);
-        idb_mirror_delete_group(id);
+        mirror_delete("groups", id.as_slice().to_vec());
         // "deleting the group deletes [the committed roster]" — trait doc.
         self.committed_rosters.write().unwrap().remove(id);
-        idb_mirror_delete_roster(id);
+        mirror_delete("rosters", id.as_slice().to_vec());
         Ok(())
     }
 
@@ -261,7 +322,7 @@ impl CommittedRosterStorage for WasmStubStorage {
                     revision,
                     members: members.clone(),
                 };
-                idb_mirror_roster(group_id, &roster);
+                mirror_put("rosters", group_id.as_slice().to_vec(), &StoredRoster::from(&roster));
                 let write = if existing.is_some() {
                     CommittedRosterWrite::Replaced(revision)
                 } else {
@@ -283,7 +344,7 @@ impl MessageStorage for WasmStubStorage {
             order.push(record.id.clone());
         }
         messages.insert(record.id.clone(), record.clone());
-        idb_mirror_message(record);
+        mirror_put("messages", record.id.as_slice().to_vec(), record);
         Ok(())
     }
 
@@ -299,7 +360,7 @@ impl MessageStorage for WasmStubStorage {
     fn delete_message(&self, id: &MessageId) -> StorageResult<()> {
         self.messages.write().unwrap().remove(id);
         self.message_order.write().unwrap().retain(|stored| stored != id);
-        idb_mirror_delete_message(id);
+        mirror_delete("messages", id.as_slice().to_vec());
         Ok(())
     }
 
@@ -307,7 +368,7 @@ impl MessageStorage for WasmStubStorage {
         let mut messages = self.messages.write().unwrap();
         let record = messages.get_mut(id).ok_or(StorageError::NotFound)?;
         record.state = new_state;
-        idb_mirror_message(record);
+        mirror_put("messages", record.id.as_slice().to_vec(), record);
         Ok(())
     }
 
@@ -356,7 +417,7 @@ impl MessageStorage for WasmStubStorage {
         &self,
         _after: Option<&MessageId>,
         _limit: usize,
-    ) -> StorageResult<Vec<cgka_traits::app_event::PendingAppMessageAuthority>> {
+    ) -> StorageResult<Vec<PendingAppMessageAuthority>> {
         // Nothing in GroupStorage/MessageStorage's required surface
         // constructs a `PendingAppMessageAuthority` (its fields — report
         // explanations, moderation grants — aren't inputs to any method
@@ -500,53 +561,625 @@ impl MessageStorage for WasmStubStorage {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-fn idb_mirror_group(group: &Group) {
-    if let Ok(bytes) = serde_json::to_vec(group) {
-        idb::mirror_put("groups", group.id.as_slice().to_vec(), bytes);
+impl OutboundIntentStorage for WasmStubStorage {
+    fn put_queued_outbound_intent(&self, record: &QueuedOutboundIntent) -> StorageResult<()> {
+        mirror_put("queued_outbound_intents", record.id.as_slice().to_vec(), record);
+        self.queued_outbound_intents
+            .write()
+            .unwrap()
+            .insert(record.id.clone(), record.clone());
+        Ok(())
+    }
+
+    fn list_queued_outbound_intents(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Vec<QueuedOutboundIntent>> {
+        Ok(self
+            .queued_outbound_intents
+            .read()
+            .unwrap()
+            .values()
+            .filter(|record| &record.group_id == group_id)
+            .cloned()
+            .collect())
+    }
+
+    fn delete_queued_outbound_intent(&self, id: &MessageId) -> StorageResult<()> {
+        self.queued_outbound_intents.write().unwrap().remove(id);
+        mirror_delete("queued_outbound_intents", id.as_slice().to_vec());
+        Ok(())
+    }
+
+    fn put_own_commit_intent(&self, record: &OwnCommitIntent) -> StorageResult<()> {
+        mirror_put("own_commit_intents", record.commit_id.as_slice().to_vec(), record);
+        self.own_commit_intents
+            .write()
+            .unwrap()
+            .insert(record.commit_id.clone(), record.clone());
+        Ok(())
+    }
+
+    fn own_commit_intent(&self, commit_id: &MessageId) -> StorageResult<Option<OwnCommitIntent>> {
+        Ok(self.own_commit_intents.read().unwrap().get(commit_id).cloned())
+    }
+
+    fn list_own_commit_intents(
+        &self,
+        group_id: Option<&GroupId>,
+    ) -> StorageResult<Vec<OwnCommitIntent>> {
+        Ok(self
+            .own_commit_intents
+            .read()
+            .unwrap()
+            .values()
+            .filter(|record| group_id.is_none_or(|group_id| &record.group_id == group_id))
+            .cloned()
+            .collect())
+    }
+
+    fn delete_own_commit_intent(&self, commit_id: &MessageId) -> StorageResult<()> {
+        self.own_commit_intents.write().unwrap().remove(commit_id);
+        mirror_delete("own_commit_intents", commit_id.as_slice().to_vec());
+        Ok(())
+    }
+
+    fn put_change_not_delivered(&self, record: &ChangeNotDelivered) -> StorageResult<()> {
+        let key = (record.group_id.clone(), record.commit_id.clone());
+        let mut table = self.changes_not_delivered.write().unwrap();
+        // "A record already stored for the same commit is kept as it is." — trait doc.
+        if !table.contains_key(&key) {
+            mirror_put(
+                "changes_not_delivered",
+                composite_key(&key.0, &key.1),
+                record,
+            );
+            table.insert(key, record.clone());
+        }
+        Ok(())
+    }
+
+    fn changes_not_delivered(&self, group_id: &GroupId) -> StorageResult<Vec<ChangeNotDelivered>> {
+        let mut rows: Vec<ChangeNotDelivered> = self
+            .changes_not_delivered
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|((group, _), _)| group == group_id)
+            .map(|(_, record)| record.clone())
+            .collect();
+        rows.sort_by_key(|record| record.at_ms);
+        Ok(rows)
+    }
+
+    fn delete_change_not_delivered(
+        &self,
+        group_id: &GroupId,
+        commit_id: &MessageId,
+    ) -> StorageResult<bool> {
+        let key = (group_id.clone(), commit_id.clone());
+        let existed = self
+            .changes_not_delivered
+            .write()
+            .unwrap()
+            .remove(&key)
+            .is_some();
+        if existed {
+            mirror_delete("changes_not_delivered", composite_key(group_id, commit_id));
+        }
+        Ok(existed)
     }
 }
-#[cfg(not(target_arch = "wasm32"))]
-fn idb_mirror_group(_group: &Group) {}
 
-#[cfg(target_arch = "wasm32")]
-fn idb_mirror_delete_group(id: &GroupId) {
-    idb::mirror_delete("groups", id.as_slice().to_vec());
-}
-#[cfg(not(target_arch = "wasm32"))]
-fn idb_mirror_delete_group(_id: &GroupId) {}
+impl OutboundFanoutStorage for WasmStubStorage {
+    fn put_outbound_fanout(&self, fanout: &OutboundFanout) -> StorageResult<()> {
+        mirror_put(
+            "outbound_fanouts",
+            fanout.message_id().as_slice().to_vec(),
+            fanout,
+        );
+        let mut fanouts = self.outbound_fanouts.write().unwrap();
+        let mut order = self.fanout_order.write().unwrap();
+        if !fanouts.contains_key(fanout.message_id()) {
+            order.push(fanout.message_id().clone());
+        }
+        fanouts.insert(fanout.message_id().clone(), fanout.clone());
+        Ok(())
+    }
 
-#[cfg(target_arch = "wasm32")]
-fn idb_mirror_message(record: &MessageRecord) {
-    if let Ok(bytes) = serde_json::to_vec(record) {
-        idb::mirror_put("messages", record.id.as_slice().to_vec(), bytes);
+    fn outbound_fanout(&self, message_id: &MessageId) -> StorageResult<Option<OutboundFanout>> {
+        Ok(self.outbound_fanouts.read().unwrap().get(message_id).cloned())
+    }
+
+    fn list_outbound_fanouts(&self) -> StorageResult<Vec<OutboundFanout>> {
+        let order = self.fanout_order.read().unwrap();
+        let fanouts = self.outbound_fanouts.read().unwrap();
+        Ok(order.iter().filter_map(|id| fanouts.get(id).cloned()).collect())
+    }
+
+    fn list_outbound_fanouts_for_group(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Vec<OutboundFanout>> {
+        let order = self.fanout_order.read().unwrap();
+        let fanouts = self.outbound_fanouts.read().unwrap();
+        Ok(order
+            .iter()
+            .filter_map(|id| fanouts.get(id).cloned())
+            .filter(|fanout| fanout.group_id() == Some(group_id))
+            .collect())
+    }
+
+    fn delete_outbound_fanout(&self, message_id: &MessageId) -> StorageResult<()> {
+        self.outbound_fanouts.write().unwrap().remove(message_id);
+        self.fanout_order.write().unwrap().retain(|id| id != message_id);
+        mirror_delete("outbound_fanouts", message_id.as_slice().to_vec());
+        Ok(())
     }
 }
-#[cfg(not(target_arch = "wasm32"))]
-fn idb_mirror_message(_record: &MessageRecord) {}
 
-#[cfg(target_arch = "wasm32")]
-fn idb_mirror_delete_message(id: &MessageId) {
-    idb::mirror_delete("messages", id.as_slice().to_vec());
-}
-#[cfg(not(target_arch = "wasm32"))]
-fn idb_mirror_delete_message(_id: &MessageId) {}
+impl LeaveRequestStorage for WasmStubStorage {
+    fn put_leave_request(&self, request: &LeaveRequest) -> StorageResult<()> {
+        mirror_put("leave_requests", request.group_id.as_slice().to_vec(), request);
+        self.leave_requests
+            .write()
+            .unwrap()
+            .insert(request.group_id.clone(), request.clone());
+        Ok(())
+    }
 
-#[cfg(target_arch = "wasm32")]
-fn idb_mirror_roster(group_id: &GroupId, roster: &CommittedRoster) {
-    if let Ok(bytes) = serde_json::to_vec(&StoredRoster::from(roster)) {
-        idb::mirror_put("rosters", group_id.as_slice().to_vec(), bytes);
+    fn leave_request(&self, group_id: &GroupId) -> StorageResult<Option<LeaveRequest>> {
+        Ok(self.leave_requests.read().unwrap().get(group_id).cloned())
+    }
+
+    fn clear_leave_request(&self, group_id: &GroupId) -> StorageResult<()> {
+        self.leave_requests.write().unwrap().remove(group_id);
+        mirror_delete("leave_requests", group_id.as_slice().to_vec());
+        Ok(())
     }
 }
-#[cfg(not(target_arch = "wasm32"))]
-fn idb_mirror_roster(_group_id: &GroupId, _roster: &CommittedRoster) {}
 
-#[cfg(target_arch = "wasm32")]
-fn idb_mirror_delete_roster(group_id: &GroupId) {
-    idb::mirror_delete("rosters", group_id.as_slice().to_vec());
+impl DisbandRequestStorage for WasmStubStorage {
+    fn put_disband_request(&self, request: &DisbandRequest) -> StorageResult<()> {
+        mirror_put("disband_requests", request.group_id.as_slice().to_vec(), request);
+        self.disband_requests
+            .write()
+            .unwrap()
+            .insert(request.group_id.clone(), request.clone());
+        Ok(())
+    }
+
+    fn disband_request(&self, group_id: &GroupId) -> StorageResult<Option<DisbandRequest>> {
+        Ok(self.disband_requests.read().unwrap().get(group_id).cloned())
+    }
+
+    fn clear_disband_request(&self, group_id: &GroupId) -> StorageResult<()> {
+        self.disband_requests.write().unwrap().remove(group_id);
+        mirror_delete("disband_requests", group_id.as_slice().to_vec());
+        Ok(())
+    }
 }
-#[cfg(not(target_arch = "wasm32"))]
-fn idb_mirror_delete_roster(_group_id: &GroupId) {}
+
+impl DisbandCandidateStorage for WasmStubStorage {
+    fn put_disband_candidate(&self, candidate: &DisbandCandidate) -> StorageResult<()> {
+        let key = (candidate.group_id.clone(), candidate.commit_id.clone());
+        mirror_put(
+            "disband_candidates",
+            composite_key(&key.0, &key.1),
+            candidate,
+        );
+        self.disband_candidates.write().unwrap().insert(key, candidate.clone());
+        Ok(())
+    }
+
+    fn disband_candidate(
+        &self,
+        group_id: &GroupId,
+        commit_id: &MessageId,
+    ) -> StorageResult<Option<DisbandCandidate>> {
+        Ok(self
+            .disband_candidates
+            .read()
+            .unwrap()
+            .get(&(group_id.clone(), commit_id.clone()))
+            .cloned())
+    }
+
+    fn list_disband_candidates(&self, group_id: &GroupId) -> StorageResult<Vec<DisbandCandidate>> {
+        Ok(self
+            .disband_candidates
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|((group, _), _)| group == group_id)
+            .map(|(_, candidate)| candidate.clone())
+            .collect())
+    }
+
+    fn clear_disband_candidates(&self, group_id: &GroupId) -> StorageResult<()> {
+        let mut candidates = self.disband_candidates.write().unwrap();
+        let keys: Vec<_> = candidates
+            .keys()
+            .filter(|(group, _)| group == group_id)
+            .cloned()
+            .collect();
+        for key in keys {
+            candidates.remove(&key);
+            mirror_delete("disband_candidates", composite_key(&key.0, &key.1));
+        }
+        Ok(())
+    }
+}
+
+impl DisbandTombstoneStorage for WasmStubStorage {
+    fn put_disband_tombstone(
+        &self,
+        group_id: &GroupId,
+        tombstone: &DisbandTombstone,
+    ) -> StorageResult<()> {
+        let mut tombstones = self.disband_tombstones.write().unwrap();
+        let mut tombstone = tombstone.clone();
+        // "implementations must preserve an already-set marker rather than
+        // take it from `tombstone`" — trait doc on this method.
+        if let Some(existing) = tombstones.get(group_id) {
+            tombstone.announced = tombstone.announced || existing.announced;
+        }
+        mirror_put("disband_tombstones", group_id.as_slice().to_vec(), &tombstone);
+        tombstones.insert(group_id.clone(), tombstone);
+        Ok(())
+    }
+
+    fn disband_tombstone(&self, group_id: &GroupId) -> StorageResult<Option<DisbandTombstone>> {
+        Ok(self.disband_tombstones.read().unwrap().get(group_id).cloned())
+    }
+
+    fn list_disband_tombstones(&self) -> StorageResult<Vec<(GroupId, DisbandTombstone)>> {
+        Ok(self
+            .disband_tombstones
+            .read()
+            .unwrap()
+            .iter()
+            .map(|(id, tombstone)| (id.clone(), tombstone.clone()))
+            .collect())
+    }
+
+    fn mark_disband_tombstone_announced(&self, group_id: &GroupId) -> StorageResult<()> {
+        let mut tombstones = self.disband_tombstones.write().unwrap();
+        if let Some(tombstone) = tombstones.get_mut(group_id) {
+            tombstone.announced = true;
+            mirror_put("disband_tombstones", group_id.as_slice().to_vec(), tombstone);
+        }
+        Ok(())
+    }
+}
+
+impl WelcomeStorage for WasmStubStorage {
+    fn put_welcome(&self, welcome: &PendingWelcome) -> StorageResult<()> {
+        mirror_put("welcomes", welcome.message_id.as_slice().to_vec(), welcome);
+        self.welcomes
+            .write()
+            .unwrap()
+            .insert(welcome.message_id.clone(), welcome.clone());
+        Ok(())
+    }
+
+    fn take_welcome(&self, id: &MessageId) -> StorageResult<PendingWelcome> {
+        let welcome = self
+            .welcomes
+            .write()
+            .unwrap()
+            .remove(id)
+            .ok_or(StorageError::NotFound)?;
+        mirror_delete("welcomes", id.as_slice().to_vec());
+        Ok(welcome)
+    }
+
+    fn list_welcomes(&self) -> StorageResult<Vec<PendingWelcome>> {
+        Ok(self.welcomes.read().unwrap().values().cloned().collect())
+    }
+}
+
+impl CapabilityStorage for WasmStubStorage {
+    fn register_feature(
+        &self,
+        feature: Feature,
+        req: CapabilityRequirement,
+    ) -> StorageResult<()> {
+        mirror_put(
+            "capability_requirements",
+            feature.0.as_bytes().to_vec(),
+            &req,
+        );
+        self.capability_requirements.write().unwrap().insert(feature, req);
+        Ok(())
+    }
+
+    fn feature_requirement(
+        &self,
+        feature: &Feature,
+    ) -> StorageResult<Option<CapabilityRequirement>> {
+        Ok(self.capability_requirements.read().unwrap().get(feature).cloned())
+    }
+}
+
+impl ConvergencePolicyStorage for WasmStubStorage {
+    fn put_convergence_policy(&self, group_id: &GroupId, policy: &[u8]) -> StorageResult<()> {
+        let policy = policy.to_vec();
+        mirror_put("convergence_policies", group_id.as_slice().to_vec(), &policy);
+        self.convergence_policies
+            .write()
+            .unwrap()
+            .insert(group_id.clone(), policy);
+        Ok(())
+    }
+
+    fn convergence_policy(&self, group_id: &GroupId) -> StorageResult<Option<Vec<u8>>> {
+        Ok(self.convergence_policies.read().unwrap().get(group_id).cloned())
+    }
+}
+
+impl MemberValidationCacheStorage for WasmStubStorage {
+    fn put_validated_tree_marker(&self, group_id: &GroupId, marker: &[u8]) -> StorageResult<()> {
+        let marker = marker.to_vec();
+        mirror_put("member_validation_markers", group_id.as_slice().to_vec(), &marker);
+        self.member_validation_markers
+            .write()
+            .unwrap()
+            .insert(group_id.clone(), marker);
+        Ok(())
+    }
+
+    fn validated_tree_marker(&self, group_id: &GroupId) -> StorageResult<Option<Vec<u8>>> {
+        Ok(self.member_validation_markers.read().unwrap().get(group_id).cloned())
+    }
+}
+
+impl AccountDeviceSignerStorage for WasmStubStorage {
+    fn put_account_device_signer(&self, binding: &AccountDeviceSignerBinding) -> StorageResult<()> {
+        mirror_put(
+            "account_device_signers",
+            binding.marmot_identity.as_slice().to_vec(),
+            binding,
+        );
+        self.account_device_signers
+            .write()
+            .unwrap()
+            .insert(binding.marmot_identity.clone(), binding.clone());
+        Ok(())
+    }
+
+    fn account_device_signer(
+        &self,
+        marmot_identity: &MemberId,
+    ) -> StorageResult<Option<AccountDeviceSignerBinding>> {
+        Ok(self
+            .account_device_signers
+            .read()
+            .unwrap()
+            .get(marmot_identity)
+            .cloned())
+    }
+}
+
+impl AccountDeviceHistoryKeyStorage for WasmStubStorage {
+    fn put_account_device_history_key_if_absent(
+        &self,
+        key: &AccountDeviceHistoryKey,
+    ) -> StorageResult<AccountDeviceHistoryKey> {
+        let mut keys = self.account_device_history_keys.write().unwrap();
+        // No `mirror_put` here, deliberately — see the field doc on
+        // `account_device_history_keys`.
+        Ok(keys
+            .entry(key.marmot_identity.clone())
+            .or_insert_with(|| key.clone())
+            .clone())
+    }
+
+    fn account_device_history_key(
+        &self,
+        marmot_identity: &MemberId,
+    ) -> StorageResult<Option<AccountDeviceHistoryKey>> {
+        Ok(self
+            .account_device_history_keys
+            .read()
+            .unwrap()
+            .get(marmot_identity)
+            .cloned())
+    }
+}
+
+impl DeviceGroupWelcomeStorage for WasmStubStorage {
+    fn put_device_group_welcome_expectation(
+        &self,
+        expectation: &DeviceGroupWelcomeExpectation,
+    ) -> StorageResult<()> {
+        mirror_put(
+            "device_group_welcome_expectations",
+            expectation.group_id.as_slice().to_vec(),
+            expectation,
+        );
+        self.device_group_welcome_expectations
+            .write()
+            .unwrap()
+            .insert(expectation.group_id.clone(), expectation.clone());
+        Ok(())
+    }
+
+    fn device_group_welcome_expectation(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Option<DeviceGroupWelcomeExpectation>> {
+        Ok(self
+            .device_group_welcome_expectations
+            .read()
+            .unwrap()
+            .get(group_id)
+            .cloned())
+    }
+
+    fn device_group_welcome_expectations(
+        &self,
+    ) -> StorageResult<Vec<DeviceGroupWelcomeExpectation>> {
+        Ok(self
+            .device_group_welcome_expectations
+            .read()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect())
+    }
+
+    fn delete_device_group_welcome_expectation(&self, group_id: &GroupId) -> StorageResult<bool> {
+        let existed = self
+            .device_group_welcome_expectations
+            .write()
+            .unwrap()
+            .remove(group_id)
+            .is_some();
+        if existed {
+            mirror_delete("device_group_welcome_expectations", group_id.as_slice().to_vec());
+        }
+        Ok(existed)
+    }
+}
+
+impl KeyPackageBundleStorage for WasmStubStorage {
+    fn stored_key_package_bundles(&self) -> StorageResult<Vec<StoredKeyPackageBundle>> {
+        Ok(self.key_package_bundles.read().unwrap().values().cloned().collect())
+    }
+
+    fn delete_stored_key_package_bundle(&self, storage_key: &[u8]) -> StorageResult<()> {
+        // No `mirror_delete` here, deliberately — nothing was ever mirrored
+        // for this store; see the field doc on `key_package_bundles`.
+        self.key_package_bundles.write().unwrap().remove(storage_key);
+        Ok(())
+    }
+}
+
+impl ConvergencePassStorage for WasmStubStorage {
+    fn convergence_pass(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Option<DurableConvergencePass>> {
+        Ok(self.convergence_passes.read().unwrap().get(group_id).cloned())
+    }
+
+    fn put_convergence_pass(&self, pass: &DurableConvergencePass) -> StorageResult<()> {
+        mirror_put("convergence_passes", pass.group_id.as_slice().to_vec(), pass);
+        self.convergence_passes
+            .write()
+            .unwrap()
+            .insert(pass.group_id.clone(), pass.clone());
+        Ok(())
+    }
+
+    fn list_convergence_passes(&self) -> StorageResult<Vec<DurableConvergencePass>> {
+        Ok(self.convergence_passes.read().unwrap().values().cloned().collect())
+    }
+
+    fn delete_convergence_pass(&self, group_id: &GroupId) -> StorageResult<()> {
+        self.convergence_passes.write().unwrap().remove(group_id);
+        mirror_delete("convergence_passes", group_id.as_slice().to_vec());
+        Ok(())
+    }
+}
+
+impl DeferredPeelGenerationStorage for WasmStubStorage {
+    fn deferred_peel_generation(
+        &self,
+        group_id: &GroupId,
+    ) -> StorageResult<Option<DeferredPeelGeneration>> {
+        Ok(self.deferred_peel_generations.read().unwrap().get(group_id).cloned())
+    }
+
+    fn put_deferred_peel_generation(
+        &self,
+        generation: &DeferredPeelGeneration,
+    ) -> StorageResult<()> {
+        mirror_put(
+            "deferred_peel_generations",
+            generation.group_id.as_slice().to_vec(),
+            generation,
+        );
+        self.deferred_peel_generations
+            .write()
+            .unwrap()
+            .insert(generation.group_id.clone(), generation.clone());
+        Ok(())
+    }
+
+    fn delete_deferred_peel_generation(&self, group_id: &GroupId) -> StorageResult<()> {
+        self.deferred_peel_generations.write().unwrap().remove(group_id);
+        mirror_delete("deferred_peel_generations", group_id.as_slice().to_vec());
+        Ok(())
+    }
+}
+
+impl StorageProvider for WasmStubStorage {
+    type Mls = MemoryStorage;
+
+    fn mls_storage(&self) -> &Self::Mls {
+        &self.mls
+    }
+
+    fn pending_ref_high_water(&self) -> StorageResult<u64> {
+        // No durable writer has ever bumped this in this stub: every
+        // pending-ref/outbound-fanout path above stores rows keyed by their
+        // own id, not a monotonic high-water mark, so there is nothing real
+        // to report yet. `0` is the documented value for "a known empty
+        // history" — accurate for a fresh store, but not re-derived from
+        // actual persisted state the way a real backend must.
+        Ok(0)
+    }
+
+    fn backend(&self) -> Backend {
+        // `cgka_traits::types::Backend` (at least at the commit this crate
+        // pins) has exactly one variant, `Sqlite` — there is no variant for
+        // an in-memory/IndexedDB-backed provider like this one. Returning
+        // it here is inaccurate, not a considered choice; it's the only
+        // value this return type can hold. Flagging rather than hiding it:
+        // upstream needs a new variant before any caller can tell backends
+        // apart via this method.
+        Backend::Sqlite
+    }
+}
+
+/// Generic replacement for what used to be a hand-written `idb_mirror_*` /
+/// `idb_mirror_delete_*` pair per type (group, message, roster — one
+/// function each, times two for the wasm32/native split). Every store this
+/// crate mirrors to IndexedDB goes through these two functions now; adding
+/// a new store is a call site, not four new functions.
+fn mirror_put<T: Serialize>(store: &'static str, key: Vec<u8>, value: &T) {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(bytes) = serde_json::to_vec(value) {
+        idb::mirror_put(store, key, bytes);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (store, key, value);
+    }
+}
+
+fn mirror_delete(store: &'static str, key: Vec<u8>) {
+    #[cfg(target_arch = "wasm32")]
+    idb::mirror_delete(store, key);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (store, key);
+    }
+}
+
+/// Byte key for a store keyed by `(GroupId, MessageId)` — `changes_not_delivered`
+/// and `disband_candidates`. Length-prefixes the first component so no byte
+/// sequence can straddle the boundary between the two and collide with a
+/// different `(group, id)` pair.
+fn composite_key(group_id: &GroupId, message_id: &MessageId) -> Vec<u8> {
+    let group_bytes = group_id.as_slice();
+    let mut key = (group_bytes.len() as u32).to_be_bytes().to_vec();
+    key.extend_from_slice(group_bytes);
+    key.extend_from_slice(message_id.as_slice());
+    key
+}
 
 impl WasmStubStorage {
     /// Pure hydration core: given each store's rows as raw `(key, value)`
@@ -854,4 +1487,103 @@ mod tests {
             other => panic!("expected Replaced, got {other:?}"),
         }
     }
+
+    #[test]
+    fn disband_tombstone_preserves_announced_marker_across_overwrite() {
+        use cgka_traits::storage::DisbandTombstoneStorage;
+        let storage = WasmStubStorage::default();
+        let id = group_id(1);
+        let tombstone = DisbandTombstone {
+            epoch: EpochId(0),
+            actor: MemberId::new(vec![1]),
+            origin_commit_id: None,
+            commit_digest: [0u8; 32],
+            local_was_committer_leaf: false,
+            former_members: Vec::new(),
+            announced: false,
+        };
+        storage.put_disband_tombstone(&id, &tombstone).unwrap();
+        storage.mark_disband_tombstone_announced(&id).unwrap();
+        assert!(storage.disband_tombstone(&id).unwrap().unwrap().announced);
+
+        // A later write of the *same* unannounced tombstone value must not
+        // un-announce it — the trait doc is explicit that `put` preserves
+        // an already-set marker rather than taking it from the argument.
+        storage.put_disband_tombstone(&id, &tombstone).unwrap();
+        assert!(storage.disband_tombstone(&id).unwrap().unwrap().announced);
+
+        // Deleting the group's other local state must not remove the
+        // tombstone: it has "no foreign key" by design.
+        storage.delete_group(&id).unwrap();
+        assert!(storage.disband_tombstone(&id).unwrap().is_some());
+    }
+
+    #[test]
+    fn change_not_delivered_keeps_first_record_for_a_commit() {
+        use cgka_traits::storage::{ChangeOrigin, OutboundIntentStorage};
+        let storage = WasmStubStorage::default();
+        let id = group_id(1);
+        let commit_id = MessageId::new(vec![7]);
+        let first = ChangeNotDelivered {
+            group_id: id.clone(),
+            commit_id: commit_id.clone(),
+            origin: ChangeOrigin::Direct,
+            intent_kind: "update_group_data".into(),
+            reason: "not_delivered".into(),
+            at_ms: 1,
+        };
+        let second = ChangeNotDelivered {
+            at_ms: 2,
+            reason: "refused".into(),
+            ..first.clone()
+        };
+        storage.put_change_not_delivered(&first).unwrap();
+        storage.put_change_not_delivered(&second).unwrap();
+
+        let rows = storage.changes_not_delivered(&id).unwrap();
+        assert_eq!(rows, vec![first]);
+
+        assert!(storage.delete_change_not_delivered(&id, &commit_id).unwrap());
+        assert!(!storage.delete_change_not_delivered(&id, &commit_id).unwrap());
+        assert_eq!(storage.changes_not_delivered(&id).unwrap(), Vec::new());
+    }
+
+    #[test]
+    fn account_device_history_key_is_stored_only_once() {
+        use cgka_traits::storage::AccountDeviceHistoryKeyStorage;
+        use zeroize::Zeroizing;
+        let storage = WasmStubStorage::default();
+        let identity = MemberId::new(vec![1]);
+        let first = AccountDeviceHistoryKey {
+            marmot_identity: identity.clone(),
+            ciphersuite: 1,
+            public_key: vec![0xAA],
+            private_key: Zeroizing::new(vec![1, 2, 3]),
+        };
+        let second = AccountDeviceHistoryKey {
+            public_key: vec![0xBB],
+            private_key: Zeroizing::new(vec![9, 9, 9]),
+            ..first.clone()
+        };
+
+        let stored_first = storage
+            .put_account_device_history_key_if_absent(&first)
+            .unwrap();
+        assert_eq!(stored_first.public_key, first.public_key);
+
+        // Second call must return the *first* key, unchanged.
+        let stored_second = storage
+            .put_account_device_history_key_if_absent(&second)
+            .unwrap();
+        assert_eq!(stored_second.public_key, first.public_key);
+        assert_eq!(
+            storage
+                .account_device_history_key(&identity)
+                .unwrap()
+                .unwrap()
+                .public_key,
+            first.public_key
+        );
+    }
+
 }
