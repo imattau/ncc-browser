@@ -187,9 +187,8 @@
       <section class="settings-group" aria-labelledby="notificationSettingsTitle">
         <h2 id="notificationSettingsTitle">Notifications</h2>
         <div class="settings-card">
-          <label class="check"><span class="settings-copy"><strong>Desktop notifications</strong><small>Show a generic alert for new messages. Chat names and message text stay hidden.</small></span><input id="desktopNotifications" type="checkbox"></label>
-          <div class="field-hint">Muted chats stay silent.</div>
-          <button id="manageMutedChats" type="button" class="secondary settings-action">Manage muted chats</button>
+          <div class="settings-row"><span class="settings-icon" aria-hidden="true">♧</span><div class="settings-copy"><strong>Notification preferences</strong><small>Choose desktop alerts and manage muted chats.</small></div></div>
+          <button id="manageNotificationsButton" type="button" class="secondary settings-action">Open notifications</button>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="aboutSettingsTitle">
@@ -215,6 +214,23 @@
           <div class="invite-actions"><button id="refreshDeviceLink" type="button" class="secondary">Refresh device links</button><button id="startDeviceLink" type="button" class="secondary">Link this device</button></div>
           <div id="deviceLinkState" class="device-link-state"></div>
         </div>
+      </section>
+      <section id="notificationSettingsView" class="settings-subview hidden" role="region" aria-labelledby="notificationSettingsPageTitle" tabindex="-1">
+        <div class="view-heading"><button id="closeNotificationSettings" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="notificationSettingsPageTitle">Notifications</h1><p>Alerts and muted chats</p></div></div>
+        <section class="settings-group notification-preferences" aria-labelledby="desktopNotificationTitle">
+          <h2 id="desktopNotificationTitle">Desktop alerts</h2>
+          <div class="settings-card">
+            <label class="check"><span class="settings-copy"><strong>Desktop notifications</strong><small>Show a generic alert for new messages. Chat names and message text stay hidden.</small></span><input id="desktopNotifications" type="checkbox"></label>
+            <div class="field-hint">Muted chats stay silent.</div>
+          </div>
+        </section>
+        <section class="settings-group notification-preferences" aria-labelledby="mutedChatsSettingsTitle">
+          <h2 id="mutedChatsSettingsTitle">Muted chats</h2>
+          <div class="settings-card">
+            <div class="settings-row"><span class="settings-icon" aria-hidden="true">◌</span><div class="settings-copy"><strong>Manage muted chats</strong><small>Unmute a conversation or review which chats stay quiet.</small></div></div>
+            <button id="manageMutedChats" type="button" class="secondary settings-action">Manage muted chats</button>
+          </div>
+        </section>
       </section>
     </section>
     <div id="restoreChatsDialog" class="modal-backdrop hidden">

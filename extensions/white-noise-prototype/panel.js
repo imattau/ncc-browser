@@ -203,21 +203,32 @@ function showSettings() {
 }
 function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
 
-function openSettingsSubview(id, returnFocusId) {
+function openSettingsSubview(id, returnFocusId, returnViewId = '') {
   for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
-  $(id).classList.remove('hidden')
-  $(id).dataset.returnFocusId = returnFocusId
+  const page = $(id)
+  page.classList.remove('hidden')
+  page.dataset.returnFocusId = returnFocusId
+  page.dataset.returnViewId = returnViewId
   settingsView.classList.add('settings-subview-open')
-  $(id).focus()
+  page.focus()
 }
 
 function closeSettingsSubview() {
   if (!settingsView.classList.contains('settings-subview-open')) return
   const activePage = document.querySelector('#settingsView > .settings-subview:not(.hidden)')
   const returnFocusId = activePage?.dataset.returnFocusId
+  const returnViewId = activePage?.dataset.returnViewId
   for (const page of document.querySelectorAll('#settingsView > .settings-subview')) {
     page.classList.add('hidden')
     delete page.dataset.returnFocusId
+    delete page.dataset.returnViewId
+  }
+  if (returnViewId && $(returnViewId)) {
+    const parent = $(returnViewId)
+    parent.classList.remove('hidden')
+    parent.focus()
+    if (returnFocusId) $(returnFocusId).focus()
+    return
   }
   settingsView.classList.remove('settings-subview-open')
   $(returnFocusId || 'manageMutedChats').focus()
@@ -3312,11 +3323,13 @@ $('confirmRestoreChats').addEventListener('click', () => {
 $('settingsButton').addEventListener('click', showSettings)
 $('manageMutedChats').addEventListener('click', () => {
   renderMutedChats()
-  openSettingsSubview('mutedChatsView', 'manageMutedChats')
+  openSettingsSubview('mutedChatsView', 'manageMutedChats', 'notificationSettingsView')
 })
 $('closeMutedChats').addEventListener('click', closeSettingsSubview)
 $('manageDevicesButton').addEventListener('click', () => openSettingsSubview('linkedDevicesView', 'manageDevicesButton'))
 $('closeLinkedDevices').addEventListener('click', closeSettingsSubview)
+$('manageNotificationsButton').addEventListener('click', () => openSettingsSubview('notificationSettingsView', 'manageNotificationsButton'))
+$('closeNotificationSettings').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
   if (activeGroup) updateGroupMenu(activeGroup)

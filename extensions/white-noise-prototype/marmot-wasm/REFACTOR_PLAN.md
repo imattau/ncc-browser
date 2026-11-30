@@ -791,16 +791,17 @@ with a Back affordance, Escape handling, and focus return, matching the mobile
 navigation contract while preserving both data paths. Group profile, photo,
 and retention editing also opens as a conversation destination, with Back and
 Escape returning to group details; both MarmotApp and compatibility save paths
-remain intact. Android-specific notification sub-destinations remain outstanding. The desktop Muted chats
-notification destination is implemented below. The media library is now
-partially ported (see below).
+remain intact. The media library is now partially ported (see below).
 
-The desktop Notifications settings now include a Muted chats destination. It
-lists muted conversations and unmutes through the existing host operation,
-covering MarmotApp-backed and compatibility chats while keeping mute state
-local to the current installation. It opens as an in-panel Settings subpage
-with Back and Escape navigation and returns focus to the Manage muted chats
-control, matching the mobile destination pattern.
+The desktop Notifications settings now mirror the mobile parent-and-destination
+hierarchy: a Notifications page contains the desktop alert preference and a
+Muted chats destination. Muted chats lists conversations and unmutes through
+the existing host operation, covering MarmotApp-backed and compatibility
+chats while keeping mute state local to the current installation. Back and
+Escape from Muted chats return to Notifications and restore focus to its
+Manage muted chats control. Android-only OS permission, push-delivery, and
+notification-sound controls remain platform-specific and are not exposed by
+the desktop extension.
 
 Linked-device and chat-history controls now open a dedicated Settings page
 instead of expanding inline inside the Account card. The Rust MarmotApp link
