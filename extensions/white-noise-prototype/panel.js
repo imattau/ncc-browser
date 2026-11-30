@@ -1381,7 +1381,9 @@ function showGroupDetails(group) {
   addDetail('Members', String(snapshot.members.length))
   addDetail('Relays', (snapshot.groupData?.relays || []).join(', ') || 'No group relays')
   addDetail('Disappearing messages', retentionLabel(snapshot.groupData?.messageRetention))
-  addDetail('Encrypted media', snapshot.groupData?.encryptedMedia ? 'Enabled' : 'Not enabled for this group')
+  addDetail('Encrypted media', connection.client.backend === 'marmot-wasm'
+    ? 'Not available in this build'
+    : snapshot.groupData?.encryptedMedia ? 'Enabled' : 'Not enabled for this group')
   if (admins.has(connection.pubkey)) {
     const edit = document.createElement('button')
     edit.type = 'button'
@@ -1390,7 +1392,7 @@ function showGroupDetails(group) {
     edit.addEventListener('click', () => openGroupSettings(group))
     content.append(edit)
   }
-  if (!snapshot.groupData?.encryptedMedia && admins.has(connection.pubkey)) {
+  if (connection.client.backend !== 'marmot-wasm' && !snapshot.groupData?.encryptedMedia && admins.has(connection.pubkey)) {
     const enable = document.createElement('button')
     enable.type = 'button'
     enable.className = 'secondary full'
@@ -1454,7 +1456,7 @@ function openGroupSettings(group) {
 }
 
 async function loadGroupPhoto(group, image) {
-  if (!connection || !image) return false
+  if (!connection || !image || connection.client.backend === 'marmot-wasm') return false
   const attempt = `${group.idStr}:${group.epoch}`
   if (Date.now() - (photoFailures.get(attempt) ?? -PHOTO_RETRY) < PHOTO_RETRY) return false
   try {

@@ -724,7 +724,11 @@ function createWasmGroupHandle(record, history) {
       id,
       epoch: BigInt(record.epoch),
       members: (record.members || []).map(member => wasmIdHex(member.id)),
-      groupData: { name: record.name || '', description: record.description || '', adminPubkeys: [], messageRetention: 0n }
+      groupData: {
+        name: record.name || '', description: record.description || '',
+        adminPubkeys: record.admin_pubkeys || [], relays: record.relays || [],
+        messageRetention: BigInt(record.message_retention || 0)
+      }
     },
     history,
     on(name, listener) {
@@ -821,6 +825,9 @@ const api = {
           group.snapshot.members = (record.members || []).map(member => wasmIdHex(member.id))
           group.snapshot.groupData.name = record.name || ''
           group.snapshot.groupData.description = record.description || ''
+          group.snapshot.groupData.adminPubkeys = record.admin_pubkeys || []
+          group.snapshot.groupData.relays = record.relays || []
+          group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
         }
         return group
       })
@@ -1094,6 +1101,23 @@ const api = {
     if (!(group.snapshot.groupData?.adminPubkeys || []).includes(ownPubkey)) {
       throw new Error('Only a group admin can edit group details.')
     }
+    if (client.backend === 'marmot-wasm') {
+      const update = {
+        UpdateGroupData: {
+          group_id: [...group.snapshot.id],
+          name: typeof metadata.name === 'string' ? metadata.name.trim() : null,
+          description: typeof metadata.description === 'string' ? metadata.description.trim() : null
+        }
+      }
+      const result = await client.wasm.sendIntent(client.relays, update)
+      if (result.variant === 'Queued') throw new Error('Group settings were queued while this group converges. Reopen the group details after the update completes.')
+      const updated = await client.groups.get(groupId)
+      if (updated.snapshot.groupData.name !== update.UpdateGroupData.name ||
+          updated.snapshot.groupData.description !== update.UpdateGroupData.description) {
+        throw new Error('The group details update was not applied.')
+      }
+      return updated
+    }
     const update = {}
     if (typeof metadata.name === 'string') update.name = metadata.name.trim()
     if (typeof metadata.description === 'string') update.description = metadata.description.trim()
@@ -1151,6 +1175,15 @@ const api = {
     }
     if (memberPubkey === ownPubkey || !(group.snapshot.members || []).includes(memberPubkey)) {
       throw new Error('Choose another current member of this group.')
+    }
+    if (client.backend === 'marmot-wasm') {
+      const result = await client.wasm.sendIntent(client.relays, {
+        RemoveMembers: { group_id: [...group.snapshot.id], members: [hexBytes(memberPubkey)] }
+      })
+      if (result.variant === 'Queued') throw new Error('Member removal was queued while this group converges. Reopen the group details after the update completes.')
+      const updated = await client.groups.get(groupId)
+      if ((updated.snapshot.members || []).includes(memberPubkey)) throw new Error('The removal was not applied. The member is still in the group.')
+      return updated
     }
     await group.propose(Proposals.proposeRemoveUser(memberPubkey))
     await client.groups.commit(groupId)

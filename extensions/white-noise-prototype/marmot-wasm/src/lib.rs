@@ -31,6 +31,10 @@
 //! `get_all`'s row order directly.
 
 use cgka_traits::capabilities::{Capability, CapabilityRequirement, Feature, RequirementLevel};
+use cgka_traits::app_components::{
+    GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+    NOSTR_ROUTING_COMPONENT_ID, decode_nostr_routing_v1, decode_quic_varint,
+};
 use cgka_engine::account_identity_proof::AccountIdentityProofRequest;
 use cgka_traits::convergence_pass::DurableConvergencePass;
 use cgka_traits::engine::GroupEvent;
@@ -2455,6 +2459,16 @@ pub struct MarmotEngineHandle(
 );
 
 #[cfg(target_arch = "wasm32")]
+#[derive(Serialize)]
+struct WasmGroupProjection {
+    #[serde(flatten)]
+    group: Group,
+    admin_pubkeys: Vec<String>,
+    relays: Vec<String>,
+    message_retention: u64,
+}
+
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl MarmotEngineHandle {
     /// Export private OpenMLS state for immediate encryption by the host.
@@ -2476,9 +2490,41 @@ impl MarmotEngineHandle {
     /// Return stored group records in stable id order for the browser's
     /// projection layer. Byte ids and protocol fields keep their serde shape.
     pub fn list_groups_json(&self) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
         let mut groups: Vec<Group> = self.2.read().unwrap().values().cloned().collect();
         groups.sort_by_key(|group| group.id.to_string());
-        serde_json::to_string(&groups).map_err(|error| {
+        let mut projections = Vec::with_capacity(groups.len());
+        for group in groups {
+            let components = self.0.app_components(
+                &group.id,
+                &[
+                    GROUP_ADMIN_POLICY_COMPONENT_ID,
+                    NOSTR_ROUTING_COMPONENT_ID,
+                    GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+                ],
+            ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+            let mut admins = Vec::new();
+            if let Some(data) = components.first().and_then(Option::as_ref) {
+                let (length, prefix) = decode_quic_varint(data).map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
+                let length = usize::try_from(length).map_err(|_| wasm_bindgen::JsValue::from_str("admin policy length overflow"))?;
+                if length % 32 != 0 || prefix.checked_add(length) != Some(data.len()) {
+                    return Err(wasm_bindgen::JsValue::from_str("malformed group admin policy"));
+                }
+                admins.extend(data[prefix..].chunks_exact(32).map(hex::encode));
+            }
+            let relays = components.get(1).and_then(Option::as_ref).map(|data| {
+                decode_nostr_routing_v1(data).map(|routing| routing.relays)
+                    .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+            }).transpose()?.unwrap_or_default();
+            let message_retention = match components.get(2).and_then(Option::as_ref) {
+                None => 0,
+                Some(data) if data.len() == 8 => u64::from_be_bytes(data.as_slice().try_into().unwrap()),
+                Some(_) => return Err(wasm_bindgen::JsValue::from_str("malformed group message-retention data")),
+            };
+            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, message_retention });
+        }
+        serde_json::to_string(&projections).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))
         })
     }

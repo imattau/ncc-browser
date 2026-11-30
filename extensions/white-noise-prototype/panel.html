@@ -69,12 +69,12 @@
         <section class="modal-card" aria-labelledby="groupSettingsTitle">
           <h2 id="groupSettingsTitle">Edit group</h2>
           <form id="groupSettingsForm" class="poll-form">
-            <label>Group photo</label><div class="group-photo-editor"><img id="editGroupPhotoPreview" class="group-photo-preview hidden" alt="Current group photo"><input id="editGroupPhoto" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose group photo"><button id="clearGroupPhoto" type="button" class="secondary">Remove photo</button></div><p class="field-hint">JPEG, PNG or WebP, up to 5 MB. The image is encrypted before it is uploaded.</p>
+            <div data-wasm-feature="media"><label>Group photo</label><div class="group-photo-editor"><img id="editGroupPhotoPreview" class="group-photo-preview hidden" alt="Current group photo"><input id="editGroupPhoto" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose group photo"><button id="clearGroupPhoto" type="button" class="secondary">Remove photo</button></div><p class="field-hint">JPEG, PNG or WebP, up to 5 MB. The image is encrypted before it is uploaded.</p></div>
             <label for="editGroupName">Group name</label><input id="editGroupName" maxlength="100" required>
             <label for="editGroupDescription">Description <span class="optional">(optional)</span></label><textarea id="editGroupDescription" rows="3" maxlength="500"></textarea>
-            <label for="editGroupRetention">Disappearing messages</label>
+            <div data-wasm-feature="retention"><label for="editGroupRetention">Disappearing messages</label>
             <select id="editGroupRetention"><option value="0">Off</option><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2419200">4 weeks</option></select>
-            <p class="field-hint">This changes the shared group policy. The companion hides expired messages in the chat, but cached or saved copies may remain on this device or other members' devices.</p>
+            <p class="field-hint">This changes the shared group policy. The companion hides expired messages in the chat, but cached or saved copies may remain on this device or other members' devices.</p></div>
             <div class="invite-actions"><button id="cancelGroupSettings" type="button" class="secondary">Cancel</button><button type="submit" class="primary">Save group</button></div>
           </form>
         </section>

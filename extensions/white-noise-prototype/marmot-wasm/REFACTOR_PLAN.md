@@ -82,9 +82,11 @@ application rumors in the companion history store, and routes plain chat,
 contact, poll, vote, and reaction messages through wasm `AppMessage` intents.
 The panel hides controls whose operations are not translated. This is a
 limited single-account foundation, not a complete chat client: KeyPackage and
-inbox-relay publication, outbound invites, and incoming Welcome review now use
-the wasm engine. Group administration, media, and real-browser verification
-remain outstanding. The general
+inbox-relay publication, outbound invites, incoming Welcome review, group
+name/description updates, and member removal now use the wasm engine. Admin
+projection for the visible group controls comes from the engine's current
+app-component state. Media, broader group administration, and real-browser
+verification remain outstanding. The general
 IndexedDB mirror is still unencrypted, and non-wasm parts of `marmot-ts` remain
 in the bundle. Do not treat the UI cutover as Phase 7 complete until Phase 6
 verification and the required data-shape/application flows are covered.
