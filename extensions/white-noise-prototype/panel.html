@@ -17,7 +17,7 @@
     <section id="mainView">
       <div class="account">
         <div class="avatar">●</div>
-        <div class="account-copy"><strong id="accountName">Not connected</strong><small id="accountKey">Connect your browser account to begin</small><small id="nostrIdentity" class="identity-value hidden"></small><small id="marmotIdentity" class="identity-value hidden"></small></div>
+        <div class="account-copy"><strong id="accountName">Not connected</strong><small id="accountKey">Connect your browser account to begin</small></div>
         <span id="statusDot" class="status-dot" title="Connection status"></span>
       </div>
       <div class="connection-row"><span id="statusText" role="status" aria-live="polite">Not connected</span><button id="connectButton" class="text-button">Connect account</button></div>
@@ -115,6 +115,12 @@
         <div class="settings-card">
           <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
           <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
+          <details id="identityDetails" class="identity-details hidden">
+            <summary>Compare device identities</summary>
+            <p class="field-hint">Compare these public values with White Noise on the other device.</p>
+            <div class="identity-field"><strong>Nostr identity</strong><code id="nostrIdentity"></code></div>
+            <div class="identity-field"><strong>Marmot identity</strong><code id="marmotIdentity"></code></div>
+          </details>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="chatSettingsTitle">

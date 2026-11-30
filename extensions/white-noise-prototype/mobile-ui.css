@@ -244,13 +244,40 @@ textarea:focus {
   color: var(--wn-on-surface-variant);
 }
 
-.account-copy .identity-value {
+.identity-details {
+  margin-top: var(--wn-space-3);
+  padding-top: var(--wn-space-3);
+  border-top: 1px solid var(--wn-outline-variant);
+}
+
+.identity-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--wn-on-surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.identity-field {
+  display: grid;
+  gap: var(--wn-space-1);
+  margin-top: var(--wn-space-3);
+}
+
+.identity-field strong {
+  color: var(--wn-on-surface-variant);
+  font-size: 12px;
+}
+
+.identity-field code {
   max-width: 100%;
   overflow-wrap: anywhere;
   user-select: text;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 10px;
   line-height: 1.35;
+  color: var(--wn-on-surface);
 }
 
 .empty {

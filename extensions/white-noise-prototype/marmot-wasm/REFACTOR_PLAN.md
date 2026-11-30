@@ -568,10 +568,12 @@ zero renderer errors. This profile has no group history, so populated list,
 conversation, invite, and group-photo flows remain unverified. This is a
 foundation, not the completed UI migration.
 
-The account area now displays the full Nostr public key and the Rust engine's
-stable Marmot `self_id()` as selectable public identifiers. This gives the
-required Android/browser identity-parity check a direct, comparable value on
-the browser side; the cross-device check itself is still pending.
+Account settings now have an expandable identity comparison section showing
+the full Nostr public key and the Rust engine's stable Marmot `self_id()` as
+selectable public identifiers. This gives the required Android/browser
+identity-parity check a direct, comparable value on the browser side; the
+cross-device check itself is still pending. The compact chat header stays
+unchanged until the user opens this secondary account detail.
 
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
