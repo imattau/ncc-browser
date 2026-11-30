@@ -281,6 +281,12 @@ export const EXTENSION_SHIM = String.raw`
     removeLinkedDevice: function (accountRef, slotIdHex) {
       return bridge.invoke('marmot.remove_linked_device', [{ account_ref: accountRef, slot_id_hex: slotIdHex }])
     },
+    uploadMedia: function (accountRef, groupIdHex, attachments, caption, tags) {
+      return bridge.invoke('marmot.upload_media', [{ account_ref: accountRef, group_id_hex: groupIdHex, attachments: attachments || [], caption: caption || null, tags: tags || [] }])
+    },
+    downloadMedia: function (accountRef, groupIdHex, tag, sourceEpoch) {
+      return bridge.invoke('marmot.download_media', [{ account_ref: accountRef, group_id_hex: groupIdHex, tag: tag || [], source_epoch: sourceEpoch }])
+    },
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },

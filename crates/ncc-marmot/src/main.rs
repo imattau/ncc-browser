@@ -1,5 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use marmot_app::OnboardingOptions;
 use ncc_marmot::{MarmotHost, SignerRequest};
 use serde::{Deserialize, Serialize};
@@ -8,6 +9,9 @@ use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     sync::{mpsc, oneshot, Mutex},
 };
+
+const MAX_COMPANION_MEDIA_BYTES: usize = 25 * 1024 * 1024;
+const MAX_COMPANION_MEDIA_BASE64_BYTES: usize = 36 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -329,6 +333,119 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .map_err(display)?,
             )
             .map_err(display)
+        }
+        "upload_media" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let items = params
+                .get("attachments")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "attachments must be an array".to_owned())?;
+            if items.is_empty() || items.len() > 10 {
+                return Err("media upload requires 1 to 10 attachments".into());
+            }
+            let mut encoded_total = 0usize;
+            let mut plaintext_total = 0usize;
+            let mut attachments = Vec::with_capacity(items.len());
+            for item in items {
+                let file_name = item
+                    .get("file_name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "attachment file_name is required".to_owned())?;
+                let media_type = item
+                    .get("media_type")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "attachment media_type is required".to_owned())?;
+                let encoded = item
+                    .get("plaintext_base64")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "attachment plaintext_base64 is required".to_owned())?;
+                encoded_total = encoded_total.saturating_add(encoded.len());
+                if encoded_total > MAX_COMPANION_MEDIA_BASE64_BYTES {
+                    return Err("media upload exceeds the 25 MB aggregate limit".into());
+                }
+                let plaintext = STANDARD.decode(encoded).map_err(display)?;
+                plaintext_total = plaintext_total.saturating_add(plaintext.len());
+                if plaintext_total > MAX_COMPANION_MEDIA_BYTES {
+                    return Err("media upload exceeds the 25 MB aggregate limit".into());
+                }
+                attachments.push(marmot_app::MediaUploadAttachmentRequest {
+                    file_name: file_name.to_owned(),
+                    media_type: media_type.to_owned(),
+                    plaintext,
+                    dim: item.get("dim").and_then(Value::as_str).map(str::to_owned),
+                    thumbhash: item
+                        .get("thumbhash")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                });
+            }
+            let caption = params
+                .get("caption")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let tags = params
+                .get("tags")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(Value::as_array)
+                        .map(|row| {
+                            row.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let result = host
+                .upload_media(&account_ref, &group_id_hex, attachments, caption, tags)
+                .await
+                .map_err(display)?;
+            Ok(json!({
+                "attachments": result.attachments.into_iter().map(|item| json!({
+                    "reference": item.reference,
+                    "encrypted_size_bytes": item.encrypted_size_bytes
+                })).collect::<Vec<_>>(),
+                "sent": result.sent
+            }))
+        }
+        "download_media" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let source_epoch = params
+                .get("source_epoch")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "source_epoch must be an unsigned integer".to_owned())?;
+            let tag = params
+                .get("tag")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "tag must be an array".to_owned())?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "tag values must be strings".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let result = host
+                .download_media(&account_ref, &group_id_hex, tag, source_epoch)
+                .await
+                .map_err(display)?;
+            if result.plaintext.len() > MAX_COMPANION_MEDIA_BYTES {
+                return Err("downloaded attachment exceeds the 25 MB limit".into());
+            }
+            let mut plaintext = result.plaintext;
+            let plaintext_base64 = STANDARD.encode(&plaintext);
+            plaintext.fill(0);
+            Ok(json!({
+                "plaintext_base64": plaintext_base64,
+                "file_name": result.file_name,
+                "media_type": result.media_type,
+                "size_bytes": result.size_bytes
+            }))
         }
         "chat_action" => {
             let account_ref = string_param(&params, "account_ref")?;

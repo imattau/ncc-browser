@@ -420,9 +420,12 @@ both sides, requires explicit confirmation on each device, and exposes the
 new-device name plus add-to-all-chats/history choices. Linked devices can be
 renamed, have their chat/history/inactivity preferences changed, and be
 requested for removal through the MarmotApp runtime; pending removals remain
-visible in its roster. These paths still need verification against a populated
-group in the NCC Browser dev build, including paired-device onboarding, media,
-and relay interruption/recovery, before compatibility paths are removed.
+visible in its roster. Attachments in MarmotApp-backed chats now use its Rust
+encrypted-media upload and download operations, with a 25 MB batch bound and
+the extension's `blossom:media` permission. These paths still need verification
+against a populated group in the NCC Browser dev build, including
+paired-device onboarding, media, and relay interruption/recovery, before
+compatibility paths are removed.
 
 ### Phase 3 — Engine surface: beyond `create_group`
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome

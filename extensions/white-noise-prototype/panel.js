@@ -8,6 +8,19 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+function bytesToBase64(bytes) {
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  }
+  return btoa(binary)
+}
+function base64ToBytes(value) {
+  const binary = atob(value)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  return bytes
+}
 const modalReturnFocus = new WeakMap()
 const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
@@ -1505,7 +1518,8 @@ function pendingItem(entry) {
 
 function renderAttachments(area, row, rumor, group) {
   const attachmentOutcomes = window.MarmotCompanion.mediaAttachmentOutcomes(rumor)
-  const attachments = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted').map(outcome => outcome.attachment)
+  const acceptedOutcomes = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted')
+  const attachments = acceptedOutcomes.map(outcome => outcome.attachment)
   const rejectedAttachments = attachmentOutcomes.filter(outcome => outcome.kind === 'rejected')
   if (rejectedAttachments.length) {
     const reasons = {
@@ -1536,7 +1550,15 @@ function renderAttachments(area, row, rumor, group) {
       open.disabled = true
       open.textContent = 'Downloading and decrypting…'
       try {
-        const results = await window.MarmotCompanion.downloadMedia(connection.client, group.id, rumor, connection.mediaTransport)
+        const results = isMarmotAppGroup(group)
+          ? await Promise.all(acceptedOutcomes.map(async outcome => {
+            if (!Number.isSafeInteger(rumor.source_epoch)) throw new Error('The message source epoch is unavailable for this attachment.')
+            const tag = (rumor.tags || []).filter(item => item[0] === 'imeta')[outcome.attachmentIndex]
+            if (!tag) throw new Error('The attachment tag is unavailable in this message.')
+            const downloaded = await ncc.marmot.downloadMedia(marmotAccountRef, group.idStr, tag, rumor.source_epoch)
+            return { status: 'ready', attachment: outcome.attachment, data: base64ToBytes(downloaded.plaintext_base64) }
+          }))
+          : await window.MarmotCompanion.downloadMedia(connection.client, group.id, rumor, connection.mediaTransport)
         mediaContent.replaceChildren()
         for (const [index, result] of results.entries()) {
           if (result.status !== 'ready') continue
@@ -2952,10 +2974,6 @@ $('inviteForm').addEventListener('submit', async event => {
 $('sendButton').addEventListener('click', () => {
   const text = $('composer').value.trim()
   if ((!text && !pendingAttachments.length) || !activeGroup || !connection) return
-  if (isMarmotAppGroup(activeGroup) && pendingAttachments.length) {
-    message('Encrypted attachment sending for this chat is still being moved to MarmotApp.', true)
-    return
-  }
   // Everything the message needs is taken now, because the open chat can change
   // before sending finishes.
   const chat = activeGroup
@@ -2973,7 +2991,30 @@ async function deliverMessage(entry) {
   const { session, group, text, reply, attachments } = entry
   if (connection !== session) throw new Error('The account changed before this could be sent.')
   if (isMarmotAppGroup(group)) {
-    if (attachments.length) throw new Error('Encrypted attachment sending is not yet connected to the MarmotApp runtime for this group.')
+    if (attachments.length) {
+      if (attachments.length > 10 || attachments.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
+        throw new Error('Choose up to 10 attachments with no more than 25 MB total.')
+      }
+      const encodedAttachments = []
+      for (const file of attachments) {
+        if (file.size > 25 * 1024 * 1024) throw new Error('An attachment is larger than 25 MB.')
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        encodedAttachments.push({
+          file_name: file.name,
+          media_type: file.type || 'application/octet-stream',
+          plaintext_base64: bytesToBase64(bytes)
+        })
+        bytes.fill(0)
+      }
+      const tags = reply?.id && reply?.pubkey ? [['q', reply.id, '', reply.pubkey]] : []
+      const result = await ncc.marmot.uploadMedia(marmotAccountRef, group.idStr, encodedAttachments, text || null, tags)
+      entry.rumorId = result.sent?.message_ids?.[0] || null
+      return {
+        saved: Boolean(entry.rumorId),
+        acceptDisposition: result.sent?.accept_disposition,
+        published: result.sent?.published || 0
+      }
+    }
     const result = await ncc.marmot.sendText(marmotAccountRef, group.idStr, text, [], reply?.id)
     entry.rumorId = result.message_ids?.[0] || null
     return { saved: Boolean(entry.rumorId) }
@@ -2994,7 +3035,11 @@ async function deliverMessage(entry) {
 }
 
 function messageSent(entry, result) {
-  if (!result.saved) message(`Message sent to ${entry.group.name}, but it could not be saved on this device.`, true)
+  if (!result.saved && entry.attachments.length) message('MarmotApp did not return a message id. Check the chat before retrying.', true)
+  else if (!result.saved) message(`Message sent to ${entry.group.name}, but it could not be saved on this device.`, true)
+  else if (entry.attachments.length && result.acceptDisposition === 'accepted_pending') message('Attachment queued in MarmotApp; relay delivery is pending.')
+  else if (entry.attachments.length && result.acceptDisposition === 'completion_unknown') message('MarmotApp could not confirm attachment delivery. Check the chat before retrying.', true)
+  else if (entry.attachments.length && result.acceptDisposition === 'published') message(`Attachment sent; ${result.published} relay${result.published === 1 ? '' : 's'} accepted it.`)
   else message(entry.reply ? 'Reply sent.' : entry.attachments.length ? 'Attachment sent.' : 'Message sent.')
   if (activeGroup?.idStr === entry.chatId) void showMessages()
 }

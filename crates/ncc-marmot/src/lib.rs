@@ -9,8 +9,9 @@ use cgka_traits::GroupId;
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppError, MarmotApp, MarmotAppConfig,
-    MarmotAppRuntime, OnboardingOptions, OnboardingSnapshot, TimelineAttachmentType,
-    TimelineMessageQuery, TimelinePage, TimelinePagination,
+    MarmotAppRuntime, MediaDownloadResult, MediaUploadAttachmentRequest, MediaUploadRequest,
+    OnboardingOptions, OnboardingSnapshot, TimelineAttachmentType, TimelineMessageQuery,
+    TimelinePage, TimelinePagination,
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
@@ -570,6 +571,45 @@ impl MarmotHost {
                 .send_tagged_text(account_ref, &group_id, content, tags)
                 .await
         }
+    }
+
+    pub async fn upload_media(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        attachments: Vec<MediaUploadAttachmentRequest>,
+        caption: Option<String>,
+        message_tags: Vec<Vec<String>>,
+    ) -> Result<marmot_app::MediaUploadResult, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .upload_media(
+                account_ref,
+                &group_id,
+                MediaUploadRequest {
+                    attachments,
+                    caption,
+                    send: true,
+                    blossom_server: None,
+                    message_tags,
+                },
+            )
+            .await
+    }
+
+    pub async fn download_media(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        tag: Vec<String>,
+        source_epoch: u64,
+    ) -> Result<MediaDownloadResult, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let reference =
+            marmot_app::media_attachment_from_imeta_tag(&tag, Some(source_epoch), false)?;
+        self.runtime
+            .download_media(account_ref, &group_id, reference)
+            .await
     }
 
     pub async fn chat_action(

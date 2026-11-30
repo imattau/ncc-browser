@@ -10,6 +10,7 @@ rust-version.workspace = true
 marmot-app = { git = "https://github.com/marmot-protocol/mdk.git", rev = "c8b3c90dcfc4c98953ea6f22466b93a8f85e37ec" }
 marmot-account = { git = "https://github.com/marmot-protocol/mdk.git", rev = "c8b3c90dcfc4c98953ea6f22466b93a8f85e37ec" }
 cgka-traits = { git = "https://github.com/marmot-protocol/mdk.git", rev = "c8b3c90dcfc4c98953ea6f22466b93a8f85e37ec" }
+base64 = "0.23.1"
 hex = "0.4"
 transport-nostr-peeler = { git = "https://github.com/marmot-protocol/mdk.git", rev = "c8b3c90dcfc4c98953ea6f22466b93a8f85e37ec" }
 nostr = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8", features = ["nip44"] }
