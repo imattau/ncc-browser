@@ -621,15 +621,15 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 [[package]]
 name = "cgka-engine"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "async-trait",
- "cgka-traits",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "futures",
  "gloo-timers",
  "hex",
  "k256",
- "marmot-forensics",
+ "marmot-forensics 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "nostr 0.45.7",
  "openmls",
  "openmls_basic_credential",
@@ -643,6 +643,52 @@ dependencies = [
  "tokio",
  "tracing",
  "web-time",
+]
+
+[[package]]
+name = "cgka-engine"
+version = "0.20.0-dev"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+dependencies = [
+ "async-trait",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d)",
+ "futures",
+ "gloo-timers",
+ "hex",
+ "k256",
+ "marmot-forensics 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d)",
+ "nostr 0.45.7",
+ "openmls",
+ "openmls_basic_credential",
+ "openmls_rust_crypto",
+ "openmls_traits",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tls_codec",
+ "tokio",
+ "tracing",
+ "web-time",
+]
+
+[[package]]
+name = "cgka-traits"
+version = "0.20.0-dev"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
+dependencies = [
+ "async-trait",
+ "getrandom 0.2.17",
+ "hex",
+ "openmls_traits",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "url",
+ "web-time",
+ "zeroize",
 ]
 
 [[package]]
@@ -1337,6 +1383,14 @@ checksum = "e246562084dde8ebbcc943b261c406ce4f68e5032ec28029a251a47d6a295500"
 dependencies = [
  "num",
  "num-bigint",
+]
+
+[[package]]
+name = "fs-private"
+version = "0.20.0-dev"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -2575,11 +2629,11 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 [[package]]
 name = "marmot-account"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "android-native-keyring-store",
  "apple-native-keyring-store",
- "fs-private",
+ "fs-private 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "hex",
  "keyring-core",
  "libc",
@@ -2597,22 +2651,22 @@ dependencies = [
 [[package]]
 name = "marmot-app"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
  "bip39",
  "bytes",
- "cgka-traits",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "chacha20poly1305 0.10.1",
- "fs-private",
+ "fs-private 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "futures",
  "hex",
  "hkdf 0.12.4",
  "image",
  "jsonschema",
  "marmot-account",
- "marmot-forensics",
+ "marmot-forensics 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "marmot-markdown",
  "marmot-observability",
  "marmot-pairing",
@@ -2640,7 +2694,7 @@ dependencies = [
  "tracing",
  "transport-nostr",
  "transport-nostr-adapter",
- "transport-nostr-peeler",
+ "transport-nostr-peeler 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "unicode-segmentation",
  "url",
  "zeroize",
@@ -2649,9 +2703,23 @@ dependencies = [
 [[package]]
 name = "marmot-forensics"
 version = "0.20.0-dev"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
+dependencies = [
+ "fs-private 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
+ "hex",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "web-time",
+]
+
+[[package]]
+name = "marmot-forensics"
+version = "0.20.0-dev"
 source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
 dependencies = [
- "fs-private",
+ "fs-private 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d)",
  "hex",
  "libc",
  "serde",
@@ -2663,7 +2731,7 @@ dependencies = [
 [[package]]
 name = "marmot-markdown"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "marmot-markdown-ast",
 ]
@@ -2671,7 +2739,7 @@ dependencies = [
 [[package]]
 name = "marmot-markdown-ast"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "serde",
 ]
@@ -2679,12 +2747,12 @@ dependencies = [
 [[package]]
 name = "marmot-observability"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
- "cgka-traits",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "chrono",
  "hex",
- "marmot-forensics",
+ "marmot-forensics 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "rand 0.8.8",
  "reqwest",
  "serde",
@@ -2703,9 +2771,9 @@ dependencies = [
 [[package]]
 name = "marmot-pairing"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
- "cgka-traits",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "hex",
  "hkdf 0.12.4",
  "hmac 0.12.1",
@@ -2721,14 +2789,14 @@ dependencies = [
 [[package]]
 name = "marmot-session"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "async-trait",
- "cgka-engine",
- "cgka-traits",
+ "cgka-engine 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "futures",
  "hex",
- "marmot-forensics",
+ "marmot-forensics 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "openmls_rust_crypto",
  "rand 0.8.8",
  "sha2 0.10.9",
@@ -2742,8 +2810,8 @@ dependencies = [
 name = "marmot-wasm"
 version = "0.1.0"
 dependencies = [
- "cgka-engine",
- "cgka-traits",
+ "cgka-engine 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d)",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d)",
  "futures",
  "hex",
  "js-sys",
@@ -2762,7 +2830,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "transport-nostr-peeler",
+ "transport-nostr-peeler 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d)",
  "universal-time",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -2785,9 +2853,9 @@ dependencies = [
 [[package]]
 name = "media-store"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
- "fs-private",
+ "fs-private 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "fs4",
  "hex",
  "hkdf 0.12.4",
@@ -2961,12 +3029,12 @@ dependencies = [
 [[package]]
 name = "nostr-directory"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "base64 0.22.1",
- "cgka-engine",
- "cgka-traits",
- "fs-private",
+ "cgka-engine 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
+ "fs-private 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "futures",
  "hex",
  "nostr 0.45.7",
@@ -2982,7 +3050,7 @@ dependencies = [
  "tracing",
  "transport-nostr",
  "transport-nostr-adapter",
- "transport-nostr-peeler",
+ "transport-nostr-peeler 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "url",
 ]
 
@@ -4415,10 +4483,10 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 [[package]]
 name = "storage-sqlite"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
- "cgka-traits",
- "fs-private",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
+ "fs-private 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "hex",
  "media-store",
  "openmls",
@@ -4802,10 +4870,10 @@ dependencies = [
 [[package]]
 name = "transport-nostr"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "async-trait",
- "cgka-traits",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "futures",
  "hex",
  "nostr 0.45.7",
@@ -4816,19 +4884,19 @@ dependencies = [
  "tokio",
  "tracing",
  "transport-nostr-adapter",
- "transport-nostr-peeler",
+ "transport-nostr-peeler 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "url",
 ]
 
 [[package]]
 name = "transport-nostr-adapter"
 version = "0.20.0-dev"
-source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d#b2037171456ae5725de69a65aac5491040287f5d"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
 dependencies = [
  "async-trait",
  "async-wsocket",
  "base64 0.22.1",
- "cgka-traits",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
  "futures",
  "hex",
  "marmot-pairing",
@@ -4843,7 +4911,26 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "tracing",
- "transport-nostr-peeler",
+ "transport-nostr-peeler 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
+ "zeroize",
+]
+
+[[package]]
+name = "transport-nostr-peeler"
+version = "0.20.0-dev"
+source = "git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b#1b5dbc47111a046752daa1cfa20da724768af63b"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=1b5dbc47111a046752daa1cfa20da724768af63b)",
+ "chacha20poly1305 0.10.1",
+ "hex",
+ "nostr 0.45.7",
+ "secp256k1 0.30.0",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
  "zeroize",
 ]
 
@@ -4854,7 +4941,7 @@ source = "git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de
 dependencies = [
  "async-trait",
  "base64 0.22.1",
- "cgka-traits",
+ "cgka-traits 0.20.0-dev (git+https://github.com/marmot-protocol/mdk.git?rev=b2037171456ae5725de69a65aac5491040287f5d)",
  "chacha20poly1305 0.10.1",
  "hex",
  "nostr 0.45.7",
