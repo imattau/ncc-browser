@@ -2243,6 +2243,25 @@ impl WasmStubStorage {
 /// take/return plain JS-friendly values (hex strings, `JsValue`).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
+pub fn encode_encrypted_media_policy_v2_json(policy_json: String) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::{encode_encrypted_media_policy_v2, EncryptedMediaPolicyV2};
+    let policy: EncryptedMediaPolicyV2 = serde_json::from_str(&policy_json)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("invalid encrypted media policy: {error}")))?;
+    encode_encrypted_media_policy_v2(&policy).map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn decode_encrypted_media_policy_v2_json(bytes: Vec<u8>) -> Result<String, wasm_bindgen::JsValue> {
+    use cgka_traits::app_components::decode_encrypted_media_policy_v2;
+    let policy = decode_encrypted_media_policy_v2(&bytes)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))?;
+    serde_json::to_string(&policy)
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&format!("could not encode encrypted media policy: {error}")))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
 pub struct MarmotStorageHandle(WasmStubStorage);
 
 #[cfg(target_arch = "wasm32")]

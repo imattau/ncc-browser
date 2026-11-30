@@ -157,6 +157,15 @@ MarmotTS. The inbox relay list event encoder/reader also moved into the
 extension and retains MarmotTS-compatible event tags and URL normalization.
 The parallel legacy client still retains its MarmotTS media helpers.
 
+**Rust codec reuse progress (2026-11-30):** the wasm module now exposes the
+MDK `cgka-traits` encrypted-media-v2 policy encoder and strict decoder. The
+wasm UI adapter uses those Rust exports for group projection, initial group
+creation, and policy updates; its independent JS policy codec is no longer
+used on the wasm path. The JS policy helper remains for the parallel legacy
+MarmotTS client and its parity tests. This closes one concrete source of
+protocol drift while leaving other Rust-owned codecs (including component
+lists and Nostr routing) to migrate behind the wasm API.
+
 ---
 
 ## 0. The decision this plan can't make for you

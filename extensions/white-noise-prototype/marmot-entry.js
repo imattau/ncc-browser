@@ -4,7 +4,7 @@ import { createMediaCache, legacyMediaKeys } from './media-cache.js'
 import { createBlossomMediaTransport as createWasmBlossomMediaTransport } from './blossom-media-transport.js'
 import { canonicalizeMediaType, encodeMediaImetaTag, getMediaAttachmentOutcomes, getMediaAttachments } from './media-attachments.js'
 import { decryptMediaFile, deriveMediaFileKey, encryptMediaFile } from './media-crypto.js'
-import { decodeEncryptedMediaPolicyV2, encodeEncryptedMediaPolicyV2, encryptedMediaBlossomDefaultV2 } from './media-policy.js'
+import { encryptedMediaBlossomDefaultV2 } from './media-policy.js'
 import { createInboxRelayListEvent, getInboxRelays } from './inbox-relays.js'
 import { coalesce } from './refresh-queue.js'
 import { gatherFromRelays, publishToRelays } from './relay-wait.js'
@@ -809,7 +809,24 @@ function createWasmGroupHistory(store, mediaSources) {
   }
 }
 
-function createWasmGroupHandle(record, history, mediaSources) {
+function decodeWasmMediaPolicy(module, bytes) {
+  const policy = JSON.parse(module.decode_encrypted_media_policy_v2_json(Uint8Array.from(bytes)))
+  return {
+    mediaFormat: policy.media_format,
+    allowedLocatorKinds: policy.allowed_locator_kinds,
+    defaultBlobEndpoints: policy.default_blob_endpoints.map(endpoint => ({ locatorKind: endpoint.locator_kind, baseUrl: endpoint.base_url }))
+  }
+}
+
+function encodeWasmMediaPolicy(module, policy) {
+  return module.encode_encrypted_media_policy_v2_json(JSON.stringify({
+    media_format: policy.mediaFormat,
+    allowed_locator_kinds: policy.allowedLocatorKinds,
+    default_blob_endpoints: policy.defaultBlobEndpoints.map(endpoint => ({ locator_kind: endpoint.locatorKind, base_url: endpoint.baseUrl }))
+  }))
+}
+
+function createWasmGroupHandle(record, history, mediaSources, module) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
   const listeners = new Map()
@@ -827,7 +844,7 @@ function createWasmGroupHandle(record, history, mediaSources) {
         nostrGroupId: record.nostr_group_id?.length === 32 ? Uint8Array.from(record.nostr_group_id) : null,
         messageRetention: BigInt(record.message_retention || 0),
         requiredComponents: record.required_components || [],
-        encryptedMedia: record.encrypted_media_policy_data ? decodeEncryptedMediaPolicyV2(Uint8Array.from(record.encrypted_media_policy_data)) : null,
+        encryptedMedia: record.encrypted_media_policy_data ? decodeWasmMediaPolicy(module, record.encrypted_media_policy_data) : null,
         groupImageData: record.group_image_data ? Uint8Array.from(record.group_image_data) : null
       }
     },
@@ -943,7 +960,7 @@ const api = {
         const idStr = wasmIdHex(record.id)
         let group = groupHandles.get(idStr)
         if (!group) {
-          group = createWasmGroupHandle(record, historyFor(record.id), mediaSourcesFor(record.id))
+          group = createWasmGroupHandle(record, historyFor(record.id), mediaSourcesFor(record.id), module)
           groupHandles.set(idStr, group)
         } else {
           group.snapshot.epoch = BigInt(record.epoch)
@@ -955,7 +972,7 @@ const api = {
           group.snapshot.groupData.nostrGroupId = record.nostr_group_id?.length === 32 ? Uint8Array.from(record.nostr_group_id) : null
           group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
           group.snapshot.groupData.requiredComponents = record.required_components || []
-          group.snapshot.groupData.encryptedMedia = record.encrypted_media_policy_data ? decodeEncryptedMediaPolicyV2(Uint8Array.from(record.encrypted_media_policy_data)) : null
+          group.snapshot.groupData.encryptedMedia = record.encrypted_media_policy_data ? decodeWasmMediaPolicy(module, record.encrypted_media_policy_data) : null
           group.snapshot.groupData.groupImageData = record.group_image_data ? Uint8Array.from(record.group_image_data) : null
           group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active'
         }
@@ -971,6 +988,7 @@ const api = {
       keyPackageStore,
       pendingWelcomeStore,
       wasm: {
+        module,
         engine,
         sendIntent: async (targetRelays, intent) => {
           const json = typeof intent === 'string' ? intent : JSON.stringify(intent)
@@ -1228,7 +1246,7 @@ const api = {
         },
         {
           component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
-          data: [...encodeEncryptedMediaPolicyV2(encryptedMediaBlossomDefaultV2(mediaServers))]
+          data: [...encodeWasmMediaPolicy(module, encryptedMediaBlossomDefaultV2(mediaServers))]
         }
       ]
       if (Number.isSafeInteger(messageRetention) && messageRetention > 0) {
@@ -1413,7 +1431,7 @@ const api = {
       requiredComponents.add(GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID)
       return updateWasmGroupComponents(client, group.snapshot.id, [
         { component_id: APP_COMPONENTS_COMPONENT_ID, data: [...encodeComponentsList(requiredComponents)] },
-        { component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, data: [...encodeEncryptedMediaPolicyV2(policy)] }
+        { component_id: GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, data: [...encodeWasmMediaPolicy(client.wasm.module, policy)] }
       ])
     }
     await group.propose(Proposals.proposeSetEncryptedMediaPolicy(encryptedMediaBlossomDefaultV2(normalizeBlossomServers(servers)), true))
