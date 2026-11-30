@@ -86,7 +86,8 @@ inbox-relay publication, outbound invites, incoming Welcome review, group
 name/description updates, and member removal now use the wasm engine. Admin
 projection for the visible group controls comes from the engine's current
 app-component state. Media, broader group administration, and real-browser
-verification remain outstanding. The general
+verification remain outstanding. Removed, unrecoverable, and disbanded groups
+are projected as read-only in the panel. The general
 IndexedDB mirror is still unencrypted, and non-wasm parts of `marmot-ts` remain
 in the bundle. Do not treat the UI cutover as Phase 7 complete until Phase 6
 verification and the required data-shape/application flows are covered.
@@ -387,6 +388,45 @@ should be treated as **out of scope for the cutover itself** — it's still
 draft upstream (`device-pairing.md`, `device-group.md`) regardless of which
 engine layer this extension binds, and chasing it here would conflate two
 different, independently risky pieces of work.
+
+### Phase 8 — Port the mobile UI into the extension sidebar
+After the browser engine and data adapters have passed Phase 6, replace the
+prototype panel's independently built interaction layer with the mobile app's
+actual UI implementation, adapted to the extension sidebar. The intent is to
+reuse the mobile screens, interaction rules, and presentation as the source
+of truth instead of continuing to translate each Marmot feature into a second
+panel-specific UI. This should remove a broad class of incompatibilities
+caused by the extension maintaining its own older assumptions about group,
+invite, media, and message behavior; it does not replace the need for correct
+browser transport, signing, persistence, or protocol adapters.
+
+Work items:
+- Pin the mobile UI source revision and identify the reusable screens,
+  components, styles, assets, and their app-facing data contract. The current
+  `ncc-browser` checkout does not contain that mobile UI source, so Phase 8
+  starts by locating or adding the source dependency rather than treating the
+  existing extension panel as the reference.
+- Port the mobile chat list, conversation, incoming invitation review,
+  group details/admin, poll/reaction, and media flows into the sidebar shell.
+  Preserve the sidebar's narrow layout, scrolling, keyboard behavior, NCC
+  account selection, and extension permission boundaries.
+- Keep platform-specific behavior behind a small browser adapter for NCC
+  signing, relay I/O, notifications, clipboard/file access, and account-bound
+  IndexedDB storage. The shared UI must consume the wasm-backed client facade;
+  it must not import or call `marmot-ts` directly.
+- Remove the prototype-only control hiding and one-off display projections as
+  each shared screen becomes complete. Keep account recovery and browser-only
+  affordances in the adapter/shell where the mobile UI has no equivalent.
+- Verify the resulting screen and flow parity against the pinned mobile
+  implementation on a loaded extension in a real browser, including invite
+  accept/dismiss, group membership changes, message/media rendering, and
+  narrow-sidebar responsive behavior.
+
+Exit criteria: the sidebar uses the mobile UI implementation for all shared
+Marmot flows; browser-only behavior is confined to the adapter/shell; the
+extension no longer has separate Marmot interaction logic or `marmot-ts`
+protocol calls; and real-browser verification covers the shared flows at the
+sidebar's supported widths.
 
 ---
 

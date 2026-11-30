@@ -94,6 +94,15 @@ function leaveComposer() {
   composerChatId = null
 }
 
+function updateComposerAvailability() {
+  const status = activeGroup?.instance?.status || 'active'
+  const enabled = Boolean(connection && activeGroup && status === 'active')
+  $('composer').disabled = !enabled
+  $('sendButton').disabled = !enabled
+  $('plusButton').disabled = !enabled
+  $('composer').placeholder = enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
+}
+
 function forgetDrafts() {
   drafts.clear()
   composerChatId = null
@@ -361,7 +370,7 @@ function renderGroups(filter = '') {
   for (const group of matching) {
     const row = document.createElement('button')
     row.className = `chat-row${group.unread ? ' unread' : ''}`
-    row.innerHTML = `<span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted">🔕</span>' : ''}</span></strong><small>${group.memberCount || 1} members · epoch ${group.epoch ?? '—'}${group.unread ? ' · Unread' : ''}</small><span class="last-message"></span></span><span class="row-menu" role="button" tabindex="0" aria-label="Chat options">⋯</span>`
+    row.innerHTML = `<span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted">🔕</span>' : ''}</span></strong><small>${group.memberCount || 1} members · epoch ${group.epoch ?? '—'}${group.status !== 'active' ? ` · ${escapeHtml(group.status)}` : ''}${group.unread ? ' · Unread' : ''}</small><span class="last-message"></span></span><span class="row-menu" role="button" tabindex="0" aria-label="Chat options">⋯</span>`
     const avatar = row.querySelector('.chat-avatar')
     const otherMembers = (group.instance.snapshot.members || []).filter(pubkey => pubkey !== connection?.pubkey).slice(0, 2)
     void Promise.all([loadGroupPhoto(group, avatar), Promise.all(otherMembers.map(profileFor))]).then(([hasGroupPhoto, profiles]) => {
@@ -506,7 +515,7 @@ function watchClient(client) {
   groupWatchStop?.()
   groupWatchStop = window.MarmotCompanion.watchGroups(client, update => {
     if (connection?.client !== client) return
-    void refreshGroups()
+    void refreshGroups().then(updateComposerAvailability)
     if (update?.type === 'invite-received') void refreshInvites()
   }, error => console.warn('[white-noise] group watcher failed', error))
   if (client.backend !== 'marmot-wasm') {
@@ -548,7 +557,7 @@ async function loadGroups() {
     const uiState = (await chrome.storage.local.get(key))[key] || {}
     const lastChatMessage = history.find(rumor => rumor.kind === 9 || rumor.kind === 1068)
     const preview = lastChatMessage?.kind === 1068 ? `Poll: ${lastChatMessage.content}` : lastChatMessage?.content.startsWith('nostr:') ? 'Shared a contact' : lastChatMessage?.content
-    return { id: group.snapshot.id, idStr: group.idStr, name: group.snapshot.groupData?.name || 'Encrypted group', memberCount: group.snapshot.members?.length, epoch: String(group.snapshot.epoch ?? '—'), instance: group, last: lastChatMessage ? { ...lastChatMessage, content: preview } : null, archived: Boolean(uiState.archived), pinned: Boolean(uiState.pinned), muted: Boolean(uiState.muted), unread: Boolean(uiState.unread), folderId: typeof uiState.folderId === 'string' ? uiState.folderId : null, order: Number.isFinite(uiState.order) ? uiState.order : loaded.indexOf(group) }
+    return { id: group.snapshot.id, idStr: group.idStr, name: group.snapshot.groupData?.name || 'Encrypted group', memberCount: group.snapshot.members?.length, epoch: String(group.snapshot.epoch ?? '—'), status: group.status || 'active', instance: group, last: lastChatMessage ? { ...lastChatMessage, content: preview } : null, archived: Boolean(uiState.archived), pinned: Boolean(uiState.pinned), muted: Boolean(uiState.muted), unread: Boolean(uiState.unread), folderId: typeof uiState.folderId === 'string' ? uiState.folderId : null, order: Number.isFinite(uiState.order) ? uiState.order : loaded.indexOf(group) }
   }))
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
@@ -677,6 +686,7 @@ async function connect() {
     const runtime = await window.MarmotCompanion.connectWasm(relays, null)
     connection = { ...runtime, relays, fallbackRelays }
     document.body.dataset.backend = runtime.backend
+    updateComposerAvailability()
     liveConnection = runtime.live
     watchClient(runtime.client)
     useBlossomServers(connection)
@@ -739,6 +749,7 @@ async function disconnectCurrentAccount() {
   groups = []
   pendingInvites = []
   renderInvites()
+  updateComposerAvailability()
   $('conversationView').classList.add('hidden')
   mainView.classList.remove('hidden')
   await load()
@@ -1252,6 +1263,7 @@ async function openGroup(group) {
   $('conversationTitle').textContent = group.name || 'Encrypted group'
   $('conversationView').classList.remove('hidden')
   mainView.classList.add('hidden')
+  updateComposerAvailability()
   await showMessages()
 }
 

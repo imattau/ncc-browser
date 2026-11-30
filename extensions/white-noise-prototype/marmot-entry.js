@@ -720,6 +720,7 @@ function createWasmGroupHandle(record, history) {
   return {
     id,
     idStr,
+    status: record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active',
     snapshot: {
       id,
       epoch: BigInt(record.epoch),
@@ -828,6 +829,7 @@ const api = {
           group.snapshot.groupData.adminPubkeys = record.admin_pubkeys || []
           group.snapshot.groupData.relays = record.relays || []
           group.snapshot.groupData.messageRetention = BigInt(record.message_retention || 0)
+          group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active'
         }
         return group
       })
