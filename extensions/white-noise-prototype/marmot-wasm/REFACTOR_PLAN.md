@@ -153,7 +153,9 @@ extension-owned as well, using the scoped NCC media request bridge, signed
 upload authorization, destination checks, bounded streaming, and descriptor
 validation. The encrypted-media group policy's default builder and strict
 canonical component codec are extension-owned too, with parity tests against
-MarmotTS. The parallel legacy client still retains its MarmotTS media helpers.
+MarmotTS. The inbox relay list event encoder/reader also moved into the
+extension and retains MarmotTS-compatible event tags and URL normalization.
+The parallel legacy client still retains its MarmotTS media helpers.
 
 ---
 
@@ -269,7 +271,7 @@ import list itself:
 | Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` on the legacy client path | The WASM path owns encrypted-media policy codecs, v2 `imeta` tags, MIME canonicalization, file crypto, and bounded Blossom BUD-01/02 transport. The legacy MarmotClient path still uses MarmotTS media helpers. `encrypted-media.md` remains the wire contract. |
 | Invites/proposals | `createInviteIntent`, `Proposals` | JS-shaped helpers over MLS proposals/invites. `cgka-engine`'s equivalents are lower-level (`CreateGroupRequest`, raw proposal types) and not JS-ergonomic by design. |
 | Application messages | `createApplicationMessageIntent`, `createChatRumor`, `deserializeApplicationData` | Encoding/decoding the actual chat-message payloads carried inside MLS application messages. |
-| Transport/relay | `createInboxRelayListEvent`, `getInboxRelays` | NIP-65-style relay-list bookkeeping for account inboxes. Likely covered by `nostr-directory` if Option A is taken. |
+| Transport/relay | Inbox relay list helpers are now extension-owned; remaining KeyPackage event/proof helpers are used by bootstrap | NIP-65-style relay-list bookkeeping is extension-owned. KeyPackage encoding and account-proof validation remain part of WASM bootstrap integration. |
 | Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
 
 The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,
