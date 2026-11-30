@@ -21,10 +21,13 @@ uses `marmot-ts` exclusively.
   for that. See the field doc comments in `lib.rs` for specifics.
 - `src/engine_session.rs`: builds a real `cgka_engine::engine::Engine<WasmStubStorage>`
   — `EngineBuilder::build()` needs a working `TransportPeeler`
-  (`transport-nostr-peeler`'s `NostrMlsPeeler`) and `AccountIdentityProofSigner`
-  (an `EphemeralIdentityProofSigner` here: a freshly generated, never-persisted
-  secp256k1 keypair — real enough to make `build()` succeed, not a real
-  identity). `cgka-engine` has no `create_group` of its own; group creation
+  (`transport-nostr-peeler`'s `NostrMlsPeeler`) and an account identity proof.
+  The browser path now prepares the MLS signing key, asks the account-bound
+  async JS signer to sign the exact proof event, verifies and retains that
+  proof, then builds through MDK's proof-reuse path. The MLS private key still
+  lives only in the current handle, so this path is not reloadable yet. A
+  separately named ephemeral engine path remains for smoke coverage only.
+  `cgka-engine` has no `create_group` of its own; group creation
   lives on the `CgkaEngine` trait (`cgka_traits::engine`), implemented for
   `Engine<S>` elsewhere in the workspace. Exposed to JS as `MarmotEngineHandle`
   (`MarmotStorageHandle::into_engine()` consumes the storage handle to build
@@ -33,9 +36,10 @@ uses `marmot-ts` exclusively.
   (including signature verification and transport conversion), JSON-based
   inbound transport ingestion, Welcome acceptance,
   outbound intents, convergence, publish confirmation/failure, and drains for
-  ordered events and engine-generated lifecycle work. It still lacks relay
-  I/O, an account-backed signer, and browser verification, so it is not yet a
-  usable session API.
+  ordered events and engine-generated lifecycle work. The account-proof
+  preflight helper is in `account-bound-signer.js`, but the live companion
+  still uses `marmot-ts` and the wasm session has no relay I/O or encrypted
+  OpenMLS persistence, so it is not yet a usable replacement session API.
 - `../marmot-wasm-smoketest.mjs` + `../vite.config.marmot-wasm-smoketest.mjs`:
   a standalone bundle target (parallel to the real `vite.config.mjs`) that
   proves this crate's wasm output can run through this project's real Vite
@@ -139,12 +143,10 @@ as `marmot.bundle.js` being generated from source rather than committed).
   fetched `.wasm` resource (and `wasm-opt`'d — this build still has it
   disabled, see `Cargo.toml`) before this goes anywhere near the real
   extension.
-- `EphemeralIdentityProofSigner` generates a throwaway keypair on every
-  construction and never persists it — fine for proving `build()` can
-  succeed, useless for an account that needs to be recognizable as the
-  same identity across reloads. A real integration needs to sign with the
-  account's actual Nostr identity key (e.g. via a browser extension
-  signer), not a fresh one each time.
+- The explicitly smoke-only `EphemeralIdentityProofSigner` generates a
+  throwaway account key on every construction. The account-backed path uses
+  the browser signer for proof, but its MLS private key is not persisted
+  across reloads yet; encrypted storage remains a prerequisite for real use.
 - IndexedDB calls have been verified to compile/link against real
   `web-sys` bindings, and the Node smoke test confirms they fail the way
   intended (logged, swallowed, not fatal) when `window` doesn't exist —

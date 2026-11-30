@@ -1600,8 +1600,13 @@ dependencies = [
  "cgka-engine",
  "cgka-traits",
  "futures",
+ "hex",
  "js-sys",
+ "nostr",
+ "openmls_basic_credential",
  "openmls_memory_storage",
+ "openmls_rust_crypto",
+ "openmls_traits",
  "rand 0.8.8",
  "secp256k1",
  "serde",
@@ -1649,7 +1654,7 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/nostrdevkit/nostr?rev=4904ffb85f60178375a1dda659a61793f36f03b8#4904ffb85f60178375a1dda659a61793f36f03b8"
+source = "git+https://github.com/nostrdevkit/nostr.git?rev=4904ffb85f60178375a1dda659a61793f36f03b8#4904ffb85f60178375a1dda659a61793f36f03b8"
 dependencies = [
  "aes 0.8.4",
  "base64",

@@ -36,7 +36,7 @@ export async function runMarmotEngineSmokeTest() {
   initialization ??= init()
   await initialization
   const storage = new MarmotStorageHandle()
-  const engine = storage.into_engine()
+  const engine = storage.into_ephemeral_engine_for_smoke()
   const groupId = await engine.create_group('smoke-test group')
   return { groupId, liveGroupIds: engine.live_group_ids_hex() }
 }

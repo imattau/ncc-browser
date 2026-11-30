@@ -31,6 +31,7 @@
 //! `get_all`'s row order directly.
 
 use cgka_traits::capabilities::{Capability, CapabilityRequirement, Feature, RequirementLevel};
+use cgka_engine::account_identity_proof::AccountIdentityProofRequest;
 use cgka_traits::convergence_pass::DurableConvergencePass;
 use cgka_traits::engine::GroupEvent;
 use cgka_traits::group::{DisbandTombstone, Group, InvitationAdmission};
@@ -244,6 +245,14 @@ pub struct WasmStubStorage {
     deferred_peel_generations: RwLock<HashMap<GroupId, DeferredPeelGeneration>>,
     member_validation_markers: RwLock<HashMap<GroupId, Vec<u8>>>,
     account_device_signers: RwLock<HashMap<MemberId, AccountDeviceSignerBinding>>,
+    /// Browser-signer requests awaiting an async JS signature. Kept only
+    /// for the lifetime of the hydrated storage handle; reloads can safely
+    /// discard and prepare a fresh proof request.
+    pending_account_identity_proofs: RwLock<HashMap<MemberId, AccountIdentityProofRequest>>,
+    /// Account identity explicitly selected by the latest proof preflight;
+    /// engine construction must use this identity, never infer one from a
+    /// persisted binding.
+    prepared_account_identity: RwLock<Option<MemberId>>,
     /// No IndexedDB mirror, deliberately: `private_key` is key material, and
     /// this stub's IndexedDB mirror is unencrypted per-origin storage with no
     /// business holding it in plaintext. A real implementation needs an
@@ -2172,6 +2181,7 @@ impl WasmStubStorage {
         self.hydrate_from_rows(rows_by_store)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
     }
+
 }
 
 /// First JS-facing surface for this crate: proves the wasm module loads and
@@ -2200,6 +2210,34 @@ impl MarmotStorageHandle {
         self.0.hydrate().await
     }
 
+    /// Synchronously prepare an exact account identity proof event for the
+    /// browser's async signer. Returns `None` when a retained proof verifies for the
+    /// current account and MLS key. Call after `hydrate()` and sign the event
+    /// only through the account-bound host signer.
+    pub fn prepare_account_identity_proof(
+        &self,
+        account_identity_hex: String,
+        created_at: u64,
+    ) -> Result<Option<String>, wasm_bindgen::JsValue> {
+        engine_session::prepare_account_identity_proof(
+            &self.0,
+            &account_identity_hex,
+            created_at,
+        )
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+    }
+
+    /// Verify the account-bound signer result against the outstanding proof
+    /// request and retain the resulting current-profile component for engine
+    /// construction.
+    pub fn complete_account_identity_proof(
+        &self,
+        signed_event_json: String,
+    ) -> Result<(), wasm_bindgen::JsValue> {
+        engine_session::complete_account_identity_proof(&self.0, &signed_event_json)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+    }
+
     /// Smoke-test accessor: every stored group id, hex-encoded. Not the
     /// shape a real caller would want — just proof the wasm boundary is
     /// live and the in-memory cache behind it is reachable from JS.
@@ -2212,8 +2250,9 @@ impl MarmotStorageHandle {
             .collect()
     }
 
-    /// Consumes this storage handle to build a real `cgka-engine` `Engine`
-    /// over it — see `engine_session::build_engine`. Call after `hydrate()`:
+    /// Consumes this storage handle to build an account-backed
+    /// `cgka-engine` `Engine` over it. Call after `hydrate()` and after
+    /// completing the account proof preflight if one was requested:
     /// `build()` reads from storage immediately (identity load-or-generate,
     /// pending-ref high water, pending application events), so an
     /// un-hydrated store looks like a brand new account to it. Consumes
@@ -2221,7 +2260,17 @@ impl MarmotStorageHandle {
     /// storage — the same `WasmStubStorage` can't back both a
     /// `MarmotStorageHandle` and a `MarmotEngineHandle` at once.
     pub fn into_engine(self) -> Result<MarmotEngineHandle, wasm_bindgen::JsValue> {
-        engine_session::build_engine(self.0)
+        engine_session::build_account_engine(self.0)
+            .map(MarmotEngineHandle)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+    }
+
+    /// Build a throwaway identity engine for smoke coverage only. This path
+    /// must never be used for a real account or exposed as a connected client.
+    pub fn into_ephemeral_engine_for_smoke(
+        self,
+    ) -> Result<MarmotEngineHandle, wasm_bindgen::JsValue> {
+        engine_session::build_ephemeral_engine(self.0)
             .map(MarmotEngineHandle)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
     }

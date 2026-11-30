@@ -35,3 +35,27 @@ export function bindSignerToAccount(provider, expectedPubkey) {
     }
   }
 }
+
+/** Build the wasm MDK engine after its account proof is signed asynchronously. */
+export async function buildAccountBoundWasmEngine(storage, provider) {
+  const account = await provider.getPublicKey()
+  const signer = bindSignerToAccount(provider, account)
+  const proofJson = storage.prepare_account_identity_proof(account, Math.floor(Date.now() / 1000))
+
+  if (proofJson) {
+    const proof = JSON.parse(proofJson)
+    const signed = await signer.signEvent({
+      kind: proof.kind,
+      created_at: proof.created_at,
+      tags: proof.tags,
+      content: proof.content
+    })
+    if (signed.pubkey !== account) {
+      throw new Error('The account signer returned a proof for a different account.')
+    }
+    storage.complete_account_identity_proof(JSON.stringify(signed))
+  }
+
+  await signer.getPublicKey()
+  return storage.into_engine()
+}

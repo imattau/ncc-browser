@@ -35,6 +35,15 @@ built as a separate `.wasm` asset and included in the `.nccx` package by the
 package script. These are enabling layers only: `marmot-entry.js` still uses
 `marmot-ts`, and the asset is not loaded by the live companion yet.
 
+The wasm account path now has a two-step signer preflight: Rust synchronously
+retains the MLS signing key in the current storage handle and returns the exact
+proof event to JS; JS asynchronously asks the account-bound signer to sign it;
+Rust synchronously verifies and stores the result, then builds the engine only
+from that retained proof. The throwaway
+identity builder is explicitly named smoke-only. This does not yet make the
+account path reloadable: OpenMLS private state remains in memory and needs an
+encrypted durable store, and the live companion has not switched over.
+
 ---
 
 ## 0. The decision this plan can't make for you
@@ -108,9 +117,10 @@ claim mobile-runtime parity.
 - No real transport (relay I/O) — `NostrMlsPeeler` only *peels* already-received
   messages; `transport-nostr`/`transport-nostr-adapter` (the crates that
   actually hold WebSocket connections to relays) are not vendored.
-- No real identity — `EphemeralIdentityProofSigner` generates and discards a
-  keypair every time. Nothing connects this to the account's actual Nostr
-  identity (the browser extension's own key management).
+- The account proof preflight now connects an account pubkey to a retained
+  MLS key using the browser's actual async Nostr signer. The MLS key itself
+  remains in-memory only, so it cannot survive reloads; the separate
+  ephemeral smoke path generates and discards a throwaway account key.
 - `CgkaEngine` exposes group creation, Nostr-signature-verified JSON inbound
   ingestion, Welcome acceptance, JSON outbound intents, convergence, publish
   confirmation/failure, and drains for ordered events and engine-generated
@@ -172,10 +182,12 @@ Option B for this refactor, and revisit only if upstream introduces a
 browser-compatible session storage boundary.
 
 ### Phase 1 — Real identity and signing
-Replace `EphemeralIdentityProofSigner` with a signer backed by the
-extension's actual account key management (`account-bound-signer.js`
-already exists for this purpose against `marmot-ts` — its wasm-side
-counterpart is what this phase builds). Concretely:
+The two-step account proof preflight is now implemented as groundwork. The
+remaining work is to integrate it into the live companion connection flow,
+provide encrypted durable MLS storage, and validate cancellation/reload
+behavior before account-backed sessions are enabled. `account-bound-signer.js`
+already owns the async signer flow against `marmot-ts`; its wasm counterpart
+uses the same account-scoped checks. Concretely:
 - An `AccountIdentityProofSigner` (or, under Option A, whatever
   `marmot-account`/`marmot-session` expects for its signing callback) that
   calls back into JS to sign with the account's real Nostr key, rather than
@@ -195,19 +207,16 @@ counterpart is what this phase builds). Concretely:
 in the extension today. `ncc.nostr.getPublicKey()` and `signEvent()` return
 Promises (`packages/extension-sdk/types.d.ts`), so wasm cannot synchronously
 wait for them; attempting to block the JS thread would deadlock or fail in the
-browser. A synchronous host API could support the current Rust trait, but the
-existing account-bound signer is explicitly asynchronous and account-scoped.
-Do not expose a secret copy or accept an invalid placeholder signature. A
-two-step preflight is technically possible: generate and persist the MLS
-signing key, construct the exact proof request, ask JS to sign its event, then
-rebuild the engine so its existing proof reuse path validates and retains the
-signed proof. Before adopting that workaround, account for cancellation,
-account changes between steps, sensitive MLS storage encryption, and the
-engine builder's full synchronous build boundary. Otherwise, upstream must
-provide a supported async signer/build boundary with persisted/retry
-semantics. Until a real account-backed build path is implemented, multi-user
-features remain gated and the smoke-test identity must not be presented as
-account-backed.
+browser. The wasm preparation and completion calls are synchronous, while
+the browser signer call remains asynchronous. This two-step preflight retains
+the MLS signing key, asks the account-bound JS signer to sign the exact proof
+event, validates and stores that signature, then builds the engine through
+MDK's retained-proof reuse path. Cancellation reuses the same MLS key on
+retry, and the helper verifies the signer account before and after signing.
+This path is still experimental: the MLS private key only lives in the
+current handle, so reload durability and encrypted storage must be solved
+before real sessions can depend on it. The separate ephemeral builder is
+smoke-only and must not be presented as account-backed.
 
 ### Phase 2 — Real transport
 Wire actual relay I/O. Under Option A, this is largely `marmot-session`'s
