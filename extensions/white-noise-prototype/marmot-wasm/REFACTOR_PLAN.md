@@ -1933,6 +1933,15 @@ separate dynamic import. Companion tests and the optimized package build pass;
 the backup/restore round trip against a populated MarmotApp account and the
 live Blossom/vault bridge remains an open Dev-browser verification gate.
 
+**Dev profile authorization check (2026-12-01):** the latest package loaded in
+the isolated `/tmp/ncc-marmot-agent-account` desktop Dev profile at the
+supported 380 px sidebar width. The panel remained at “Reading browser
+account”; the main-process log reported that the NIP-07 public-key request was
+denied, while extension renderer logs were empty. No account-backed group
+action was attempted in that run, so it provides package-load evidence only.
+Restore the profile's signer permission before using it for live group or
+recovery verification.
+
 - Can upstream provide a browser-compatible `marmot-app`/`marmot-session`
   storage and transport boundary for wasm32? (Phase 0 ruled out the current
   SQLCipher/Tokio dependency graph; this is a possible future simplification,
