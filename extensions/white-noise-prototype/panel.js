@@ -21,6 +21,7 @@ import { mountMobileComposerField } from './mobile-composer-field.js'
 import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { renderMobileReactionControls } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
+import { renderMobileGroupMember } from './mobile-group-member.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -3351,46 +3352,23 @@ async function renderGroupDetails(group) {
       memberList.append(empty)
     }
     for (const member of filtered) {
-    const pubkey = member.member_id_hex
-    const row = document.createElement('div')
-    row.className = 'member-row'
-    const avatar = document.createElement('span')
-    avatar.className = 'chat-avatar member-avatar'
-    const cachedProfile = knownProfile(pubkey)
-    const memberName = member.display_name || cachedProfile?.name || formatPubkey(pubkey)
-    setAvatar(avatar, cachedProfile, memberName.slice(0, 1).toUpperCase() || '•')
-    const identity = document.createElement('span')
-    identity.className = 'member-identity'
-    const label = document.createElement('strong')
-    label.textContent = member.is_self ? `${memberName} (you)` : memberName
-    const key = document.createElement('code')
-    key.textContent = pubkey
-    identity.append(label, key)
-    void profileFor(pubkey).then(() => {
-      if (row.isConnected) renderMembers()
-    })
-    const role = document.createElement('span')
-    role.textContent = `${member.is_admin ? 'Admin' : 'Member'}${member.device_count > 1 ? ` · ${member.device_count} devices` : ''}`
-    row.append(avatar, identity, role)
-    if (details.self_is_admin && details.supports_admin_changes && !member.is_self) {
-      const admin = document.createElement('button')
-      admin.type = 'button'
-      admin.className = 'text-button'
-      admin.textContent = member.is_admin ? 'Remove admin' : 'Make admin'
-      admin.setAttribute('aria-label', `${member.is_admin ? 'Remove admin access from' : 'Make'} ${memberName}${member.is_admin ? '' : ' an admin'}`)
-      admin.addEventListener('click', () => void updateGroupMember(group, member, 'set-admin', !member.is_admin))
-      row.append(admin)
-    }
-    if (details.self_is_admin && !member.is_self) {
-      const remove = document.createElement('button')
-      remove.className = 'text-button member-remove'
-      remove.type = 'button'
-      remove.textContent = 'Remove'
-      remove.setAttribute('aria-label', `Remove member ${memberName}`)
-      remove.addEventListener('click', () => void updateGroupMember(group, member, 'remove'))
-      row.append(remove)
-    }
-    memberList.append(row)
+      const pubkey = member.member_id_hex
+      const cachedProfile = knownProfile(pubkey)
+      const memberName = member.display_name || cachedProfile?.name || formatPubkey(pubkey)
+      renderMobileGroupMember(memberList, member, {
+        name: memberName,
+        profile: cachedProfile,
+        canToggleAdmin: details.self_is_admin && details.supports_admin_changes && !member.is_self,
+        canRemove: details.self_is_admin && !member.is_self,
+        onAvatar: setAvatar,
+        onProfileLoad: async key => {
+          if (profiles.has(key)) return
+          await profileFor(key)
+          if (memberList.isConnected) renderMembers()
+        },
+        onToggleAdmin: () => updateGroupMember(group, member, 'set-admin', !member.is_admin),
+        onRemove: () => updateGroupMember(group, member, 'remove')
+      })
     }
   }
   memberSearch.addEventListener('input', renderMembers)

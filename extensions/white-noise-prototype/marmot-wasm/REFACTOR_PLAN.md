@@ -1172,6 +1172,12 @@ participant summary, and paginated voter disclosure now render in
 from the account operations facade; the component owns the choice/voter UI and
 retry presentation. This covers the in-message poll surface, while poll
 creation and broader real-browser poll parity remain separate work.
+**Group member row update (2026-12-02):** group member identity, avatar,
+multi-device/admin role labels, and admin/remove controls now render through
+`mobile-group-member.js`. Profile loading and group mutations remain injected
+from the sidebar. Profile completion now redraws only while the lookup is not
+yet cached, preventing a resolved empty-profile lookup from repeatedly
+re-rendering the member list.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
