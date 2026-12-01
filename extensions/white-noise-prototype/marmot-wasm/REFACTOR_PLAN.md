@@ -2339,6 +2339,15 @@ search. The search projection has focused tests, the companion suite passes,
 and the generated `.nccx` includes the runtime module. Live Dev relay-search
 behavior remains to be verified; relay support varies.
 
+**Forward-message task navigation (2026-12-01):** the sidebar forward flow now
+uses a dedicated in-conversation destination instead of a modal, following the
+pinned Android full-screen task pattern. It provides recipient search, a
+separate close action, a distinct staged Forward action, and retains completed
+destination results so retries do not duplicate already-saved messages. Escape
+closes the task before leaving selection mode and restores focus to the toolbar
+action. The full companion suite and root desktop/package build pass; live
+380-pixel interaction review remains pending Dev access.
+
 **Shared attachment budget progress (2026-12-01):** attachment selection and
 the session send operation now enforce the same limits for Rust and
 compatibility chats: at most ten non-empty files, 25 MB per file, and 25 MB

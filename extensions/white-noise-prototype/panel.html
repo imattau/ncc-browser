@@ -140,6 +140,18 @@
           <div class="invite-actions"><button class="primary" type="submit">Post poll</button></div>
         </form>
       </section>
+      <section id="forwardSelectedMessagesView" class="forward-message-view conversation-subview hidden" role="region" aria-labelledby="forwardSelectedMessagesTitle" tabindex="-1">
+        <header class="view-heading"><button id="cancelForwardSelectedMessages" type="button" class="icon-button" aria-label="Close forwarding">×</button><h1 id="forwardSelectedMessagesTitle">Forward messages</h1></header>
+        <div class="forward-message-body">
+          <p class="field-hint">Choose one or more chats. Messages and attachments are copied without the original sender or chat.</p>
+          <label for="forwardTargetSearch">Search chats</label>
+          <input id="forwardTargetSearch" type="search" placeholder="Search chats" autocomplete="off">
+          <div id="forwardTargetList" class="forward-target-list"></div>
+          <p id="forwardTargetEmpty" class="field-hint hidden"></p>
+          <p id="forwardSelectedMessagesStatus" class="field-hint" role="status" aria-live="polite"></p>
+          <div class="invite-actions"><button id="confirmForwardSelectedMessages" type="button" class="primary" disabled>Forward</button></div>
+        </div>
+      </section>
     </section>
     <div id="groupMenu" class="group-menu hidden" role="menu" aria-label="Chat options">
       <button data-group-action="details" role="menuitem">Group details</button>
@@ -376,15 +388,6 @@
         <h2 id="selectedMessageInfoTitle">Message details</h2>
         <div class="selected-message-info-content"><p id="selectedMessageInfoText"></p><p class="field-hint"><strong>From</strong><span id="selectedMessageInfoSender"></span></p><p class="field-hint"><strong id="selectedMessageInfoTimeLabel">Sent</strong><time id="selectedMessageInfoTime"></time></p><p id="selectedMessageInfoExpiryRow" class="field-hint hidden"><strong>Disappears</strong><time id="selectedMessageInfoExpiry"></time></p><p class="field-hint"><strong>Message ID</strong><code id="selectedMessageInfoId"></code></p></div>
         <div class="invite-actions"><button id="copySelectedMessageId" type="button" class="secondary">Copy ID</button><button id="closeSelectedMessageInfo" type="button" class="primary">Done</button></div>
-      </section>
-    </div>
-    <div id="forwardSelectedMessagesDialog" class="modal-backdrop hidden">
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="forwardSelectedMessagesTitle" tabindex="-1">
-        <h2 id="forwardSelectedMessagesTitle">Forward messages</h2>
-        <p class="field-hint">Choose one or more chats. Messages and attachments are copied without the original sender or chat.</p>
-        <div id="forwardTargetList" class="forward-target-list"></div>
-        <p id="forwardSelectedMessagesStatus" class="field-hint" role="status" aria-live="polite"></p>
-        <div class="invite-actions"><button id="cancelForwardSelectedMessages" type="button" class="secondary">Cancel</button><button id="confirmForwardSelectedMessages" type="button" class="primary">Forward</button></div>
       </section>
     </div>
     <p id="message" class="message" role="status"></p>

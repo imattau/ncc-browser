@@ -2162,11 +2162,10 @@ function openForwardSelectedMessages() {
   forwardSelectionSnapshot = { session: sourceSession, group: sourceGroup, messages, outcomes: [] }
   const list = $('forwardTargetList')
   list.replaceChildren()
+  $('forwardTargetSearch').value = ''
+  $('forwardTargetEmpty').classList.toggle('hidden', Boolean(targets.length))
+  $('forwardTargetEmpty').textContent = targets.length ? '' : 'No other chats are available.'
   if (!targets.length) {
-    const empty = document.createElement('p')
-    empty.className = 'field-hint'
-    empty.textContent = 'No other chats are available.'
-    list.append(empty)
     $('confirmForwardSelectedMessages').disabled = true
   } else {
     $('confirmForwardSelectedMessages').disabled = false
@@ -2178,6 +2177,7 @@ function openForwardSelectedMessages() {
       checkbox.value = target.idStr
       const name = document.createElement('span')
       name.textContent = target.name || 'Encrypted group'
+      label.dataset.searchText = String(target.name || 'Encrypted group').toLocaleLowerCase()
       label.append(checkbox, name)
       list.append(label)
     }
@@ -2185,7 +2185,21 @@ function openForwardSelectedMessages() {
   $('confirmForwardSelectedMessages').dataset.sourceGroupId = sourceGroup?.idStr || ''
   $('forwardSelectedMessagesStatus').textContent = ''
   $('confirmForwardSelectedMessages').textContent = 'Forward'
-  openModal('forwardSelectedMessagesDialog')
+  openConversationSubview('forwardSelectedMessagesView', 'forwardSelectedMessages')
+  $('forwardTargetSearch').focus()
+}
+
+function filterForwardTargets(query = '') {
+  const term = query.trim().toLocaleLowerCase()
+  let visible = 0
+  for (const row of $('forwardTargetList').querySelectorAll('.forward-target-choice')) {
+    const matches = !term || row.dataset.searchText.includes(term)
+    row.classList.toggle('hidden', !matches)
+    if (matches) visible += 1
+  }
+  const hasTargets = $('forwardTargetList').querySelector('.forward-target-choice') !== null
+  $('forwardTargetEmpty').classList.toggle('hidden', visible > 0)
+  if (!visible) $('forwardTargetEmpty').textContent = hasTargets ? 'No chats match this search.' : 'No other chats are available.'
 }
 
 let forwardSelectionSnapshot = null
@@ -2224,6 +2238,7 @@ async function sendForwardedMessages() {
     forwardSelectionSending = false
     $('cancelForwardSelectedMessages').disabled = false
     button.disabled = false
+    button.disabled = !$('forwardTargetList').querySelector('input:checked')
     if (keepOpen) {
       button.textContent = 'Retry failed'
       $('forwardSelectedMessagesStatus').textContent = outcomes.map(outcome => {
@@ -2232,7 +2247,7 @@ async function sendForwardedMessages() {
       }).join(' · ')
     } else {
       button.textContent = 'Forward'
-      closeModal('forwardSelectedMessagesDialog')
+      closeConversationSubview()
       forwardSelectionSnapshot = null
       $('forwardSelectedMessagesStatus').textContent = ''
     }
@@ -4199,8 +4214,6 @@ document.addEventListener('keydown', event => {
   const modal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
   if (event.key === 'Escape' && modal) {
     event.preventDefault()
-    if (modal.id === 'forwardSelectedMessagesDialog' && forwardSelectionSending) return
-    if (modal.id === 'forwardSelectedMessagesDialog') forwardSelectionSnapshot = null
     if (modal.id === 'sidebarActionConfirmDialog') {
       finishSidebarActionConfirmation(false)
       return
@@ -4228,7 +4241,7 @@ document.addEventListener('keydown', event => {
     }
     return
   }
-  if (event.key === 'Escape' && messageSelectionMode) {
+  if (event.key === 'Escape' && messageSelectionMode && !$('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
     exitMessageSelection()
     return
@@ -4240,6 +4253,10 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape' && $('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
+    if (!$('forwardSelectedMessagesView').classList.contains('hidden')) {
+      if (forwardSelectionSending) return
+      forwardSelectionSnapshot = null
+    }
     if (!$('groupSettingsView').classList.contains('hidden')) closeGroupSettings()
     else closeConversationSubview()
     return
@@ -4944,9 +4961,11 @@ $('forwardSelectedMessages').addEventListener('click', openForwardSelectedMessag
 $('forwardTargetList').addEventListener('change', () => {
   $('confirmForwardSelectedMessages').disabled = !$('forwardTargetList').querySelector('input:checked')
 })
+$('forwardTargetSearch').addEventListener('input', event => filterForwardTargets(event.currentTarget.value))
 $('cancelForwardSelectedMessages').addEventListener('click', () => {
+  if (forwardSelectionSending) return
   forwardSelectionSnapshot = null
-  closeModal('forwardSelectedMessagesDialog')
+  closeConversationSubview()
 })
 $('confirmForwardSelectedMessages').addEventListener('click', () => void sendForwardedMessages())
 $('infoSelectedMessage').addEventListener('click', showSelectedMessageInfo)
