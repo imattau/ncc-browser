@@ -458,6 +458,16 @@ four live-relay tests and the full companion suite pass. This is local
 lifecycle coverage; live outage recovery and per-relay publication outcomes
 remain open gates.
 
+**Lazy compatibility runtime (2026-12-01):** the sidebar now imports its
+shared list, reaction, poll, contact-address, and media-tag helpers from a
+small extension-owned runtime module. MarmotTS and the wasm compatibility
+adapter are bundled as a separate asynchronous chunk and are loaded only when
+a fallback-only operation is requested. The package builder stages every
+hashed bundle chunk from its generated asset manifest, and the Rust-backed
+account startup no longer downloads or evaluates the MarmotTS runtime. The
+extension build passes; live clean-profile verification of fallback loading
+and active Rust startup remains required.
+
 **MarmotApp sidebar integration (2026-12-01):** NCC now builds the pinned
 `marmot-app` Rust sidecar and exposes its account, onboarding, conversation,
 timeline, invitation, and group-administration operations through the

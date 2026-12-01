@@ -1,4 +1,4 @@
-const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
+import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, projectMarmotPoll, summarizeMarmotReactions, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub } from './panel-runtime.bundle.js'
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
@@ -6,6 +6,7 @@ import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperat
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outcome.js'
+const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -136,8 +137,8 @@ const PHOTO_RETRY = 60_000
 // Whether new messages should scroll into view. False while older ones are being read.
 let followLatest = true
 let renderedChat = null
-const messageRows = window.MarmotCompanion.createKeyedList($('messageList'))
-const outbox = window.MarmotCompanion.createOutbox({ deliver: deliverMessage, onSent: messageSent, onFailed: messageFailed })
+const messageRows = createKeyedList($('messageList'))
+const outbox = createOutbox({ deliver: deliverMessage, onSent: messageSent, onFailed: messageFailed })
 
 const hasDraft = draft => Boolean(draft && (draft.text.trim() || draft.attachments.length || draft.reply))
 
@@ -214,12 +215,12 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   target.append(heading)
   for (const delivery of groupDeliveries) {
     const row = document.createElement('p')
-    row.textContent = `${window.MarmotCompanion.formatPubkey(delivery.recipient_hex)} · ${inviteDeliveryStateLabel(delivery.state, delivery)}`
+    row.textContent = `${formatPubkey(delivery.recipient_hex)} · ${inviteDeliveryStateLabel(delivery.state, delivery)}`
     target.append(row)
   }
   for (const item of retryable) {
     const row = document.createElement('p')
-    row.textContent = `A Welcome to ${window.MarmotCompanion.formatPubkey(item.recipient_hex)} is still queued for delivery.`
+    row.textContent = `A Welcome to ${formatPubkey(item.recipient_hex)} is still queued for delivery.`
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset.retryWelcomeId = item.message_id_hex
@@ -331,8 +332,8 @@ function clearReplyTarget() {
 
 function selectReplyTarget(rumor) {
   replyTarget = rumor
-  const author = rumor.pubkey === connection.pubkey ? 'your message' : `message from ${window.MarmotCompanion.formatPubkey(rumor.pubkey)}`
-  const attachments = window.MarmotCompanion.mediaAttachments(rumor)
+  const author = rumor.pubkey === connection.pubkey ? 'your message' : `message from ${formatPubkey(rumor.pubkey)}`
+  const attachments = getMediaAttachments(rumor.tags || [])
   const preview = rumor.content.replace(/^nostr:nevent1[^\s\r\n]*(?:\r?\n|$)/, '').trim()
   $('replyTitle').textContent = `Replying to ${author}`
   $('replyText').textContent = preview || (attachments.length ? attachments.map(item => item.filename).join(', ') : 'Message')
@@ -386,7 +387,7 @@ async function load() {
   $('desktopNotifications').checked = desktopNotifications
   const accountProfile = connection ? profiles.getCached(connection.pubkey) : null
   renderAccountProfile(accountProfile)
-  $('accountKey').textContent = connection ? `Public key · ${window.MarmotCompanion.formatPubkey(connection.pubkey)}` : 'Connect your browser account to begin'
+  $('accountKey').textContent = connection ? `Public key · ${formatPubkey(connection.pubkey)}` : 'Connect your browser account to begin'
   const nostrIdentity = $('nostrIdentity')
   nostrIdentity.textContent = connection?.pubkey || ''
   nostrIdentity.title = connection?.pubkey || ''
@@ -730,8 +731,8 @@ function escapeHtml(value) {
 }
 
 // Many things ask for a refresh at once, such as each message while catching up.
-const refreshGroups = window.MarmotCompanion.coalesce(() => timed('chat list', loadGroups), 150)
-const showMessages = window.MarmotCompanion.coalesce(() => activeGroup ? timed('messages', () => renderMessages(activeGroup)) : undefined, 120)
+const refreshGroups = coalesce(() => timed('chat list', loadGroups), 150)
+const showMessages = coalesce(() => activeGroup ? timed('messages', () => renderMessages(activeGroup)) : undefined, 120)
 
 function updateLatestMessagesButton() {
   const button = $('latestMessagesButton')
@@ -740,7 +741,7 @@ function updateLatestMessagesButton() {
   const isAwayFromLatest = list.scrollHeight - list.scrollTop - list.clientHeight >= 80
   button.classList.toggle('hidden', !activeGroup || !isAwayFromLatest || Boolean($('messageSearch').value.trim()))
 }
-const refreshInvites = window.MarmotCompanion.coalesce(() => timed('invitations', loadInvites), 150)
+const refreshInvites = coalesce(() => timed('invitations', loadInvites), 150)
 
 async function timed(label, task) {
   const started = performance.now()
@@ -912,7 +913,7 @@ function renderInvites() {
     const detail = document.createElement('small')
     const inviter = item.preview.inviter
     const relayCount = item.preview.group?.relays?.length || item.preview.relays?.length || 0
-    const inviterName = inviter ? window.MarmotCompanion.formatPubkey(inviter) : null
+    const inviterName = inviter ? formatPubkey(inviter) : null
     detail.textContent = !item.canJoin
       ? 'This account no longer has the information needed to accept this invite.'
       : inviterName ? `Invited by ${inviterName} · ${relayCount} group relays` : `${relayCount} group relays`
@@ -967,7 +968,7 @@ function openInviteReview(kind, item, returnFocus) {
     ? (item.row?.relays || []).length
     : item.preview.group?.relays?.length || item.preview.relays?.length || 0
   $('inviteReviewGroupName').textContent = title
-  $('inviteReviewDetails').textContent = [inviter ? `Invited by ${window.MarmotCompanion.formatPubkey(inviter)}` : '', `${relayCount} group relay${relayCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
+  $('inviteReviewDetails').textContent = [inviter ? `Invited by ${formatPubkey(inviter)}` : '', `${relayCount} group relay${relayCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')
   $('inviteReviewNotice').textContent = kind === 'marmot-app'
     ? 'This authenticated White Noise invitation will add the group to this MarmotApp account.'
     : item.canJoin
@@ -1841,7 +1842,7 @@ async function renderMessages(group) {
     followLatest = true
   }
   const query = $('messageSearch').value.trim().toLowerCase()
-  const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || window.MarmotCompanion.mediaAttachments(rumor).some(item => item.filename.toLowerCase().includes(query)))
+  const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || getMediaAttachments(rumor.tags || []).some(item => item.filename.toLowerCase().includes(query)))
   const sending = new Set(outbox.pending(group.idStr).map(entry => entry.rumorId).filter(Boolean))
   const orderedMatches = [...matches].reverse().filter(rumor => query || !sending.has(rumor.id))
   const items = []
@@ -1971,7 +1972,7 @@ async function loadSharedMediaPage(reset = false) {
         }
         continue
       }
-      for (const outcome of window.MarmotCompanion.mediaAttachmentOutcomes(rumor)) {
+      for (const outcome of getMediaAttachmentOutcomes(rumor.tags || [])) {
         if (outcome.kind !== 'accepted') continue
         const attachment = outcome.attachment
         const mime = String(attachment.mediaType || '').toLowerCase()
@@ -2073,7 +2074,7 @@ function createSharedMediaButton(item) {
   const title = document.createElement('strong')
   title.textContent = item.label
   const detail = document.createElement('small')
-  detail.textContent = `${new Date(item.rumor.created_at * 1000).toLocaleString()} · ${window.MarmotCompanion.formatPubkey(item.rumor.pubkey)}`
+  detail.textContent = `${new Date(item.rumor.created_at * 1000).toLocaleString()} · ${formatPubkey(item.rumor.pubkey)}`
   button.append(title, detail)
   button.addEventListener('click', async () => {
     const state = sharedMediaViewState
@@ -2169,7 +2170,7 @@ function daySeparatorItem(date) {
 
 function authorPart(pubkey, { showName = true, showAvatar = true } = {}) {
   const profile = knownProfile(pubkey)
-  const name = pubkey === connection.pubkey ? (profile?.name || 'You') : (profile?.name || window.MarmotCompanion.formatPubkey(pubkey))
+  const name = pubkey === connection.pubkey ? (profile?.name || 'You') : (profile?.name || formatPubkey(pubkey))
   return { name: 'author', signature: `${showName}|${showAvatar}|${name}|${profile?.pictureDataUrl?.length || 0}`, render: wrapper => {
     const header = document.createElement('div')
     header.className = 'message-author'
@@ -2199,7 +2200,7 @@ function timePart(createdAt) {
 function messageItem(rumor, history, group, { startsRun = true, showName = false, showAvatar = false } = {}) {
   const parts = showName || showAvatar ? [authorPart(rumor.pubkey, { showName, showAvatar })] : []
   if (rumor.kind === 1068) {
-    const projection = isMarmotAppGroup(group) ? window.MarmotCompanion.projectMarmotPoll(rumor.marmotPoll) : null
+    const projection = isMarmotAppGroup(group) ? projectMarmotPoll(rumor.marmotPoll) : null
     const results = projection || [...pollVotes(rumor, history, pollOptions(rumor))].map(([pubkey, entry]) => [pubkey, entry.responses])
     const ended = projection ? !projection.open : Boolean((rumor.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
     parts.push({ name: 'poll', signature: JSON.stringify([results, ended]), render: wrapper => renderPoll(wrapper, rumor, history, group) })
@@ -2249,7 +2250,7 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
       wrapper.append(reply)
     } })
   }
-  if (!rumor.deleted && !rumor.invalidated && window.MarmotCompanion.mediaAttachmentOutcomes(rumor).length) {
+  if (!rumor.deleted && !rumor.invalidated && getMediaAttachmentOutcomes(rumor.tags || []).length) {
     // Never rebuilt, so a download or a playing video is not interrupted.
     parts.push({ name: 'media', signature: '', render: (wrapper, row) => renderAttachments(wrapper, row, rumor, group) })
   }
@@ -2266,7 +2267,7 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
 
 function reactionSummaryFor(target, history, group) {
   if (!isMarmotAppGroup(group)) return window.MarmotCompanion.summarizeReactions(history, target.id, connection.pubkey)
-  return window.MarmotCompanion.summarizeMarmotReactions(target.marmotReactions, connection.pubkey)
+  return summarizeMarmotReactions(target.marmotReactions, connection.pubkey)
 }
 
 function pendingItem(entry) {
@@ -2306,7 +2307,7 @@ function pendingItem(entry) {
 }
 
 function renderAttachments(area, row, rumor, group) {
-  const attachmentOutcomes = window.MarmotCompanion.mediaAttachmentOutcomes(rumor)
+  const attachmentOutcomes = getMediaAttachmentOutcomes(rumor.tags || [])
   const acceptedOutcomes = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted')
   const attachments = acceptedOutcomes.map(outcome => outcome.attachment)
   const rejectedAttachments = attachmentOutcomes.filter(outcome => outcome.kind === 'rejected')
@@ -2379,8 +2380,8 @@ function renderReactions(row, target, history, group) {
       chip.type = 'button'
       chip.className = `reaction-chip${reaction.reacted ? ' reacted' : ''}`
       chip.textContent = `${reaction.emoji} ${reaction.count}`
-      chip.title = reaction.reacted ? `Remove your ${window.MarmotCompanion.reactionLabel(reaction.emoji)} reaction` : `React with ${window.MarmotCompanion.reactionLabel(reaction.emoji)}`
-      chip.setAttribute('aria-label', `${window.MarmotCompanion.reactionLabel(reaction.emoji)}, ${reaction.count}${reaction.reacted ? ', including you' : ''}`)
+      chip.title = reaction.reacted ? `Remove your ${reactionLabel(reaction.emoji)} reaction` : `React with ${reactionLabel(reaction.emoji)}`
+      chip.setAttribute('aria-label', `${reactionLabel(reaction.emoji)}, ${reaction.count}${reaction.reacted ? ', including you' : ''}`)
       chip.addEventListener('click', () => sendReaction(target, reaction.emoji, group, chip))
       summary.append(chip)
     }
@@ -2400,13 +2401,13 @@ function renderReactions(row, target, history, group) {
   picker.className = 'reaction-picker hidden'
   picker.setAttribute('aria-label', 'Choose a reaction')
   const ownReactions = new Set(reactions.filter(reaction => reaction.reacted).map(reaction => reaction.emoji))
-  for (const emoji of window.MarmotCompanion.quickReactions) {
+  for (const emoji of QUICK_REACTIONS) {
     const choice = document.createElement('button')
     choice.type = 'button'
     choice.className = 'reaction-choice'
     choice.textContent = emoji
     const removing = ownReactions.has(emoji)
-    choice.title = removing ? `Remove your ${window.MarmotCompanion.reactionLabel(emoji)} reaction` : `React with ${window.MarmotCompanion.reactionLabel(emoji)}`
+    choice.title = removing ? `Remove your ${reactionLabel(emoji)} reaction` : `React with ${reactionLabel(emoji)}`
     choice.setAttribute('aria-label', choice.title)
     choice.setAttribute('aria-pressed', String(removing))
     choice.addEventListener('click', () => sendReaction(target, emoji, group, choice))
@@ -2462,8 +2463,8 @@ function renderReplyContext(row, rumor, history) {
   const parent = history.find(item => item.id === replyTag[1])
   const quote = document.createElement('blockquote')
   quote.className = 'reply-quote'
-  const author = parent?.pubkey === connection.pubkey ? 'You' : parent ? window.MarmotCompanion.formatPubkey(parent.pubkey) : 'Original message'
-  const body = parent ? visibleChatContent(parent.content).trim() || window.MarmotCompanion.mediaAttachments(parent).map(item => item.filename).join(', ') || 'Message' : 'Message is not in the loaded history.'
+  const author = parent?.pubkey === connection.pubkey ? 'You' : parent ? formatPubkey(parent.pubkey) : 'Original message'
+  const body = parent ? visibleChatContent(parent.content).trim() || getMediaAttachments(parent.tags || []).map(item => item.filename).join(', ') || 'Message' : 'Message is not in the loaded history.'
   quote.textContent = `${author}: ${body.slice(0, 140)}`
   row.append(quote)
 }
@@ -2471,7 +2472,7 @@ function renderReplyContext(row, rumor, history) {
 function renderContactCard(row, rumor) {
   const npub = rumor.content.match(/^nostr:(npub1[023456789acdefghjklmnpqrstuvwxyz]+)$/i)?.[1]
   const taggedPubkey = (rumor.tags || []).find(tag => tag[0] === 'p')?.[1]
-  if (!npub || !/^[0-9a-f]{64}$/i.test(taggedPubkey || '') || window.MarmotCompanion.decodeContactNpub(npub) !== taggedPubkey.toLowerCase()) return false
+  if (!npub || !/^[0-9a-f]{64}$/i.test(taggedPubkey || '') || decodeContactNpub(npub) !== taggedPubkey.toLowerCase()) return false
   const card = document.createElement('div')
   card.className = 'contact-card'
   const title = document.createElement('strong')
@@ -2512,7 +2513,7 @@ function pollVotes(poll, history, options) {
 }
 
 function renderPoll(row, poll, history, group) {
-  const projection = isMarmotAppGroup(group) ? window.MarmotCompanion.projectMarmotPoll(poll.marmotPoll) : null
+  const projection = isMarmotAppGroup(group) ? projectMarmotPoll(poll.marmotPoll) : null
   const options = projection?.options || pollOptions(poll)
   const type = projection?.type || ((poll.tags || []).find(tag => tag[0] === 'polltype')?.[1] === 'multiplechoice' ? 'multiplechoice' : 'singlechoice')
   const heading = document.createElement('p')
@@ -2589,7 +2590,7 @@ function renderPoll(row, poll, history, group) {
         results.replaceChildren()
         for (const option of options) {
           const voters = state.votes.filter(vote => vote.option_ids.includes(option.id))
-            .map(vote => vote.voter.toLowerCase() === connection.pubkey.toLowerCase() ? 'You' : window.MarmotCompanion.formatPubkey(vote.voter))
+            .map(vote => vote.voter.toLowerCase() === connection.pubkey.toLowerCase() ? 'You' : formatPubkey(vote.voter))
           const line = document.createElement('p')
           line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : (state.hasMore ? 'No votes on this page' : 'No votes')}`
           results.append(line)
@@ -2611,7 +2612,7 @@ function renderPoll(row, poll, history, group) {
     viewVotes.append(results, loadMore)
   } else {
     for (const option of options) {
-      const voters = [...latestVotes.entries()].filter(([, entry]) => entry.responses.includes(option.id)).map(([pubkey]) => pubkey === connection.pubkey ? 'You' : window.MarmotCompanion.formatPubkey(pubkey))
+      const voters = [...latestVotes.entries()].filter(([, entry]) => entry.responses.includes(option.id)).map(([pubkey]) => pubkey === connection.pubkey ? 'You' : formatPubkey(pubkey))
       const line = document.createElement('p')
       line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : 'No votes'}`
       viewVotes.append(line)
@@ -3017,13 +3018,13 @@ function showGroupDetails(group) {
     const identity = document.createElement('span')
     identity.className = 'member-identity'
     const label = document.createElement('strong')
-    label.textContent = pubkey === connection.pubkey ? `${profile?.name || 'You'} (you)` : profile?.name || window.MarmotCompanion.formatPubkey(pubkey)
+    label.textContent = pubkey === connection.pubkey ? `${profile?.name || 'You'} (you)` : profile?.name || formatPubkey(pubkey)
     const key = document.createElement('code')
     key.textContent = pubkey
     identity.append(label, key)
     const updateIdentity = resolved => {
       if (!row.isConnected || !resolved) return
-      label.textContent = pubkey === connection.pubkey ? `${resolved.name || 'You'} (you)` : resolved.name || window.MarmotCompanion.formatPubkey(pubkey)
+      label.textContent = pubkey === connection.pubkey ? `${resolved.name || 'You'} (you)` : resolved.name || formatPubkey(pubkey)
       setAvatar(avatar, resolved, (resolved.name || '•').slice(0, 1).toUpperCase())
     }
     void profileFor(pubkey).then(updateIdentity)
@@ -3083,7 +3084,7 @@ async function showMarmotAppGroupDetails(group) {
     row.className = 'member-row'
     const avatar = document.createElement('span')
     avatar.className = 'chat-avatar member-avatar'
-    const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
+    const name = member.display_name || formatPubkey(member.member_id_hex)
     setAvatar(avatar, null, name.slice(0, 1).toUpperCase() || '•')
     const profile = document.createElement('span')
     profile.className = 'member-identity'
@@ -3125,7 +3126,7 @@ async function showMarmotAppGroupDetails(group) {
 }
 
 async function setMarmotAppMemberAdmin(group, member, isAdmin) {
-  const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
+  const name = member.display_name || formatPubkey(member.member_id_hex)
   const question = isAdmin
     ? `Give ${name} admin access to “${group.name}”?`
     : `Remove ${name}'s admin access from “${group.name}”?`
@@ -3145,7 +3146,7 @@ async function setMarmotAppMemberAdmin(group, member, isAdmin) {
 }
 
 async function removeMarmotAppGroupMember(group, member) {
-  const name = member.display_name || window.MarmotCompanion.formatPubkey(member.member_id_hex)
+  const name = member.display_name || formatPubkey(member.member_id_hex)
   if (!confirm(`Remove ${name} from “${group.name}”?`)) return
   try {
     const result = await connection.operations.removeMember(group, member.member_id_hex)
@@ -3336,7 +3337,7 @@ function formatBytes(size) {
 }
 
 async function removeGroupMember(group, pubkey) {
-  if (!confirm(`Remove ${window.MarmotCompanion.formatPubkey(pubkey)} from “${group.name}”? They will lose access to future group messages.`)) return
+  if (!confirm(`Remove ${formatPubkey(pubkey)} from “${group.name}”? They will lose access to future group messages.`)) return
   try {
     await window.MarmotCompanion.removeGroupMember(connection.client, group.id, pubkey)
     const current = await connection.client.groups.get(group.id)
@@ -3364,7 +3365,7 @@ function openAdminHandoff(group) {
   for (const pubkey of candidates) {
     const option = document.createElement('option')
     option.value = pubkey
-    option.textContent = `${window.MarmotCompanion.formatPubkey(pubkey)}${admins.includes(pubkey) ? ' (current admin)' : ''}`
+    option.textContent = `${formatPubkey(pubkey)}${admins.includes(pubkey) ? ' (current admin)' : ''}`
     select.append(option)
   }
   $('adminHandoffDescription').textContent = `Choose a member to retain admin access for “${group.name}”. The companion first publishes the admin change, then requests your removal.`
@@ -4126,7 +4127,7 @@ function renderContactChoices(query = '') {
 async function startDirectChat(address, name, button = null) {
   if (!connection) { message('Connect your browser account first.', true); return }
   let pubkey
-  try { pubkey = window.MarmotCompanion.decodeContactNpub(address) }
+  try { pubkey = decodeContactNpub(address) }
   catch (error) { message(error?.message || String(error), true); return }
   if (!name || name === 'New chat') name = `Chat · ${shortPubkey(pubkey)}`
   const existing = groups.find(group => {
@@ -4365,11 +4366,11 @@ $('inviteForm').addEventListener('submit', async event => {
   try {
     let outcome
     const pubkeys = parseInviteAddresses($('contactAddress').value,
-      address => window.MarmotCompanion.decodeContactNpub(address), connection.pubkey)
+      address => decodeContactNpub(address), connection.pubkey)
     if (isMarmotAppGroup(activeGroup)) {
       if (contactAction === 'share') {
         for (const pubkey of pubkeys) {
-          const npub = window.MarmotCompanion.encodeContactNpub(pubkey)
+          const npub = encodeContactNpub(pubkey)
           await connection.operations.sendText(activeGroup, `nostr:${npub}`, [['p', pubkey]])
         }
         $('inviteForm').classList.add('hidden')
@@ -4382,7 +4383,7 @@ $('inviteForm').addEventListener('submit', async event => {
       outcome = await connection.operations.inviteMembers(activeGroup, pubkeys)
       $('inviteForm').classList.add('hidden')
       $('contactAddress').value = ''
-      const summary = summarizeMemberInvites(outcome, pubkey => window.MarmotCompanion.formatPubkey(pubkey))
+      const summary = summarizeMemberInvites(outcome, pubkey => formatPubkey(pubkey))
       message(summary.text, summary.error, summary.warning)
       await refreshGroups()
       try { await refreshInviteDeliveryStatus(activeGroup) } catch (error) {
@@ -4393,7 +4394,7 @@ $('inviteForm').addEventListener('submit', async event => {
     if (contactAction === 'share') {
       message(`Sharing ${pubkeys.length} contact card${pubkeys.length === 1 ? '' : 's'}…`)
       for (const pubkey of pubkeys) {
-        await window.MarmotCompanion.shareContact(connection.client, activeGroup.id, window.MarmotCompanion.encodeContactNpub(pubkey))
+        await window.MarmotCompanion.shareContact(connection.client, activeGroup.id, encodeContactNpub(pubkey))
       }
     } else message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
     $('inviteForm').classList.add('hidden')
