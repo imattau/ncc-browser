@@ -15,6 +15,7 @@ import { createLiveRelays } from './relay-live.js'
 import { createRelayRequester } from './relay-request.js'
 import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
+import { createRustKeyPackageEvent } from './key-package-event.js'
 import { planGroupRelayUpdates } from './group-relay-updates.js'
 import { planLegacyAccountMigration } from './legacy-storage-migration.js'
 import { ExtensionStore, IndexedDbStorageArea, migrateMarmotStorage, restoreStoredValue } from './extension-store.js'
@@ -24,7 +25,7 @@ import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountSt
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { projectMarmotPoll, summarizeMarmotReactions } from './marmot-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, getKeyPackage } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -964,23 +965,14 @@ const api = {
       const keyPackage = JSON.parse(await client.wasm.engine.fresh_key_package_json())
       let published = false
       try {
-        const binary = []
-        for (let offset = 0; offset < keyPackage.bytes.length; offset += 0x8000) {
-          binary.push(String.fromCharCode(...keyPackage.bytes.slice(offset, offset + 0x8000)))
-        }
-        const parsedKeyPackage = getKeyPackage({ kind: 30443, content: btoa(binary.join('')), tags: [] })
-        const template = await createKeyPackageEvent({ keyPackage: parsedKeyPackage, identifier: slot, client: 'white-noise-companion' })
-        if (globalThis.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ === 'mdk08-raw') {
-          const framed = Uint8Array.from(atob(template.content), character => character.charCodeAt(0))
-          if (framed.length < 5 || framed[0] !== 0 || framed[1] !== 1 || framed[2] !== 0 || framed[3] !== 5) {
-            throw new Error('Cannot convert framed KeyPackage to MDK/0.8 legacy content')
-          }
-          let raw = ''
-          for (let offset = 4; offset < framed.length; offset += 0x8000) {
-            raw += String.fromCharCode(...framed.subarray(offset, offset + 0x8000))
-          }
-          template.content = btoa(raw)
-        }
+        const metadata = JSON.parse(await client.wasm.engine.key_package_metadata_json(JSON.stringify(keyPackage)))
+        const template = createRustKeyPackageEvent({
+          keyPackage,
+          metadata,
+          identifier: slot,
+          client: 'white-noise-companion',
+          encoding: globalThis.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ === 'mdk08-raw' ? 'mdk08-raw' : 'mdk-current'
+        })
         const signed = await client.signer.signEvent(template)
         if (!verifyEvent(signed) || signed.pubkey !== account) throw new Error('The signed KeyPackage did not match the active NCC profile.')
         const responses = await network.publish(relays, signed)
