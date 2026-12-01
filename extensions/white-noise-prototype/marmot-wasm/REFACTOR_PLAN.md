@@ -1161,6 +1161,11 @@ draft up to its styled height limit, then scrolls internally; restoring a saved
 draft or clearing after send recalculates its height. Quoted-message previews
 are also rendered by a mobile timeline component, with the shell resolving the
 parent message and supplying a safe author/body fallback.
+**Reaction controls update (2026-12-02):** reaction summary pills and the quick
+reaction picker now render through `mobile-reaction-controls.js`. The module
+owns the accessible pill/picker markup and expanded state; the sidebar supplies
+the Rust-backed reaction summary, reactor-details action, and send/remove
+callback. This extracts presentation while retaining the account action boundary.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

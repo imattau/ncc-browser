@@ -19,6 +19,7 @@ import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
 import { mountMobileComposerMenu } from './mobile-composer-menu.js'
 import { mountMobileComposerField } from './mobile-composer-field.js'
 import { renderMobileReplyPreview } from './mobile-reply-preview.js'
+import { renderMobileReactionControls } from './mobile-reaction-controls.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -2707,57 +2708,13 @@ function renderAttachments(area, row, rumor, group) {
 
 function renderReactions(row, target, history, group) {
   const reactions = reactionSummaryFor(target, history, group)
-  const area = document.createElement('div')
-  area.className = 'message-reactions'
-  if (reactions.length) {
-    const summary = document.createElement('div')
-    summary.className = 'reaction-summary'
-    for (const reaction of reactions) {
-      const chip = document.createElement('button')
-      chip.type = 'button'
-      chip.className = `reaction-chip${reaction.reacted ? ' reacted' : ''}`
-      chip.textContent = `${reaction.emoji} ${reaction.count}`
-      chip.title = `View ${reaction.count} ${reactionLabel(reaction.emoji)} reactions`
-      chip.setAttribute('aria-label', `${reactionLabel(reaction.emoji)}, ${reaction.count}${reaction.reacted ? ', including you' : ''}; view reactors`)
-      chip.addEventListener('click', () => showReactionDetails(target, group, history, reactions, reaction.emoji))
-      summary.append(chip)
-    }
-    area.append(summary)
-  }
-
-  const controls = document.createElement('div')
-  controls.className = 'reaction-controls'
-  const open = document.createElement('button')
-  open.type = 'button'
-  open.className = 'message-action reaction-open'
-  open.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="12" r="8"/><path d="M7 14s1.1 2 3 2 3-2 3-2M7.5 9.5h.01M12.5 9.5h.01M19 3.5v6M16 6.5h6"/></svg>'
-  open.setAttribute('aria-label', 'Add reaction')
-  open.title = 'Add reaction'
-  open.setAttribute('aria-expanded', 'false')
-  const picker = document.createElement('div')
-  picker.className = 'reaction-picker hidden'
-  picker.setAttribute('aria-label', 'Choose a reaction')
-  const ownReactions = new Set(reactions.filter(reaction => reaction.reacted).map(reaction => reaction.emoji))
-  for (const emoji of QUICK_REACTIONS) {
-    const choice = document.createElement('button')
-    choice.type = 'button'
-    choice.className = 'reaction-choice'
-    choice.textContent = emoji
-    const removing = ownReactions.has(emoji)
-    choice.title = removing ? `Remove your ${reactionLabel(emoji)} reaction` : `React with ${reactionLabel(emoji)}`
-    choice.setAttribute('aria-label', choice.title)
-    choice.setAttribute('aria-pressed', String(removing))
-    choice.addEventListener('click', () => sendReaction(target, emoji, group, choice))
-    picker.append(choice)
-  }
-  open.addEventListener('click', () => {
-    const expanded = open.getAttribute('aria-expanded') === 'true'
-    open.setAttribute('aria-expanded', String(!expanded))
-    picker.classList.toggle('hidden', expanded)
+  renderMobileReactionControls(row, {
+    reactions,
+    quickReactions: QUICK_REACTIONS,
+    label: reactionLabel,
+    onView: emoji => showReactionDetails(target, group, history, reactions, emoji),
+    onToggle: (emoji, choice) => sendReaction(target, emoji, group, choice)
   })
-  controls.append(open, picker)
-  area.append(controls)
-  row.append(area)
 }
 
 function showReactionDetails(target, group, history, reactions, selectedEmoji) {
