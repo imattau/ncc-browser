@@ -1447,8 +1447,13 @@ input-parser, folder, and chat-projection checks pass. Package version 0.1.14
 was reviewed and installed through the normal Dev update flow. The first live
 participant-folder save showed its count was still based on the roster loaded
 before the filter was saved; saving a participant rule now refreshes groups so
-its count and matching are current. Version 0.1.15 contains that follow-up;
-saved-filter persistence and live matching remain open.
+its count and matching can become current. Version 0.1.15 contains that
+follow-up in source and the existing package artifact declares that version,
+but a fresh package build and Dev install have not verified it: wasm-pack
+recompiled the crate, then failed to install the pinned wasm-bindgen CLI under
+the restricted network/temp environment. A retry using the existing Cargo
+cache passed Rust compilation but hit the same wasm-bindgen installer block.
+Saved-filter persistence and live matching remain open.
 
 **Pending-send folder refresh correction (2026-12-02):** focused chat projection
 and folder tests cover combining the live outbox with Rust's pending-delivery
