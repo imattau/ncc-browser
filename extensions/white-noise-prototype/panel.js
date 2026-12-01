@@ -359,6 +359,8 @@ function shortPubkey(pubkey) {
 
 function showSettings() {
   mainView.classList.add('hidden')
+  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
+  settingsView.classList.remove('settings-subview-open')
   settingsView.classList.remove('hidden')
   void refreshDeviceLinkState().catch(error => console.warn('[white-noise] MarmotApp device-link refresh failed', error?.message || error))
   if (!marmotDeviceLinkRefreshTimer) {

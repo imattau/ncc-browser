@@ -1285,7 +1285,9 @@ status, and search results through their stable element IDs.
 notification, muted-chat, and linked-device destinations now mount through
 `mobile-settings-view.js`. Account, chat-network, and recovery forms continue
 to mount through their focused mobile modules, while host access and account
-operations remain in the sidebar shell.
+operations remain in the sidebar shell. A Dev review found that opening the
+hub could leave destination content visible alongside the home screen; every
+settings entry now resets destinations to hidden and clears the subview state.
 **Chat-home screen update (2026-12-02):** the invite sections, new-chat and
 group task entry points, folder bar, empty chat list, and footer now mount
 through `mobile-chat-home-screens.js`. The existing invite-review, group
