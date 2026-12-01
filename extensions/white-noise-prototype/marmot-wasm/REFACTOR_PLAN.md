@@ -1213,6 +1213,10 @@ permission, validation, and Rust-backed group creation.
 address, optional initial-admin checkbox, and remove controls now render through
 `mobile-selected-invite-review.js`. Selection and initial-admin state remain
 owned by the contact/invitation shell.
+**Contact picker update (2026-12-02):** contact rows, selected states, and
+empty-result messaging now render through `mobile-contact-choice.js`. The shell
+continues to filter contacts against membership/invite state, lazily resolve
+profiles, and route selection to direct-chat or invite operations.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
