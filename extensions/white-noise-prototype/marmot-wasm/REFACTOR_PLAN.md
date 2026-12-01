@@ -1121,6 +1121,14 @@ that history adapter can page and navigate to source messages. New-chat,
 group-options, and composer menus now share one keyboard-navigation handler
 for arrow, Home, End, Escape, focus restoration, and Tab traversal; full
 companion tests and the packaged build pass for this UI refactor.
+Compatibility history now also has a session-owned composite `(created_at, id)`
+cursor, deterministic tie ordering, and `has_more_before` paging. Conversation
+history and shared media can use this normalized page contract on both
+backends; compatibility gallery category filtering uses the extension-owned
+attachment parser, source jumps page older messages, and previews select the
+corresponding compatibility download result. Focused tests cover tied
+timestamps and per-attachment preview selection. Live populated compatibility
+gallery behavior remains part of the Dev verification gate.
 
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore

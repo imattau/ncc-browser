@@ -1714,23 +1714,22 @@ async function renderMessages(group) {
   if (!session) return
   const runtimePage = await session.operations.timelinePage(group, { limit: 200 })
   const fromMarmotApp = runtimePage.backend === 'marmot-app'
-  const timelineKey = fromMarmotApp ? `${marmotAccountRef}:${group.idStr.toLowerCase()}` : null
-  const timelineState = timelineKey ? (marmotTimelineState.get(timelineKey) || { older: [], hasMoreBefore: false, loading: false }) : null
+  const timelineKey = `${session.pubkey}:${group.idStr.toLowerCase()}`
+  const timelineState = marmotTimelineState.get(timelineKey) || { older: [], hasMoreBefore: false, loading: false }
   if (timelineState && runtimePage) {
     timelineState.latest = runtimePage.messages
     if (!timelineState.older.length) timelineState.hasMoreBefore = runtimePage.has_more_before
+    timelineState.backend = runtimePage.backend
     marmotTimelineState.set(timelineKey, timelineState)
   }
   const seenTimelineIds = new Set()
-  const runtimeRows = runtimePage
-    && fromMarmotApp
-    ? [...(timelineState?.older || []), ...runtimePage.messages].filter(row => {
-      if (seenTimelineIds.has(row.message_id_hex)) return false
-      seenTimelineIds.add(row.message_id_hex)
+  const runtimeRows = [...timelineState.older, ...runtimePage.messages].filter(row => {
+      const id = fromMarmotApp ? row.message_id_hex : row.id
+      if (seenTimelineIds.has(id)) return false
+      seenTimelineIds.add(id)
       return true
     })
-    : null
-  const allHistory = runtimeRows ? runtimeRows.map(projectMarmotTimelineRow) : runtimePage.messages
+  const allHistory = fromMarmotApp ? runtimeRows.map(projectMarmotTimelineRow) : runtimeRows
   // The chat or account may have changed while the history was loading.
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
   const now = Math.floor(Date.now() / 1000)
@@ -1792,15 +1791,17 @@ async function renderMessages(group) {
   updateLatestMessagesButton()
 }
 
-async function loadOlderMarmotTimeline(group) {
-  if (!isMarmotAppGroup(group) || !marmotAccountRef) return
+async function loadOlderTimeline(group) {
   const session = connection
-  const accountRef = marmotAccountRef
-  const key = `${accountRef}:${group.idStr.toLowerCase()}`
+  if (!session) return
+  const key = `${session.pubkey}:${group.idStr.toLowerCase()}`
   const state = marmotTimelineState.get(key)
   if (!state?.hasMoreBefore || state.loading) return
   const oldest = state.older[0] || state.latest?.[0]
   if (!oldest) return
+  const isRust = state.backend === 'marmot-app'
+  const before = isRust ? oldest.timeline_at : oldest.created_at
+  const beforeId = isRust ? oldest.message_id_hex : oldest.id
   state.loading = true
   const list = $('messageList')
   const oldHeight = list.scrollHeight
@@ -1808,15 +1809,16 @@ async function loadOlderMarmotTimeline(group) {
   try {
     const page = await session.operations.timelinePage(group, {
       limit: 200,
-      before: oldest.timeline_at,
-      before_message_id: oldest.message_id_hex
+      before,
+      before_message_id: beforeId
     })
-    if (connection !== session || marmotAccountRef !== accountRef || activeGroup?.idStr !== group.idStr) {
+    if (connection !== session || activeGroup?.idStr !== group.idStr) {
       state.loading = false
       return
     }
     state.older = [...page.messages, ...state.older]
     state.hasMoreBefore = page.has_more_before
+    state.backend = page.backend
     state.loading = false
     await renderMessages(group)
     list.scrollTop = oldTop + list.scrollHeight - oldHeight
@@ -1827,8 +1829,8 @@ async function loadOlderMarmotTimeline(group) {
 }
 
 async function showSharedMedia(group) {
-  if (!isMarmotAppGroup(group) || !marmotAccountRef) return
-  const accountRef = marmotAccountRef
+  if (!connection) return
+  const accountRef = connection.pubkey
   const list = $('sharedMediaList')
   list.replaceChildren()
   sharedMediaViewState = { accountRef, groupId: group.idStr, group, operations: connection.operations, category: 'Image', pages: new Map(), loading: false }
@@ -1844,7 +1846,7 @@ async function showSharedMedia(group) {
 
 async function loadSharedMediaPage(reset = false) {
   const state = sharedMediaViewState
-  if (!state || state.loading || !isMarmotAppGroup(state.group)) return
+  if (!state || state.loading) return
   const category = state.category
   const pageState = state.pages.get(category) || { items: [], cursor: null, hasMore: true }
   if (!reset && !pageState.hasMore) return
@@ -1871,10 +1873,10 @@ async function loadSharedMediaPage(reset = false) {
       before_message_id: pageState.cursor?.message_id_hex,
       attachment_type: category.toLowerCase()
     })
-    if (sharedMediaViewState !== state || connection?.pubkey == null || marmotAccountRef !== state.accountRef) return
+    if (sharedMediaViewState !== state || connection?.pubkey !== state.accountRef) return
     const seen = new Set(pageState.items.map(item => `${item.rumor.id}:${item.index}`))
     for (const row of page.messages) {
-      const rumor = projectMarmotTimelineRow(row)
+      const rumor = page.backend === 'marmot-app' ? projectMarmotTimelineRow(row) : row
       if (rumor.deleted || rumor.invalidated) continue
       if (category === 'Any') {
         for (const tag of rumor.tags) if (tag[0] === 'r' && /^https?:\/\//i.test(tag[1] || '')) {
@@ -1888,12 +1890,23 @@ async function loadSharedMediaPage(reset = false) {
         if (outcome.kind !== 'accepted') continue
         const attachment = outcome.attachment
         const mime = String(attachment.mediaType || '').toLowerCase()
+        if (page.backend === 'compatibility') {
+          const matchesCategory = category === 'Image' ? mime.startsWith('image/')
+            : category === 'Video' ? mime.startsWith('video/')
+              : category === 'Audio' ? mime.startsWith('audio/')
+                : category === 'File' ? !/^(image|video|audio)\//.test(mime)
+                  : false
+          if (!matchesCategory) continue
+        }
         const key = `${rumor.id}:${outcome.attachmentIndex}`
         if (!seen.has(key)) pageState.items.push({ rumor, index: outcome.attachmentIndex, attachment, label: attachment.filename || 'Attachment', mime })
         seen.add(key)
       }
     }
-    pageState.cursor = page.messages[0] ? { timeline_at: page.messages[0].timeline_at, message_id_hex: page.messages[0].message_id_hex } : pageState.cursor
+    pageState.cursor = page.messages[0] ? {
+      timeline_at: page.backend === 'marmot-app' ? page.messages[0].timeline_at : page.messages[0].created_at,
+      message_id_hex: page.backend === 'marmot-app' ? page.messages[0].message_id_hex : page.messages[0].id
+    } : pageState.cursor
     pageState.hasMore = page.has_more_before
     state.pages.set(category, pageState)
     if (state.category === category) renderSharedMediaItems(pageState.items)
@@ -2022,13 +2035,14 @@ function createSharedMediaButton(item) {
     $('messageSearch').value = ''
     await showMessages()
     let target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
-    const timelineKey = `${state.accountRef}:${state.groupId.toLowerCase()}`
+    const timelineKey = `${connection.pubkey}:${state.groupId.toLowerCase()}`
     while (!target) {
       const timeline = marmotTimelineState.get(timelineKey)
       if (!timeline?.hasMoreBefore || timeline.loading) break
       const oldest = timeline.older[0] || timeline.latest?.[0]
-      if (!oldest || oldest.timeline_at < item.rumor.created_at) break
-      await loadOlderMarmotTimeline(state.group)
+      const oldestAt = timeline.backend === 'marmot-app' ? oldest?.timeline_at : oldest?.created_at
+      if (!oldest || oldestAt < item.rumor.created_at) break
+      await loadOlderTimeline(state.group)
       target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
     }
     if (target) {
@@ -2516,7 +2530,7 @@ function debounce(run, delay = 150) {
 $('messageList').addEventListener('scroll', () => {
   const list = $('messageList')
   followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 80
-  if (list.scrollTop < 60 && activeGroup && isMarmotAppGroup(activeGroup)) void loadOlderMarmotTimeline(activeGroup)
+  if (list.scrollTop < 60 && activeGroup) void loadOlderTimeline(activeGroup)
   updateLatestMessagesButton()
 }, { passive: true })
 $('latestMessagesButton').addEventListener('click', () => {
@@ -2760,7 +2774,7 @@ async function requestLeaveGroup(group) {
 
 function updateGroupMenu(group) {
   const sharedMedia = $('groupMenu').querySelector('[data-group-action="shared-media"]')
-  if (sharedMedia) sharedMedia.classList.toggle('hidden', !isMarmotAppGroup(group))
+  if (sharedMedia) sharedMedia.classList.remove('hidden')
   const labels = {
     pin: group.pinned ? 'Unpin chat' : 'Pin chat',
     mute: group.muted ? 'Unmute notifications' : 'Mute notifications',

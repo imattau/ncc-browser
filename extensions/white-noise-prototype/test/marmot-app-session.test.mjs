@@ -906,12 +906,58 @@ test('timeline and attachment reads preserve the compatibility client contract',
 
   assert.deepEqual(await operations.timelinePage(group, { limit: 50 }), {
     backend: 'compatibility',
-    messages: [{ ...history[0], retention_expires_at: 3700 }],
+    messages: [{ ...history[0], timeline_at: 100, message_id_hex: 'event-id', retention_expires_at: 3700 }],
     has_more_before: false,
     retention_seconds: 3600
   })
   assert.equal(await operations.downloadAttachments(group, rumor, outcomes), expected)
   assert.deepEqual(received, [client, group.id, rumor, mediaTransport])
+})
+
+test('compatibility timeline cursor pages preserve events sharing a timestamp', async () => {
+  const session = { client: { backend: 'marmot-ts' } }
+  const group = { id: new Uint8Array([1]), instance: { snapshot: { groupData: { messageRetention: 0n } } } }
+  const history = [
+    { id: 'cc'.repeat(32), created_at: 10, kind: 9 },
+    { id: 'bb'.repeat(32), created_at: 10, kind: 9 },
+    { id: 'aa'.repeat(32), created_at: 10, kind: 9 },
+    { id: 'dd'.repeat(32), created_at: 9, kind: 9 }
+  ]
+  const operations = createMarmotUiOperations(session, {
+    marmot: {},
+    compatibility: { history: async () => history }
+  })
+
+  const first = await operations.timelinePage(group, { limit: 2 })
+  assert.deepEqual(first.messages.map(item => item.id), ['cc'.repeat(32), 'bb'.repeat(32)])
+  assert.equal(first.has_more_before, true)
+  const second = await operations.timelinePage(group, {
+    limit: 2,
+    before: first.messages.at(-1).timeline_at,
+    before_message_id: first.messages.at(-1).message_id_hex
+  })
+  assert.deepEqual(second.messages.map(item => item.id), ['aa'.repeat(32), 'dd'.repeat(32)])
+  assert.equal(second.has_more_before, false)
+})
+
+test('compatibility attachment preview selects the accepted attachment result by tag index', async () => {
+  const session = { client: { backend: 'marmot-ts' }, mediaTransport: {} }
+  const group = { id: new Uint8Array([2]) }
+  const rumor = { tags: [['imeta', 'bad'], ['imeta', 'good']] }
+  const expected = new Uint8Array([4, 5])
+  const operations = createMarmotUiOperations(session, {
+    marmot: {},
+    compatibility: {
+      mediaAttachmentOutcomes: () => [
+        { kind: 'rejected', attachmentIndex: 0 },
+        { kind: 'accepted', attachmentIndex: 1, attachment: { filename: 'good.png' } }
+      ],
+      downloadMedia: async () => [{ status: 'ready', data: expected }]
+    }
+  })
+
+  assert.equal(await operations.downloadAttachment(group, rumor, 1), expected)
+  await assert.rejects(operations.downloadAttachment(group, rumor, 0), /attachment tag is unavailable/)
 })
 
 test('MarmotApp group details and chat actions bind to the active account', async () => {

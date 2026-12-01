@@ -140,13 +140,24 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     return fallback()
   }
   const downloadAttachment = async (group, rumor, attachmentIndex) => {
-    if (!group?.marmotApp) throw new Error('Attachment previews require an account-backed group.')
-    if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-    if (!Number.isSafeInteger(rumor?.source_epoch)) throw new Error('The message source epoch is unavailable for this attachment.')
-    const tag = (rumor.tags || []).filter(row => row[0] === 'imeta')[attachmentIndex]
-    if (!tag) throw new Error('The attachment tag is unavailable in this message.')
-    const downloaded = await marmot.downloadMedia(session.accountRef, group.idStr, tag, rumor.source_epoch)
-    return decodeBase64(downloaded.plaintext_base64)
+    if (!Number.isSafeInteger(attachmentIndex) || attachmentIndex < 0) throw new Error('The attachment index is invalid.')
+    if (group?.marmotApp) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (!Number.isSafeInteger(rumor?.source_epoch)) throw new Error('The message source epoch is unavailable for this attachment.')
+      const tag = (rumor.tags || []).filter(row => row[0] === 'imeta')[attachmentIndex]
+      if (!tag) throw new Error('The attachment tag is unavailable in this message.')
+      const downloaded = await marmot.downloadMedia(session.accountRef, group.idStr, tag, rumor.source_epoch)
+      return decodeBase64(downloaded.plaintext_base64)
+    }
+    if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+    const outcomes = compatibility.mediaAttachmentOutcomes(rumor)
+    const accepted = outcomes.filter(item => item.kind === 'accepted')
+    const outcomeIndex = accepted.findIndex(item => item.attachmentIndex === attachmentIndex)
+    if (outcomeIndex < 0) throw new Error('The attachment tag is unavailable in this message.')
+    const results = await compatibility.downloadMedia(session.client, group.id, rumor, session.mediaTransport)
+    const result = results[outcomeIndex]
+    if (!result || result.status !== 'ready') throw result?.error || new Error('The attachment could not be downloaded.')
+    return result.data
   }
   return Object.freeze({
     summarizeReactions(group, target, history) {
@@ -636,7 +647,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         },
         async () => (await compatibility.history(group.instance)).some(rumor => rumor.id === messageId))
     },
-    timelinePage(group, page) {
+    async timelinePage(group, page = {}) {
       if (group?.marmotApp) {
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
         return marmot.timelineMessages(session.accountRef, group.idStr, page).then(result => ({
@@ -647,21 +658,29 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
       const instance = group?.instance || group
       if (!instance) throw new Error('The compatibility group is unavailable.')
-      return compatibility.history(instance).then(messages => {
-        const retentionSeconds = Number(instance.snapshot?.groupData?.messageRetention ?? 0n)
+      const messages = await compatibility.history(instance)
+      const retentionSeconds = Number(instance.snapshot?.groupData?.messageRetention ?? 0n)
         const retainedMessages = messages.map(message => ({
           ...message,
+          timeline_at: message.created_at,
+          message_id_hex: message.id,
           retention_expires_at: Number.isSafeInteger(retentionSeconds) && retentionSeconds > 0 && Number.isSafeInteger(message.created_at)
             ? message.created_at + retentionSeconds
             : undefined
         }))
+        retainedMessages.sort((left, right) => right.timeline_at - left.timeline_at || String(right.message_id_hex).localeCompare(String(left.message_id_hex)))
+        const beforeAt = Number.isSafeInteger(page.before) ? page.before : null
+        const beforeId = typeof page.before_message_id === 'string' ? page.before_message_id : null
+        const eligible = beforeAt === null ? retainedMessages : retainedMessages.filter(message =>
+          message.timeline_at < beforeAt || (message.timeline_at === beforeAt && beforeId !== null && message.message_id_hex.localeCompare(beforeId) < 0))
+        const limit = Number.isSafeInteger(page.limit) && page.limit > 0 ? Math.min(page.limit, 500) : 200
+        const selected = eligible.slice(0, limit + 1)
         return {
           backend: 'compatibility',
-          messages: retainedMessages,
-          has_more_before: false,
+          messages: selected.slice(0, limit),
+          has_more_before: selected.length > limit,
           retention_seconds: retentionSeconds
         }
-      })
     },
     pollVotes(group, pollId, cursor, limit) {
       if (!group?.marmotApp) throw new Error('Paginated poll votes require an account-backed group.')
