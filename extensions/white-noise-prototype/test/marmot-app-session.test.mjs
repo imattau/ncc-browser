@@ -123,6 +123,55 @@ test('group creation and optional photo fallback stay behind the session facade'
   assert.deepEqual(calls[1][5], ['https://blossom.example'])
 })
 
+test('message sends and failed-send lookup use the active backend behind one facade', async () => {
+  const calls = []
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustGroup = { marmotApp: true, idStr: 'rust-group' }
+  const sourceBytes = new Uint8Array([1, 2, 3])
+  const rustOperations = createMarmotUiOperations(rust, {
+    encodeBase64: bytes => Buffer.from(bytes).toString('base64'),
+    marmot: {
+      sendText: async (...args) => { calls.push(['rust-text', ...args]); return { message_ids: ['rust-text-id'] } },
+      uploadMedia: async (...args) => { calls.push(['rust-media', ...args]); return { sent: { message_ids: ['rust-media-id'], accept_disposition: 'accepted_pending', published: 0 } } },
+      timelineMessages: async (...args) => { calls.push(['rust-history', ...args]); return { messages: [{ message_id_hex: 'rust-text-id' }] } }
+    },
+    compatibility: {}
+  })
+  const file = { name: 'a.txt', type: 'text/plain', size: 3, arrayBuffer: async () => sourceBytes.buffer }
+  const prepared = []
+  assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'hello', { id: 'parent', pubkey: 'peer' }, [], id => prepared.push(id)), { saved: true, rumorId: 'rust-text-id' })
+  assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'caption', { id: 'parent', pubkey: 'peer' }, [file], id => prepared.push(id)), {
+    saved: true, rumorId: 'rust-media-id', acceptDisposition: 'accepted_pending', published: 0
+  })
+  assert.equal(await rustOperations.containsMessage(rustGroup, 'rust-text-id'), true)
+  assert.deepEqual(prepared, ['rust-text-id', 'rust-media-id'])
+  assert.deepEqual([...sourceBytes], [0, 0, 0])
+  assert.deepEqual(calls, [
+    ['rust-text', 'account-ref', 'rust-group', 'hello', [], 'parent'],
+    ['rust-media', 'account-ref', 'rust-group', [{ file_name: 'a.txt', media_type: 'text/plain', plaintext_base64: 'AQID' }], 'caption', [['q', 'parent', '', 'peer']]],
+    ['rust-history', 'account-ref', 'rust-group', { limit: 200 }]
+  ])
+
+  const client = { backend: 'marmot-wasm' }
+  const history = []
+  const legacyGroup = { id: new Uint8Array([1]), instance: { history: { saveRumor: async rumor => history.push(rumor) } } }
+  const transport = { upload: true }
+  const legacyOperations = createMarmotUiOperations({ client, mediaTransport: transport }, {
+    marmot: {},
+    compatibility: {
+      send: async (...args) => { calls.push(['legacy-text', ...args.slice(0, 4)]); args[4]('legacy-text-id'); return { id: 'legacy-text-id' } },
+      sendMedia: async (...args) => { calls.push(['legacy-media', ...args.slice(0, 6)]); args[6]('legacy-media-id'); return { id: 'legacy-media-id' } },
+      history: async () => [{ id: 'legacy-text-id' }]
+    }
+  })
+  const legacyPrepared = []
+  assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'hello', null, [], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-text-id' })
+  assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'caption', null, [file], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-media-id' })
+  assert.equal(await legacyOperations.containsMessage(legacyGroup, 'legacy-text-id'), true)
+  assert.deepEqual(legacyPrepared, ['legacy-text-id', 'legacy-media-id'])
+  assert.deepEqual(history, [{ id: 'legacy-text-id' }])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

@@ -1093,6 +1093,14 @@ separate save link; video and image previews keep their existing renderers.
 This is an implementation step only; audio/video/file transfer and rendering
 still need live flow verification.
 
+Text and attachment sends now share one session operation, as does the
+post-failure history check. The Rust branch encodes bounded attachment files,
+clears each temporary byte buffer, and retains MarmotApp's per-relay
+disposition. The compatibility branch keeps its existing send helpers and
+local-history save behavior behind the facade. Focused tests cover both
+backends, reply tags, pre-publish ids, stored-message lookup, and byte clearing;
+the sidebar no longer selects a backend in its primary send handler.
+
 The first live `View votes` attempt found the UI requested 200 records while
 `ncc-marmot` enforces a maximum page size of 100. The panel now requests 100,
 matching the sidecar contract. After a dev reload, the poll vote page showed

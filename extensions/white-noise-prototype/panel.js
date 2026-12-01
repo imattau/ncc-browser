@@ -1131,7 +1131,8 @@ async function connect() {
       operations: createMarmotUiOperations(runtime, {
         marmot: ncc.marmot,
         compatibility: window.MarmotCompanion,
-        decodeBase64: base64ToBytes
+        decodeBase64: base64ToBytes,
+        encodeBase64: bytesToBase64
       })
     }
     document.body.dataset.backend = runtime.backend
@@ -4442,48 +4443,7 @@ $('sendButton').addEventListener('click', () => {
 async function deliverMessage(entry) {
   const { session, group, text, reply, attachments } = entry
   if (connection !== session) throw new Error('The account changed before this could be sent.')
-  if (isMarmotAppGroup(group)) {
-    if (attachments.length) {
-      if (attachments.length > 10 || attachments.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
-        throw new Error('Choose up to 10 attachments with no more than 25 MB total.')
-      }
-      const encodedAttachments = []
-      for (const file of attachments) {
-        if (file.size > 25 * 1024 * 1024) throw new Error('An attachment is larger than 25 MB.')
-        const bytes = new Uint8Array(await file.arrayBuffer())
-        encodedAttachments.push({
-          file_name: file.name,
-          media_type: file.type || 'application/octet-stream',
-          plaintext_base64: bytesToBase64(bytes)
-        })
-        bytes.fill(0)
-      }
-      const tags = reply?.id && reply?.pubkey ? [['q', reply.id, '', reply.pubkey]] : []
-      const result = await session.operations.uploadMedia(group, encodedAttachments, text || null, tags)
-      entry.rumorId = result.sent?.message_ids?.[0] || null
-      return {
-        saved: Boolean(entry.rumorId),
-        acceptDisposition: result.sent?.accept_disposition,
-        published: result.sent?.published || 0
-      }
-    }
-    const result = await session.operations.sendText(group, text, [], reply?.id)
-    entry.rumorId = result.message_ids?.[0] || null
-    return { saved: Boolean(entry.rumorId) }
-  }
-  const onPrepared = id => { entry.rumorId = id }
-  const rumor = attachments.length
-    ? await window.MarmotCompanion.sendMedia(session.client, group.id, attachments.map(file => ({ blob: file, metadata: { filename: file.name, type: file.type || 'application/octet-stream' } })), text, session.mediaTransport, reply, onPrepared)
-    : await window.MarmotCompanion.send(session.client, group.id, text, reply, onPrepared)
-  if (!attachments.length) {
-    // It has been sent by now, so a failed local save must not offer to send it again.
-    try { await group.instance.history.saveRumor(rumor) }
-    catch (error) {
-      console.warn('[white-noise] could not save a sent message', error)
-      return { saved: false }
-    }
-  }
-  return { saved: true }
+  return session.operations.sendMessage(group, text, reply, attachments, id => { entry.rumorId = id })
 }
 
 function messageSent(entry, result) {
@@ -4502,13 +4462,8 @@ async function messageFailed(entry) {
   let saved = false
   if (entry.rumorId && connection === entry.session) {
     try {
-      if (isMarmotAppGroup(entry.group)) {
-        const page = await entry.session.operations.timelinePage(entry.group, { limit: 200 })
-        saved = page.messages.some(row => row.message_id_hex === entry.rumorId)
-      } else {
-        saved = (await window.MarmotCompanion.history(entry.group.instance)).some(rumor => rumor.id === entry.rumorId)
-        if (saved) await setUnconfirmed(entry.session, entry.rumorId, true)
-      }
+      saved = await entry.session.operations.containsMessage(entry.group, entry.rumorId)
+      if (saved && !isMarmotAppGroup(entry.group)) await setUnconfirmed(entry.session, entry.rumorId, true)
     } catch (error) { console.warn('[white-noise] could not check a failed message', error) }
     if (connection !== entry.session) return
   }

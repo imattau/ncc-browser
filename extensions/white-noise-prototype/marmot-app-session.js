@@ -45,7 +45,7 @@ export async function applyMarmotAppRelayChange({
   }
 }
 
-export function createMarmotUiOperations(session, { marmot, compatibility, decodeBase64 = value => value }) {
+export function createMarmotUiOperations(session, { marmot, compatibility, decodeBase64 = value => value, encodeBase64 = value => value }) {
   if (!session) throw new TypeError('A connected Marmot session is required.')
   const forGroup = (group, rust, fallback) => {
     if (group?.marmotApp) {
@@ -216,6 +216,71 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!group?.marmotApp) throw new Error('Media sending requires an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.uploadMedia(session.accountRef, group.idStr, attachments, text, tags)
+    },
+    async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}) {
+      return forGroup(group,
+        async () => {
+          if (attachments.length) {
+            if (attachments.length > 10 || attachments.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
+              throw new Error('Choose up to 10 attachments with no more than 25 MB total.')
+            }
+            const encodedAttachments = []
+            for (const file of attachments) {
+              if (file.size > 25 * 1024 * 1024) throw new Error('An attachment is larger than 25 MB.')
+              const bytes = new Uint8Array(await file.arrayBuffer())
+              try {
+                encodedAttachments.push({
+                  file_name: file.name,
+                  media_type: file.type || 'application/octet-stream',
+                  plaintext_base64: encodeBase64(bytes)
+                })
+              } finally { bytes.fill(0) }
+            }
+            const tags = reply?.id && reply?.pubkey ? [['q', reply.id, '', reply.pubkey]] : []
+            const result = await marmot.uploadMedia(session.accountRef, group.idStr, encodedAttachments, text || null, tags)
+            const messageId = result.sent?.message_ids?.[0] || null
+            if (messageId) onPrepared(messageId)
+            return {
+              saved: Boolean(messageId),
+              rumorId: messageId,
+              acceptDisposition: result.sent?.accept_disposition,
+              published: result.sent?.published || 0
+            }
+          }
+          const result = await marmot.sendText(session.accountRef, group.idStr, text, [], reply?.id || null)
+          const messageId = result.message_ids?.[0] || null
+          if (messageId) onPrepared(messageId)
+          return { saved: Boolean(messageId), rumorId: messageId }
+        },
+        async () => {
+          const rumor = attachments.length
+            ? await compatibility.sendMedia(
+              session.client,
+              group.id,
+              attachments.map(file => ({ blob: file, metadata: { filename: file.name, type: file.type || 'application/octet-stream' } })),
+              text,
+              session.mediaTransport,
+              reply,
+              onPrepared
+            )
+            : await compatibility.send(session.client, group.id, text, reply, onPrepared)
+          if (!attachments.length) {
+            try { await group.instance.history.saveRumor(rumor) }
+            catch (error) {
+              console.warn('[white-noise] could not save a sent message', error)
+              return { saved: false, rumorId: rumor?.id || null }
+            }
+          }
+          return { saved: Boolean(rumor?.id), rumorId: rumor?.id || null }
+        })
+    },
+    containsMessage(group, messageId) {
+      return forGroup(group,
+        async () => {
+          const page = await marmot.timelineMessages(session.accountRef, group.idStr, { limit: 200 })
+          return page.messages.some(row => row.message_id_hex === messageId)
+        },
+        async () => (await compatibility.history(group.instance)).some(rumor => rumor.id === messageId))
     },
     timelinePage(group, page) {
       if (!group?.marmotApp) return null
