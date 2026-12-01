@@ -2327,8 +2327,17 @@ self filtering. The sidecar now calls the pinned runtime's
 `invite_members_with_initial_admins` API and forwards the selected IDs through
 the preload bridge; the UI facade rejects admin IDs outside the invite list.
 Focused session coverage verifies the Rust arguments and invalid selection
-guard. Searchable relay-directory candidate discovery remains open; typed
-npubs and followed contacts are still the current candidate sources.
+guard.
+
+**Relay profile candidate search (2026-12-01):** the contacts picker now has a
+best-effort NIP-50 search against the account's configured relays. Valid kind-0
+metadata results merge with followed contacts, deduplicate by public key, keep
+the newest event, and exclude the active account and current group members
+before selection. Malformed events are ignored, relay failures are shown in
+the picker, and manual npub entry remains available when relays do not support
+search. The search projection has focused tests, the companion suite passes,
+and the generated `.nccx` includes the runtime module. Live Dev relay-search
+behavior remains to be verified; relay support varies.
 
 **Shared attachment budget progress (2026-12-01):** attachment selection and
 the session send operation now enforce the same limits for Rust and

@@ -13,6 +13,7 @@ import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
+import { projectProfileSearchResults } from './profile-search.js'
 import { selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
@@ -4612,6 +4613,8 @@ function renderInitialAdminChoices() {
 }
 async function openContactsPicker(purpose = 'chat') {
   contactPickerPurpose = purpose
+  relayProfileEntries = []
+  $('relayProfileSearchStatus').textContent = ''
   if (purpose === 'invite') selectedInviteContacts.clear()
   contactsPickerReturnFocus = document.activeElement
   $('contactsPickerTitle').textContent = purpose === 'invite' ? 'Choose a member to invite' : 'New chat'
@@ -4658,6 +4661,7 @@ function closeContactsPicker() {
   if (returnFocus?.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
 }
 let contactEntries = []
+let relayProfileEntries = []
 async function loadContacts(refresh) {
   const list = $('contactsList')
   list.replaceChildren()
@@ -4678,6 +4682,35 @@ async function loadContacts(refresh) {
     list.append(empty)
   }
 }
+
+$('searchRelayProfiles').addEventListener('click', async () => {
+  const session = connection
+  const term = $('contactSearch').value.trim()
+  if (!session || !term) {
+    $('relayProfileSearchStatus').textContent = 'Enter a name or profile detail to search.'
+    return
+  }
+  const button = $('searchRelayProfiles')
+  button.disabled = true
+  button.textContent = 'Searching…'
+  $('relayProfileSearchStatus').textContent = 'Searching public profile metadata on the account relays…'
+  try {
+    const events = await ncc.nostr.requestEvents(session.relays, [{ kinds: [0], search: term, limit: 50 }])
+    if (connection !== session || $('contactSearch').value.trim() !== term) return
+    const currentMembers = contactPickerPurpose === 'invite' ? inviteGroupMemberIds : []
+    relayProfileEntries = projectProfileSearchResults(events, [session.pubkey, ...currentMembers])
+    renderContactChoices(term)
+    $('relayProfileSearchStatus').textContent = relayProfileEntries.length
+      ? `${relayProfileEntries.length} profile result${relayProfileEntries.length === 1 ? '' : 's'} added. Relay search support varies.`
+      : 'No profile results. Relay search support varies; you can still paste an npub.'
+  } catch (error) {
+    if (connection === session) $('relayProfileSearchStatus').textContent = `Relay search unavailable: ${error?.message || String(error)}`
+  } finally {
+    button.disabled = false
+    button.textContent = 'Find profiles on relays'
+  }
+})
+
 function renderContactChoices(query = '') {
   const list = $('contactsList')
   contactAvatarObserver?.disconnect()
@@ -4697,7 +4730,12 @@ function renderContactChoices(query = '') {
   const eligibleKeys = contactPickerPurpose === 'invite'
     ? new Set(filterInvitePubkeys(contactEntries.map(contact => contact.pubkey), inviteGroupMemberIds, connection?.pubkey).eligible)
     : null
-  const matchingContacts = contactEntries.filter(contact => [contact.displayName, contact.name, contact.nip05, contact.pubkey].some(value => String(value || '').toLocaleLowerCase().includes(term)))
+  const combined = new Map()
+  for (const contact of [...contactEntries, ...relayProfileEntries]) {
+    const key = String(contact.pubkey || '').toLowerCase()
+    if (key && !combined.has(key)) combined.set(key, contact)
+  }
+  const matchingContacts = [...combined.values()].filter(contact => [contact.displayName, contact.name, contact.nip05, contact.pubkey].some(value => String(value || '').toLocaleLowerCase().includes(term)))
   const matches = eligibleKeys ? matchingContacts.filter(contact => eligibleKeys.has(String(contact.pubkey).toLowerCase())) : matchingContacts
   if (!matches.length) {
     const empty = document.createElement('div')
