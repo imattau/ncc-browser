@@ -12,7 +12,8 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
-import { createMobileAuthorPart, createMobileDaySeparatorItem, createMobilePendingMessageItem, createMobileTimePart } from './mobile-timeline-ui.js'
+import { createMobileDaySeparatorItem, createMobilePendingMessageItem } from './mobile-timeline-ui.js'
+import { createMobileMessageItem } from './mobile-message-item.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -2593,96 +2594,33 @@ function chatListTimestamp(date) {
 }
 
 function messageItem(rumor, history, group, { startsRun = true, showName = false, showAvatar = false } = {}) {
-  const parts = showName || showAvatar ? [createMobileAuthorPart(rumor.pubkey, {
-    getProfile: knownProfile,
+  return createMobileMessageItem(rumor, history, group, {
     selfPubkey: connection.pubkey,
+    startsRun,
+    showName,
+    showAvatar,
+    selectionMode: messageSelectionMode,
+    selected: selectedMessageIds.has(rumor.id),
+    onSelectionChange: (selected, id) => {
+      if (selected) selectedMessageIds.add(id)
+      else selectedMessageIds.delete(id)
+    },
+    onSelectionToolbarUpdate: updateMessageSelectionToolbar,
+    getProfile: knownProfile,
     formatPubkey,
     setAvatar,
-    showName,
-    showAvatar
-  })] : []
-  if (messageSelectionMode && rumor.kind === 9 && !rumor.deleted && !rumor.invalidated) {
-    parts.unshift({ name: 'selection', signature: 'selectable', render: (wrapper, row) => {
-      const label = document.createElement('label')
-      label.className = 'message-selection-control'
-      const checkbox = document.createElement('input')
-      checkbox.type = 'checkbox'
-      checkbox.checked = selectedMessageIds.has(rumor.id)
-      checkbox.setAttribute('aria-label', `Select message from ${formatPubkey(rumor.pubkey)}`)
-      row.setAttribute('aria-selected', String(checkbox.checked))
-      checkbox.addEventListener('change', () => {
-        if (checkbox.checked) selectedMessageIds.add(rumor.id)
-        else selectedMessageIds.delete(rumor.id)
-        row.classList.toggle('message-selected', checkbox.checked)
-        row.setAttribute('aria-selected', String(checkbox.checked))
-        updateMessageSelectionToolbar()
-      })
-      label.append(checkbox)
-      wrapper.append(label)
-    } })
-  }
-  if (rumor.kind === 1068) {
-    const pollView = projectPollView(rumor, history, connection.pubkey)
-    parts.push({ name: 'poll', signature: pollView.signature, render: wrapper => renderPoll(wrapper, rumor, group, pollView) })
-  } else {
-    const replyTag = (rumor.tags || []).find(tag => tag[0] === 'q')
-    if (replyTag) {
-      const found = history.some(item => item.id === replyTag[1])
-      parts.push({ name: 'quote', signature: String(found), render: wrapper => renderReplyContext(wrapper, rumor, history) })
-    }
-    parts.push({ name: 'content', signature: '', render: wrapper => {
-      if (rumor.deleted) {
-        const deleted = document.createElement('p')
-        deleted.className = 'message-state'
-        deleted.textContent = 'Message deleted'
-        wrapper.append(deleted)
-        return
-      }
-      if (rumor.invalidated) {
-        const invalidated = document.createElement('p')
-        invalidated.className = 'message-state'
-        invalidated.textContent = 'This message did not reach the group.'
-        wrapper.append(invalidated)
-        return
-      }
-      if (renderContactCard(wrapper, rumor)) return
-      const content = document.createElement('p')
-      content.textContent = visibleChatContent(rumor.content)
-      wrapper.append(content)
-    } })
-  }
-  parts.push(createMobileTimePart(rumor.created_at))
-  if (unconfirmed.has(rumor.id)) {
-    parts.push({ name: 'delivery', signature: '', render: wrapper => {
-      const status = document.createElement('small')
-      status.className = 'pending-status delivery-unconfirmed'
-      status.textContent = 'Not confirmed by any relay. It may not have been delivered.'
-      wrapper.append(status)
-    } })
-  }
-  if (rumor.kind === 9 && !rumor.deleted && !rumor.invalidated) {
-    parts.push({ name: 'reply', signature: '', render: wrapper => {
-      const reply = document.createElement('button')
-      reply.type = 'button'
-      reply.className = 'message-action'
-      reply.textContent = 'Reply'
-      reply.addEventListener('click', () => selectReplyTarget(rumor))
-      wrapper.append(reply)
-    } })
-  }
-  if (!rumor.deleted && !rumor.invalidated && getMediaAttachmentOutcomes(rumor.tags || []).length) {
-    // Never rebuilt, so a download or a playing video is not interrupted.
-    parts.push({ name: 'media', signature: '', render: (wrapper, row) => renderAttachments(wrapper, row, rumor, group) })
-  }
-  if (!rumor.deleted && !rumor.invalidated) {
-    const reactions = reactionSummaryFor(rumor, history, group)
-    parts.push({ name: 'reactions', signature: JSON.stringify(reactions), render: wrapper => renderReactions(wrapper, rumor, history, group) })
-  }
-  return {
-    key: rumor.id,
-    className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}${startsRun ? '' : ' message-grouped'}${selectedMessageIds.has(rumor.id) ? ' message-selected' : ''}`,
-    parts
-  }
+    projectPollView,
+    renderPoll,
+    renderReplyContext,
+    renderContactCard,
+    visibleChatContent,
+    isUnconfirmed: id => unconfirmed.has(id),
+    selectReplyTarget,
+    getMediaAttachmentOutcomes,
+    renderAttachments,
+    reactionSummary: reactionSummaryFor,
+    renderReactions
+  })
 }
 
 function reactionSummaryFor(target, history, group) {

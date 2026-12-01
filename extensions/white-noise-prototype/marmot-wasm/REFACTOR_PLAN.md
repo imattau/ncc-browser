@@ -1137,7 +1137,10 @@ module. Profile lookup and avatar rendering remain injected by the account
 shell, while the timeline component owns the shared markup and date labels.
 Failed and sending outbox bubbles now use that UI module too; the shell passes
 in move-to-composer and discard actions, and the component owns the content,
-status, and action controls.
+status, and action controls. The ordinary message bubble is now composed by a
+separate mobile timeline component as well; the shell injects poll, quote,
+media, reaction, profile, and selection handlers while the component owns the
+sender run, selected state, delivery status, and reply affordance structure.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
