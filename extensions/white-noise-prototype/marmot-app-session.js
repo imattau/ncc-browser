@@ -659,6 +659,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       // bytes and one unavailable source cannot produce an incomplete batch.
       const prepared = []
       const buffers = []
+      let retainedBytes = 0
       try {
         for (const item of messages) {
           if (!isCurrent()) throw new Error('The account or source chat changed.')
@@ -680,7 +681,9 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
             const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
             buffers.push(bytes)
             totalBytes += bytes.byteLength
+            retainedBytes += bytes.byteLength
             if (bytes.byteLength > 25 * 1024 * 1024 || totalBytes > 25 * 1024 * 1024) throw new Error('A message is too large to forward (maximum 25 MB).')
+            if (retainedBytes > 32 * 1024 * 1024) throw new Error('The selected attachments exceed the 32 MB forwarding limit. Select fewer messages and retry.')
             const attachment = outcome.attachment
             const file = new Blob([bytes.slice()], { type: attachment.mediaType || 'application/octet-stream' })
             Object.defineProperty(file, 'name', { value: attachment.filename })

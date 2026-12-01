@@ -1224,6 +1224,8 @@ selection captures accepted
 attachments, materializes each source once through the session facade, and
 sends fresh encrypted copies to selected chats with the original caption.
 Pending, expired, malformed, view-once, and sticker messages are blocked.
+Per-message media remains capped at 25 MiB, and retained plaintext across the
+whole selected batch is capped at Android's 32 MiB forwarding limit.
 Forwarding stops on account/chat changes and clears temporary plaintext byte
 buffers after fan-out. Per-target outcomes preserve successful earlier sends
 if a later send fails; the open forward sheet can retry from each destination's
