@@ -5,7 +5,7 @@ import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache
 import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
-import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
+import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
@@ -450,6 +450,8 @@ function openContactTask(action) {
     : 'Member profile addresses, one per line'
   $('inviteForm').querySelector('button[type="submit"]').textContent = sharing ? 'Share contact' : 'Invite'
   $('chooseInviteContact').classList.toggle('hidden', sharing)
+  $('inviteOutcomeResults').replaceChildren()
+  $('inviteOutcomeResults').classList.add('hidden')
   openConversationSubview('inviteForm', 'plusButton')
   $('contactAddress').focus()
 }
@@ -4931,11 +4933,16 @@ $('inviteForm').addEventListener('submit', async event => {
       return
     }
     message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
-    $('contactAddress').value = ''
-    $('contactAddress').placeholder = 'Paste one or more profile addresses'
-    closeConversationSubview()
-    outcome = await connection.operations.inviteMembers(activeGroup, pubkeys)
-    if (isMarmotAppGroup(activeGroup)) {
+    const inviteSession = connection
+    const inviteGroup = activeGroup
+    outcome = await inviteSession.operations.inviteMembers(inviteGroup, pubkeys)
+    if (connection !== inviteSession || activeGroup !== inviteGroup) return
+    const isRustInvite = isMarmotAppGroup(inviteGroup)
+    const rows = isRustInvite
+      ? projectMemberInviteOutcomes(outcome, pubkey => formatPubkey(pubkey))
+      : projectMemberInviteOutcomes({ outcomes: outcome?.outcomes || [] }, formatPubkey)
+    renderInviteOutcomeResults(rows)
+    if (isRustInvite) {
       const summary = summarizeMemberInvites(outcome, pubkey => formatPubkey(pubkey))
       message(summary.text, summary.error, summary.warning)
       await refreshGroups()
@@ -4950,6 +4957,30 @@ $('inviteForm').addEventListener('submit', async event => {
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
 })
+
+function renderInviteOutcomeResults(rows) {
+  const target = $('inviteOutcomeResults')
+  target.replaceChildren()
+  const heading = document.createElement('h2')
+  heading.textContent = 'Invitation results'
+  target.append(heading)
+  if (!rows.length) {
+    const empty = document.createElement('p')
+    empty.textContent = 'The runtime returned no per-contact outcome. Check group details before retrying.'
+    target.append(empty)
+  }
+  for (const item of rows) {
+    const row = document.createElement('div')
+    row.className = 'invite-outcome-row'
+    const title = document.createElement('strong')
+    title.textContent = `${item.account || 'Contact'} · ${item.status}`
+    const detail = document.createElement('p')
+    detail.textContent = item.detail
+    row.append(title, detail)
+    target.append(row)
+  }
+  target.classList.remove('hidden')
+}
 $('sendButton').addEventListener('click', () => {
   const text = $('composer').value.trim()
   if ((!text && !pendingAttachments.length) || !activeGroup || !connection) return

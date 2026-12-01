@@ -30,6 +30,29 @@ export function summarizeMemberInvites(outcome, formatPubkey = value => String(v
   }
 }
 
+export function projectMemberInviteOutcomes(outcome, formatPubkey = value => String(value || '')) {
+  const rows = (Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []).map(item => ({
+    account: formatPubkey(item.account_id_hex),
+    status: String(item.status || 'unknown').replaceAll('_', ' '),
+    detail: item.status === 'selected'
+      ? `${Math.max(0, Number(item.selected_device_count) || 0)} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`
+      : 'No invitation was submitted for this contact.'
+  }))
+  for (const item of outcome?.outcomes || []) {
+    const state = item.kind === 'succeeded' ? 'relay accepted' : item.kind === 'delivery'
+      ? String(typeof item.delivery?.state === 'string' ? item.delivery.state : Object.keys(item.delivery?.state || {})[0] || 'unknown').replaceAll('_', ' ')
+      : 'failed'
+    rows.push({
+      account: formatPubkey(item.account),
+      status: state,
+      detail: item.kind === 'failed' ? String(item.error || 'Invitation delivery could not be confirmed.')
+        : item.kind === 'delivery' ? inviteDeliveryStateLabel(item.delivery?.state, item.delivery)
+          : 'An inbox relay accepted a Welcome. Recipient receipt or joining is not confirmed.'
+    })
+  }
+  return rows
+}
+
 export function inviteDeliveryStateLabel(state, delivery) {
   const stateName = typeof state === 'string' ? state : Object.keys(state || {})[0] || 'unknown'
   if (stateName === 'relay_accepted') {

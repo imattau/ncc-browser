@@ -970,6 +970,20 @@ textarea:focus {
   outline-offset: -2px;
 }
 
+.invite-outcome-results {
+  display: grid;
+  gap: var(--wn-space-2);
+  margin-top: var(--wn-space-3);
+  padding: var(--wn-space-3);
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-medium);
+  background: var(--wn-surface-container);
+}
+
+.invite-outcome-results h2 { margin: 0; font-size: 14px; }
+.invite-outcome-row strong { display: block; }
+.invite-outcome-row p { margin: 3px 0 0; color: var(--wn-on-surface-variant); }
+
 .member-row > span:not(.member-avatar):not(.member-identity) {
   flex: 0 0 auto;
   font-size: 10px;

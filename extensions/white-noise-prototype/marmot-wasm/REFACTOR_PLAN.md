@@ -2310,6 +2310,15 @@ deduplicates keys case-insensitively; focused tests cover that handoff. The
 sidebar does not yet provide Android's candidate search beyond followed
 contacts or its initial-admin selection and explicit batch review screen.
 
+**Invitation outcome review progress (2026-12-01):** the group invite route now
+stays open after submission and renders one result row per Rust recipient or
+compatibility delivery attempt. Rust device selection is labeled as selection
+only; the UI explicitly says this does not confirm Welcome delivery, recipient
+receipt, or joining. Compatibility relay acceptance and failure detail is also
+shown per contact. Focused projection tests cover selected, skipped, and
+failed outcomes. This is partial outcome review, not the full Android picker
+and initial-admin selection flow.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

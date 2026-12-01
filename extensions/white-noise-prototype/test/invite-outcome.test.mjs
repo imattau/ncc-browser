@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from '../invite-outcome.js'
+import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites, projectMemberInviteOutcomes } from '../invite-outcome.js'
 
 const outcomes = [
   { account_id_hex: 'a'.repeat(64), status: 'selected', selected_device_count: 2 },
@@ -18,6 +18,17 @@ test('summarizes partial invite success with member and device counts kept disti
     selectedDevices: 3,
     skippedMembers: 1
   })
+})
+
+test('projects Rust and compatibility outcomes without implying recipient acceptance', () => {
+  assert.deepEqual(projectMemberInviteOutcomes({ member_outcomes: outcomes }, format), [
+    { account: 'aaaa', status: 'selected', detail: '2 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' },
+    { account: 'bbbb', status: 'missing key package', detail: 'No invitation was submitted for this contact.' },
+    { account: 'cccc', status: 'selected', detail: '1 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' }
+  ])
+  assert.deepEqual(projectMemberInviteOutcomes({ outcomes: [{ account: 'a'.repeat(64), kind: 'failed', error: 'No relay accepted it.' }] }, format), [
+    { account: 'aaaa', status: 'failed', detail: 'No relay accepted it.' }
+  ])
 })
 
 test('reports each unresolved member when MarmotApp could not create an invite operation', () => {
