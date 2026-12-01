@@ -1016,10 +1016,12 @@ own Chat settings page, with a page-scoped save action and the same focus-safe
 Back/Escape navigation. Account onboarding and identity controls, plus chat
 backup/restore, now also open dedicated settings destinations. Linked devices
 is nested under Account and returns there with focus restored; connecting from
-Account keeps the onboarding status in view. The companion suite, TypeScript
-check, CSS parse, and optimized package build pass. Live navigation, theme
-selection, and contrast review at the supported sidebar width remain to be
-checked in Dev.
+Account keeps the onboarding status in view. The desktop notification toggle
+now persists immediately in its Notifications page instead of depending on a
+save action in Chat settings; storage failures restore the prior toggle state.
+The companion suite, TypeScript check, CSS parse, and optimized package build
+pass. Live navigation, theme selection, and contrast review at the supported
+sidebar width remain to be checked in Dev.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,

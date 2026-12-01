@@ -8,6 +8,7 @@ import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outcome.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
+import { saveDesktopNotifications } from './desktop-notifications.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -3475,6 +3476,16 @@ $('themeMode').addEventListener('change', async event => {
   applyThemeMode(mode)
   await chrome.storage.local.set({ themeMode: mode })
 })
+$('desktopNotifications').addEventListener('change', async event => {
+  const checkbox = event.currentTarget
+  try {
+    desktopNotifications = await saveDesktopNotifications(chrome.storage.local, checkbox.checked)
+    message(desktopNotifications ? 'Desktop alerts enabled.' : 'Desktop alerts disabled.')
+  } catch (error) {
+    checkbox.checked = desktopNotifications
+    message(error?.message || String(error), true)
+  }
+})
 $('checkInboxRelaysButton').addEventListener('click', async () => {
   const accountRef = marmotAccountRef
   const button = $('checkInboxRelaysButton')
@@ -4498,7 +4509,6 @@ $('saveButton').addEventListener('click', async () => {
     return url.toString().replace(/\/$/, '')
   }))]
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
-  const nextDesktopNotifications = $('desktopNotifications').checked
   if (connection?.backend === 'marmot-app' && !sameRelays(connection.relays, normalizedRelays)) {
     marmotUpdateGeneration += 1
     try {
@@ -4517,9 +4527,8 @@ $('saveButton').addEventListener('click', async () => {
       return
     }
   }
-  await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, desktopNotifications: nextDesktopNotifications, keyPackageEncoding })
+  await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, keyPackageEncoding })
   window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
-  desktopNotifications = nextDesktopNotifications
   selectedRelays = normalizedRelays
   if (connection) {
     if (connection.backend === 'marmot-app') {
