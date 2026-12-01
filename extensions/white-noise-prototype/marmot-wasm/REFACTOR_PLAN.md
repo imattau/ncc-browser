@@ -1233,11 +1233,15 @@ results. Both the Rust-backed and compatibility send implementations are
 reached through the facade's existing `sendMessage` operation.
 
 The selection toolbar wraps at narrow widths to keep its actions reachable.
-The companion Vite bundle stage succeeded for this change, and the full
-companion unit suite plus `node --check panel.js` passed. Packaging then stopped
-in `wasm-pack` because the sandbox could not write the Cargo install location
-while installing `wasm-bindgen`; the resulting `.nccx` has not been built or
-installed in Dev.
+The full root `npm run build` now passes: NCC Search and Site Publisher build,
+the WASM release is regenerated with `wasm-bindgen` installed under `/tmp`,
+the WASM codec tests pass, the `.nccx` is packaged, the Marmot sidecar builds,
+TypeScript checks pass, Electron main/preload/renderer bundles build, and the
+packaged-module check passes. Live Dev installation and sidebar interaction
+remain open: the disposable profile's Electron process exits during graphics
+initialization before its automation endpoint becomes available, despite an
+X11 launch and disabled GPU acceleration. The configured port refuses
+connections, and the connected Dev MCP tools still return HTTP 401.
 
 MarmotApp attachment downloads now keep per-item outcomes: if one Rust media
 read fails, successfully downloaded siblings remain available and the UI can
