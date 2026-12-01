@@ -758,12 +758,12 @@ function renderFolderBar() {
   bar.append(manage)
 }
 
-function folderStorageKey() {
-  return connection ? `marmot:folders:${connection.pubkey}` : null
+function folderStorageKey(session = connection) {
+  return session ? `marmot:folders:${session.pubkey}` : null
 }
 
-async function saveFolders() {
-  const key = folderStorageKey()
+async function saveFolders(session = connection) {
+  const key = folderStorageKey(session)
   if (!key) return
   await chrome.storage.local.set({ [key]: folders })
 }
@@ -787,27 +787,95 @@ function renderFolderManager() {
     rename.type = 'button'
     rename.className = 'secondary'
     rename.textContent = 'Rename'
+    rename.dataset.folderRename = folder.id
     rename.addEventListener('click', async () => {
-      const next = prompt('Rename folder', folder.name)?.trim().slice(0, 40)
-      if (!next || next === folder.name) return
-      if (folders.some(item => item.id !== folder.id && item.name.toLowerCase() === next.toLowerCase())) { message('A folder with that name already exists.', true); return }
-      folder.name = next
-      await saveFolders()
-      renderFolderManager()
-      renderGroups($('search').value)
+      const form = document.createElement('form')
+      form.className = 'folder-rename-form'
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.maxLength = 40
+      input.value = folder.name
+      input.setAttribute('aria-label', `Rename ${folder.name}`)
+      input.required = true
+      const save = document.createElement('button')
+      save.type = 'submit'
+      save.className = 'primary'
+      save.textContent = 'Save'
+      const cancel = document.createElement('button')
+      cancel.type = 'button'
+      cancel.className = 'secondary'
+      cancel.textContent = 'Cancel'
+      form.append(input, save, cancel)
+      name.replaceWith(form)
+      rename.disabled = true
+      input.focus()
+      form.addEventListener('submit', async event => {
+        event.preventDefault()
+        const next = input.value.trim().slice(0, 40)
+        if (!next) { input.focus(); return }
+        if (folders.some(item => item.id !== folder.id && item.name.toLowerCase() === next.toLowerCase())) {
+          message('A folder with that name already exists.', true)
+          input.focus()
+          return
+        }
+        const session = connection
+        if (!session) return
+        save.disabled = true
+        cancel.disabled = true
+        const previous = folder.name
+        folder.name = next
+        try {
+          await saveFolders(session)
+          if (connection !== session) return
+          renderFolderManager()
+          renderGroups($('search').value)
+          $('folderManagerList').querySelector(`[data-folder-rename="${CSS.escape(folder.id)}"]`)?.focus()
+        } catch (error) {
+          folder.name = previous
+          save.disabled = false
+          cancel.disabled = false
+          message(error?.message || String(error), true)
+        }
+      })
+      cancel.addEventListener('click', () => {
+        renderFolderManager()
+        $('folderManagerList').querySelector(`[data-folder-rename="${CSS.escape(folder.id)}"]`)?.focus()
+      })
     })
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.className = 'secondary'
     remove.textContent = 'Delete'
     remove.addEventListener('click', async () => {
-      if (!confirm(`Delete “${folder.name}”? Chats will stay in All.`)) return
-      folders = folders.filter(item => item.id !== folder.id)
-      await Promise.all(groups.filter(group => group.folderId === folder.id).map(group => setChatUiState(group.idStr, { folderId: null })))
-      if (selectedFolderId === folder.id) selectedFolderId = 'all'
-      await saveFolders()
-      await refreshGroups()
-      renderFolderManager()
+      const session = connection
+      if (!session) return
+      if (!await confirmSidebarAction({
+        title: 'Delete folder?',
+        message: `Delete “${folder.name}”? Chats in this folder will remain in All chats.`,
+        confirmLabel: 'Delete folder',
+        destructive: true
+      })) return
+      if (connection !== session) {
+        message('The active account changed. Reopen folder management before deleting a folder.', true)
+        return
+      }
+      remove.disabled = true
+      const remainingFolders = folders.filter(item => item.id !== folder.id)
+      const assignedGroups = groups.filter(group => group.folderId === folder.id)
+      try {
+        await Promise.all(assignedGroups.map(group => setChatUiState(group.idStr, { folderId: null }, session)))
+        await chrome.storage.local.set({ [folderStorageKey(session)]: remainingFolders })
+        if (connection !== session) return
+        folders = remainingFolders
+        if (selectedFolderId === folder.id) selectedFolderId = 'all'
+        await refreshGroups()
+        if (connection !== session) return
+        renderFolderManager()
+        renderFolderBar()
+      } catch (error) {
+        remove.disabled = false
+        message(error?.message || String(error), true)
+      }
     })
     row.append(name, rename, remove)
     list.append(row)
@@ -3416,9 +3484,9 @@ function openGroupMenu(group, trigger) {
   menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
 }
 
-async function setChatUiState(groupId, patch) {
-  if (!connection) return
-  const key = `marmot:chat-ui:${connection.pubkey}:${groupId}`
+async function setChatUiState(groupId, patch, session = connection) {
+  if (!session) return
+  const key = `marmot:chat-ui:${session.pubkey}:${groupId}`
   const current = (await chrome.storage.local.get(key))[key] || {}
   await chrome.storage.local.set({ [key]: { ...current, ...patch } })
 }
@@ -3955,11 +4023,16 @@ $('groupMenu').addEventListener('click', event => {
 })
 $('createFolderForm').addEventListener('submit', async event => {
   event.preventDefault()
+  const session = connection
+  if (!session) return
   const name = $('newFolderName').value.trim().slice(0, 40)
   if (!name) return
   if (folders.some(folder => folder.name.toLowerCase() === name.toLowerCase())) { message('A folder with that name already exists.', true); return }
-  folders.push({ id: crypto.randomUUID(), name })
-  await saveFolders()
+  const created = { id: crypto.randomUUID(), name }
+  folders.push(created)
+  try { await saveFolders(session) }
+  catch (error) { folders = folders.filter(folder => folder.id !== created.id); message(error?.message || String(error), true); return }
+  if (connection !== session) return
   $('newFolderName').value = ''
   renderFolderManager()
   renderGroups($('search').value)

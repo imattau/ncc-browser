@@ -705,6 +705,10 @@ MarmotApp onboarding confirmations for single-device continuation, optional
 step skipping, inconclusive relay repair, and discovery-source changes also use
 the dialog. They capture the account and onboarding revision before opening and
 refuse to submit if either changed before approval.
+Folder rename now edits inline in the folder manager, and folder deletion uses
+the shared confirmation dialog. Folder records and chat folder assignments
+are written under the initiating account key, so a connection switch cannot
+move those sidebar-only preferences to another account.
 
 The invitation setup control now republishes or repairs the active account's
 KeyPackage through Rust `publish_key_package`, using the legacy wasm path only
