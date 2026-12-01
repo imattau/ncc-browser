@@ -1217,16 +1217,21 @@ $('acceptInviteReview').addEventListener('click', async () => {
   try {
     if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
     await review.connection.operations.respondToInvite(review.kind, review.item, 'accept')
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef) return
     pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== review.item.rumor?.id)
     pendingMarmotInvites = pendingMarmotInvites.filter(invite => String(invite.row?.group_id_hex || '').toLowerCase() !== String(review.item.row?.group_id_hex || '').toLowerCase())
     await refreshGroups()
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef) return
     await refreshInvites()
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef || activeInviteReview !== review) return
     message('Joined the encrypted group.')
     closeInviteReview()
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === review.connection && marmotAccountRef === review.accountRef && activeInviteReview === review) {
+      message(error?.message || String(error), true)
+    }
   } finally {
-    if (activeInviteReview) {
+    if (activeInviteReview === review) {
       $('acceptInviteReview').disabled = !(activeInviteReview.kind === 'marmot-app' || activeInviteReview.item.canJoin)
       $('declineInviteReview').disabled = false
     }
@@ -1240,16 +1245,21 @@ $('declineInviteReview').addEventListener('click', async () => {
   try {
     if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
     await review.connection.operations.respondToInvite(review.kind, review.item, 'decline')
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef) return
     pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== review.item.rumor?.id)
     pendingMarmotInvites = pendingMarmotInvites.filter(invite => String(invite.row?.group_id_hex || '').toLowerCase() !== String(review.item.row?.group_id_hex || '').toLowerCase())
     await refreshGroups()
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef) return
     await refreshInvites()
+    if (connection !== review.connection || marmotAccountRef !== review.accountRef || activeInviteReview !== review) return
     message('Invitation dismissed.')
     closeInviteReview()
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === review.connection && marmotAccountRef === review.accountRef && activeInviteReview === review) {
+      message(error?.message || String(error), true)
+    }
   } finally {
-    if (activeInviteReview) {
+    if (activeInviteReview === review) {
       $('acceptInviteReview').disabled = !(activeInviteReview.kind === 'marmot-app' || activeInviteReview.item.canJoin)
       $('declineInviteReview').disabled = false
     }
