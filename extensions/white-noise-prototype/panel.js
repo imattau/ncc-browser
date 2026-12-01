@@ -3506,7 +3506,9 @@ $('manageMutedChats').addEventListener('click', () => {
   openSettingsSubview('mutedChatsView', 'manageMutedChats', 'notificationSettingsView')
 })
 $('closeMutedChats').addEventListener('click', closeSettingsSubview)
-$('manageDevicesButton').addEventListener('click', () => openSettingsSubview('linkedDevicesView', 'manageDevicesButton'))
+$('openAccountSettings').addEventListener('click', () => openSettingsSubview('accountSettingsView', 'openAccountSettings'))
+$('closeAccountSettings').addEventListener('click', closeSettingsSubview)
+$('manageDevicesButton').addEventListener('click', () => openSettingsSubview('linkedDevicesView', 'manageDevicesButton', 'accountSettingsView'))
 $('closeLinkedDevices').addEventListener('click', closeSettingsSubview)
 $('manageNotificationsButton').addEventListener('click', () => openSettingsSubview('notificationSettingsView', 'manageNotificationsButton'))
 $('closeNotificationSettings').addEventListener('click', closeSettingsSubview)
@@ -3514,6 +3516,8 @@ $('openAppearanceSettings').addEventListener('click', () => openSettingsSubview(
 $('closeAppearanceSettings').addEventListener('click', closeSettingsSubview)
 $('openChatSettings').addEventListener('click', () => openSettingsSubview('chatSettingsView', 'openChatSettings'))
 $('closeChatSettings').addEventListener('click', closeSettingsSubview)
+$('openRecoverySettings').addEventListener('click', () => openSettingsSubview('recoverySettingsView', 'openRecoverySettings'))
+$('closeRecoverySettings').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
   if (!activeGroup) return
@@ -3783,7 +3787,7 @@ $('backButton').addEventListener('click', () => {
   showMain()
 })
 $('connectButton').addEventListener('click', () => void connect())
-$('connectButtonSettings').addEventListener('click', () => { showMain(); void connect() })
+$('connectButtonSettings').addEventListener('click', () => { void connect() })
 $('refreshDeviceLink').addEventListener('click', async event => {
   const button = event.currentTarget
   button.disabled = true

@@ -147,27 +147,8 @@
       <section class="settings-group" aria-labelledby="accountSettingsTitle">
         <h2 id="accountSettingsTitle">Account</h2>
         <div class="settings-card">
-          <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
-          <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
-          <p id="marmotDeviceStatus" class="field-hint" aria-live="polite">MarmotApp account setup and linked-device status appear here after connecting.</p>
-          <ol id="marmotOnboardingSteps" class="onboarding-steps hidden" aria-label="MarmotApp account setup steps"></ol>
-          <div id="marmotOnboardingProposal" class="device-link-state hidden"></div>
-          <form id="marmotOnboardingEditor" class="onboarding-editor hidden">
-            <div id="marmotOnboardingEditorFields"></div>
-            <div class="invite-actions"><button id="cancelMarmotOnboardingEdit" type="button" class="secondary">Cancel edit</button><button id="marmotOnboardingEditorSubmit" type="submit" class="secondary">Preview changes</button></div>
-          </form>
-          <div id="marmotOnboardingActions" class="onboarding-actions hidden" aria-label="Available account setup actions"></div>
-          <button id="manageDevicesButton" type="button" class="secondary settings-action">Linked devices and chat sync</button>
-          <button id="checkInboxRelaysButton" type="button" class="secondary settings-action">Check invitation inbox relays</button>
-          <p id="inboxRelayHealth" class="field-hint" role="status" aria-live="polite">Checks whether your inbox relays answer a query for this account. A healthy response does not prove a particular invitation arrived.</p>
-          <button id="cancelMarmotSetup" class="secondary settings-action hidden">Cancel account setup</button>
-          <details id="identityDetails" class="identity-details hidden">
-            <summary>Compare device identities</summary>
-            <p class="field-hint">Compare these public values with White Noise on the other device.</p>
-            <div class="identity-field"><strong>Nostr identity</strong><code id="nostrIdentity"></code></div>
-            <div class="identity-field"><strong>MarmotApp account ID</strong><code id="marmotAccountId"></code></div>
-            <div class="identity-field"><strong id="marmotIdentityLabel">Compatibility engine ID</strong><code id="marmotIdentity"></code></div>
-          </details>
+          <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Connect your NCC identity, review setup, compare device identities, and manage linked devices.</small></div></div>
+          <button id="openAccountSettings" type="button" class="secondary settings-action">Open account</button>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="chatSettingsTitle">
@@ -181,9 +162,7 @@
         <h2 id="recoverySettingsTitle">Chat recovery</h2>
         <div class="settings-card">
           <div class="settings-row"><span class="settings-icon" aria-hidden="true">↥</span><div class="settings-copy"><strong>Keep a private backup</strong><small>Encrypted chat keys and history are saved to your NCC vault, with encrypted backup data on Blossom. Use this after reinstalling or restoring NCC.</small></div></div>
-          <button id="backupChatsButton" class="secondary settings-action">Back up chats</button>
-          <button id="restoreChatsButton" class="secondary settings-action">Restore chats</button>
-          <div id="recoveryStatus" class="field-hint" role="status">Connect your account to back up or restore chats.</div>
+          <button id="openRecoverySettings" type="button" class="secondary settings-action">Open chat recovery</button>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="notificationSettingsTitle">
@@ -267,6 +246,47 @@
           </div>
         </section>
         <button id="saveButton" class="primary full settings-save">Save chat settings</button>
+      </section>
+      <section id="accountSettingsView" class="settings-subview hidden" role="region" aria-labelledby="accountSettingsPageTitle" tabindex="-1">
+        <div class="view-heading"><button id="closeAccountSettings" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="accountSettingsPageTitle">Account</h1><p>Browser identity and MarmotApp setup</p></div></div>
+        <section class="settings-group" aria-labelledby="browserAccountTitle">
+          <h2 id="browserAccountTitle">Browser account</h2>
+          <div class="settings-card">
+            <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
+            <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
+            <p id="marmotDeviceStatus" class="field-hint" aria-live="polite">MarmotApp account setup and linked-device status appear here after connecting.</p>
+            <ol id="marmotOnboardingSteps" class="onboarding-steps hidden" aria-label="MarmotApp account setup steps"></ol>
+            <div id="marmotOnboardingProposal" class="device-link-state hidden"></div>
+            <form id="marmotOnboardingEditor" class="onboarding-editor hidden">
+              <div id="marmotOnboardingEditorFields"></div>
+              <div class="invite-actions"><button id="cancelMarmotOnboardingEdit" type="button" class="secondary">Cancel edit</button><button id="marmotOnboardingEditorSubmit" type="submit" class="secondary">Preview changes</button></div>
+            </form>
+            <div id="marmotOnboardingActions" class="onboarding-actions hidden" aria-label="Available account setup actions"></div>
+            <button id="manageDevicesButton" type="button" class="secondary settings-action">Linked devices and chat sync</button>
+            <button id="checkInboxRelaysButton" type="button" class="secondary settings-action">Check invitation inbox relays</button>
+            <p id="inboxRelayHealth" class="field-hint" role="status" aria-live="polite">Checks whether your inbox relays answer a query for this account. A healthy response does not prove a particular invitation arrived.</p>
+            <button id="cancelMarmotSetup" class="secondary settings-action hidden">Cancel account setup</button>
+            <details id="identityDetails" class="identity-details hidden">
+              <summary>Compare device identities</summary>
+              <p class="field-hint">Compare these public values with White Noise on the other device.</p>
+              <div class="identity-field"><strong>Nostr identity</strong><code id="nostrIdentity"></code></div>
+              <div class="identity-field"><strong>MarmotApp account ID</strong><code id="marmotAccountId"></code></div>
+              <div class="identity-field"><strong id="marmotIdentityLabel">Compatibility engine ID</strong><code id="marmotIdentity"></code></div>
+            </details>
+          </div>
+        </section>
+      </section>
+      <section id="recoverySettingsView" class="settings-subview hidden" role="region" aria-labelledby="recoverySettingsPageTitle" tabindex="-1">
+        <div class="view-heading"><button id="closeRecoverySettings" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="recoverySettingsPageTitle">Chat recovery</h1><p>Private account backup</p></div></div>
+        <section class="settings-group" aria-labelledby="privateBackupTitle">
+          <h2 id="privateBackupTitle">Private backup</h2>
+          <div class="settings-card">
+            <div class="settings-row"><span class="settings-icon" aria-hidden="true">↥</span><div class="settings-copy"><strong>Keep a private backup</strong><small>Encrypted chat keys and history are saved to your NCC vault, with encrypted backup data on Blossom. Use this after reinstalling or restoring NCC.</small></div></div>
+            <button id="backupChatsButton" class="secondary settings-action">Back up chats</button>
+            <button id="restoreChatsButton" class="secondary settings-action">Restore chats</button>
+            <div id="recoveryStatus" class="field-hint" role="status">Connect your account to back up or restore chats.</div>
+          </div>
+        </section>
       </section>
     </section>
     <div id="restoreChatsDialog" class="modal-backdrop hidden">
