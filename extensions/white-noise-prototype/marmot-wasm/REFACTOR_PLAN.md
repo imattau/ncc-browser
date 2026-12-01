@@ -2717,6 +2717,16 @@ use compatibility operations. This removes a panel-level dependency on
 account overview freshness; the remaining UI port and live regression gates
 are still required before Phase 8 is complete.
 
+**Folder rule parity correction (2026-12-02):** Rust's presented chat row
+already carries mention counts and draft/delivery previews, and MarmotApp has a
+bounded identifier-only group-roster page. The NCC bridge now exposes these
+signals for folder rules and requests roster pages only for participant-based
+folders. The base account overview remains roster-free. Pending send still
+does not include the MarmotApp process's optimistic reservation state, so that
+specific filter can miss a just-submitted send before its row projection
+updates. The rule editor currently supports include-any participant keys;
+Android's richer any/all/exclude modes and tri-state UX are not yet ported.
+
 **Account overview facade progress (2026-12-02):** chat and invitation refresh
 now ask the session facade for an account overview when that runtime provides
 one. The panel no longer branches on the onboarding account reference for
