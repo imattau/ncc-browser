@@ -3497,6 +3497,88 @@ impl MarmotEngineHandle {
             .own_leaf_index(&group_id)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
     }
+
+    /// Read a bounded set of signed app components in request order. This is
+    /// the non-secret counterpart to the deliberately unexposed generic MLS
+    /// safe-export-secret API.
+    pub fn app_components_json(
+        &self,
+        group_id_hex: String,
+        component_ids_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+
+        const MAX_COMPONENT_IDS: usize = 256;
+        const MAX_COMPONENT_ID_JSON_BYTES: usize = 2_048;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        if component_ids_json.len() > MAX_COMPONENT_ID_JSON_BYTES {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "component id list exceeds 2048 bytes",
+            ));
+        }
+        let component_ids: Vec<u16> = serde_json::from_str(&component_ids_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid component id list: {error}"))
+        })?;
+        if component_ids.len() > MAX_COMPONENT_IDS {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "component id list exceeds 256 entries",
+            ));
+        }
+        let components = self
+            .0
+            .app_components(&group_id, &component_ids)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&components).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode app components: {error}"))
+        })
+    }
+
+    /// Return the current authenticated recovery source for one exact member
+    /// device. Both public keys are hex encoded; the returned source contains
+    /// branch and leaf hashes, never MLS private key material.
+    pub fn group_recovery_source_json(
+        &self,
+        group_id_hex: String,
+        member_id_hex: String,
+        device_key_hash_hex: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        if group_id_hex.len() > 2_048 {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "group id exceeds 1024 bytes",
+            ));
+        }
+        if member_id_hex.len() != 64 {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "member id must be exactly 32 bytes",
+            ));
+        }
+        if device_key_hash_hex.len() != 64 {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "device key hash must be exactly 32 bytes",
+            ));
+        }
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let member_bytes = hex::decode(&member_id_hex).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid member id hex: {error}"))
+        })?;
+        let device_key_hash = hex::decode(&device_key_hash_hex).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid device key hash hex: {error}"))
+        })?;
+        let device_key_hash: [u8; 32] = device_key_hash.try_into().map_err(|_| {
+            wasm_bindgen::JsValue::from_str("device key hash must be exactly 32 bytes")
+        })?;
+        let source = self
+            .0
+            .group_recovery_source(
+                &group_id,
+                &MemberId::new(member_bytes),
+                &device_key_hash,
+            )
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&source).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode recovery source: {error}"))
+        })
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

@@ -58,6 +58,15 @@ group paths, and the WASM release build passes. These APIs close part of the
 Phase 3 trait-surface gap but are not yet used by the compatibility sidebar
 flows or live-tested in NCC Browser.
 
+**WASM engine trait-audit update (2026-12-02):** the handle now also exposes
+bounded batch reads of signed app components and MDK's authenticated
+group-recovery source for a specific member/device-key hash. The recovery
+projection includes only branch and leaf metadata; the generic
+`safe_export_secret` method remains intentionally outside the JS boundary.
+Generated-WASM checks cover malformed component lists, missing groups, and
+fixed-width member/hash validation. The broader trait audit and live recovery
+flows remain open.
+
 **Browser device-history key durability update (2026-12-02):**
 `account_device_history_keys` now uses its own zeroizing serialization path
 into the account-encrypted IndexedDB mirror and hydrates before engine use.
@@ -817,10 +826,14 @@ expiry and events not represented in the current projection.
 The wasm API now wraps group creation, signed Nostr ingestion, Welcome
 acceptance, outbound intents, convergence, publication success/failure, event
 drains, pending Welcome handling, member/epoch inspection, and OpenMLS private
-state persistence. The adapter uses these operations for implemented chat,
-invitation, group administration, and media flows. Remaining work is a
-trait-by-trait engine surface audit and real-browser coverage against populated
-group state; an API existing is not proof that its application flow is correct.
+state persistence. It now also exposes bounded app-component reads, MDK
+capability operations, branch-specific epoch pins, the true MLS leaf index,
+and group-recovery-source inspection. Generic safe-export-secret access stays
+out of the JS API because it yields forward-secure key material. The adapter
+uses these operations for implemented chat, invitation, group administration,
+and media flows. Remaining work includes auditing every trait method and
+real-browser coverage against populated group state; an API existing is not
+proof that its application flow is correct.
 
 ### Phase 4 — Data-shape translation layer
 The adapter projects engine group/member/epoch state into the panel's existing
