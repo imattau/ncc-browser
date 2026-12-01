@@ -2,176 +2,46 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRelayRequester } from '../relay-request.js'
 
-class FakeSocket {
-  readyState = 0
-  sent = []
-  closeCount = 0
-
-  send(raw) {
-    this.sent.push(JSON.parse(raw))
-  }
-
-  close() {
-    this.readyState = 3
-    this.closeCount += 1
-  }
-
-  open() {
-    this.readyState = 1
-    this.onopen?.()
-  }
-
-  receive(frame) {
-    this.onmessage?.({ data: JSON.stringify(frame) })
-  }
-
-  remoteClose() {
-    this.readyState = 3
-    this.onclose?.()
-  }
-}
-
-test('an already-aborted query does not open a relay socket', async () => {
-  let socketCount = 0
+test('an already-aborted query does not call the NCC relay API', async () => {
+  let requestCount = 0
   const controller = new AbortController()
   controller.abort()
-  const request = createRelayRequester({
-    createSocket: () => { socketCount += 1; return new FakeSocket() },
-    signAuth: async () => ({ id: 'auth-event' })
-  })
+  const request = createRelayRequester({ requestEvents: async () => { requestCount += 1; return [] } })
 
   await assert.rejects(request('wss://relay.example', [], () => {}, controller.signal), /request cancelled/)
-  assert.equal(socketCount, 0)
+  assert.equal(requestCount, 0)
 })
 
-test('a query answers NIP-42 then delivers deduplicated results through EOSE', async () => {
-  const socket = new FakeSocket()
-  const signed = { id: 'auth-event', kind: 22242, tags: [['challenge', 'challenge-1']] }
-  const authCalls = []
+test('routes one relay query through NCC and deduplicates the returned events', async () => {
+  const events = [{ id: 'a', kind: 10063 }, { id: 'a', kind: 10063 }, { id: 'b', kind: 30443 }]
+  const calls = []
   const callbacks = []
+  const filters = [{ kinds: [10063, 30443], authors: ['ab'.repeat(32)] }]
   const request = createRelayRequester({
-    createSocket: () => socket,
-    signAuth: async (url, challenge) => {
-      authCalls.push([url, challenge])
-      return signed
-    }
-  })
-  const result = request('wss://relay.example', [{ kinds: [10063] }], event => callbacks.push(event))
-
-  socket.open()
-  const [initialRequest] = socket.sent.filter(frame => frame[0] === 'REQ')
-  socket.receive(['AUTH', 'challenge-1'])
-  await Promise.resolve()
-  assert.deepEqual(authCalls, [['wss://relay.example', 'challenge-1']])
-  assert.deepEqual(socket.sent.find(frame => frame[0] === 'AUTH'), ['AUTH', signed])
-
-  socket.receive(['OK', 'auth-event', true, 'authenticated'])
-  const requests = socket.sent.filter(frame => frame[0] === 'REQ')
-  assert.equal(requests.length, 2)
-  assert.equal(requests[0][1], initialRequest[1])
-  assert.equal(requests[1][1], initialRequest[1])
-
-  const event = { id: 'event-id', kind: 10063 }
-  socket.receive(['EVENT', initialRequest[1], event])
-  socket.receive(['EVENT', initialRequest[1], event])
-  socket.receive(['EOSE', initialRequest[1]])
-  assert.deepEqual(await result, [event])
-  assert.deepEqual(callbacks, [event, event])
-  assert.equal(socket.sent.at(-1)[0], 'CLOSE')
-  assert.equal(socket.closeCount, 1)
-})
-
-test('relay closure rejects a pending query immediately', async () => {
-  const socket = new FakeSocket()
-  const request = createRelayRequester({
-    createSocket: () => socket,
-    signAuth: async () => ({ id: 'auth-event' })
-  })
-  const result = request('wss://relay.example', [])
-  socket.remoteClose()
-
-  await assert.rejects(result, /Relay closed the connection/)
-  assert.equal(socket.closeCount, 1)
-})
-
-test('cancellation closes an opened query once and detaches its abort handler', async () => {
-  const socket = new FakeSocket()
-  let abortHandler
-  let removedHandler
-  const signal = {
-    aborted: false,
-    addEventListener: (_type, handler) => { abortHandler = handler },
-    removeEventListener: (_type, handler) => { removedHandler = handler }
-  }
-  const request = createRelayRequester({
-    createSocket: () => socket,
-    signAuth: async () => ({ id: 'auth-event' })
-  })
-  const result = request('wss://relay.example', [], () => {}, signal)
-
-  socket.open()
-  signal.aborted = true
-  abortHandler()
-
-  await assert.rejects(result, /request cancelled/)
-  assert.equal(removedHandler, abortHandler)
-  assert.equal(socket.sent.at(-1)[0], 'CLOSE')
-  assert.equal(socket.closeCount, 1)
-  abortHandler()
-  assert.equal(socket.closeCount, 1)
-})
-
-test('NOTICE, CLOSED, and socket errors reject and clean up the request', async t => {
-  for (const scenario of [
-    { name: 'NOTICE', frame: ['NOTICE', 'relay maintenance'], expected: /Relay notice: relay maintenance/ },
-    {
-      name: 'CLOSED',
-      frameFor: socket => ['CLOSED', socket.sent.find(frame => frame[0] === 'REQ')[1], 'restricted'],
-      expected: /Relay refused request: restricted/
-    },
-    { name: 'socket error', error: true, expected: /Relay connection failed/ }
-  ]) {
-    await t.test(scenario.name, async () => {
-      const socket = new FakeSocket()
-      const request = createRelayRequester({
-        createSocket: () => socket,
-        signAuth: async () => ({ id: 'auth-event' }),
-        timeout: 100
-      })
-      const result = request('wss://relay.example', [])
-      socket.open()
-      if (scenario.error) socket.onerror?.()
-      else socket.receive(scenario.frameFor ? scenario.frameFor(socket) : scenario.frame)
-
-      await assert.rejects(result, scenario.expected)
-      assert.equal(socket.closeCount, 1)
-    })
-  }
-})
-
-test('a timeout rejects and closes a silent relay', async () => {
-  const socket = new FakeSocket()
-  const request = createRelayRequester({
-    createSocket: () => socket,
-    signAuth: async () => ({ id: 'auth-event' }),
-    timeout: 5
+    requestEvents: async (...args) => { calls.push(args); return events }
   })
 
-  await assert.rejects(request('wss://relay.example', []), /Relay request timed out/)
-  assert.equal(socket.closeCount, 1)
+  assert.deepEqual(await request('wss://relay.example/', filters, event => callbacks.push(event)), [events[0], events[2]])
+  assert.deepEqual(calls, [[['wss://relay.example/'], filters]])
+  assert.deepEqual(callbacks, [events[0], events[2]])
 })
 
-test('failed NIP-42 signing rejects without resuming the query', async () => {
-  const socket = new FakeSocket()
+test('an in-flight result is ignored after the fanout cancels it', async () => {
+  let resolveRequest
   const request = createRelayRequester({
-    createSocket: () => socket,
-    signAuth: async () => { throw new Error('signer denied') }
+    requestEvents: () => new Promise(resolve => { resolveRequest = resolve })
   })
-  const result = request('wss://relay.example', [])
-  socket.open()
-  socket.receive(['AUTH', 'challenge-1'])
+  const controller = new AbortController()
+  const callbacks = []
+  const pending = request('wss://relay.example', [], event => callbacks.push(event), controller.signal)
+  controller.abort()
+  resolveRequest([{ id: 'late-event' }])
 
-  await assert.rejects(result, /signer denied/)
-  assert.equal(socket.sent.filter(frame => frame[0] === 'REQ').length, 1)
-  assert.equal(socket.closeCount, 1)
+  await assert.rejects(pending, /request cancelled/)
+  assert.deepEqual(callbacks, [])
+})
+
+test('surfaces relay host failures to the fanout', async () => {
+  const request = createRelayRequester({ requestEvents: async () => { throw new Error('host relay pool failed') } })
+  await assert.rejects(request('wss://relay.example', []), /host relay pool failed/)
 })

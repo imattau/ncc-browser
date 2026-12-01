@@ -84,7 +84,7 @@ async function signRelayAuth(relay, challenge) {
 }
 
 const liveRelays = createLiveRelays({ signAuth: signRelayAuth })
-const relayRequest = createRelayRequester({ signAuth: signRelayAuth })
+const relayRequest = createRelayRequester({ requestEvents: (relays, filters) => ncc.nostr.requestEvents(relays, filters) })
 globalThis.addEventListener?.('online', () => liveRelays.reconnect())
 
 const groupImageTransport = async request => {

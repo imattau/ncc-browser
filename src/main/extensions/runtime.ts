@@ -497,14 +497,15 @@ export class ExtensionService {
         const relays = this.allowedRelays(record.manifest, args[0])
         const filters = Array.isArray(args[1]) ? args[1] : [args[1]]
         if (!filters.length || filters.some((filter) => !filter || typeof filter !== 'object' || Array.isArray(filter))) throw new Error('Invalid Nostr relay filters')
-        return Promise.all(relays.flatMap((relay) => filters.map((filter) => this.deps.relays.query([relay], filter as never))))
+        const onauth = this.relayAuthSigner(record, sender)
+        return Promise.all(relays.flatMap((relay) => filters.map((filter) => this.deps.relays.queryAuth([relay], filter as never, onauth))))
           .then((results) => [...new Map(results.flat().map((event) => [event.id, event])).values()])
       }
       case 'nostr.requestEventsReport': {
         const relays = this.allowedRelays(record.manifest, args[0])
         const filter = args[1]
         if (!filter || typeof filter !== 'object' || Array.isArray(filter)) throw new Error('Invalid Nostr relay filter')
-        return this.deps.relays.queryAuthReport(relays, filter as never)
+        return this.deps.relays.queryAuthReport(relays, filter as never, this.relayAuthSigner(record, sender))
       }
       case 'nostr.publishEvent': {
         const relays = this.allowedRelays(record.manifest, args[0])
@@ -893,6 +894,19 @@ export class ExtensionService {
     const relays = this.allowedRelays(manifest, relayValue)
     const events = await this.deps.relays.query(relays, { kinds: [0], authors: [pubkeyValue.toLowerCase()], limit: 10 })
     return publicProfileFromEvents(events, pubkeyValue)
+  }
+
+  private relayAuthSigner(record: { id: string; manifest: ExtensionManifest }, sender: ExtensionSender) {
+    const signer = this.nostr()
+    const caller = this.caller(record, sender)
+    return async (template: EventTemplate): Promise<Event> => {
+      const expectedPubkey = await signer.getPublicKey(caller)
+      const signed = await signer.signEvent(caller, template)
+      if (!verifyEvent(signed) || signed.pubkey !== expectedPubkey) {
+        throw new Error('The active extension signer returned an invalid relay authentication event')
+      }
+      return signed
+    }
   }
 
   private nostr(): Nip07Service {

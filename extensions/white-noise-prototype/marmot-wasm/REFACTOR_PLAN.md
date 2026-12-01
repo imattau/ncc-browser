@@ -27,12 +27,24 @@ explicit go/no-go decision points, not a schedule with dates.
 **Status update (2026-12-02):** the companion packager now includes the full
 local module graph required by the sidebar, fixing a Dev install that rendered
 but did not execute its event handlers. The corrected package restored the
-paired account and populated chat at 380 px. Inbox relay health is Healthy, but
-the sidebar's addressed query cannot establish its WebSocket connections.
-The report now includes payload-free failure categories; Dev reports connect
-timeouts while the direct live query succeeds. The remaining discrepancy is
-specific to the Electron host's network path and is still under investigation.
-Multi-member Welcome delivery/acceptance remains open.
+paired account and populated chat at 380 px. The prior renderer-side addressed
+query reported connect timeouts while the direct live query succeeded. The
+report includes payload-free failure categories, and one-shot queries have
+since moved to the main-process relay bridge; that route still needs live
+verification. The isolated Dev browser MCP now has a pending Agent Control
+request for `browser://development`. Multi-member Welcome
+delivery/acceptance remains open.
+
+**Relay query bridge update (2026-12-02):** one-shot companion relay requests
+now use `ncc.nostr.requestEvents` through the main-process RelayPool instead of
+opening sockets in the sidebar renderer. The extension host performs relay
+queries per relay, signs NIP-42 challenges with the extension's active signer,
+and verifies each AUTH event before continuing. The relay fanout retains its
+partial-answer and early-settlement behavior. The diagnostics bridge now uses
+the same active-signer AUTH callback. Adapter, host-auth, typecheck, companion
+suite, and package-build checks pass. Dev-browser verification of the inbox
+report and live event queries remains open; long-lived subscriptions still use
+the sidebar WebSocket adapter.
 
 **Rust KeyPackage integration update (2026-12-02):** the wasm engine binding
 now exposes `key_package_metadata_json`, backed by MDK's
@@ -459,9 +471,9 @@ ephemeral builder is smoke-only and must not be presented as account-backed.
 
 ### Phase 2 — Real transport
 **Browser-host transport is implemented under Option B.** `marmot-entry.js`
-uses the NCC relay bridge for publication and browser WebSockets for relay
-requests and subscriptions. `relay-live.js` handles reconnect, resume filters,
-NIP-42 authentication, and retry pacing. The wasm session consumes kind-445
+uses the NCC relay bridge for publication and one-shot relay requests; browser
+WebSockets remain in use for live subscriptions. `relay-live.js` handles
+reconnect, resume filters, NIP-42 authentication, and retry pacing. The wasm session consumes kind-445
 and account-addressed kind-1059 events, serializes ingestion, and returns
 publish work and acknowledgements to that host. This does not reuse
 `marmot-session` or `transport-nostr-adapter`; their wasm runtime integration
@@ -480,12 +492,15 @@ last live timestamp, and NIP-42 challenge signing. These checks protect the
 host adapter's local behavior; they do not replace live NCC relay interruption
 and publication-outcome verification.
 
-The one-shot relay query is now an injectable `relay-request.js` adapter.
-An already-aborted request exits before opening a socket; tests also cover
-in-flight cancellation cleanup, NIP-42 query resumption and signing failure,
-relay closure, `NOTICE`, `CLOSED`, socket errors, timeout, event observation,
-and result deduplication. This closes local request cleanup gaps while leaving
-live relay recovery and per-relay publication behavior open.
+The one-shot relay query is an injectable `relay-request.js` adapter over the
+NCC host's authenticated `requestEvents` API. It asks one relay at a time so
+`gatherFromRelays` retains partial answers and its early-settlement behavior;
+aborted calls skip work or ignore late results. Tests cover adapter routing,
+cancellation, deduplication, and host errors. Host tests verify NIP-42 signing
+and author binding for both event queries and the report path. These local
+checks do not replace live Dev relay recovery and per-relay publication
+verification. Long-lived `relay-live.js` subscriptions remain a renderer-owned
+WebSocket transport.
 
 **Early per-relay publication outcomes (2026-12-01):** chat-message and
 gift-wrap fanout can return after one relay accepts plus a short grace period.
