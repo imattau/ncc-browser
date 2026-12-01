@@ -1845,6 +1845,10 @@ function updateMessageSelectionToolbar() {
   const selectedCount = selected.length
   $('selectedMessageCount').textContent = `${selectedCount} selected`
   $('copySelectedMessages').disabled = selectedCount === 0 || selected.some(rumor => !visibleChatContent(rumor.content).trim())
+  const canSaveAttachments = selectedCount > 0 && selected.every(rumor =>
+    getMediaAttachmentOutcomes(rumor.tags || []).some(outcome => outcome.kind === 'accepted'))
+  $('saveSelectedAttachments').classList.toggle('hidden', !canSaveAttachments)
+  $('saveSelectedAttachments').disabled = !canSaveAttachments
   $('replyToSelectedMessage').classList.toggle('hidden', selectedCount !== 1)
   $('replyToSelectedMessage').disabled = selectedCount !== 1
   $('messageSelectionToolbar').classList.toggle('hidden', !messageSelectionMode)
@@ -1896,6 +1900,69 @@ async function copySelectedMessages() {
   } catch (error) {
     message(error?.message || 'Could not copy the selected messages.', true)
   }
+}
+
+async function saveSelectedAttachments() {
+  const session = connection
+  const group = activeGroup
+  const messages = selectedMessages()
+  const button = $('saveSelectedAttachments')
+  if (!session || !group || !messages.length) return
+  button.disabled = true
+  button.textContent = 'Saving…'
+  let saved = 0
+  let failed = 0
+  let stale = false
+  try {
+    for (const rumor of messages) {
+      if (connection !== session || activeGroup !== group) { stale = true; break }
+      const outcomes = getMediaAttachmentOutcomes(rumor.tags || [])
+      const accepted = outcomes.filter(outcome => outcome.kind === 'accepted')
+      try {
+        const results = await session.operations.downloadAttachments(group, rumor, accepted)
+        for (const result of results) {
+          if (stale || connection !== session || activeGroup !== group) {
+            stale = true
+            result.data?.fill?.(0)
+            continue
+          }
+          if (result.status !== 'ready') { result.data?.fill?.(0); failed += 1; continue }
+          const data = result.data
+          let url = null
+          try {
+            const blob = new Blob([data], { type: result.attachment.mediaType })
+            url = URL.createObjectURL(blob)
+            const anchor = document.createElement('a')
+            anchor.href = url
+            anchor.download = String(result.attachment.filename || 'attachment').replace(/[\\/\0]/g, '_')
+            anchor.hidden = true
+            document.body.append(anchor)
+            anchor.click()
+            anchor.remove()
+            setTimeout(() => URL.revokeObjectURL(url), 60_000)
+            saved += 1
+          } catch {
+            failed += 1
+            if (url) URL.revokeObjectURL(url)
+          } finally {
+            data.fill(0)
+          }
+        }
+      } catch {
+        failed += Math.max(1, accepted.length)
+      }
+      if (stale) break
+    }
+  } finally {
+    button.textContent = 'Save'
+    button.disabled = false
+  }
+  if (stale || connection !== session || activeGroup !== group) return
+  if (saved > 0 && failed === 0) {
+    exitMessageSelection()
+    message(saved === 1 ? 'Attachment saved.' : `${saved} attachments saved.`)
+  } else if (saved > 0) message(`${saved} attachments saved; ${failed} could not be downloaded.`, true)
+  else if (failed > 0) message('Could not save the selected attachments.', true)
 }
 
 function replyToSelectedMessage() {
@@ -4330,6 +4397,7 @@ $('composerMenu').addEventListener('keydown', event => {
 $('selectMessagesButton').addEventListener('click', enterMessageSelection)
 $('exitMessageSelection').addEventListener('click', () => exitMessageSelection())
 $('copySelectedMessages').addEventListener('click', () => void copySelectedMessages())
+$('saveSelectedAttachments').addEventListener('click', () => void saveSelectedAttachments())
 $('replyToSelectedMessage').addEventListener('click', replyToSelectedMessage)
 $('inviteContactButton').addEventListener('click', () => {
   closeComposerMenu()
