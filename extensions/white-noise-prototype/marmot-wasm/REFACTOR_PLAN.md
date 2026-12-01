@@ -1336,6 +1336,12 @@ confirmation, and chat assignment behavior remain in the sidebar shell. The
 Android folder editor's descriptions, sorting, rule filters, and restore
 defaults are still not ported; this is a presentation/navigation slice, not
 folder feature parity.
+The branch package was installed through NCC Browser's normal update review in
+the isolated paired-account Dev profile. At 380 px, Manage opened the full-page
+folder destination, the create action exposed its labeled form, a temporary
+folder could be created and removed, and the renderer log remained empty. This
+checks navigation and create/delete wiring only; it does not validate rename,
+assignment, ordering, or Android rule semantics.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
