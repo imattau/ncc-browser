@@ -1242,6 +1242,10 @@ onboarding state, host storage, and Rust account operations.
 replacement-confirmation dialog now mount through
 `mobile-recovery-settings.js`. Vault access, encryption, account disconnection,
 and restore/reconnect sequencing remain owned by the host shell.
+**Chat settings update (2026-12-02):** the relay and invitation compatibility
+settings page now mounts through `mobile-chat-settings.js`. The extension
+shell retains URL validation, defaults, dirty-state handling, storage, and
+relay session updates.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
