@@ -1220,6 +1220,10 @@ selectable public identifiers. This gives the required Android/browser
 identity-parity check a direct, comparable value on the browser side; the
 cross-device gate later passed (see §8). The compact chat header stays
 unchanged until the user opens this secondary account detail.
+Each displayed public identifier now has an accessible copy action, allowing
+the value to be transferred directly into the other device's comparison
+surface. Clipboard failures are reported in the panel status message, and
+focused coverage checks exact-value copying and unavailable-value handling.
 
 MarmotApp account onboarding now exposes each Rust-reported setup step and
 status in Settings, and offers an explicit resume action when setup returns

@@ -20,6 +20,7 @@ import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
+import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -4411,6 +4412,17 @@ document.addEventListener('keydown', event => {
   if (!$('contactsPicker').classList.contains('hidden')) closeContactsPicker()
 })
 $('closeButton').addEventListener('click', () => void ncc.runtime.closePanel())
+document.querySelectorAll('[data-copy-identity]').forEach(button => {
+  button.addEventListener('click', async () => {
+    const value = $(button.dataset.copyIdentity)?.textContent
+    try {
+      await copyIdentityValue(navigator.clipboard, value)
+      message(`${button.getAttribute('aria-label')?.replace(/^Copy /, '') || 'Identity'} copied.`)
+    } catch (error) {
+      message(error?.message || 'Could not copy this identity.', true)
+    }
+  })
+})
 const resizeHandle = $('resizeHandle')
 let resizeStartX = 0
 let resizeStartWidth = 0
