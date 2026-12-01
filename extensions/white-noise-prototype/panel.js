@@ -1751,16 +1751,14 @@ async function publishKeyPackage() {
   const button = $('newChat')
   button.disabled = true
   try {
-    if (marmotAccountRef) {
-      message('Making your account available for invitations through MarmotApp…')
-      const result = await ncc.marmot.publishKeyPackage(marmotAccountRef)
-      message(result.key_package_bytes > 0
+    message('Preparing your invitation setup…')
+    const entry = await connection.operations.publishKeyPackage(connection.relays)
+    if (entry.backend === 'marmot-app') {
+      message(entry.key_package_bytes > 0
         ? 'Your MarmotApp key package is ready for invitations.'
-        : 'MarmotApp did not return a key package. Try again after account setup completes.', result.key_package_bytes <= 0)
+        : 'MarmotApp did not return a key package. Try again after account setup completes.', entry.key_package_bytes <= 0)
       return
     }
-    message('Setting up group invitations. Approve the request in your browser when prompted.')
-    const entry = await window.MarmotCompanion.createKeyPackage(connection.client, connection.relays)
     const responses = Object.entries(entry.publication?.responses || {})
     const accepted = responses.filter(([, result]) => result.ok).map(([relay]) => new URL(relay).hostname)
     const pending = responses.filter(([, result]) => result.pending).map(([relay]) => new URL(relay).hostname)

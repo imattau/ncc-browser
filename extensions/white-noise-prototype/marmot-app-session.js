@@ -79,6 +79,15 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.client || !compatibility) return []
       return compatibility.getInvites(session.client)
     },
+    publishKeyPackage(relays) {
+      if (session.accountRef) {
+        if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.publishKeyPackage(session.accountRef).then(result => ({ backend: 'marmot-app', ...result }))
+      }
+      if (!session.client || !compatibility) throw new Error('The invitation runtime is unavailable.')
+      return compatibility.createKeyPackage(session.client, relays || session.relays || [])
+        .then(result => ({ backend: 'compatibility', ...result }))
+    },
     clearLocalHistory(group) {
       if (group?.marmotApp || !group?.instance?.history) throw new Error('Local history clearing is unavailable for this chat.')
       return group.instance.history.purgeMessages()

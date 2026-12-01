@@ -283,6 +283,32 @@ test('local chat lifecycle and compatibility group refresh stay behind session o
   assert.throws(() => rustOperations.clearLocalHistory({ marmotApp: true }), /unavailable/)
 })
 
+test('invitation key-package publishing uses Rust account or compatibility session through one operation', async () => {
+  const calls = []
+  const rust = createMarmotAppSession('pubkey', 'account-ref')
+  const rustOperations = createMarmotUiOperations(rust, {
+    marmot: { publishKeyPackage: async (...args) => { calls.push(['rust', ...args]); return { key_package_bytes: 321 } } },
+    compatibility: {}
+  })
+  assert.deepEqual(await rustOperations.publishKeyPackage(['wss://relay.example']), {
+    backend: 'marmot-app', key_package_bytes: 321
+  })
+
+  const client = { backend: 'marmot-wasm' }
+  const relays = ['wss://relay.example']
+  const compatibilityOperations = createMarmotUiOperations({ client, relays }, {
+    marmot: {},
+    compatibility: { createKeyPackage: async (...args) => { calls.push(['compatibility', ...args]); return { publication: { responses: {} } } } }
+  })
+  assert.deepEqual(await compatibilityOperations.publishKeyPackage(), {
+    backend: 'compatibility', publication: { responses: {} }
+  })
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref'],
+    ['compatibility', client, relays]
+  ])
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }

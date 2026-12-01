@@ -1255,6 +1255,12 @@ chat deletion routes through the account-scoped `delete_local` action. Focused
 tests verify the local history and compatibility paths plus Rust account
 binding; the panel no longer reaches into those group storage APIs directly.
 
+The empty-state invitation setup action now calls one session operation that
+publishes a key package through MarmotApp for Rust accounts or the
+compatibility client otherwise. The panel retains only progress and result
+copy. Focused tests verify both dispatch paths and relay binding; live
+invitation setup remains part of the pending Dev verification.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
