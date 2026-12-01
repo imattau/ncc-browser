@@ -2521,6 +2521,18 @@ setup. A focused availability test covers those states. The recipient account
 still has malformed profile metadata, so the live addressed-wrap query itself
 remains unverified.
 
+**Raw recipient-relay query (2026-12-02):** independently queried the
+disposable recipient's configured `relay.eu.whitenoise.chat` and
+`relay.us.whitenoise.chat` Inbox relays for kind-1059 events tagged to that
+account's public key, from the previous 30 days. Both relays reached EOSE and
+returned zero matching events. The query did not inspect or retain encrypted
+event contents. This confirms those two relays answered and currently expose
+no recent addressed gift wraps for this recipient; it does not establish
+whether the specific Welcome was never accepted, expired, or routed to other
+relays. It also does not verify the sidebar's `requestEventsReport` integration
+or MarmotApp's inbox processing path. The recipient Welcome/acceptance gate
+therefore remains open.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same
