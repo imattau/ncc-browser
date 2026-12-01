@@ -17,6 +17,7 @@ import { projectProfileSearchResults } from './profile-search.js'
 import { selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapSummary } from './inbox-welcome-diagnostic.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
+import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -323,6 +324,13 @@ function closeSettingsSubview() {
   if (activePage?.id === 'chatSettingsView' && chatSettingsDraftChanged()) {
     return confirmEditorDiscard(() => closeSettingsSubviewPage(), 'Discard chat settings?', 'Your unsaved relay and invitation settings will be lost.')
   }
+  const onboardingEditor = $('marmotOnboardingEditor')
+  if (activePage?.id === 'accountSettingsView' && onboardingEditorDraftChanged(onboardingEditor)) {
+    return confirmEditorDiscard(() => {
+      dismissOnboardingEditor(onboardingEditor)
+      closeSettingsSubviewPage()
+    }, 'Discard account setup changes?', 'Your unsaved profile, follow list, or relay edits will be lost.')
+  }
   return closeSettingsSubviewPage()
 }
 
@@ -422,6 +430,19 @@ function confirmEditorDiscard(onConfirm, title, description) {
   editorDiscardOnConfirm = onConfirm
   openModal('editorDiscardDialog')
   return new Promise(resolve => { editorDiscardResolve = resolve })
+}
+
+function closeMarmotOnboardingEditor() {
+  const editor = $('marmotOnboardingEditor')
+  if (onboardingEditorDraftChanged(editor)) {
+    return confirmEditorDiscard(
+      () => dismissOnboardingEditor(editor),
+      'Discard account setup changes?',
+      'Your unsaved profile, follow list, or relay edits will be lost.'
+    )
+  }
+  dismissOnboardingEditor(editor)
+  return true
 }
 
 function finishEditorDiscard(discard) {
@@ -1680,6 +1701,7 @@ function openMarmotOnboardingEditor(action, step) {
     fields.append(hint)
   }
   editor.classList.remove('hidden')
+  editor.dataset.initialDraft = snapshotOnboardingEditorDraft(editor)
 }
 
 function renderLinkedDevices() {
@@ -4626,7 +4648,7 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
     renderMarmotDeviceStatus()
   }
 })
-$('cancelMarmotOnboardingEdit').addEventListener('click', () => $('marmotOnboardingEditor').classList.add('hidden'))
+$('cancelMarmotOnboardingEdit').addEventListener('click', () => closeMarmotOnboardingEditor())
 $('marmotOnboardingEditor').addEventListener('submit', async event => {
   event.preventDefault()
   if (!marmotAccountRef || !marmotAccountOperations || !marmotOnboardingSnapshot || connectionAttempt) return
@@ -4662,7 +4684,7 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
       action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch, edit
     )
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
-    editor.classList.add('hidden')
+    dismissOnboardingEditor(editor)
     message('Proposal prepared. Review every field below before approving it.')
   } catch (error) {
     marmotAccountError = error?.message || String(error)

@@ -2393,6 +2393,14 @@ comparison and return-to-details behavior through the same guard. This matches
 the pinned Android editor contract for dismissing changed forms; field-specific
 save and network validation remain owned by the existing forms.
 
+**Account onboarding editor discard progress (2026-12-02):** profile, follows,
+discovery-relay, and read/write-relay edits now snapshot their initial fields.
+Cancel and leaving Account settings ask before discarding a changed draft, and
+the editor clears its snapshot when dismissed after discard or successful
+proposal preparation. Focused tests cover dirty detection, hidden editors, and
+snapshot cleanup. This applies the pinned mobile editor interaction to account
+setup; it does not complete Phase 8 screen or flow parity.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results
