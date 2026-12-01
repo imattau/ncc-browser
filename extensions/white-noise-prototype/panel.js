@@ -2942,9 +2942,7 @@ async function renderGroupDetails(group) {
       remove.type = 'button'
       remove.textContent = 'Remove'
       remove.setAttribute('aria-label', `Remove member ${memberName}`)
-      remove.addEventListener('click', () => isMarmotAppGroup(group)
-        ? void removeMarmotAppGroupMember(group, member)
-        : void removeGroupMember(group, pubkey))
+      remove.addEventListener('click', () => void removeGroupMember(group, member))
       row.append(remove)
     }
     content.append(row)
@@ -2979,22 +2977,6 @@ async function setMarmotAppMemberAdmin(group, member, isAdmin) {
         ? 'Admin update queued in MarmotApp; relay delivery is pending.'
         : isAdmin ? 'Admin access update submitted.' : 'Admin access removal submitted.',
     result?.accept_disposition === 'completion_unknown')
-  } catch (error) { message(error?.message || String(error), true) }
-}
-
-async function removeMarmotAppGroupMember(group, member) {
-  const name = member.display_name || formatPubkey(member.member_id_hex)
-  if (!confirm(`Remove ${name} from “${group.name}”?`)) return
-  try {
-    const result = await connection.operations.removeMember(group, member.member_id_hex)
-    await refreshGroups()
-    const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
-    await showGroupDetails(current)
-    message(result?.accept_disposition === 'completion_unknown'
-      ? 'MarmotApp could not confirm member removal. Check the group before retrying.'
-      : result?.accept_disposition === 'accepted_pending'
-        ? 'Member removal queued in MarmotApp; relay delivery is pending.'
-        : 'Member removal submitted.', result?.accept_disposition === 'completion_unknown')
   } catch (error) { message(error?.message || String(error), true) }
 }
 
@@ -3162,17 +3144,26 @@ function formatBytes(size) {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-async function removeGroupMember(group, pubkey) {
-  if (!confirm(`Remove ${formatPubkey(pubkey)} from “${group.name}”? They will lose access to future group messages.`)) return
+async function removeGroupMember(group, member) {
+  const memberId = typeof member === 'string' ? member : member?.member_id_hex
+  if (!memberId) return
+  const name = typeof member === 'string'
+    ? knownProfile(member)?.name || formatPubkey(member)
+    : member.display_name || knownProfile(memberId)?.name || formatPubkey(memberId)
+  if (!confirm(`Remove ${name} from “${group.name}”? They will lose access to future group messages.`)) return
+  const session = connection
+  if (!session) return
   try {
-    await connection.operations.removeMember(group, pubkey)
-    const current = await connection.operations.refreshCompatibilityGroup(group)
-    const updated = { ...group, instance: current, name: current.snapshot.groupData?.name || group.name }
-    groups = groups.map(item => item.idStr === group.idStr ? updated : item)
+    const result = await session.operations.removeMember(group, memberId)
+    if (connection !== session) return
     await refreshGroups()
-    const refreshed = groups.find(item => item.idStr === group.idStr)
-    if (refreshed) showGroupDetails(refreshed)
-    message('Member removed from the group.')
+    const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
+    if (refreshed) await showGroupDetails(refreshed)
+    message(result?.accept_disposition === 'completion_unknown'
+      ? 'MarmotApp could not confirm member removal. Check the group before retrying.'
+      : result?.accept_disposition === 'accepted_pending'
+        ? 'Member removal queued; relay delivery is pending.'
+        : 'Member removal submitted.', result?.accept_disposition === 'completion_unknown')
   } catch (error) {
     message(error?.message || String(error), true)
   }

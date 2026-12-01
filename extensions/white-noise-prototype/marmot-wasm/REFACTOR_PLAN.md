@@ -1346,6 +1346,13 @@ MarmotApp settings screen setup and avoids depending on a compatibility group
 instance to populate Rust-backed forms. The common form still needs a live
 380-pixel sidebar review in Dev.
 
+Member removal from that shared details screen now uses one handler for both
+backends. It captures the active session, submits through `removeMember`,
+refreshes the shared chat projection, and redraws the same details screen;
+runtime delivery dispositions still distinguish pending and uncertain Rust
+operations. The old split handlers and compatibility-only instance refresh
+were removed.
+
 Saving Chat relays on an active MarmotApp session now also dispatches through
 the session facade. It retains the sidecar restart, signer reattachment,
 account-identity check, and rollback to the previous relay set; panel code no

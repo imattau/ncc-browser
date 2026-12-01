@@ -247,10 +247,6 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         () => marmot.chatAction(session.accountRef, group.idStr, 'delete_local'),
         () => session.client.groups.destroy(group.id))
     },
-    refreshCompatibilityGroup(group) {
-      if (group?.marmotApp || !session.client) throw new Error('The compatibility group runtime is unavailable.')
-      return session.client.groups.get(group.id)
-    },
     async updateCompatibilityGroupRelays(relays) {
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
       const groups = await session.client.groups.loadAll()
