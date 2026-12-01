@@ -1233,6 +1233,11 @@ leave operation.
 Welcome notices, and retry controls now render through
 `mobile-invite-delivery.js`. The shell retains account-fenced reads, retry
 submissions, and delivery-state wording.
+**Account settings update (2026-12-02):** the account settings surface now
+mounts through `mobile-account-settings.js`, including onboarding steps,
+proposal and editor mounts, linked-device and inbox actions, and identity
+comparison. The extension shell remains responsible for NCC identity access,
+onboarding state, host storage, and Rust account operations.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

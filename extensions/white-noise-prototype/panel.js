@@ -34,6 +34,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
+import { mountMobileAccountSettings } from './mobile-account-settings.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -53,6 +54,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+mountMobileAccountSettings($('accountSettingsMount'))
 const adminHandoffUi = mountMobileAdminHandoffDialog($('adminHandoffDialog'))
 const messageSelectionUi = mountMobileMessageSelectionToolbar($('messageSelectionToolbar'))
 mountMobileGroupMenu($('groupMenu'))
