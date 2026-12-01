@@ -58,6 +58,16 @@ group paths, and the WASM release build passes. These APIs close part of the
 Phase 3 trait-surface gap but are not yet used by the compatibility sidebar
 flows or live-tested in NCC Browser.
 
+**Browser device-history key durability update (2026-12-02):**
+`account_device_history_keys` now uses its own zeroizing serialization path
+into the account-encrypted IndexedDB mirror and hydrates before engine use.
+Sensitive writes fail closed when the account mirror key is missing, and the
+temporary Rust and WebCrypto plaintext buffers are cleared after encryption.
+The IndexedDB schema now creates this store at version 4. Native hydration
+coverage and a browser IndexedDB encryption/reload test cover the row format;
+the test has not yet been run in headless Chrome, and live NCC paired-device
+history sync remains a separate gate.
+
 **Rust KeyPackage integration update (2026-12-02):** the wasm engine binding
 now exposes `key_package_metadata_json`, backed by MDK's
 `cgka_engine::key_package_metadata`. Before the wasm invite intent reaches
@@ -366,9 +376,9 @@ reference points for the native sidecar route.
   (`MaintenanceStorage`, `PrivateKeyPackageStorage`, `RosterTagKeyStorage`,
   `SiblingAddStorage`). Backed by an in-memory cache with a best-effort
   async IndexedDB mirror, write-through and now read-back (`hydrate`) for
-  all public/session stores. `account_device_history_keys` remains
-  unmirrored pending durable lifecycle support; `key_package_bundles` is
-  persisted inside the encrypted private-state snapshot.
+  all public/session stores, including device-history HPKE keys through a
+  dedicated zeroizing serialization path; `key_package_bundles` is persisted
+  inside the encrypted private-state snapshot.
 - A real `cgka_engine::engine::Engine<WasmStubStorage>`, built via
   `transport-nostr-peeler`'s `NostrMlsPeeler` and a throwaway
   `EphemeralIdentityProofSigner`. Proven to create a real MLS group, both
@@ -1778,10 +1788,10 @@ This is the selected browser threat-model boundary: copied profile data is
 not directly readable without the account signer, while a running extension
 with an unlocked signer can access plaintext in memory. IndexedDB store names
 and row keys remain visible metadata. The same key-unavailable limitation
-applies as to the account-bound private-state snapshot. The two private-key
-stores remain outside the general mirror: `account_device_history_keys` has
-no implemented durable lifecycle yet, and `key_package_bundles` is persisted
-inside the encrypted private-state snapshot. This resolves the previous
+applies as to the account-bound private-state snapshot. Device-history HPKE
+keys now use a dedicated zeroizing serialization path through the encrypted
+mirror. Private KeyPackage bundles remain outside the general mirror and are
+persisted inside the encrypted private-state snapshot. This resolves the previous
 browser encryption decision for mirrored values; it does not claim parity
 with the OS-backed SQLCipher boundary on mobile.
 

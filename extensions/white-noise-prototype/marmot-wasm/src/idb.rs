@@ -14,17 +14,18 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{IdbCursorWithValue, IdbDatabase, IdbRequest, IdbTransactionMode};
+use zeroize::{Zeroize, Zeroizing};
 
 const DB_NAME: &str = "marmot-wasm-stub";
-// Bumped from 1: the schema gained every store in `crate::MIRRORED_STORES`
-// beyond the original three (groups/messages/rosters). `onupgradeneeded`
+// Bumped from 3: the schema gained the account-device-history-key store.
+// `onupgradeneeded`
 // only fires when a browser's already-open database is at a lower version
 // than this one, so this bump is load-bearing, not cosmetic — without it, a
 // profile with an existing v1 database would never get the new object
 // stores created, and every `mirror_put`/`get_all` on one of them would
 // throw "object store not found" at runtime. Bump again, every time
 // `MIRRORED_STORES` gains an entry.
-const DB_VERSION: u32 = 3;
+const DB_VERSION: u32 = 4;
 const ENCRYPTED_ROW_MAGIC: &[u8] = b"NCCMIRR1";
 
 thread_local! {
@@ -136,8 +137,11 @@ async fn encrypt_row(
     let arguments = js_sys::Array::new();
     arguments.push(&algorithm);
     arguments.push(&crypto_key);
-    arguments.push(&js_sys::Uint8Array::from(plaintext).into());
-    let encrypted = JsFuture::from(call_promise(&subtle, "encrypt", &arguments)?).await?;
+    let plaintext_bytes = js_sys::Uint8Array::from(plaintext);
+    arguments.push(&plaintext_bytes);
+    let encrypted = JsFuture::from(call_promise(&subtle, "encrypt", &arguments)?).await;
+    plaintext_bytes.fill(0, 0, plaintext_bytes.length());
+    let encrypted = encrypted?;
     let encrypted = js_sys::Uint8Array::new(&encrypted).to_vec();
     let mut envelope =
         Vec::with_capacity(sequence_len + ENCRYPTED_ROW_MAGIC.len() + 12 + encrypted.len());
@@ -316,6 +320,23 @@ async fn put(namespace: &str, store: &str, key: Vec<u8>, value: Vec<u8>) -> Resu
     put_raw(namespace, store, key, value).await
 }
 
+async fn put_sensitive(
+    namespace: &str,
+    store: &str,
+    key: Vec<u8>,
+    mut value: Zeroizing<Vec<u8>>,
+) -> Result<(), JsValue> {
+    if encryption_key(namespace).is_none() {
+        value.zeroize();
+        return Err(JsValue::from_str(
+            "refusing to persist secret IndexedDB row without an encryption key",
+        ));
+    }
+    let encrypted = encrypt_row(namespace, store, &key, &value).await;
+    value.zeroize();
+    put_raw(namespace, store, key, encrypted?).await
+}
+
 async fn put_raw(
     namespace: &str,
     store: &str,
@@ -391,6 +412,22 @@ pub fn mirror_put(namespace: String, store: &'static str, key: Vec<u8>, value: V
         store,
         move |namespace| async move { put(&namespace, store, key, value).await },
         "idb mirror_put failed",
+    );
+}
+
+/// Mirror serialized secret material without retaining its plaintext after
+/// AES-GCM encryption. Callers must serialize directly into `Zeroizing`.
+pub fn mirror_put_sensitive(
+    namespace: String,
+    store: &'static str,
+    key: Vec<u8>,
+    value: Zeroizing<Vec<u8>>,
+) {
+    enqueue_write(
+        namespace,
+        store,
+        move |namespace| async move { put_sensitive(&namespace, store, key, value).await },
+        "idb sensitive mirror_put failed",
     );
 }
 

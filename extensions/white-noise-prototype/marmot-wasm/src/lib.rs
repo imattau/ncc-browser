@@ -1,9 +1,9 @@
 //! `WasmStubStorage`: a full `impl StorageProvider` for `cgka-engine`, backed
 //! by an in-memory cache with a best-effort async, account-encrypted
-//! IndexedDB mirror for durability across reloads. The required
-//! `account_device_history_keys` piece remains in-memory-only because its
-//! durable lifecycle is not yet implemented. `key_package_bundles` is
-//! persisted inside the encrypted account snapshot.
+//! IndexedDB mirror for durability across reloads. Account device-history
+//! HPKE keys use a dedicated zeroizing serialization path into that encrypted
+//! mirror. `key_package_bundles` is persisted inside the encrypted account
+//! snapshot.
 //!
 //! Why in-memory is the source of truth and not IndexedDB directly: every
 //! `StorageProvider` method here is synchronous (see cgka-traits' own
@@ -19,9 +19,8 @@
 //! `WasmStubStorage::hydrate` (wasm32) / `hydrate_from_rows` (the pure,
 //! host-testable core it calls) read back every store `mirror_put`/
 //! `mirror_delete` write to (see `MIRRORED_STORES`), restoring the
-//! in-memory cache on startup — except `account_device_history_keys`, whose
-//! durable lifecycle remains unimplemented (see its field doc). Private
-//! KeyPackage bundles load from the separate encrypted account snapshot.
+//! in-memory cache on startup. Private KeyPackage bundles load from the
+//! separate encrypted account snapshot.
 //!
 //! **Closed gap:** `messages` and `outbound_fanouts` are order-sensitive in
 //! their owning traits (arrival/staging order), but `IDBCursor` iteration
@@ -144,6 +143,32 @@ impl From<StoredRoster> for CommittedRoster {
                 stored.member_ids.into_iter().map(MemberId::new),
             ),
         }
+    }
+}
+
+/// Serde shadow for the MDK history key, whose public type intentionally does
+/// not implement serialization. The private bytes are cleared on drop; the
+/// serialized buffer is separately held in `Zeroizing` until encrypted.
+#[derive(Serialize, Deserialize)]
+struct StoredAccountDeviceHistoryKey {
+    ciphersuite: u16,
+    public_key: Vec<u8>,
+    private_key: Vec<u8>,
+}
+
+impl From<&AccountDeviceHistoryKey> for StoredAccountDeviceHistoryKey {
+    fn from(key: &AccountDeviceHistoryKey) -> Self {
+        Self {
+            ciphersuite: key.ciphersuite,
+            public_key: key.public_key.clone(),
+            private_key: key.private_key.to_vec(),
+        }
+    }
+}
+
+impl Drop for StoredAccountDeviceHistoryKey {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.private_key);
     }
 }
 
@@ -289,9 +314,10 @@ pub struct WasmStubStorage {
     /// engine construction must use this identity, never infer one from a
     /// persisted binding.
     prepared_account_identity: RwLock<Option<MemberId>>,
-    /// No IndexedDB mirror, deliberately: `private_key` is key material.
-    /// This required store stays in-memory until its device-group lifecycle
-    /// persistence is designed and covered by recovery behavior.
+    /// `private_key` is persisted only through `mirror_sensitive_put`, whose
+    /// serialization buffer is zeroizing and whose IndexedDB write requires
+    /// the account encryption key. The mirror row is hydrated before engine
+    /// construction alongside the other account-scoped stores.
     account_device_history_keys: RwLock<HashMap<MemberId, AccountDeviceHistoryKey>>,
     device_group_welcome_expectations: RwLock<HashMap<GroupId, DeviceGroupWelcomeExpectation>>,
     /// No general mirror: `StoredKeyPackageBundle::value` is serialized private
@@ -1175,12 +1201,20 @@ impl AccountDeviceHistoryKeyStorage for WasmStubStorage {
         key: &AccountDeviceHistoryKey,
     ) -> StorageResult<AccountDeviceHistoryKey> {
         let mut keys = self.account_device_history_keys.write().unwrap();
-        // No `mirror_put` here, deliberately — see the field doc on
-        // `account_device_history_keys`.
-        Ok(keys
-            .entry(key.marmot_identity.clone())
-            .or_insert_with(|| key.clone())
-            .clone())
+        if let Some(existing) = keys.get(&key.marmot_identity) {
+            return Ok(existing.clone());
+        }
+        keys.insert(key.marmot_identity.clone(), key.clone());
+        drop(keys);
+
+        let stored = key.clone();
+        let serialized = StoredAccountDeviceHistoryKey::from(&stored);
+        self.mirror_sensitive_put(
+            "account_device_history_keys",
+            stored.marmot_identity.as_slice().to_vec(),
+            &serialized,
+        );
+        Ok(stored)
     }
 
     fn account_device_history_key(
@@ -1784,6 +1818,22 @@ fn mirror_put<T: Serialize>(&self, store: &'static str, key: Vec<u8>, value: &T)
     }
 }
 
+fn mirror_sensitive_put<T: Serialize>(&self, store: &'static str, key: Vec<u8>, value: &T) {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(bytes) = serde_json::to_vec(value) {
+        idb::mirror_put_sensitive(
+            self.idb_namespace.clone(),
+            store,
+            key,
+            zeroize::Zeroizing::new(bytes),
+        );
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = (&self.idb_namespace, store, key, value);
+    }
+}
+
 fn mirror_delete(&self, store: &'static str, key: Vec<u8>) {
     #[cfg(target_arch = "wasm32")]
     idb::mirror_delete(self.idb_namespace.clone(), store, key);
@@ -1858,9 +1908,9 @@ fn mirror_roster_tag_bucket(
     storage.mirror_put("roster_tag_keys", group_slot_key(group_id, slot), &shadow);
 }
 
-/// Every IndexedDB store this crate's `mirror_put`/`mirror_delete` calls
-/// write to, except `account_device_history_keys` and `key_package_bundles`
-/// (never mirrored — see their field docs on `WasmStubStorage`). `hydrate`
+/// Every IndexedDB store this crate's mirror put/delete helpers
+/// write to, except `key_package_bundles` (persisted in the private snapshot).
+/// `hydrate`
 /// fetches exactly this list; `hydrate_from_rows` dispatches each by name.
 /// Adding a new mirrored store means adding it here and to the `match` in
 /// `hydrate_from_rows` — nothing else needs to change.
@@ -1884,6 +1934,7 @@ const MIRRORED_STORES: &[&str] = &[
     "deferred_peel_generations",
     "member_validation_markers",
     "account_device_signers",
+    "account_device_history_keys",
     "device_group_welcome_expectations",
     // The four optional-accessor stores (MaintenanceStorage,
     // PrivateKeyPackageStorage, RosterTagKeyStorage, SiblingAddStorage).
@@ -1926,6 +1977,23 @@ impl WasmStubStorage {
         mut rows_by_store: HashMap<&'static str, Vec<(Vec<u8>, Vec<u8>)>>,
     ) -> Result<(), serde_json::Error> {
         let mut take = |store: &'static str| rows_by_store.remove(store).unwrap_or_default();
+        // Handle this secret-bearing store first, and hold each decrypted JSON
+        // row in Zeroizing so an error in a later store cannot leave its
+        // serialized private key buffer to an ordinary Vec drop.
+        let mut history_keys = self.account_device_history_keys.write().unwrap();
+        for (identity, bytes) in take("account_device_history_keys") {
+            let bytes = zeroize::Zeroizing::new(bytes);
+            let stored: StoredAccountDeviceHistoryKey = serde_json::from_slice(&bytes)?;
+            let key = AccountDeviceHistoryKey {
+                marmot_identity: MemberId::new(identity),
+                ciphersuite: stored.ciphersuite,
+                public_key: stored.public_key.clone(),
+                private_key: zeroize::Zeroizing::new(stored.private_key.clone()),
+            };
+            history_keys.insert(key.marmot_identity.clone(), key);
+        }
+        drop(history_keys);
+
         // Shared with `next_mirror_sequence`'s restoration below: both the
         // messages and outbound-fanouts blocks feed into the same counter,
         // since both draw from it in the live code (see
@@ -3533,6 +3601,54 @@ mod tests {
         assert!(encrypted_rows[0].1.starts_with(b"NCCMIRR1"));
     }
 
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen_test::wasm_bindgen_test]
+    async fn account_device_history_key_is_encrypted_and_hydrated() {
+        use cgka_traits::storage::AccountDeviceHistoryKeyStorage;
+        use zeroize::Zeroizing;
+
+        let namespace = format!("history-key-{:064x}", js_sys::Date::now() as u64);
+        let identity = MemberId::new(vec![0x41, 0x42]);
+        let mut storage = WasmStubStorage::default();
+        storage.idb_namespace = namespace.clone();
+        let mut mirror_key = [0x5A; 32];
+        idb::set_encryption_key(&namespace, &mut mirror_key)
+            .await
+            .unwrap();
+
+        let device_key = AccountDeviceHistoryKey {
+            marmot_identity: identity.clone(),
+            ciphersuite: 0x0001,
+            public_key: vec![0xAA, 0xBB],
+            private_key: Zeroizing::new(vec![0xCC, 0xDD]),
+        };
+        storage
+            .put_account_device_history_key_if_absent(&device_key)
+            .unwrap();
+        idb::flush(&namespace).await.unwrap();
+
+        let rows = idb::get_all(&namespace, "account_device_history_keys")
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].1.starts_with(b"NCCMIRR1"));
+        assert!(!rows[0].1.windows(2).any(|window| window == [0xCC, 0xDD]));
+
+        let mut restored = WasmStubStorage::default();
+        restored.idb_namespace = namespace.clone();
+        let mut restore_key = [0x5A; 32];
+        idb::set_encryption_key(&namespace, &mut restore_key)
+            .await
+            .unwrap();
+        restored.hydrate().await.unwrap();
+        let restored_key = restored
+            .account_device_history_key(&identity)
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored_key.public_key, device_key.public_key);
+        assert_eq!(restored_key.private_key.as_slice(), &[0xCC, 0xDD]);
+    }
+
     #[test]
     fn put_then_get_group_round_trips() {
         let storage = WasmStubStorage::default();
@@ -3903,6 +4019,32 @@ mod tests {
                 .public_key,
             first.public_key
         );
+    }
+
+    #[test]
+    fn hydrate_restores_account_device_history_key() {
+        let identity = MemberId::new(vec![0x11, 0x22]);
+        let stored = StoredAccountDeviceHistoryKey {
+            ciphersuite: 0x0001,
+            public_key: vec![0xAA, 0xBB],
+            private_key: vec![0xCC, 0xDD],
+        };
+        let row = serde_json::to_vec(&stored).unwrap();
+        let storage = WasmStubStorage::default();
+        let mut rows = HashMap::new();
+        rows.insert(
+            "account_device_history_keys",
+            vec![(identity.as_slice().to_vec(), row)],
+        );
+
+        storage.hydrate_from_rows(rows).unwrap();
+        let restored = storage
+            .account_device_history_key(&identity)
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored.ciphersuite, stored.ciphersuite);
+        assert_eq!(restored.public_key, stored.public_key);
+        assert_eq!(restored.private_key.as_slice(), stored.private_key.as_slice());
     }
 
     #[test]
