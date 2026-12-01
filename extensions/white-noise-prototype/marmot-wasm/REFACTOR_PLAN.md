@@ -2274,6 +2274,16 @@ use compatibility operations. This removes a panel-level dependency on
 account overview freshness; the remaining UI port and live regression gates
 are still required before Phase 8 is complete.
 
+**Shared unread-state operation progress (2026-12-01):** opening a conversation,
+marking it read or unread from the menu, and marking a compatibility chat
+unread on incoming messages now pass through `operations.updateUnread`. The
+session operation maps Rust account chats to native account actions and maps
+compatibility chats to their existing account-scoped local UI state. The panel
+no longer constructs a Rust `mark_read` call or writes compatibility unread
+state directly in its listener. Focused session coverage verifies both
+storage paths; live cross-device unread synchronization remains part of the
+paired-account Dev verification.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

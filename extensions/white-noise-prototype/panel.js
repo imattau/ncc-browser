@@ -968,7 +968,7 @@ async function loadGroups() {
         onRumor: rumor => {
           if (!isCurrentSession()) return
           if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && rumorIsRetained(group, rumor)) {
-            void setChatUiState(group.idStr, { unread: true }, current)
+            void current.operations.updateUnread(group, true)
             if (rumor.pubkey !== current.pubkey) void notifyIncomingMessage(rumor, group, current)
           }
           historyChanged()
@@ -1281,6 +1281,7 @@ async function connect() {
       operations: createMarmotUiOperations(runtime, {
         marmot: ncc.marmot,
         compatibility: window.MarmotCompanion,
+        storage: chrome.storage.local,
         encodeNpub: encodeContactNpub,
         decodeBase64: base64ToBytes,
         encodeBase64: bytesToBase64
@@ -3099,8 +3100,7 @@ async function openGroup(group) {
   activeGroup = group
   showDraft(group.idStr)
   followLatest = true
-  if (!isMarmotAppGroup(group)) await setChatUiState(group.idStr, { unread: false })
-  else if (group.memberCountStable !== true && group.conversationKind !== 'Direct') {
+  if (isMarmotAppGroup(group) && group.memberCountStable !== true && group.conversationKind !== 'Direct') {
     const selectedGroup = group
     void connection.operations.groupDetails(group).then(details => {
       if (activeGroup !== selectedGroup || !Number.isSafeInteger(details.member_count)) return
@@ -3119,15 +3119,8 @@ async function openGroup(group) {
   mainView.classList.add('hidden')
   updateComposerAvailability()
   await showMessages()
-  if (isMarmotAppGroup(group)) {
-    await markMarmotChatRead(group)
-    await refreshGroups()
-  }
-}
-
-async function markMarmotChatRead(group) {
-  const row = (marmotDeviceState?.chats || []).find(chat => chat.row?.group_id_hex?.toLowerCase() === group.idStr.toLowerCase())?.row
-  await connection.operations.chatAction(group.idStr, 'mark_read', false, row?.last_message?.message_id_hex)
+  await connection.operations.updateUnread(group, false)
+  await refreshGroups()
 }
 
 async function manageGroup(group, action) {
@@ -3170,8 +3163,7 @@ async function manageGroup(group, action) {
         await connection.operations.chatAction(group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
       } else if (action === 'unread') {
         const shouldMarkUnread = !group.unread
-        if (shouldMarkUnread) await connection.operations.chatAction(group.idStr, 'mark_unread', true)
-        else await markMarmotChatRead(group)
+        await connection.operations.updateUnread(group, shouldMarkUnread)
       } else if (action === 'delete') {
         const session = connection
         if (!session) return

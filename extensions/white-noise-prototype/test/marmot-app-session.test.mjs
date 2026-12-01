@@ -1380,6 +1380,30 @@ test('MarmotApp group details and chat actions bind to the active account', asyn
   ])
 })
 
+test('unread changes use account actions for Rust chats and local UI storage for compatibility chats', async () => {
+  const calls = []
+  const rust = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot: { chatAction: async (...args) => { calls.push(['rust', ...args]) } },
+    compatibility: {}
+  })
+  const storage = {
+    values: { 'marmot:chat-ui:pubkey:compat': { pinned: true } },
+    async get(key) { return { [key]: this.values[key] } },
+    async set(value) { Object.assign(this.values, value) }
+  }
+  const compatibility = createMarmotUiOperations({ client: {}, pubkey: 'pubkey' }, {
+    marmot: {}, compatibility: {}, storage
+  })
+  await rust.updateUnread({ marmotApp: true, idStr: 'rust' }, false)
+  await rust.updateUnread({ marmotApp: true, idStr: 'rust' }, true)
+  await compatibility.updateUnread({ idStr: 'compat' }, false)
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref', 'rust', 'mark_read', false],
+    ['rust', 'account-ref', 'rust', 'mark_unread', true]
+  ])
+  assert.deepEqual(storage.values['marmot:chat-ui:pubkey:compat'], { pinned: true, unread: false })
+})
+
 test('group details normalize both backends for the shared sidebar view', async () => {
   const session = createMarmotAppSession('self-key', 'account-ref')
   const legacyGroup = {

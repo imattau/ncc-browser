@@ -211,7 +211,7 @@ export async function applyMarmotAppRelayChange({
   }
 }
 
-export function createMarmotUiOperations(session, { marmot, compatibility, encodeNpub = value => value, decodeBase64 = value => value, encodeBase64 = value => value }) {
+export function createMarmotUiOperations(session, { marmot, compatibility, storage, encodeNpub = value => value, decodeBase64 = value => value, encodeBase64 = value => value }) {
   if (!session) throw new TypeError('A connected Marmot session is required.')
   const forGroup = (group, rust, fallback) => {
     if (group?.marmotApp) {
@@ -599,6 +599,16 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     chatAction(groupId, action, value, lastMessageId) {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.chatAction(session.accountRef, groupId, action, value, lastMessageId)
+    },
+    async updateUnread(group, unread) {
+      return forGroup(group,
+        () => marmot.chatAction(session.accountRef, group.idStr, unread ? 'mark_unread' : 'mark_read', Boolean(unread)),
+        async () => {
+          if (!storage?.get || !storage?.set) throw new Error('Chat UI state storage is unavailable.')
+          const key = `marmot:chat-ui:${session.pubkey}:${group.idStr}`
+          const current = (await storage.get(key))[key] || {}
+          await storage.set({ [key]: { ...current, unread: Boolean(unread) } })
+        })
     },
     respondToInvite(kind, item, decision) {
       if (decision !== 'accept' && decision !== 'decline') throw new Error('Choose whether to accept or decline the invitation.')
