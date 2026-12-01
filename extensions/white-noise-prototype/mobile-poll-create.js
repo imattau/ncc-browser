@@ -1,6 +1,5 @@
 /** Mount and manage the mobile poll editor; poll submission remains in the sidebar. */
 export function mountMobilePollCreateView(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const view = documentRef.createElement('section')
   view.id = 'pollCreateView'
   view.className = 'poll-create-view conversation-subview hidden'

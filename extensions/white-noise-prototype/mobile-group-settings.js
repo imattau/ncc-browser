@@ -1,6 +1,5 @@
 /** Mount the mobile-style group editor form; account loading, validation, and saves stay in the sidebar. */
 export function mountMobileGroupSettingsView(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const view = documentRef.createElement('section')
   view.id = 'groupSettingsView'
   view.className = 'conversation-subview hidden'

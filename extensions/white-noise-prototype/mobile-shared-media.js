@@ -1,6 +1,5 @@
 /** Render mobile-style shared media sections/cards; account, download, and navigation logic is injected. */
 export function mountMobileSharedMediaView(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const view = documentRef.createElement('section')
   view.id = 'sharedMediaView'
   view.className = 'shared-media-view conversation-subview hidden'

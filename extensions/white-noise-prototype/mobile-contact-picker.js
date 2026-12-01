@@ -1,6 +1,5 @@
 /** Mount the mobile contact selection page; filtering and contact actions stay in the sidebar. */
 export function mountMobileContactPicker(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const page = documentRef.createElement('section')
   page.id = 'contactsPicker'
   page.className = 'contacts-picker main-subview hidden'

@@ -1,6 +1,5 @@
 /** Mount the mobile invitation task page; account lookup and submission stay in the sidebar shell. */
 export function mountMobileInviteForm(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const form = documentRef.createElement('form')
   form.id = 'inviteForm'
   form.className = 'invite-form conversation-subview hidden'

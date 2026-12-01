@@ -1,6 +1,5 @@
 /** Render mobile-style group summary and admin actions; data and mutations come from the sidebar. */
 export function mountMobileGroupDetailsView(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const view = documentRef.createElement('section')
   view.id = 'groupDetailsView'
   view.className = 'group-details-view conversation-subview hidden'
