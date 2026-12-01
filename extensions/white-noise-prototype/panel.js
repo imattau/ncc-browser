@@ -2023,12 +2023,14 @@ function createSharedMediaButton(item, visual) {
   async function loadPreview() {
     const state = sharedMediaViewState
     if (!state || !item.attachment || item.previewLoading) return
+    const account = connection?.pubkey
+    const key = `${account}:${state.groupId}:${item.rumor.id}:${item.index}:${item.attachment.url || ''}`
     item.previewLoading = true
     try {
       const data = await state.operations.downloadAttachment(state.group, item.rumor, item.index)
-      const url = rememberMediaUrl(cacheKey(), item.attachment, data)
+      const url = rememberMediaUrl(key, item.attachment, data)
       data.fill(0)
-      if (url && card.isConnected && sharedMediaViewState === state) installPreview(url)
+      if (url && card.isConnected && connection?.pubkey === account && sharedMediaViewState === state) installPreview(url)
     } catch (error) {
       message(error?.message || String(error), true)
     } finally {

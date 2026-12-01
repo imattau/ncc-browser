@@ -1135,6 +1135,13 @@ downloads/decrypts through the selected backend facade and renders a native
 audio player. Panel syntax and the full companion suite pass; a live gallery
 playback check remains pending Dev access.
 
+Preview downloads now capture the initiating account and group before the
+asynchronous fetch starts. A late result is cached under that original
+conversation key and installed only while the same account and gallery are
+still active, avoiding cross-account cache contamination after a fast account
+or chat switch. Panel syntax, whitespace checks, and the full companion suite
+pass; this race guard still needs live Dev exercise alongside gallery playback.
+
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore
 focus to the composer action button; submissions still route to MarmotApp's
