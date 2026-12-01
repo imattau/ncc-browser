@@ -560,6 +560,7 @@ export class ExtensionService {
       case 'marmot.unreact_from_message':
       case 'marmot.poll_votes':
       case 'marmot.account_overview':
+      case 'marmot.check_account_relays':
       case 'marmot.wait_for_update':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':

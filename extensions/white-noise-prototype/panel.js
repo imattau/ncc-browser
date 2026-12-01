@@ -1181,6 +1181,10 @@ async function watchMarmotAppUpdates(session) {
       const result = await ncc.marmot.waitForUpdate()
       if (connection !== session || marmotAccountRef !== accountRef || generation !== marmotUpdateGeneration) return
       if (!result.updated) continue
+      if (result.account_id_hex?.toLowerCase() === accountRef.toLowerCase() &&
+          ['group_joined', 'group_state_updated', 'account_error'].includes(result.event_type)) {
+        console.debug('[white-noise] MarmotApp runtime event:', result.event_type)
+      }
       void refreshGroups()
       void refreshInvites()
       if (activeGroup && isMarmotAppGroup(activeGroup)) void showMessages()
@@ -1255,6 +1259,7 @@ async function ensureMarmotAppAccount(publicKey, relays) {
 function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
+  $('checkInboxRelaysButton').disabled = !marmotAccountRef || connectionAttempt
   const steps = $('marmotOnboardingSteps')
   const actionsTarget = $('marmotOnboardingActions')
   const proposalTarget = $('marmotOnboardingProposal')
@@ -3438,6 +3443,32 @@ $('confirmRestoreChats').addEventListener('click', () => {
   void restoreChats()
 })
 $('settingsButton').addEventListener('click', showSettings)
+$('checkInboxRelaysButton').addEventListener('click', async () => {
+  const accountRef = marmotAccountRef
+  const button = $('checkInboxRelaysButton')
+  const status = $('inboxRelayHealth')
+  if (!accountRef || !connection || button.disabled) return
+  button.disabled = true
+  status.textContent = 'Checking this account’s invitation inbox relays…'
+  try {
+    const health = await ncc.marmot.checkAccountRelays(accountRef)
+    if (marmotAccountRef !== accountRef) return
+    const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
+    const relayName = value => {
+      try { return new URL(value).hostname || String(value) }
+      catch { return String(value || 'Unknown relay') }
+    }
+    const summary = inboxRows.map(row => `${relayName(row.url)}: ${String(row.state || 'Unknown').replace(/([a-z])([A-Z])/g, '$1 $2')}`).join('; ')
+    const warnings = (health.warnings || []).map(warning => warning.kind).filter(Boolean)
+    status.textContent = inboxRows.length
+      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}. A healthy reply confirms the relay answered, not that it stored this invitation.`
+      : 'No inbox relays are configured for this account.'
+  } catch (error) {
+    if (marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+  } finally {
+    button.disabled = !marmotAccountRef || connectionAttempt
+  }
+})
 $('manageMutedChats').addEventListener('click', () => {
   renderMutedChats()
   openSettingsSubview('mutedChatsView', 'manageMutedChats', 'notificationSettingsView')

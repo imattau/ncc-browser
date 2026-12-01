@@ -1869,6 +1869,18 @@ relay subscription received the Welcome or that the account worker processed
 it. The remaining investigation needs an inbox-delivery/runtime diagnostic on
 the recipient side.
 
+**Recipient inbox diagnostics (2026-12-01):** `wait_for_update` now returns a
+content-free event category and account id for join, group-state, projection,
+message, and account-error notifications; the panel only logs matching-account
+join/state/error categories. The companion Settings page also exposes
+MarmotApp's inbox check, which queries each configured inbox relay for kind-1059
+events addressed to the account without retaining event payloads. On the live
+recipient account, `relay.eu.whitenoise.chat` answered and reported `Healthy`
+with a `SingleInboxRelay` notice. This confirms relay query reachability only;
+the recipient still has no pending invitation, and no matching join/error
+event was observed during the reconnect/check window. Whether that relay held
+this specific Welcome remains open.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same

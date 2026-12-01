@@ -323,6 +323,9 @@ export const EXTENSION_SHIM = String.raw`
     accountOverview: function (accountRef) {
       return bridge.invoke('marmot.account_overview', [{ account_ref: accountRef }])
     },
+    checkAccountRelays: function (accountRef) {
+      return bridge.invoke('marmot.check_account_relays', [{ account_ref: accountRef }])
+    },
     waitForUpdate: function () {
       return bridge.invoke('marmot.wait_for_update', [{}])
     },

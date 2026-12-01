@@ -9,10 +9,11 @@ use cgka_traits::GroupId;
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppCreateGroupOptions, AppError,
-    AppInitialGroupImage, MarmotApp, MarmotAppConfig, MarmotAppRuntime, MediaDownloadResult,
-    MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingAction, OnboardingOptions,
-    OnboardingSnapshot, OnboardingStep, RuntimeEventsSubscription, TimelineAttachmentType,
-    TimelineMessageQuery, TimelinePage, TimelinePagination, UserProfileMetadata,
+    AppInitialGroupImage, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime,
+    MediaDownloadResult, MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingAction,
+    OnboardingOptions, OnboardingSnapshot, OnboardingStep, RuntimeEventsSubscription,
+    TimelineAttachmentType, TimelineMessageQuery, TimelinePage, TimelinePagination,
+    UserProfileMetadata,
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
@@ -304,12 +305,45 @@ impl MarmotHost {
         let _ = self.runtime.shutdown_and_close().await;
     }
 
-    pub async fn wait_for_update(&self) -> bool {
+    pub async fn wait_for_update(&self) -> serde_json::Value {
         let mut events = self.runtime_events.lock().await;
-        matches!(
-            tokio::time::timeout(std::time::Duration::from_secs(10), events.recv()).await,
-            Ok(Some(_))
-        )
+        match tokio::time::timeout(std::time::Duration::from_secs(10), events.recv()).await {
+            Ok(Some(event)) => {
+                let (event_type, account_id_hex) = match &event {
+                    MarmotAppEvent::GroupJoined { account_id_hex, .. } => {
+                        ("group_joined", Some(account_id_hex.as_str()))
+                    }
+                    MarmotAppEvent::GroupStateUpdated { account_id_hex, .. } => {
+                        ("group_state_updated", Some(account_id_hex.as_str()))
+                    }
+                    MarmotAppEvent::MessageReceived(update) => {
+                        ("message_received", Some(update.account_id_hex.as_str()))
+                    }
+                    MarmotAppEvent::ProjectionUpdated(update) => {
+                        ("projection_updated", Some(update.account_id_hex.as_str()))
+                    }
+                    MarmotAppEvent::GroupEvent(update) => {
+                        ("group_event", Some(update.account_id_hex.as_str()))
+                    }
+                    MarmotAppEvent::AccountError(update) => {
+                        ("account_error", Some(update.account_id_hex.as_str()))
+                    }
+                    MarmotAppEvent::WelcomeDeliveryPending { account_id_hex, .. } => {
+                        ("welcome_delivery_pending", Some(account_id_hex.as_str()))
+                    }
+                    MarmotAppEvent::InviteDeliveryChanged { account_id_hex, .. } => {
+                        ("invite_delivery_changed", Some(account_id_hex.as_str()))
+                    }
+                    _ => ("other", None),
+                };
+                serde_json::json!({
+                    "updated": true,
+                    "event_type": event_type,
+                    "account_id_hex": account_id_hex
+                })
+            }
+            _ => serde_json::json!({ "updated": false }),
+        }
     }
 
     pub fn list_accounts(&self) -> Result<Vec<marmot_app::ManagedAccount>, AppError> {
@@ -467,6 +501,33 @@ impl MarmotHost {
                 "last_active_at": device.last_active_at,
                 "inactive": device.inactive,
                 "removal_pending": device.removal_pending
+            })).collect::<Vec<_>>()
+        }))
+    }
+
+    pub async fn check_account_relays(
+        &self,
+        account_ref: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let health = self.runtime.check_account_relays(account_ref).await?;
+        Ok(serde_json::json!({
+            "inbox_list": format!("{:?}", health.inbox_list),
+            "falls_back_to_defaults": health.falls_back_to_defaults,
+            "highest_severity": health.highest_severity.map(|value| format!("{value:?}")),
+            "rows": health.rows.into_iter().map(|row| serde_json::json!({
+                "url": row.url,
+                "roles": row.roles.into_iter().map(|value| format!("{value:?}")).collect::<Vec<_>>(),
+                "state": format!("{:?}", row.state),
+                "fault": row.fault.map(|value| format!("{value:?}")),
+                "liveness": format!("{:?}", row.liveness),
+                "checked_at_unix": row.checked_at_unix,
+                "checking": row.checking
+            })).collect::<Vec<_>>(),
+            "warnings": health.warnings.into_iter().map(|warning| serde_json::json!({
+                "kind": format!("{:?}", warning.kind),
+                "severity": format!("{:?}", warning.severity),
+                "relays": warning.relays,
+                "actions": warning.actions.into_iter().map(|action| format!("{action:?}")).collect::<Vec<_>>()
             })).collect::<Vec<_>>()
         }))
     }

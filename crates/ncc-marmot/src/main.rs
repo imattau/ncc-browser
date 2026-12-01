@@ -279,6 +279,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             serde_json::to_value(host.account_overview(&account_ref).await.map_err(display)?)
                 .map_err(display)
         }
+        "check_account_relays" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.check_account_relays(&account_ref)
+                .await
+                .map_err(display)
+        }
         "timeline_messages" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
@@ -303,7 +309,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
-        "wait_for_update" => Ok(json!({ "updated": host.wait_for_update().await })),
+        "wait_for_update" => Ok(host.wait_for_update().await),
         "send_text" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
