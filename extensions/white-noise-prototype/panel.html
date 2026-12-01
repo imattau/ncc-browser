@@ -36,15 +36,7 @@
         <button class="menu-item" data-new-action="group" role="menuitem"><span aria-hidden="true">＋</span><span><strong>New group</strong><small>Start an encrypted group chat</small></span></button>
         <button class="menu-item" data-new-action="keypackage" role="menuitem"><span aria-hidden="true">↗</span><span><strong>Set up invitations</strong><small>Let others invite you to a group</small></span></button>
       </div>
-      <section id="contactsPicker" class="contacts-picker main-subview hidden" role="region" aria-labelledby="contactsPickerTitle" tabindex="-1">
-        <header class="view-heading"><button id="closeContactsPicker" class="icon-button" type="button" aria-label="Back">←</button><h1 id="contactsPickerTitle">New chat</h1></header>
-        <div class="contacts-picker-tools"><input id="contactSearch" type="search" placeholder="Search contacts" aria-label="Search contacts"><button id="refreshContacts" class="secondary" type="button">Refresh</button></div>
-        <div class="contacts-picker-tools"><button id="searchRelayProfiles" class="secondary" type="button">Find profiles on relays</button><span id="relayProfileSearchStatus" class="field-hint" aria-live="polite"></span></div>
-        <div id="contactsList" class="contacts-list" aria-live="polite"></div>
-        <section id="selectedInviteReview" class="selected-invite-review hidden" aria-label="Review selected members"></section>
-        <button id="useSelectedInviteContacts" type="button" class="primary full hidden" disabled>Review selected members</button>
-        <form id="directAddressForm" class="direct-address-form"><input id="directAddress" autocomplete="off" placeholder="Or enter an npub" aria-label="Contact npub"><button class="secondary" type="submit">Start chat</button></form>
-      </section>
+      <div id="contactsPickerMount"></div>
       <div id="chatList" class="chat-list">
         <div class="empty"><div class="empty-icon">◌</div><strong>Connect to get started</strong><p>Connect your browser account to load your chats.</p><button id="setupButton" class="primary">Open settings</button></div>
       </div>

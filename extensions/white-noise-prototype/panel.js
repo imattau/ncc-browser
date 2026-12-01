@@ -41,6 +41,7 @@ import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
+import { mountMobileContactPicker } from './mobile-contact-picker.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -70,6 +71,7 @@ const messageSelectionUi = mountMobileMessageSelectionToolbar($('messageSelectio
 mountMobileGroupMenu($('groupMenu'))
 const inviteReviewElements = mountMobileInviteReview($('inviteReviewView'))
 mountMobileInviteForm($('inviteFormMount'))
+mountMobileContactPicker($('contactsPickerMount'))
 const pollCreateUi = mountMobilePollCreateForm($('pollFormMount'))
 mountMobileCreateGroupForm($('createGroupFormMount'))
 mountMobileGroupSettingsForm($('groupSettingsFormMount'))
