@@ -16,6 +16,7 @@ import { createMobileDaySeparatorItem, createMobilePendingMessageItem } from './
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
+import { mountMobileComposerMenu } from './mobile-composer-menu.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -35,6 +36,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+mountMobileComposerMenu($('composerMenu'))
 const composerShelf = mountMobileComposerShelf({
   parent: $('composerWrap'),
   before: $('composerWrap').querySelector('.composer'),
