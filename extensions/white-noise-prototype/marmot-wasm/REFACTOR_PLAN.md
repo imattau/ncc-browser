@@ -1813,6 +1813,24 @@ This verifies the visible guidance and that no publication occurred; profile
 proposal review/approval and invite acceptance for this second recipient remain
 open.
 
+**Second-recipient onboarding continuation (2026-12-01):** after replacing
+the staged companion package, a fresh 380 px panel showed the required-name
+guidance and the profile proposal. Entered `White Noise Test Recipient 2`,
+reviewed the exact name, and approved it; MarmotApp advanced Profile to Passed.
+The follow editor accepted the Dev agent public key
+`926644ec5071e28153003b14129bda8c2daefcd46a1d197a7a4d1e3f457fb122`; its
+review proposal showed exactly one followed key and advanced Follows to Passed
+after approval. An additive relay repair proposed and then applied
+`wss://relay.eu.whitenoise.chat` as the read and write relay; Relays advanced
+to `Passed · Inspection Completed`.
+
+The next InboxRelays step reports `Needs Input · Missing` and shows `Edit relay
+list`, but clicking that Rust-offered action returns `onboarding action is
+unavailable or stale`. Retrying the setup check did not make the edit action
+usable. No InboxRelays edit, KeyPackage readiness, or Welcome delivery is
+claimed. Investigate the snapshot revision/action validation for this transition
+before repeating the multi-member invitation gate.
+
 - Can upstream provide a browser-compatible `marmot-app`/`marmot-session`
   storage and transport boundary for wasm32? (Phase 0 ruled out the current
   SQLCipher/Tokio dependency graph; this is a possible future simplification,
