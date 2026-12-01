@@ -67,6 +67,13 @@ Generated-WASM checks cover malformed component lists, missing groups, and
 fixed-width member/hash validation. The broader trait audit and live recovery
 flows remain open.
 
+The trait audit also exposed the engine's public MLS signature key as a
+missing read-only WASM projection. `own_signature_key_hex()` now exposes that
+per-device MLS key and documents that it is distinct from the Nostr account
+key; generated-WASM coverage checks the byte encoding. The device-link
+expectation mutators remain native MarmotApp responsibilities and are not
+projected through the compatibility engine.
+
 The WASM handle now also exposes MDK's durable app-message outbox operation
 for unrestricted application messages. Its boundary rejects non-message
 intents and epoch/recipient qualifiers that the Rust queue cannot preserve;

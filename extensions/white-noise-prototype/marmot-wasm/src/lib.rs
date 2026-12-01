@@ -2882,6 +2882,13 @@ impl MarmotEngineHandle {
         self.0.self_id().to_string()
     }
 
+    /// Public MLS signature key for this engine's local device identity.
+    /// This is distinct from the account's Nostr public key.
+    pub fn own_signature_key_hex(&self) -> String {
+        use cgka_traits::engine::CgkaEngine;
+        hex::encode(self.0.own_signature_key())
+    }
+
     /// Smoke-test accessor proving the engine itself is alive, not just
     /// storage CRUD — every stored group id, hex-encoded.
     pub fn live_group_ids_hex(&self) -> Vec<String> {

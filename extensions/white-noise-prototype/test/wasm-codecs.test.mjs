@@ -75,6 +75,7 @@ test('Rust wasm capability inspection uses the MDK engine surface', async () => 
   const storage = new wasm.MarmotStorageHandle()
   const engine = storage.into_ephemeral_engine_for_smoke()
 
+  assert.match(engine.own_signature_key_hex(), /^(?:[0-9a-f]{2})+$/)
   const constructable = JSON.parse(engine.constructable_capabilities_json('[]'))
   assert.deepEqual(Object.keys(constructable).sort(), ['app_components', 'extensions', 'proposals'])
   assert.throws(() => engine.constructable_capabilities_json('{'), /invalid KeyPackage list/i)
