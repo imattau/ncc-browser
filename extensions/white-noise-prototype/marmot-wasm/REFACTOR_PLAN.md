@@ -2612,6 +2612,14 @@ use compatibility operations. This removes a panel-level dependency on
 account overview freshness; the remaining UI port and live regression gates
 are still required before Phase 8 is complete.
 
+**Account overview facade progress (2026-12-02):** chat and invitation refresh
+now ask the session facade for an account overview when that runtime provides
+one. The panel no longer branches on the onboarding account reference for
+these refreshes; compatibility sessions receive `null`, which clears stale
+MarmotApp device and pending-invite projections. Focused session coverage
+verifies both backend results. This is one cutover slice and does not complete
+the remaining panel/runtime separation.
+
 **Shared unread-state operation progress (2026-12-01):** opening a conversation,
 marking it read or unread from the menu, and marking a compatibility chat
 unread on incoming messages now pass through `operations.updateUnread`. The

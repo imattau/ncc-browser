@@ -29,6 +29,22 @@ test('Marmot account onboarding operations stay bound to the selected account', 
   assert.throws(() => createMarmotAccountOperations(marmot, ''), /runtime is unavailable/)
 })
 
+test('optional account overview stays behind the session backend boundary', async () => {
+  const calls = []
+  const overview = { available: true, chats: [] }
+  const marmot = { accountOverview: async accountRef => { calls.push(accountRef); return overview } }
+  const accountOperations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot, compatibility: {}
+  })
+  const compatibilityOperations = createMarmotUiOperations({ backend: 'marmot-wasm', pubkey: 'pubkey', client: {} }, {
+    marmot, compatibility: {}
+  })
+
+  assert.equal(await accountOperations.accountOverviewIfAvailable(), overview)
+  assert.equal(await compatibilityOperations.accountOverviewIfAvailable(), null)
+  assert.deepEqual(calls, ['account-ref'])
+})
+
 test('group runtime classification follows the projected group capability', () => {
   const rustOperations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
     marmot: {}, compatibility: {}

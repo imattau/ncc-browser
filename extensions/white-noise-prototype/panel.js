@@ -1034,10 +1034,8 @@ async function loadGroups() {
     ? storedFolders.filter(folder => folder && typeof folder.id === 'string' && typeof folder.name === 'string' && folder.name.trim()).slice(0, 100)
     : []
   if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
-  if (marmotAccountRef) {
-    try { marmotDeviceState = await current.operations.accountOverview() }
-    catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
-  }
+  try { marmotDeviceState = await current.operations.accountOverviewIfAvailable() }
+  catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
   const loaded = await current.operations.compatibilityGroups()
   const loadedGroups = await Promise.all(loaded.map(async group => {
     const history = retainedHistory(group, await current.operations.compatibilityHistory(group))
@@ -1103,16 +1101,14 @@ async function loadInvites() {
     const invites = await current.operations.compatibilityInvites()
     if (connection !== current) return
     pendingInvites = invites
-    if (marmotAccountRef) {
-      try {
-        marmotDeviceState = await current.operations.accountOverview()
-        if (connection !== current) return
-        pendingMarmotInvites = (marmotDeviceState.chats || []).filter(chat => chat.row?.pending_confirmation)
-      } catch (error) {
-        pendingMarmotInvites = []
-        console.warn('[white-noise] MarmotApp invitation refresh failed', error?.message || error)
-      }
-    } else pendingMarmotInvites = []
+    try {
+      marmotDeviceState = await current.operations.accountOverviewIfAvailable()
+      if (connection !== current) return
+      pendingMarmotInvites = (marmotDeviceState?.chats || []).filter(chat => chat.row?.pending_confirmation)
+    } catch (error) {
+      pendingMarmotInvites = []
+      console.warn('[white-noise] MarmotApp invitation refresh failed', error?.message || error)
+    }
     renderInvites()
   } catch (error) {
     message(error?.message || String(error), true)
