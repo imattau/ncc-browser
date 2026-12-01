@@ -24,7 +24,7 @@ import { bindSignerToAccount, buildAccountBoundWasmEngine, loadOrCreateAccountSt
 import { createReactionDeletionRumor, createReactionRumor, ownReactionEventIds, QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { projectMarmotPoll, summarizeMarmotReactions } from './marmot-reactions.js'
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
-import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent, getKeyPackage, validateKeyPackageAccountIdentityProof } from '@internet-privacy/marmot-ts/core'
+import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID, createKeyPackageEvent } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -1567,8 +1567,6 @@ const api = {
     const { intent } = await selectUsableKeyPackage(keyPackages, keyPackage => buildInviteIntent(client, keyPackage))
     if (client.backend === 'marmot-wasm') {
       const event = intent.welcomeRecipients[0].keyPackageEvent
-      const parsed = getKeyPackage(event)
-      validateKeyPackageAccountIdentityProof(parsed)
       let bytes = Uint8Array.from(atob(event.content), character => character.charCodeAt(0))
       if (bytes[0] !== 0 || bytes[1] !== 1 || bytes[2] !== 0 || bytes[3] !== 5) {
         const framed = new Uint8Array(bytes.length + 4)
@@ -1581,6 +1579,7 @@ const api = {
         source: { event_id: hexBytes(event.id) },
         protocol_profile: 'current'
       }
+      await client.wasm.engine.key_package_metadata_json(JSON.stringify(packageForEngine))
       try {
         const delivery = await client.wasm.sendIntent(relays, {
           Invite: { group_id: [...groupId], key_packages: [packageForEngine], initial_admins: [] }

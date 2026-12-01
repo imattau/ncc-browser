@@ -2655,6 +2655,21 @@ pub struct MarmotEngineHandle(
 
 #[cfg(target_arch = "wasm32")]
 #[derive(Serialize)]
+struct WasmKeyPackageMetadata {
+    key_package_ref_hex: String,
+    credential_identity_hex: String,
+    protocol_profile: String,
+    not_before: u64,
+    not_after: u64,
+    ciphersuite: u16,
+    mls_extensions: Vec<u16>,
+    mls_proposals: Vec<u16>,
+    app_components: Vec<u16>,
+    last_resort: bool,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Serialize)]
 struct WasmGroupProjection {
     #[serde(flatten)]
     group: Group,
@@ -2670,6 +2685,40 @@ struct WasmGroupProjection {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl MarmotEngineHandle {
+    /// Decode and validate a transported MLS KeyPackage, including its
+    /// account identity proof, using the KeyPackage's advertised ciphersuite.
+    /// This keeps the browser transport from maintaining a second parser.
+    pub fn key_package_metadata_json(
+        &self,
+        key_package_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::KeyPackage;
+
+        let key_package: KeyPackage = serde_json::from_str(&key_package_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid KeyPackage: {error}"))
+        })?;
+        let metadata = cgka_engine::key_package_metadata(&key_package)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        let projected = WasmKeyPackageMetadata {
+            key_package_ref_hex: metadata.key_package_ref_hex.clone(),
+            credential_identity_hex: metadata.credential_identity_hex,
+            protocol_profile: match metadata.protocol_profile {
+                cgka_traits::group::ProtocolProfile::Current => "current",
+                cgka_traits::group::ProtocolProfile::Legacy => "legacy",
+            }.to_string(),
+            not_before: metadata.not_before,
+            not_after: metadata.not_after,
+            ciphersuite: metadata.ciphersuite,
+            mls_extensions: metadata.mls_extensions,
+            mls_proposals: metadata.mls_proposals.clone(),
+            app_components: metadata.app_components.clone(),
+            last_resort: metadata.last_resort,
+        };
+        serde_json::to_string(&projected).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode KeyPackage metadata: {error}"))
+        })
+    }
+
     /// Export private OpenMLS state for immediate encryption by the host.
     /// Never persist or log this plaintext JSON.
     pub fn export_mls_storage_json(&self) -> Result<String, wasm_bindgen::JsValue> {
