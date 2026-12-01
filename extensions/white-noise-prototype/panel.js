@@ -77,7 +77,7 @@ const forwardMessagesView = mountMobileForwardMessagesView($('forwardSelectedMes
 const forwardMessagesUi = mountMobileForwardMessages(forwardMessagesView)
 mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
-mountMobileChatHomeScreens($('chatHomeScreensMount'))
+mountMobileChatHomeScreens($('mainView'))
 mountMobileFolderManagerView($('mainView'))
 mountMobileFolderAssignmentDialog($('folderAssignmentDialogMount'))
 mountMobileSidebarDialogs($('mobileDialogsMount'))

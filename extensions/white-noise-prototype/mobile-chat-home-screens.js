@@ -10,6 +10,6 @@ export function mountMobileChatHomeScreens(parent, documentRef = globalThis.docu
     <div id="contactsPickerMount"></div>
     <div id="chatList" class="chat-list"><div class="empty"><div class="empty-icon">◌</div><strong>Connect to get started</strong><p>Connect your browser account to load your chats.</p><button id="setupButton" class="primary">Open settings</button></div></div>
     <footer><span class="lock">▣</span> End-to-end encrypted chats</footer>`
-  parent.replaceChildren(template.content)
+  parent.append(template.content)
   return parent
 }
