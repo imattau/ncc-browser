@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sortChatsForFolder, visibleChatFolders } from '../folder-projection.js'
+import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from '../folder-projection.js'
 
 test('empty folders are hidden unless the folder is configured to remain visible', () => {
   const folders = [
@@ -24,4 +24,19 @@ test('folder sorts support name, unread-first, and stable recent order without m
   assert.deepEqual(sortChatsForFolder(chats, { sort: 'unread' }).map(chat => chat.id), ['a', 'p', 'b'])
   assert.deepEqual(sortChatsForFolder(chats, { sort: 'recent' }).map(chat => chat.id), ['p', 'b', 'a'])
   assert.deepEqual(chats.map(chat => chat.id), ['b', 'a', 'p'])
+})
+
+test('deleting a folder clears only its assignment from the loaded chat projection', () => {
+  const chats = [
+    { id: 'assigned', folderId: 'deleted', name: 'Assigned' },
+    { id: 'other', folderId: 'kept', name: 'Other' },
+    { id: 'unassigned', folderId: null, name: 'Unassigned' }
+  ]
+
+  assert.deepEqual(removeDeletedFolderAssignment(chats, 'deleted'), [
+    { id: 'assigned', folderId: null, name: 'Assigned' },
+    { id: 'other', folderId: 'kept', name: 'Other' },
+    { id: 'unassigned', folderId: null, name: 'Unassigned' }
+  ])
+  assert.equal(chats[0].folderId, 'deleted')
 })

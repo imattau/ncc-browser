@@ -1349,6 +1349,17 @@ folder-editor error. Unit coverage verifies empty-folder visibility and all
 three sort modes without mutating the input list. This still does not validate
 Android rule filters, restoring defaults, populated-folder assignment and sort
 behavior in the Dev UI, or the rest of Phase 8.
+
+**Folder delete responsiveness follow-up (2026-12-02):** a repeat Dev smoke
+confirmed that a saved `Name` sort survives reopening Edit, then exposed that
+deleting an empty folder could save it locally but leave the manager waiting on
+an unnecessary full chat refresh. The sidebar now clears the deleted folder's
+loaded chat projection after the account-scoped writes and renders immediately;
+a regression test verifies only chats assigned to that folder are changed.
+The full companion test suite and WASM codec package checks pass. Re-running
+the live delete check is pending: two Dev process groups were found sharing the
+same profile, producing `RuntimeBusy`; the stale group was stopped, but the
+remaining Dev run did not expose its automation endpoint for another UI pass.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

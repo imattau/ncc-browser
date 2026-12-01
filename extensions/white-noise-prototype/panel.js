@@ -47,7 +47,7 @@ import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
 import { mountMobileFolderManagerView } from './mobile-folder-manager.js'
-import { sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
+import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -945,11 +945,10 @@ function renderFolderManager() {
         await chrome.storage.local.set({ [folderStorageKey(session)]: remainingFolders })
         if (connection !== session) return
         folders = remainingFolders
+        groups = removeDeletedFolderAssignment(groups, folder.id)
         if (selectedFolderId === folder.id) selectedFolderId = 'all'
-        await refreshGroups()
-        if (connection !== session) return
         renderFolderManager()
-        renderFolderBar()
+        renderGroups($('search').value)
       } catch (error) {
         remove.disabled = false
         message(error?.message || String(error), true)
