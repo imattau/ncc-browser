@@ -15,6 +15,7 @@ import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
 import { selectAttachmentsWithinBudget } from './attachment-limits.js'
+import { summarizeInboxGiftWraps } from './inbox-welcome-diagnostic.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
@@ -4024,8 +4025,27 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
     }
     const summary = inboxRows.map(row => `${relayName(row.url)}: ${String(row.state || 'Unknown').replace(/([a-z])([A-Z])/g, '$1 $2')}`).join('; ')
     const warnings = (health.warnings || []).map(warning => warning.kind).filter(Boolean)
+    let giftWrapSummary = ''
+    const inboxRelays = inboxRows.map(row => row.url).filter(Boolean)
+    if (inboxRelays.length) {
+      try {
+        const events = await ncc.nostr.requestEvents(inboxRelays, [{
+          kinds: [1059],
+          '#p': [session.pubkey],
+          since: Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60,
+          limit: 100
+        }])
+        const result = summarizeInboxGiftWraps(events, session.pubkey)
+        giftWrapSummary = result.count
+          ? ` Relay queries returned ${result.count} recent encrypted message${result.count === 1 ? '' : 's'} addressed to this account${result.latestCreatedAt ? `; newest at ${new Date(result.latestCreatedAt * 1000).toLocaleString()}` : ''}. The message contents were not inspected.`
+          : ' Relay queries returned no recent kind-1059 messages addressed to this account.'
+      } catch (error) {
+        giftWrapSummary = ` Encrypted-message lookup failed: ${error?.message || String(error)}.`
+      }
+    }
+    if (connection !== session || marmotAccountRef !== accountRef) return
     const inboxMessage = inboxRows.length
-      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}. A healthy reply confirms the relay answered, not that it stored this invitation.`
+      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}.${giftWrapSummary} A healthy reply or an addressed gift wrap does not confirm MarmotApp processed this invitation.`
       : 'No inbox relays are configured for this account.'
     status.textContent = pendingMarmotInvites.length
       ? `${inboxMessage} ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
