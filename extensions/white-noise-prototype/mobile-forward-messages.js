@@ -1,6 +1,5 @@
 /** Mount and render the mobile forward flow; account fencing and forwarding operations stay in the sidebar. */
 export function mountMobileForwardMessagesView(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const view = documentRef.createElement('section')
   view.id = 'forwardSelectedMessagesView'
   view.className = 'forward-message-view conversation-subview hidden'
