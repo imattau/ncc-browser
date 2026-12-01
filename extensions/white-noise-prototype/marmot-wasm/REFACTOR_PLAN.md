@@ -565,8 +565,20 @@ verification gates.
 
 MarmotApp-backed group settings now edit the message-retention component via
 Rust `update_message_retention`, alongside profile and image changes. Admin
-authorization and component publication remain in MDK. Live verification of
-retention updates and expiry behavior remains outstanding.
+authorization and component publication remain in MDK. Live retention
+mutation is verified below; message expiry behavior remains outstanding.
+
+**Rust retention mutation on the live sidebar (2026-12-01):** using the
+onboarded disposable `d57…` Dev account, created a one-member group named
+`Rust retention mutation test 2026-12` with retention Off. Group details loaded
+through the MarmotApp sidecar and showed the account as Admin, one member,
+EU/US chat relays, and encrypted media enabled. Changed retention to one hour
+in the group editor; the save reported submission through MarmotApp and the
+details projection changed to `1 hour`. Restored the original Off setting and
+confirmed the details projection returned to `Off`. The renderer log had no
+errors (only slow invitation/chat refresh warnings). This verifies the live
+MarmotApp group-profile/retention mutation path and its UI projection; actual
+message expiry behavior and multi-member admin operations remain unverified.
 
 The chat menu's rename action now opens that same Rust-backed group settings
 flow for MarmotApp admins. The control stays hidden until MDK confirms admin
