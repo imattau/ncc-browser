@@ -2685,6 +2685,88 @@ struct WasmGroupProjection {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 impl MarmotEngineHandle {
+    /// Report how the group's negotiated MLS capabilities satisfy `feature`.
+    /// Feature identifiers are interned once, and the bridge bounds both
+    /// identifier length and the number of distinct identifiers accepted.
+    pub fn feature_status_json(
+        &self,
+        group_id_hex: String,
+        feature_name: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let feature =
+            cgka_traits::capabilities::Feature(intern_wasm_feature(&feature_name)?);
+        let status = self
+            .0
+            .feature_status(&group_id, &feature)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&status).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode feature status: {error}"))
+        })
+    }
+
+    /// Return the capability intersection for the supplied
+    /// KeyPackages, using MDK's engine logic rather than a JS reimplementation.
+    pub fn constructable_capabilities_json(
+        &self,
+        key_packages_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::{CgkaEngine, KeyPackage};
+        let key_packages: Vec<KeyPackage> =
+            serde_json::from_str(&key_packages_json).map_err(|error| {
+                wasm_bindgen::JsValue::from_str(&format!("invalid KeyPackage list: {error}"))
+            })?;
+        let capabilities = self
+            .0
+            .constructable_capabilities(&key_packages)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&capabilities).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode constructable capabilities: {error}"
+            ))
+        })
+    }
+
+    /// Return capabilities all current group members support that are not
+    /// yet required by the group.
+    pub fn upgradeable_capabilities_json(
+        &self,
+        group_id_hex: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let capabilities = self
+            .0
+            .upgradeable_capabilities(&group_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&capabilities).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode upgradeable capabilities: {error}"
+            ))
+        })
+    }
+
+    /// Stage MDK's atomic capability upgrade. The returned SendResult must be
+    /// published and confirmed through the ordinary publish lifecycle.
+    pub async fn upgrade_group_capabilities_json(
+        &mut self,
+        group_id_hex: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let result = self
+            .0
+            .upgrade_group_capabilities(&group_id)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&result).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode capability upgrade result: {error}"
+            ))
+        })
+    }
+
     /// Decode and validate a transported MLS KeyPackage, including its
     /// account identity proof, using the KeyPackage's advertised ciphersuite.
     /// This keeps the browser transport from maintaining a second parser.
@@ -3322,6 +3404,41 @@ impl MarmotEngineHandle {
             .map(|epoch| epoch.0)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn intern_wasm_feature(value: &str) -> Result<&'static str, wasm_bindgen::JsValue> {
+    use std::sync::OnceLock;
+
+    const MAX_FEATURE_NAME_BYTES: usize = 128;
+    const MAX_FEATURE_NAMES: usize = 256;
+    static FEATURE_NAMES: OnceLock<RwLock<HashMap<String, &'static str>>> = OnceLock::new();
+
+    if value.is_empty()
+        || value.len() > MAX_FEATURE_NAME_BYTES
+        || value.chars().any(char::is_control)
+    {
+        return Err(wasm_bindgen::JsValue::from_str(
+            "feature name must be 1..128 bytes without control characters",
+        ));
+    }
+
+    let names = FEATURE_NAMES.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Some(existing) = names.read().unwrap().get(value) {
+        return Ok(*existing);
+    }
+    let mut names = names.write().unwrap();
+    if let Some(existing) = names.get(value) {
+        return Ok(*existing);
+    }
+    if names.len() >= MAX_FEATURE_NAMES {
+        return Err(wasm_bindgen::JsValue::from_str(
+            "too many distinct feature names",
+        ));
+    }
+    let interned: &'static str = Box::leak(value.to_owned().into_boxed_str());
+    names.insert(value.to_owned(), interned);
+    Ok(interned)
 }
 
 #[cfg(target_arch = "wasm32")]

@@ -70,3 +70,15 @@ test('Rust wasm decoders reject noncanonical component bytes', () => {
   assert.throws(() => wasm.decode_group_blossom_image_v1(Uint8Array.of(0)), /missing|invalid/i)
   assert.throws(() => wasm.encode_admin_policy_v1_json('[]'), /at least one admin/i)
 })
+
+test('Rust wasm capability inspection uses the MDK engine surface', async () => {
+  const storage = new wasm.MarmotStorageHandle()
+  const engine = storage.into_ephemeral_engine_for_smoke()
+
+  const constructable = JSON.parse(engine.constructable_capabilities_json('[]'))
+  assert.deepEqual(Object.keys(constructable).sort(), ['app_components', 'extensions', 'proposals'])
+  assert.throws(() => engine.constructable_capabilities_json('{'), /invalid KeyPackage list/i)
+  assert.throws(() => engine.feature_status_json('00', ''), /feature name/i)
+  assert.throws(() => engine.upgradeable_capabilities_json('00'), /group|not found|unknown/i)
+  await assert.rejects(engine.upgrade_group_capabilities_json('00'), /group|not found|unknown/i)
+})

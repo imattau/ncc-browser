@@ -46,6 +46,16 @@ suite, and package-build checks pass. Dev-browser verification of the inbox
 report and live event queries remains open; long-lived subscriptions still use
 the sidebar WebSocket adapter.
 
+**WASM capability surface update (2026-12-02):** the generated Rust engine
+handle now exposes MDK-backed feature status, constructable capability
+intersection, upgradeable capability inspection, and the atomic capability
+upgrade operation. The bridge validates and interns feature identifiers with
+bounded length and cardinality; capability upgrade results retain the normal
+publish/confirm lifecycle. Generated-WASM tests exercise the capability
+projection and malformed-input/group paths, and the WASM release build passes.
+These APIs close part of the Phase 3 trait-surface gap but are not yet used by
+the compatibility sidebar flows or live-tested in NCC Browser.
+
 **Rust KeyPackage integration update (2026-12-02):** the wasm engine binding
 now exposes `key_package_metadata_json`, backed by MDK's
 `cgka_engine::key_package_metadata`. Before the wasm invite intent reaches
