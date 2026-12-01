@@ -1,7 +1,7 @@
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
-import { invalidateProfileLookup, isCurrentProfileLookup, retryProfileDiscovery } from './profile-cache.js'
+import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
 import { createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
@@ -98,8 +98,14 @@ let replyTarget = null
 let retentionRefreshTimeout = null
 let folders = []
 let selectedFolderId = 'all'
-const profileCache = new Map()
-const profileRequests = new Map()
+const profiles = createProfileLookupCache({
+  getConnection: () => connection,
+  requestProfile: (pubkey, current) => ncc.nostr.getProfile(pubkey, current.relays),
+  onProfile: (pubkey, profile, current) => {
+    if (pubkey === current.pubkey) renderAccountProfile(profile)
+  },
+  onError: (error) => console.debug('[white-noise] profile lookup unavailable:', error?.message || error)
+})
 // What is typed but unsent in each chat, and the chat the message box belongs to now.
 const drafts = new Map()
 let composerChatId = null
@@ -328,7 +334,7 @@ async function load() {
   $('relayInput').value = selectedRelays.join('\n')
   desktopNotifications = Boolean(saved.desktopNotifications)
   $('desktopNotifications').checked = desktopNotifications
-  const accountProfile = connection ? profileCache.get(connection.pubkey) : null
+  const accountProfile = connection ? profiles.getCached(connection.pubkey) : null
   renderAccountProfile(accountProfile)
   $('accountKey').textContent = connection ? `Public key · ${window.MarmotCompanion.formatPubkey(connection.pubkey)}` : 'Connect your browser account to begin'
   const nostrIdentity = $('nostrIdentity')
@@ -354,34 +360,13 @@ async function load() {
 }
 
 async function profileFor(pubkey) {
-  if (!connection || !pubkey) return null
-  if (profileCache.has(pubkey)) return profileCache.get(pubkey)
-  const pending = profileRequests.get(pubkey)
-  if (pending) return pending
-  const current = connection
-  const request = Promise.resolve().then(async () => {
-    try {
-      const result = await ncc.nostr.getProfile(pubkey, current.relays)
-      if (connection !== current || !isCurrentProfileLookup(profileRequests, pubkey, request)) return null
-      profileCache.set(pubkey, result)
-      if (pubkey === current.pubkey) renderAccountProfile(result)
-      return result
-    } catch (error) {
-      console.debug('[white-noise] profile lookup unavailable:', error?.message || error)
-      if (connection === current && isCurrentProfileLookup(profileRequests, pubkey, request)) profileCache.set(pubkey, null)
-      return null
-    } finally {
-      if (profileRequests.get(pubkey) === request) profileRequests.delete(pubkey)
-    }
-  })
-  profileRequests.set(pubkey, request)
-  return request
+  return profiles.get(pubkey)
 }
 
 // What is known now. A missing profile is fetched and the open chat redrawn when it arrives.
 function knownProfile(pubkey) {
-  if (profileCache.has(pubkey)) return profileCache.get(pubkey)
-  if (connection && !profileRequests.has(pubkey)) {
+  if (profiles.has(pubkey)) return profiles.getCached(pubkey)
+  if (connection && !profiles.hasPending(pubkey)) {
     void profileFor(pubkey).then(profile => { if (profile && activeGroup) void showMessages() })
   }
   return null
@@ -1662,8 +1647,7 @@ async function disconnectCurrentAccount() {
   marmotDeviceLinkRefreshTimer = null
   marmotAccountError = null
   marmotOnboardingPending = false
-  profileCache.clear()
-  profileRequests.clear()
+  profiles.clear()
   photoFailures.clear()
   outbox.clear()
   unconfirmed = new Set()
@@ -3821,13 +3805,11 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   try {
     if (retryingProfileDiscovery && connection) {
       const result = await retryProfileDiscovery({
-        cache: profileCache,
-        requests: profileRequests,
+        lookupCache: profiles,
         pubkey: connection.pubkey,
         retry: () => ncc.marmot.onboardingAction(
           marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
-        ),
-        lookup: () => profileFor(connection.pubkey)
+        )
       })
       marmotOnboardingSnapshot = result.onboarding
       if (result.profile) renderAccountProfile(result.profile)

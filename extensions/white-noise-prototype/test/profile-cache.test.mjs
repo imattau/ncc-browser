@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { invalidateProfileLookup, isCurrentProfileLookup, retryProfileDiscovery } from '../profile-cache.js'
+import { createProfileLookupCache, invalidateProfileLookup, isCurrentProfileLookup, retryProfileDiscovery } from '../profile-cache.js'
 
 test('profile retry invalidates cached and in-flight results', () => {
   const cache = new Map([['account', { name: 'stale' }]])
@@ -26,32 +26,45 @@ test('profile lookup remains current until a newer request replaces it', () => {
 })
 
 test('profile retry completes Rust discovery before starting a fresh metadata lookup', async () => {
-  const cache = new Map([['account', null]])
-  const staleRequest = Promise.resolve(null)
-  const requests = new Map([['account', staleRequest]])
+  let finishOldLookup
+  let requestCount = 0
   const calls = []
-  const result = await retryProfileDiscovery({
-    cache,
-    requests,
+  const connection = { relays: ['wss://relay.example'] }
+  const cache = createProfileLookupCache({
+    getConnection: () => connection,
+    requestProfile: () => {
+      requestCount += 1
+      if (requestCount === 1) {
+        calls.push('initial lookup')
+        return new Promise(resolve => { finishOldLookup = resolve })
+      }
+      calls.push('lookup')
+      return Promise.resolve({ name: 'published later' })
+    }
+  })
+  const staleRequest = cache.get('account')
+  await Promise.resolve()
+  assert.equal(cache.hasPending('account'), true)
+  const retry = retryProfileDiscovery({
+    lookupCache: cache,
     pubkey: 'account',
     async retry() {
       calls.push('retry')
       assert.equal(cache.has('account'), false)
-      assert.equal(requests.has('account'), false)
+      assert.equal(cache.hasPending('account'), false)
+      finishOldLookup({ name: 'stale' })
+      await Promise.resolve()
       return { ready: false, step: 'Profile' }
-    },
-    async lookup() {
-      calls.push('lookup')
-      assert.equal(cache.has('account'), false)
-      assert.equal(requests.has('account'), false)
-      return { name: 'published later' }
     }
   })
+  const result = await retry
 
-  assert.deepEqual(calls, ['retry', 'lookup'])
+  assert.deepEqual(calls, ['initial lookup', 'retry', 'lookup'])
+  assert.equal(requestCount, 2)
+  assert.equal(await staleRequest, null)
   assert.deepEqual(result, {
     onboarding: { ready: false, step: 'Profile' },
     profile: { name: 'published later' }
   })
-  assert.equal(isCurrentProfileLookup(requests, 'account', staleRequest), false)
+  assert.deepEqual(cache.getCached('account'), { name: 'published later' })
 })

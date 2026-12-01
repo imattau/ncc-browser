@@ -1429,8 +1429,9 @@ invalidates both the cached metadata result and any in-flight profile request.
 Superseded lookups cannot repopulate the cache when they finish late, and the
 post-retry lookup therefore queries again after MarmotApp retries discovery.
 The retry/invalidate/requery sequence is encapsulated in the profile adapter;
-focused tests assert callback ordering and stale-request invalidation. Three
-focused cache tests and the full companion suite pass (46 tests total), as does
+focused tests exercise a delayed old response, account-scoped cache behavior,
+and retry ordering. Three focused cache tests and the full companion suite pass
+(46 tests total), as does
 `node --check panel.js`. The companion package file list includes the new
 helper. The full package script's wasm rebuild did not complete here: the first
 attempt could not write Cargo's read-only home; moving Cargo state under `/tmp`
