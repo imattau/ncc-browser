@@ -13,6 +13,7 @@ export function mountMobileAccountSettings(parent, documentRef = globalThis.docu
         <div id="marmotOnboardingActions" class="onboarding-actions hidden" aria-label="Available account setup actions"></div>
         <button id="manageDevicesButton" type="button" class="secondary settings-action">Linked devices and chat sync</button>
         <button id="checkInboxRelaysButton" type="button" class="secondary settings-action">Check invitation inbox relays</button>
+        <button id="republishInboxRelaysButton" type="button" class="secondary settings-action">Republish inbox relay declaration</button>
         <p id="inboxRelayHealth" class="field-hint" role="status" aria-live="polite">Checks whether your inbox relays answer a query for this account. A healthy response does not prove a particular invitation arrived.</p>
         <button id="cancelMarmotSetup" class="secondary settings-action hidden">Cancel account setup</button>
         <details id="identityDetails" class="identity-details hidden"><summary>Compare device identities</summary>

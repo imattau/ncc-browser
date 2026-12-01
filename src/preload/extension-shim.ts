@@ -384,6 +384,9 @@ export const EXTENSION_SHIM = String.raw`
     accountInboxRelays: function (accountRef) {
       return bridge.invoke('marmot.account_inbox_relays', [{ account_ref: accountRef }])
     },
+    republishAccountInboxRelays: function (accountRef) {
+      return bridge.invoke('marmot.republish_account_inbox_relays', [{ account_ref: accountRef }])
+    },
     runOnboarding: function (accountRef) {
       return Promise.all([nostr.getPublicKey()]).then(function (values) {
         return bridge.invoke('marmot.run_onboarding', [{ account_ref: accountRef, public_key: values[0] }])

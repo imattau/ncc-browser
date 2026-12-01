@@ -581,6 +581,7 @@ export class ExtensionService {
       case 'marmot.begin_external_signer_onboarding':
       case 'marmot.onboarding_snapshot':
       case 'marmot.account_inbox_relays':
+      case 'marmot.republish_account_inbox_relays':
       case 'marmot.run_onboarding':
       case 'marmot.acknowledge_onboarding_single_device':
       case 'marmot.onboarding_action':

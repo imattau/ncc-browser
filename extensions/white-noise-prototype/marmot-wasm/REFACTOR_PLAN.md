@@ -7,7 +7,7 @@ should use the same `marmot-app` runtime as the mobile apps through the native
 `cgka-engine` adapter remains only as a fallback for sessions without an
 available MarmotApp account; it is not mobile-runtime parity.
 
-**Status (2026-12-01):** the native sidecar is pinned to the Android app's MDK
+**Status (2026-12-02):** the native sidecar is pinned to the Android app's MDK
 revision and now owns active-account onboarding, device linking, conversations,
 messages, invitations, and implemented group operations. The wasm path passes
 a real Chrome IndexedDB hydration test and has connected in an NCC Browser dev
@@ -18,9 +18,9 @@ sidebar coverage now includes populated group details, reactions, polls, a text
 attachment, and group-photo write/read/clear synchronized to the linked Android
 device. A restart of the populated disposable profile also restored its account,
 group, timeline messages, attachment entry, and poll projection. Relay recovery,
-multi-member invitations/Welcome, member-administration mutations, and other
-attachment types remain open. Multi-member invitations now have a batch
-sidebar path, but Welcome delivery/acceptance remains unverified. Everything
+member-administration mutations, and other attachment types remain open. The
+live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
+message exchange now pass in §6. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
@@ -30,10 +30,10 @@ but did not execute its event handlers. The corrected package restored the
 paired account and populated chat at 380 px. The prior renderer-side addressed
 query reported connect timeouts while the direct live query succeeded. The
 report includes payload-free failure categories, and one-shot queries have
-since moved to the main-process relay bridge; that route still needs live
-verification. The isolated Dev browser MCP now has a pending Agent Control
-request for `browser://development`. Multi-member Welcome
-delivery/acceptance remains open.
+since moved to the main-process relay bridge; the in-app event query still times
+out on the recipient profile. The isolated Dev browser's local automation
+endpoint is available again and the desktop-to-desktop Welcome gate now passes
+as recorded in §6.
 
 **Rust account inbox binding (2026-12-02):** MarmotApp already owns the
 persisted inbox-relay list and its signed kind-10050 publication operation.
@@ -41,9 +41,17 @@ The NCC sidecar previously exposed onboarding snapshots/actions but not this
 account record. Added a read-only `account_inbox_relays` path through the
 native host, extension API, and account operations. The sidebar's invitation
 inbox check now compares this persisted Rust value with the relay-health report
-and surfaces drift. This is a diagnostic integration only; it does not repair
-or republish relay declarations. Native compilation and TypeScript typecheck
-pass. Live Dev verification and a user-triggered safe repair path remain open.
+and surfaces drift. Live Dev verification confirmed the account's persisted
+`relay.eu.whitenoise.chat` declaration matches the MarmotApp relay-health row;
+the in-app event query still times out, so this is not evidence that the relay
+is reachable. Added a user-confirmed MarmotApp operation to republish the
+persisted declaration, with an explicit relay list preview. Native compilation,
+TypeScript typecheck, and package build pass. The clean Dev UI executed the
+republish action successfully, and a direct public query to the configured
+relay then found one kind-10050 event for the account. The in-app gift-wrap
+query still times out independently. Retrying the sender-side invitation
+against this declaration delivered a Welcome that the recipient accepted; the
+full evidence is in §6.
 
 **Relay query bridge update (2026-12-02):** one-shot companion relay requests
 now use `ncc.nostr.requestEvents` through the main-process RelayPool instead of
@@ -137,8 +145,9 @@ the remote invite intent, so removal of the JS protocol dependency is
 incomplete. Focused tests cover canonical tags, GREASE proposal preservation,
 last-resort filtering, malformed metadata, and the MDK/0.8 raw content option.
 The wasm release build, `wasm-bindgen` generation, sidebar package build,
-typecheck, full companion suite, and WASM target check pass. Live multi-member
-Welcome delivery and acceptance remain unverified.
+typecheck, full companion suite, and WASM target check pass. The earlier
+multi-member Welcome unknown is resolved for one desktop recipient in §6;
+MarmotTS remote-intent parsing and broader interoperability coverage remain.
 
 **WASM invite parser update (2026-12-02):** the compatibility adapter now
 selects remote KeyPackages using the Rust metadata binding plus extension-owned
@@ -472,9 +481,9 @@ reference points for the native sidecar route.
   `indexedDB` in headless Chrome. The same-account cross-device identity, roster,
   and one-group history gate passed (§8). Populated Rust group details,
   reactions, polls, one text attachment, group-photo write/read/clear, and
-  populated-profile restart have live coverage; relay recovery, multi-member
-  invite/Welcome, member administration, and other attachment types remain
-  open.
+populated-profile restart have live coverage; relay recovery, Android
+multi-member invite parity, member administration, and other attachment types
+remain open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter uses MDK validation and
   extension-owned KeyPackage publication and invite adapters. Profile, routing, image,
@@ -657,14 +666,11 @@ the number of compatible device KeyPackages. Partial member outcomes are shown
 alongside successfully selected accounts. The compatibility fallback still
 processes invitations sequentially because each invite is a separate group
 operation. Input normalization has focused tests and the companion suite
-passes; multi-member Welcome publication and acceptance still require live
-verification. The per-member result text and selected-member/device counts
+passes. The per-member result text and selected-member/device counts
 now live in a focused adapter with coverage for partial success, fully
 unresolved requests, and missing outcomes. A rebuilt package was installed in
 the isolated Dev profile and its `panel.js` matches the branch source. The
-latest attempt could read the extension panel, but Dev automation clicks did
-not change its state even for the panel's Close control, so account reconnect
-and live invite verification could not proceed in that run.
+the later live desktop-to-desktop verification is recorded in §6.
 
 **Mobile UI parity — invite/share task page (2026-12-01):** invite and contact
 sharing now open a dedicated conversation subpage with a Back action, matching
@@ -687,8 +693,8 @@ The compatibility invite loop now retains and summarizes each MarmotTS
 `welcomeDelivery` result instead of dropping it when only the WASM
 `attempted.outcomes` shape is present. It reports relay acceptance, pending
 delivery, and per-recipient errors, and explicitly avoids claiming receipt or
-joining. Focused tests cover delivery-state and failure summaries; live
-multi-member Welcome publication and acceptance remain open.
+joining. Focused tests cover delivery-state and failure summaries; the later
+Rust-backed desktop recipient publication and acceptance pass is recorded in §6.
 
 The panel now routes invite submission and contact sharing through the shared
 session operations facade for both MarmotApp and compatibility groups. The
@@ -857,7 +863,8 @@ operation facade. The sidebar keeps the same review page and account-switch
 guard, while Rust `chat_action` and the compatibility Welcome handlers remain
 behind that boundary. Single and bulk dismissal use the same dispatch path;
 focused tests cover Rust account binding, compatibility client binding, and
-invalid decisions. Live Welcome receipt and acceptance remain open.
+invalid decisions. The 2026-12-01 live Welcome gate was open then; the later
+desktop-to-desktop acceptance pass is recorded in §6.
 
 Group profile changes, member removal, and admin changes now preserve MDK
 `SendSummary` dispositions through the sidecar. The sidebar reports queued and
@@ -1112,6 +1119,28 @@ isolated dev profile with the linked account and conversations intact. The
 historical warning remains in the profile's bounded renderer log; this live run
 did not produce a fresh matching event after reload, so runtime suppression of
 that exact event remains to be confirmed on the next device/history delivery.
+
+**Desktop-to-desktop Welcome and messaging gate (2026-12-02):** repaired the
+recipient disposable account's Inbox declaration through the user-confirmed
+MarmotApp republish operation. The persisted relay-health list matched
+`relay.eu.whitenoise.chat`; a direct public query then found one kind-10050
+event for the account. The sidebar's own gift-wrap query continued to time out,
+so it did not establish relay reachability. In the sender's clean desktop Dev
+profile, the Rust batch invite resolved one compatible recipient device and
+submitted the invite; MarmotApp initially reported its Welcome delivery as
+pending. The recipient profile then showed the authenticated group invitation
+and accepted it through the Rust-backed review flow. The sender received a
+`member_added` system row, sent
+`NCC disposable Welcome acceptance verification message 2026-12-02`, and the
+recipient's refreshed Rust timeline displayed that exact message. While
+rendering the received invite, the recipient panel exposed a missing
+`marmotPresentationTitle` import in `panel.js`; adding the existing projection
+helper fixed invite rendering. The full companion suite passed, and the
+corrected package was installed and reloaded in the recipient Dev profile.
+This closes desktop-to-desktop invite publication, Welcome receipt/acceptance,
+and group-message interoperability for one member/device. It does not close
+Android multi-member invitation parity, relay outage recovery, multi-device
+invite fanout, member administration, or other attachment gates.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
@@ -3039,9 +3068,9 @@ MarmotApp's inbox check, which queries each configured inbox relay for kind-1059
 events addressed to the account without retaining event payloads. On the live
 recipient account, `relay.eu.whitenoise.chat` answered and reported `Healthy`
 with a `SingleInboxRelay` notice. This confirms relay query reachability only;
-the recipient still has no pending invitation, and no matching join/error
-event was observed during the reconnect/check window. Whether that relay held
-this specific Welcome remains open.
+at that time the recipient had no pending invitation. The later Inbox
+declaration repair, Welcome receipt, and acceptance are recorded in the
+2026-12-02 desktop-to-desktop gate in §6.
 
 **Recipient inbox check refresh (2026-12-01):** the Settings inbox check now
 refreshes the account overview alongside relay health and updates the pending

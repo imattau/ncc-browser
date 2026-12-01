@@ -9,7 +9,7 @@ use cgka_traits::app_components::{
     encode_encrypted_media_policy_v2, encode_nostr_routing_v1, EncryptedMediaPolicyV2,
     NostrRoutingV1, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID,
 };
-use cgka_traits::GroupId;
+use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppCreateGroupOptions, AppError,
@@ -1220,6 +1220,23 @@ impl MarmotHost {
     /// Return the inbox relays currently persisted by MarmotApp for this account.
     pub fn account_inbox_relays(&self, account_ref: &str) -> Result<Vec<String>, AppError> {
         self.runtime.account_inbox_relays(account_ref)
+    }
+
+    /// Republish the persisted inbox relay declaration using the same relays as bootstrap.
+    pub async fn republish_account_inbox_relays(
+        &self,
+        account_ref: &str,
+    ) -> Result<marmot_app::AccountRelayListStatus, AppError> {
+        let relays = self.runtime.account_inbox_relays(account_ref)?;
+        if relays.is_empty() {
+            return Err(AppError::Storage(cgka_traits::storage::StorageError::Backend(
+                "No Inbox relays are configured for this account".to_owned(),
+            )));
+        }
+        let endpoints = relays.into_iter().map(TransportEndpoint).collect::<Vec<_>>();
+        self.runtime
+            .set_account_inbox_relays(account_ref, endpoints.clone(), endpoints)
+            .await
     }
 
     pub async fn run_onboarding(

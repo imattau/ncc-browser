@@ -711,6 +711,15 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             serde_json::to_value(host.account_inbox_relays(&account_ref).map_err(display)?)
                 .map_err(display)
         }
+        "republish_account_inbox_relays" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            serde_json::to_value(
+                host.republish_account_inbox_relays(&account_ref)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "group_details" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

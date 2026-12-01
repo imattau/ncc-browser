@@ -10,7 +10,7 @@ import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
-import { pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
+import { marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
@@ -1477,12 +1477,14 @@ function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
   const inboxCheckButton = $('checkInboxRelaysButton')
+  const inboxRepublishButton = $('republishInboxRelaysButton')
   const inboxCheckStatus = $('inboxRelayHealth')
   inboxCheckButton.disabled = !canCheckInboxRelays({
     accountRef: marmotAccountRef,
     session: connection,
     connectionAttempt
   })
+  if (inboxRepublishButton) inboxRepublishButton.disabled = !marmotAccountRef || !marmotAccountOperations || !connection || connectionAttempt
   const availabilityMessage = inboxCheckAvailabilityMessage({
     accountRef: marmotAccountRef,
     session: connection,
@@ -3582,6 +3584,43 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
       session: connection,
       connectionAttempt
     })
+  }
+})
+$('republishInboxRelaysButton').addEventListener('click', async () => {
+  const accountRef = marmotAccountRef
+  const operations = marmotAccountOperations
+  const session = connection
+  const button = $('republishInboxRelaysButton')
+  const status = $('inboxRelayHealth')
+  if (!accountRef || !operations || !session || button.disabled) return
+  let relays
+  try { relays = await operations.accountInboxRelays() }
+  catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+    return
+  }
+  if (connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+  if (!Array.isArray(relays) || relays.length === 0) {
+    status.textContent = 'No Inbox relays are configured for this account. Complete Inbox relay setup first.'
+    return
+  }
+  const approved = await confirmSidebarAction({
+    title: 'Republish inbox relay declaration?',
+    message: `MarmotApp will sign and republish this account’s Inbox relay declaration to ${relays.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. This can help other devices and group senders discover where to deliver invitations.`,
+    confirmLabel: 'Republish declaration'
+  })
+  if (!approved || connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+  button.disabled = true
+  status.textContent = 'Republishing the Inbox relay declaration through MarmotApp…'
+  try {
+    const result = await operations.republishAccountInboxRelays()
+    if (connection !== session || marmotAccountRef !== accountRef) return
+    const relaysInResult = result?.inbox?.relays || relays
+    status.textContent = `MarmotApp republished the Inbox relay declaration to ${relaysInResult.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. Check invitation inbox relays to confirm the relay can be reached.`
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+  } finally {
+    button.disabled = !marmotAccountRef || !marmotAccountOperations || !connection || connectionAttempt
   }
 })
 $('manageMutedChats').addEventListener('click', () => {
