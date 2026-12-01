@@ -22,6 +22,7 @@ import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { renderMobileReactionControls } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
+import { renderMobileGroupDetails } from './mobile-group-details.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -3289,43 +3290,11 @@ async function renderGroupDetails(group) {
   if (connection !== session) return
   const content = $('groupDetailsContent')
   content.replaceChildren()
-  const addDetail = (label, value) => {
-    const row = document.createElement('div')
-    row.className = 'detail-row'
-    const heading = document.createElement('strong')
-    heading.textContent = label
-    const text = document.createElement('span')
-    text.textContent = value
-    row.append(heading, text)
-    content.append(row)
-  }
-  addDetail('Group', details.name || group.name)
-  addDetail('Description', details.description || 'No description')
-  addDetail('Members', String(details.member_count))
-  addDetail('Relays', (details.relays || []).join(', ') || 'No group relays')
-  addDetail('Disappearing messages', retentionLabel(details.retention_seconds))
-  addDetail('Encrypted media', details.media_enabled
-    ? `Enabled · ${(details.media_locator_kinds || []).join(', ') || 'configured group policy'}`
-    : 'Not enabled for this group')
-  if (details.self_is_admin) {
-    const edit = document.createElement('button')
-    edit.type = 'button'
-    edit.className = 'secondary full'
-    edit.textContent = 'Edit group details'
-    edit.addEventListener('click', () => openGroupSettings(group))
-    content.append(edit)
-  }
-  if (!details.media_enabled && details.self_is_admin) {
-    const enable = document.createElement('button')
-    enable.type = 'button'
-    enable.className = 'secondary full'
-    enable.textContent = 'Enable encrypted photos and files'
-    enable.addEventListener('click', () => void enableGroupMedia(group))
-    content.append(enable)
-  }
-  const memberHeading = document.createElement('h3')
-  memberHeading.textContent = 'Members'
-  content.append(memberHeading)
+  renderMobileGroupDetails(content, group, details, {
+    retentionLabel,
+    onEdit: () => openGroupSettings(group),
+    onEnableMedia: () => void enableGroupMedia(group)
+  })
   const members = details.members || []
   const memberSearch = document.createElement('input')
   memberSearch.type = 'search'

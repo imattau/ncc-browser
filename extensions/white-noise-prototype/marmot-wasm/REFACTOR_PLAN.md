@@ -1178,6 +1178,10 @@ multi-device/admin role labels, and admin/remove controls now render through
 from the sidebar. Profile completion now redraws only while the lookup is not
 yet cached, preventing a resolved empty-profile lookup from repeatedly
 re-rendering the member list.
+**Group details update (2026-12-02):** the group summary rows and admin action
+buttons now render through `mobile-group-details.js`; member search/list state,
+group settings navigation, and Rust-backed media-policy actions remain supplied
+by the sidebar shell.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
