@@ -24,6 +24,7 @@ import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsForm } from './mobile-group-settings.js'
+import { createMobileSharedMediaCard, renderMobileSharedMediaItems } from './mobile-shared-media.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -2442,147 +2443,74 @@ async function loadSharedMediaPage(reset = false) {
 
 function renderSharedMediaItems(items) {
   const list = $('sharedMediaList')
-  list.replaceChildren()
-  const category = sharedMediaViewState?.category
-  if (!items.length) {
-    const empty = document.createElement('p')
-    empty.className = 'field-hint'
-    empty.textContent = 'No shared items in this category.'
-    list.append(empty)
-    return
-  }
-  if (category === 'Image' || category === 'Video') {
-    for (const section of sharedMediaMonthSections(items)) {
-      const heading = document.createElement('h3')
-      heading.textContent = section.label
-      list.append(heading)
-      const grid = document.createElement('div')
-      grid.className = 'shared-media-grid'
-      for (const item of section.items) grid.append(createSharedMediaButton(item, true))
-      list.append(grid)
-    }
-  } else {
-    for (const section of sharedMediaMonthSections(items)) {
-      const heading = document.createElement('h3')
-      heading.textContent = section.label
-      list.append(heading)
-      for (const item of section.items) list.append(createSharedMediaButton(item, category === 'Audio'))
-    }
-  }
-  const label = document.createElement('p')
-  label.className = 'field-hint'
-  label.textContent = `${items.length} loaded`
-  list.append(label)
-}
-
-function sharedMediaMonthSections(items) {
-  const sections = new Map()
-  for (const item of items) {
-    const date = new Date(item.rumor.created_at * 1000)
-    const key = `${date.getFullYear()}-${date.getMonth()}`
-    if (!sections.has(key)) sections.set(key, { label: date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), items: [] })
-    sections.get(key).items.push(item)
-  }
-  return [...sections.values()]
+  renderMobileSharedMediaItems(list, items, sharedMediaViewState?.category, {
+    createCard: createSharedMediaButton
+  })
 }
 
 function createSharedMediaButton(item, visual) {
-  const card = document.createElement('article')
-  card.className = 'shared-media-item'
-  const previewSlot = document.createElement('div')
-  previewSlot.className = 'shared-media-preview-slot'
-  card.append(previewSlot)
-  const title = document.createElement('strong')
-  title.textContent = item.label
-  const detail = document.createElement('small')
-  detail.textContent = `${new Date(item.rumor.created_at * 1000).toLocaleString()} · ${formatPubkey(item.rumor.pubkey)}`
-  const openButton = document.createElement('button')
-  openButton.type = 'button'
-  openButton.className = 'shared-media-open'
-  openButton.title = 'Show in conversation'
-  openButton.append(title, detail)
-  card.append(openButton)
-  const cacheKey = () => `${connection.pubkey}:${sharedMediaViewState.groupId}:${item.rumor.id}:${item.index}:${item.attachment?.url || ''}`
-  const installPreview = url => {
-    previewSlot.replaceChildren()
-    const preview = item.mime.startsWith('video/') ? document.createElement('video')
-      : item.mime.startsWith('audio/') ? document.createElement('audio') : document.createElement('img')
-    preview.src = url
-    preview.className = 'shared-media-preview'
-    if (preview instanceof HTMLVideoElement || preview instanceof HTMLAudioElement) {
-      preview.controls = true
-      preview.preload = 'metadata'
-    } else {
-      preview.alt = item.label
-      preview.loading = 'lazy'
-    }
-    previewSlot.append(preview)
-    item.previewLoaded = true
-  }
-  if (visual && item.attachment) {
-    const cached = cachedMedia(cacheKey())
-    if (cached) installPreview(cached.url)
-    else {
-      const previewButton = document.createElement('button')
-      previewButton.type = 'button'
-      previewButton.className = 'shared-media-preview-action'
-      previewButton.setAttribute('aria-label', `Preview ${item.label}`)
-      previewButton.textContent = item.mime.startsWith('video/') ? '▶' : '▧'
-      previewSlot.append(previewButton)
-      previewButton.addEventListener('click', () => void loadPreview())
-    }
-  }
-  async function loadPreview() {
-    const state = sharedMediaViewState
-    if (!state || !item.attachment || item.previewLoading) return
-    const session = connection
-    if (!session) return
-    const account = session.pubkey
-    const key = `${account}:${state.groupId}:${item.rumor.id}:${item.index}:${item.attachment.url || ''}`
-    item.previewLoading = true
-    try {
-      const data = await state.operations.downloadAttachment(state.group, item.rumor, item.index)
-      if (connection !== session) {
-        data.fill(0)
-        return
-      }
-      let url
-      try {
-        url = rememberMediaUrl(key, item.attachment, data)
-      } finally {
-        data.fill(0)
-      }
-      if (url && card.isConnected && connection === session && sharedMediaViewState === state) installPreview(url)
-    } catch (error) {
-      message(error?.message || String(error), true)
-    } finally {
-      item.previewLoading = false
-    }
-  }
-  openButton.addEventListener('click', async () => {
-    const state = sharedMediaViewState
-    if (!state) return
-    closeConversationSubview()
-    $('messageSearch').value = ''
-    await showMessages()
-    let target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
-    const timelineKey = `${connection.pubkey}:${state.groupId.toLowerCase()}`
-    while (!target) {
-      const timeline = marmotTimelineState.get(timelineKey)
-      if (!timeline?.hasMoreBefore || timeline.loading) break
-      const oldest = timeline.older[0] || timeline.latest?.[0]
-      const oldestAt = oldest?.timeline_at
-      if (!oldest || oldestAt < item.rumor.created_at) break
-      await loadOlderTimeline(state.group)
-      target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
-    }
-    if (target) {
-      target.scrollIntoView({ block: 'center', behavior: scrollBehaviorForMotionPreference() })
-      target.classList.add('shared-media-highlight')
-      setTimeout(() => target.classList.remove('shared-media-highlight'), 1400)
-    } else message('That message is outside the loaded history. Load older messages and try again.', true)
+  const state = sharedMediaViewState
+  const key = `${connection.pubkey}:${state.groupId}:${item.rumor.id}:${item.index}:${item.attachment?.url || ''}`
+  const cached = visual ? cachedMedia(key) : null
+  const card = createMobileSharedMediaCard(item, {
+    visual,
+    author: formatPubkey(item.rumor.pubkey),
+    previewUrl: cached?.url,
+    onPreview: installPreview => void loadSharedMediaPreview(item, card.element, installPreview),
+    onOpen: () => void openSharedMediaItem(item)
   })
-  return card
+  return card.element
+}
+
+async function loadSharedMediaPreview(item, card, installPreview) {
+  const state = sharedMediaViewState
+  if (!state || !item.attachment || item.previewLoading) return
+  const session = connection
+  if (!session) return
+  item.previewLoading = true
+  try {
+    const data = await state.operations.downloadAttachment(state.group, item.rumor, item.index)
+    if (connection !== session) {
+      data.fill(0)
+      return
+    }
+    const key = `${session.pubkey}:${state.groupId}:${item.rumor.id}:${item.index}:${item.attachment.url || ''}`
+    let url
+    try {
+      url = rememberMediaUrl(key, item.attachment, data)
+    } finally {
+      data.fill(0)
+    }
+    if (url && card.isConnected && connection === session && sharedMediaViewState === state) installPreview(url)
+  } catch (error) {
+    message(error?.message || String(error), true)
+  } finally {
+    item.previewLoading = false
+  }
+}
+
+async function openSharedMediaItem(item) {
+  const state = sharedMediaViewState
+  if (!state) return
+  closeConversationSubview()
+  $('messageSearch').value = ''
+  await showMessages()
+  let target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
+  const timelineKey = `${connection.pubkey}:${state.groupId.toLowerCase()}`
+  while (!target) {
+    const timeline = marmotTimelineState.get(timelineKey)
+    if (!timeline?.hasMoreBefore || timeline.loading) break
+    const oldest = timeline.older[0] || timeline.latest?.[0]
+    const oldestAt = oldest?.timeline_at
+    if (!oldest || oldestAt < item.rumor.created_at) break
+    await loadOlderTimeline(state.group)
+    target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
+  }
+  if (target) {
+    target.scrollIntoView({ block: 'center', behavior: scrollBehaviorForMotionPreference() })
+    target.classList.add('shared-media-highlight')
+    setTimeout(() => target.classList.remove('shared-media-highlight'), 1400)
+  } else message('That message is outside the loaded history. Load older messages and try again.', true)
 }
 
 function chatListTimestamp(date) {
