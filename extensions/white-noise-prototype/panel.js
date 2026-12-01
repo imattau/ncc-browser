@@ -27,6 +27,7 @@ import { mountMobileGroupSettingsForm } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, renderMobileSharedMediaItems } from './mobile-shared-media.js'
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateForm } from './mobile-poll-create.js'
+import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -48,6 +49,7 @@ const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://re
 const $ = (id) => document.getElementById(id)
 const inviteReviewElements = mountMobileInviteReview($('inviteReviewView'))
 const pollCreateUi = mountMobilePollCreateForm($('pollFormMount'))
+mountMobileCreateGroupForm($('createGroupFormMount'))
 mountMobileGroupSettingsForm($('groupSettingsFormMount'))
 mountMobileComposerMenu($('composerMenu'))
 const composerField = mountMobileComposerField($('composerFieldMount'))
