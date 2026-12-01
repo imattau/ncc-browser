@@ -15,3 +15,50 @@ export function mountMobileFolderManagerView(parent, documentRef = globalThis.do
   parent.append(template.content)
   return parent.querySelector('#folderManagerView')
 }
+
+/** Render the folder list with browser-native mobile cards and injected actions. */
+export function renderMobileFolderManagerList(parent, folders, chats, {
+  onEdit = () => {},
+  onDelete = () => {},
+  documentRef = globalThis.document
+} = {}) {
+  parent.replaceChildren()
+  if (!folders.length) {
+    const empty = documentRef.createElement('p')
+    empty.className = 'field-hint'
+    empty.textContent = 'Create folders to organize your chats.'
+    parent.append(empty)
+    return
+  }
+
+  for (const folder of folders) {
+    const row = documentRef.createElement('article')
+    row.className = 'folder-manager-row'
+    const copy = documentRef.createElement('div')
+    copy.className = 'folder-manager-copy'
+    const name = documentRef.createElement('strong')
+    name.textContent = folder.name
+    const count = chats.filter(chat => chat.folderId === folder.id).length
+    const summary = documentRef.createElement('small')
+    summary.textContent = `${count} ${count === 1 ? 'chat' : 'chats'}${folder.description ? ` · ${folder.description}` : ''}`
+    copy.append(name, summary)
+
+    const edit = documentRef.createElement('button')
+    edit.type = 'button'
+    edit.className = 'secondary'
+    edit.textContent = 'Edit'
+    edit.setAttribute('aria-label', `Edit ${folder.name}`)
+    edit.dataset.folderEdit = folder.id
+    edit.addEventListener('click', () => onEdit(folder.id))
+
+    const remove = documentRef.createElement('button')
+    remove.type = 'button'
+    remove.className = 'secondary'
+    remove.textContent = 'Delete'
+    remove.setAttribute('aria-label', `Delete ${folder.name}`)
+    remove.addEventListener('click', () => onDelete(folder.id, remove))
+
+    row.append(copy, edit, remove)
+    parent.append(row)
+  }
+}

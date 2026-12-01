@@ -1360,6 +1360,14 @@ The full companion test suite and WASM codec package checks pass. Re-running
 the live delete check is pending: two Dev process groups were found sharing the
 same profile, producing `RuntimeBusy`; the stale group was stopped, but the
 remaining Dev run did not expose its automation endpoint for another UI pass.
+
+**Folder list component extraction (2026-12-02):** folder cards, chat counts,
+descriptions, empty state, accessible edit/delete labels, and row callbacks now
+render in `mobile-folder-manager.js`; the sidebar injects editor and deletion
+actions. Focused component tests cover the populated and empty states and both
+callbacks. The full companion suite passes, and the generated `.nccx` contains
+the component and panel modules. This remains a component-level UI port; the
+live Dev re-check is still pending as noted above.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { renderMobileFolderManagerList } from '../mobile-folder-manager.js'
+
+class ElementStub {
+  constructor(tagName) {
+    this.tagName = tagName
+    this.children = []
+    this.attributes = {}
+    this.dataset = {}
+    this.listeners = {}
+  }
+
+  append(...children) { this.children.push(...children) }
+  replaceChildren(...children) { this.children = [...children] }
+  setAttribute(name, value) { this.attributes[name] = value }
+  addEventListener(name, callback) { this.listeners[name] = callback }
+  click() { this.listeners.click?.() }
+}
+
+const documentRef = { createElement: tagName => new ElementStub(tagName) }
+
+test('folder manager renders account data and routes row actions to the shell', () => {
+  const parent = new ElementStub('div')
+  const calls = []
+  const folders = [
+    { id: 'work', name: 'Work', description: 'Team chats' },
+    { id: 'quiet', name: 'Quiet' }
+  ]
+  const chats = [
+    { folderId: 'work' },
+    { folderId: 'work' },
+    { folderId: 'other' }
+  ]
+
+  renderMobileFolderManagerList(parent, folders, chats, {
+    documentRef,
+    onEdit: id => calls.push(['edit', id]),
+    onDelete: (id, button) => calls.push(['delete', id, button])
+  })
+
+  assert.equal(parent.children.length, 2)
+  assert.equal(parent.children[0].className, 'folder-manager-row')
+  assert.equal(parent.children[0].children[0].children[1].textContent, '2 chats · Team chats')
+  assert.equal(parent.children[1].children[0].children[1].textContent, '0 chats')
+
+  const [, edit, remove] = parent.children[0].children
+  assert.equal(edit.attributes['aria-label'], 'Edit Work')
+  assert.equal(remove.attributes['aria-label'], 'Delete Work')
+  edit.click()
+  remove.click()
+  assert.deepEqual(calls, [['edit', 'work'], ['delete', 'work', remove]])
+})
+
+test('empty folder manager renders its empty state', () => {
+  const parent = new ElementStub('div')
+  renderMobileFolderManagerList(parent, [], [], { documentRef })
+
+  assert.equal(parent.children.length, 1)
+  assert.equal(parent.children[0].tagName, 'p')
+  assert.equal(parent.children[0].textContent, 'Create folders to organize your chats.')
+})

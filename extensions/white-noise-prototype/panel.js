@@ -46,7 +46,7 @@ import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
-import { mountMobileFolderManagerView } from './mobile-folder-manager.js'
+import { mountMobileFolderManagerView, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
@@ -893,69 +893,41 @@ function closeFolderEditor() {
 }
 
 function renderFolderManager() {
-  const list = $('folderManagerList')
-  list.replaceChildren()
-  if (!folders.length) {
-    const empty = document.createElement('p')
-    empty.className = 'field-hint'
-    empty.textContent = 'Create folders to organize your chats.'
-    list.append(empty)
+  renderMobileFolderManagerList($('folderManagerList'), folders, groups, {
+    onEdit: openFolderEditor,
+    onDelete: (folderId, button) => void deleteFolder(folderId, button)
+  })
+}
+
+async function deleteFolder(folderId, button) {
+  const folder = folders.find(item => item.id === folderId)
+  const session = connection
+  if (!folder || !session) return
+  if (!await confirmSidebarAction({
+    title: 'Delete folder?',
+    message: `Delete “${folder.name}”? Chats in this folder will remain in All chats.`,
+    confirmLabel: 'Delete folder',
+    destructive: true
+  })) return
+  if (connection !== session) {
+    message('The active account changed. Reopen folder management before deleting a folder.', true)
     return
   }
-  for (const folder of folders) {
-    const row = document.createElement('article')
-    row.className = 'folder-manager-row'
-    const copy = document.createElement('div')
-    copy.className = 'folder-manager-copy'
-    const name = document.createElement('strong')
-    name.textContent = folder.name
-    const count = groups.filter(group => group.folderId === folder.id).length
-    const summary = document.createElement('small')
-    summary.textContent = `${count} ${count === 1 ? 'chat' : 'chats'}${folder.description ? ` · ${folder.description}` : ''}`
-    copy.append(name, summary)
-    const edit = document.createElement('button')
-    edit.type = 'button'
-    edit.className = 'secondary'
-    edit.textContent = 'Edit'
-    edit.setAttribute('aria-label', `Edit ${folder.name}`)
-    edit.dataset.folderEdit = folder.id
-    edit.addEventListener('click', () => openFolderEditor(folder.id))
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'secondary'
-    remove.textContent = 'Delete'
-    remove.addEventListener('click', async () => {
-      const session = connection
-      if (!session) return
-      if (!await confirmSidebarAction({
-        title: 'Delete folder?',
-        message: `Delete “${folder.name}”? Chats in this folder will remain in All chats.`,
-        confirmLabel: 'Delete folder',
-        destructive: true
-      })) return
-      if (connection !== session) {
-        message('The active account changed. Reopen folder management before deleting a folder.', true)
-        return
-      }
-      remove.disabled = true
-      const remainingFolders = folders.filter(item => item.id !== folder.id)
-      const assignedGroups = groups.filter(group => group.folderId === folder.id)
-      try {
-        await Promise.all(assignedGroups.map(group => setChatUiState(group.idStr, { folderId: null }, session)))
-        await chrome.storage.local.set({ [folderStorageKey(session)]: remainingFolders })
-        if (connection !== session) return
-        folders = remainingFolders
-        groups = removeDeletedFolderAssignment(groups, folder.id)
-        if (selectedFolderId === folder.id) selectedFolderId = 'all'
-        renderFolderManager()
-        renderGroups($('search').value)
-      } catch (error) {
-        remove.disabled = false
-        message(error?.message || String(error), true)
-      }
-    })
-    row.append(copy, edit, remove)
-    list.append(row)
+  button.disabled = true
+  const remainingFolders = folders.filter(item => item.id !== folderId)
+  const assignedGroups = groups.filter(group => group.folderId === folderId)
+  try {
+    await Promise.all(assignedGroups.map(group => setChatUiState(group.idStr, { folderId: null }, session)))
+    await chrome.storage.local.set({ [folderStorageKey(session)]: remainingFolders })
+    if (connection !== session) return
+    folders = remainingFolders
+    groups = removeDeletedFolderAssignment(groups, folderId)
+    if (selectedFolderId === folderId) selectedFolderId = 'all'
+    renderFolderManager()
+    renderGroups($('search').value)
+  } catch (error) {
+    button.disabled = false
+    message(error?.message || String(error), true)
   }
 }
 
