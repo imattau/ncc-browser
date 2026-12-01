@@ -1803,10 +1803,15 @@ when the kind-0 record is genuinely missing: it explains that a name is
 required, other fields are optional, and the record will only publish after the
 proposal is reviewed and approved. The name field is required by the form.
 This small UI change passes `node --check` and the focused profile-cache test.
-The live editor/proposal approval and invitation acceptance have not yet been
-verified for this second recipient. Repackaging was attempted, but wasm-pack
-could not resolve the pinned MDK git revision because GitHub DNS/network access
-was unavailable, so this edit has not been installed in Dev.
+The first missing-state detector was too narrow: the live editor still omitted
+the hint even though the status line showed `Needs Input · Missing`. It now
+applies the required-name guidance to any MarmotApp Profile editor. After
+rebuilding with the authorized network, replacing the bundled package in Dev,
+and reloading the extension, the fresh 380 px sidebar displayed the hint. The
+empty form remained open after Preview changes, and no metadata was published.
+This verifies the visible guidance and that no publication occurred; profile
+proposal review/approval and invite acceptance for this second recipient remain
+open.
 
 - Can upstream provide a browser-compatible `marmot-app`/`marmot-session`
   storage and transport boundary for wasm32? (Phase 0 ruled out the current
