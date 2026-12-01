@@ -1,4 +1,5 @@
 import { summarizeMarmotReactions } from './marmot-reactions.js'
+import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
@@ -802,10 +803,15 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     async timelinePage(group, page = {}) {
       if (group?.marmotApp) {
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-        return marmot.timelineMessages(session.accountRef, group.idStr, page).then(result => ({
+        const result = await marmot.timelineMessages(session.accountRef, group.idStr, page)
+        return {
           ...result,
-          backend: 'marmot-app'
-        }))
+          messages: result.messages.map(row => ({
+            ...projectMarmotTimelineRow(row),
+            timeline_at: row.timeline_at,
+            message_id_hex: row.message_id_hex
+          }))
+        }
       }
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
       const instance = group?.instance || group
@@ -828,7 +834,6 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         const limit = Number.isSafeInteger(page.limit) && page.limit > 0 ? Math.min(page.limit, 500) : 200
         const selected = eligible.slice(0, limit + 1)
         return {
-          backend: 'compatibility',
           messages: selected.slice(0, limit),
           has_more_before: selected.length > limit,
           retention_seconds: retentionSeconds

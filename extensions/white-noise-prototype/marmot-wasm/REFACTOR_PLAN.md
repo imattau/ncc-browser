@@ -1222,6 +1222,13 @@ Rust-backed poll, cast a vote, and showed the resulting `1 participant` tally
 and selected option; no renderer errors were recorded. Other media types and
 relay recovery still need live flows.
 
+Timeline pages now normalize both runtimes to the same message id, timestamp,
+retention, tag, and presentation fields inside the session facade. Conversation
+paging, older-message cursors, and shared-media cards no longer branch on the
+backend to interpret Rust rows or compatibility history. Facade tests verify
+Rust projection and compatibility cursor behavior; live populated history and
+gallery parity remain browser verification gates.
+
 Reaction pills now open a filtered details dialog listing the people who
 reacted, following the pinned Android reaction-details interaction; the
 separate quick-reaction control still performs add/remove actions. Both the

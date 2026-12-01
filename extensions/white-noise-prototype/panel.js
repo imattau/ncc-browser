@@ -11,7 +11,6 @@ import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './th
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
-import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
@@ -1867,23 +1866,21 @@ async function renderMessages(group) {
   const session = connection
   if (!session) return
   const runtimePage = await session.operations.timelinePage(group, { limit: 200 })
-  const fromMarmotApp = runtimePage.backend === 'marmot-app'
   const timelineKey = `${session.pubkey}:${group.idStr.toLowerCase()}`
   const timelineState = marmotTimelineState.get(timelineKey) || { older: [], hasMoreBefore: false, loading: false }
   if (timelineState && runtimePage) {
     timelineState.latest = runtimePage.messages
     if (!timelineState.older.length) timelineState.hasMoreBefore = runtimePage.has_more_before
-    timelineState.backend = runtimePage.backend
     marmotTimelineState.set(timelineKey, timelineState)
   }
   const seenTimelineIds = new Set()
   const runtimeRows = [...timelineState.older, ...runtimePage.messages].filter(row => {
-      const id = fromMarmotApp ? row.message_id_hex : row.id
+      const id = row.message_id_hex
       if (seenTimelineIds.has(id)) return false
       seenTimelineIds.add(id)
       return true
     })
-  const allHistory = fromMarmotApp ? runtimeRows.map(projectMarmotTimelineRow) : runtimeRows
+  const allHistory = runtimeRows
   // The chat or account may have changed while the history was loading.
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
   const now = Math.floor(Date.now() / 1000)
@@ -2251,9 +2248,8 @@ async function loadOlderTimeline(group) {
   if (!state?.hasMoreBefore || state.loading) return
   const oldest = state.older[0] || state.latest?.[0]
   if (!oldest) return
-  const isRust = state.backend === 'marmot-app'
-  const before = isRust ? oldest.timeline_at : oldest.created_at
-  const beforeId = isRust ? oldest.message_id_hex : oldest.id
+  const before = oldest.timeline_at
+  const beforeId = oldest.message_id_hex
   state.loading = true
   const list = $('messageList')
   const oldHeight = list.scrollHeight
@@ -2270,7 +2266,6 @@ async function loadOlderTimeline(group) {
     }
     state.older = [...page.messages, ...state.older]
     state.hasMoreBefore = page.has_more_before
-    state.backend = page.backend
     state.loading = false
     await renderMessages(group)
     list.scrollTop = oldTop + list.scrollHeight - oldHeight
@@ -2328,7 +2323,7 @@ async function loadSharedMediaPage(reset = false) {
     if (sharedMediaViewState !== state || connection?.pubkey !== state.accountRef) return
     const seen = new Set(pageState.items.map(item => `${item.rumor.id}:${item.index}`))
     for (const row of page.messages) {
-      const rumor = page.backend === 'marmot-app' ? projectMarmotTimelineRow(row) : row
+      const rumor = row
       if (rumor.deleted || rumor.invalidated) continue
       if (category === 'Any') {
         for (const tag of rumor.tags) if (tag[0] === 'r' && /^https?:\/\//i.test(tag[1] || '')) {
@@ -2342,22 +2337,20 @@ async function loadSharedMediaPage(reset = false) {
         if (outcome.kind !== 'accepted') continue
         const attachment = outcome.attachment
         const mime = String(attachment.mediaType || '').toLowerCase()
-        if (page.backend === 'compatibility') {
-          const matchesCategory = category === 'Image' ? mime.startsWith('image/')
-            : category === 'Video' ? mime.startsWith('video/')
-              : category === 'Audio' ? mime.startsWith('audio/')
-                : category === 'File' ? !/^(image|video|audio)\//.test(mime)
-                  : false
-          if (!matchesCategory) continue
-        }
+        const matchesCategory = category === 'Image' ? mime.startsWith('image/')
+          : category === 'Video' ? mime.startsWith('video/')
+            : category === 'Audio' ? mime.startsWith('audio/')
+              : category === 'File' ? !/^(image|video|audio)\//.test(mime)
+                : false
+        if (!matchesCategory) continue
         const key = `${rumor.id}:${outcome.attachmentIndex}`
         if (!seen.has(key)) pageState.items.push({ rumor, index: outcome.attachmentIndex, attachment, label: attachment.filename || 'Attachment', mime })
         seen.add(key)
       }
     }
     pageState.cursor = page.messages[0] ? {
-      timeline_at: page.backend === 'marmot-app' ? page.messages[0].timeline_at : page.messages[0].created_at,
-      message_id_hex: page.backend === 'marmot-app' ? page.messages[0].message_id_hex : page.messages[0].id
+      timeline_at: page.messages[0].timeline_at,
+      message_id_hex: page.messages[0].message_id_hex
     } : pageState.cursor
     pageState.hasMore = page.has_more_before
     state.pages.set(category, pageState)
@@ -2511,7 +2504,7 @@ function createSharedMediaButton(item, visual) {
       const timeline = marmotTimelineState.get(timelineKey)
       if (!timeline?.hasMoreBefore || timeline.loading) break
       const oldest = timeline.older[0] || timeline.latest?.[0]
-      const oldestAt = timeline.backend === 'marmot-app' ? oldest?.timeline_at : oldest?.created_at
+      const oldestAt = oldest?.timeline_at
       if (!oldest || oldestAt < item.rumor.created_at) break
       await loadOlderTimeline(state.group)
       target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)

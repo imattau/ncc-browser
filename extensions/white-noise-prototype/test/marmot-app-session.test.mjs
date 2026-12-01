@@ -997,9 +997,13 @@ test('timeline and media reads bind Rust requests to the active account', async 
   const rumor = { source_epoch: 7, tags: [['imeta', 'first'], ['imeta', 'second']] }
   const attachment = { filename: 'photo.png' }
   const options = { limit: 50, attachment_type: 'image' }
+  const row = {
+    message_id_hex: 'event-id', sender: 'sender-key', kind: 9, plaintext: 'hello', tags: [['t', 'test']],
+    timeline_at: 123, source_epoch: 4, retention_expires_at: 456
+  }
   const operations = createMarmotUiOperations(session, {
     marmot: {
-      timelineMessages: async (...args) => { calls.push(['timeline', ...args]); return { messages: [] } },
+      timelineMessages: async (...args) => { calls.push(['timeline', ...args]); return { messages: [row], has_more_before: true } },
       pollVotes: async (...args) => { calls.push(['votes', ...args]); return { votes: [] } },
       downloadMedia: async (...args) => { calls.push(['download', ...args]); return { plaintext_base64: 'encoded' } }
     },
@@ -1007,7 +1011,14 @@ test('timeline and media reads bind Rust requests to the active account', async 
     decodeBase64: value => new Uint8Array([value.length])
   })
 
-  assert.deepEqual(await operations.timelinePage(group, options), { messages: [], backend: 'marmot-app' })
+  assert.deepEqual(await operations.timelinePage(group, options), {
+    messages: [{
+      id: 'event-id', pubkey: 'sender-key', kind: 9, content: 'hello', tags: [['t', 'test']],
+      created_at: 123, source_epoch: 4, sticker: null, retention_expires_at: 456, deleted: undefined,
+      invalidated: false, marmotReactions: null, marmotPoll: null, timeline_at: 123, message_id_hex: 'event-id'
+    }],
+    has_more_before: true
+  })
   assert.deepEqual(await operations.pollVotes(group, 'poll-id', { voted_at: 12, voter: 'pubkey' }, 100), { votes: [] })
   const results = await operations.downloadAttachments(group, rumor, [{ attachmentIndex: 1, attachment }])
   assert.deepEqual(results, [{ status: 'ready', attachment, data: new Uint8Array([7]) }])
@@ -1069,7 +1080,6 @@ test('timeline and attachment reads preserve the compatibility client contract',
   })
 
   assert.deepEqual(await operations.timelinePage(group, { limit: 50 }), {
-    backend: 'compatibility',
     messages: [{ ...history[0], timeline_at: 100, message_id_hex: 'event-id', retention_expires_at: 3700 }],
     has_more_before: false,
     retention_seconds: 3600
