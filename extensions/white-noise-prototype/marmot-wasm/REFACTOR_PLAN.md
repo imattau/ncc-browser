@@ -1246,6 +1246,12 @@ and restore/reconnect sequencing remain owned by the host shell.
 settings page now mounts through `mobile-chat-settings.js`. The extension
 shell retains URL validation, defaults, dirty-state handling, storage, and
 relay session updates.
+**Retryable profile onboarding update (2026-12-02):** MarmotApp step status,
+device-discovery findings, and snapshot-offered actions now render through
+`mobile-onboarding-status.js`. A missing kind-0 event continues to offer
+`Retry profile discovery` and profile metadata editing; retries invalidate the
+cached missing profile and query the account relays again. Action dispatch and
+snapshot/revision validation remain in the shell.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

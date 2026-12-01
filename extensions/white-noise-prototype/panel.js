@@ -37,6 +37,7 @@ import { renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
 import { mountMobileAccountSettings } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
+import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -1410,120 +1411,15 @@ function renderMarmotDeviceStatus() {
   const steps = $('marmotOnboardingSteps')
   const actionsTarget = $('marmotOnboardingActions')
   const proposalTarget = $('marmotOnboardingProposal')
-  const editor = $('marmotOnboardingEditor')
   const hasSetup = Boolean(marmotAccountRef && marmotOnboardingSnapshot)
-  steps.replaceChildren()
-  actionsTarget.replaceChildren()
   proposalTarget.replaceChildren()
-  steps.classList.toggle('hidden', !hasSetup)
-  actionsTarget.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef || connectionAttempt)
   proposalTarget.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
-  if (hasSetup) {
-    const labels = { Profile: 'Profile', Follows: 'Follow list', Relays: 'Relays', InboxRelays: 'Inbox relays', SingleDevice: 'Device setup', KeyPackage: 'Encryption keys' }
-    for (const item of marmotOnboardingSnapshot.steps || []) {
-      const row = document.createElement('li')
-      row.dataset.status = String(item.status || 'Pending').toLowerCase()
-      const name = document.createElement('strong')
-      name.textContent = labels[item.step] || String(item.step || 'Setup')
-      const status = document.createElement('span')
-      status.textContent = String(item.status || 'Pending').replace(/([a-z])([A-Z])/g, '$1 $2')
-      const finding = item.findings?.find(value => value.issue)
-      if (finding) status.textContent += ` · ${String(finding.issue).replace(/([a-z])([A-Z])/g, '$1 $2')}`
-      row.append(name, status)
-      steps.append(row)
-    }
-    const notice = marmotOnboardingSnapshot.single_device_notice
-    if (notice) {
-      const row = document.createElement('li')
-      row.className = 'onboarding-device-notice'
-      const title = document.createElement('strong')
-      title.textContent = 'Device discovery'
-      const detail = document.createElement('span')
-      const finding = notice.discovery === 'OtherInstallationPossible'
-        ? 'Another installation may exist.'
-        : notice.discovery === 'NoneFound'
-          ? 'No other installation was found.'
-          : 'The relay search did not confirm another installation.'
-      detail.textContent = `${finding}${notice.discovery_complete ? ' Search completed.' : ' Search was incomplete.'}`
-      row.append(title, detail)
-      if (Array.isArray(notice.other_packages) && notice.other_packages.length) {
-        const packages = document.createElement('ul')
-        for (const item of notice.other_packages) {
-          const packageRow = document.createElement('li')
-          const client = typeof item.client === 'string' && item.client ? item.client : 'Unidentified client'
-          const ref = typeof item.key_package_ref_hex === 'string' ? item.key_package_ref_hex : 'package reference unavailable'
-          packageRow.textContent = `${client} · ${ref}${item.usable === true ? ' · usable' : ' · usability not confirmed'}`
-          packages.append(packageRow)
-        }
-        row.append(packages)
-      }
-      steps.append(row)
-    }
-    renderMarmotOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
-    const firstActionable = (marmotOnboardingSnapshot.steps || []).find(item =>
-      !['Passed', 'Skipped', 'Pending'].includes(item.status) && Array.isArray(item.actions) && item.actions.length
-    )
-    const supported = ['Retry', 'ReconnectSigner', 'ContinueWithout', 'ContinueAnyway', 'ApproveRepair', 'CancelRepair', 'UseRecommendedRelays', 'RemoveUnusableRelays', 'EditRelays', 'EditProfile', 'EditFollows', 'EditDiscoveryRelays']
-    const actionLabels = {
-      Retry: 'Retry this setup check',
-      ReconnectSigner: 'Retry with the browser account',
-      ContinueWithout: 'Continue without this optional step',
-      ContinueAnyway: 'Continue with single-device setup',
-      ApproveRepair: 'Approve the reviewed update',
-      CancelRepair: 'Discard the proposed update',
-      UseRecommendedRelays: 'Preview recommended relay repair',
-      RemoveUnusableRelays: 'Preview removal of unusable relays',
-      EditRelays: 'Edit relay list', EditProfile: 'Edit profile', EditFollows: 'Edit follow list', EditDiscoveryRelays: 'Change device discovery relays'
-    }
-    if (firstActionable) {
-      const offered = firstActionable.actions.filter(action => supported.includes(action))
-      if (firstActionable.step === 'Profile'
-        && firstActionable.status === 'NeedsInput'
-        && firstActionable.findings?.some(value => value.issue === 'Missing')
-        && offered.includes('Retry')) {
-        const note = document.createElement('p')
-        note.className = 'field-hint'
-        note.textContent = 'No Nostr profile (kind 0) was found for this account. A newly connected npub may not have published one yet. You can publish profile metadata from that account and retry discovery, or enter it here for review. Nothing is published until you approve the proposed profile.'
-        actionsTarget.append(note)
-      }
-      for (const action of offered) {
-        if (action === 'EditRelays' || action === 'EditProfile' || action === 'EditFollows' || action === 'EditDiscoveryRelays') {
-          const button = document.createElement('button')
-          button.type = 'button'
-          button.className = 'secondary'
-          button.dataset.onboardingEdit = action
-          button.dataset.onboardingStep = firstActionable.step
-          button.textContent = action === 'EditProfile' && firstActionable.step === 'Profile'
-            ? 'Set profile metadata'
-            : actionLabels[action]
-          actionsTarget.append(button)
-          continue
-        }
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = action === 'ApproveRepair' || action === 'ContinueAnyway' ? 'primary' : 'secondary'
-        button.dataset.onboardingAction = action
-        button.dataset.onboardingStep = firstActionable.step
-        button.dataset.onboardingRevision = String(
-          action === 'ApproveRepair' && marmotOnboardingSnapshot.proposal?.step === firstActionable.step
-            ? marmotOnboardingSnapshot.proposal.revision
-            : marmotOnboardingSnapshot.revision
-        )
-        button.textContent = action === 'Retry' && firstActionable.step === 'Profile'
-          ? 'Retry profile discovery'
-          : actionLabels[action]
-        button.disabled = connectionAttempt
-        actionsTarget.append(button)
-      }
-      if (!offered.length) {
-        const note = document.createElement('p')
-        note.className = 'field-hint'
-        note.textContent = `${labels[firstActionable.step] || firstActionable.step} needs an edit that is not available in this sidebar yet.`
-        actionsTarget.append(note)
-      }
-      actionsTarget.title = `Actions for ${labels[firstActionable.step] || firstActionable.step}.`
-    }
-  }
+  renderMobileOnboardingStatus(steps, actionsTarget, marmotOnboardingSnapshot, {
+    hasSetup,
+    showActions: Boolean(marmotOnboardingPending && marmotAccountRef && !connectionAttempt),
+    connectionAttempt
+  })
+  if (hasSetup) renderMarmotOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
   renderLinkedDevices()
   $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
   if (marmotAccountError) {
