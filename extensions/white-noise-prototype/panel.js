@@ -2809,6 +2809,31 @@ function closeComposerMenu(restoreFocus = false) {
   if (restoreFocus && !$('plusButton').closest('.hidden')) $('plusButton').focus()
 }
 
+function handleMenuKeydown(event, menu, close, stopEscape = false) {
+  const items = [...menu.querySelectorAll('[role="menuitem"]')]
+    .filter(item => !item.classList.contains('hidden') && !item.disabled)
+  const index = items.indexOf(document.activeElement)
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    if (stopEscape) event.stopPropagation()
+    close(true)
+    return
+  }
+  if (event.key === 'Tab') {
+    close()
+    return
+  }
+  if (!items.length) return
+  let next = null
+  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
+  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = items.length - 1
+  if (next === null) return
+  event.preventDefault()
+  items[next].focus()
+}
+
 function openGroupMenu(group, trigger) {
   if (groupMenuTrigger && groupMenuTrigger !== trigger) groupMenuTrigger.setAttribute('aria-expanded', 'false')
   activeGroup = group
@@ -3313,27 +3338,7 @@ $('groupActions').addEventListener('click', () => {
   openGroupMenu(activeGroup, $('groupActions'))
 })
 $('groupMenu').addEventListener('keydown', event => {
-  const menu = $('groupMenu')
-  const items = [...menu.querySelectorAll('[role="menuitem"]')]
-    .filter(item => !item.classList.contains('hidden') && !item.disabled)
-  const index = items.indexOf(document.activeElement)
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    closeGroupMenu(true)
-    return
-  }
-  if (event.key === 'Tab') {
-    closeGroupMenu()
-    return
-  }
-  let next = null
-  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
-  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = items.length - 1
-  if (next === null || !items.length) return
-  event.preventDefault()
-  items[next].focus()
+  handleMenuKeydown(event, $('groupMenu'), closeGroupMenu)
 })
 $('groupMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-group-action]')?.dataset.groupAction
@@ -3795,29 +3800,7 @@ $('newChatMenu').addEventListener('click', event => {
   else if (action === 'keypackage') void publishKeyPackage()
 })
 $('newChatMenu').addEventListener('keydown', event => {
-  const menu = $('newChatMenu')
-  const items = [...menu.querySelectorAll('[role="menuitem"]')]
-    .filter(item => !item.classList.contains('hidden') && !item.disabled)
-  const index = items.indexOf(document.activeElement)
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    event.stopPropagation()
-    closeNewChatMenu(true)
-    return
-  }
-  if (event.key === 'Tab') {
-    closeNewChatMenu()
-    return
-  }
-  if (!items.length) return
-  let next = null
-  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
-  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = items.length - 1
-  if (next === null) return
-  event.preventDefault()
-  items[next].focus()
+  handleMenuKeydown(event, $('newChatMenu'), closeNewChatMenu, true)
 })
 let contactPickerPurpose = 'chat'
 let contactAvatarObserver = null
@@ -4059,29 +4042,7 @@ $('plusButton').addEventListener('click', async () => {
   }
 })
 $('composerMenu').addEventListener('keydown', event => {
-  const menu = $('composerMenu')
-  const items = [...menu.querySelectorAll('[role="menuitem"]')]
-    .filter(item => !item.classList.contains('hidden') && !item.disabled)
-  const index = items.indexOf(document.activeElement)
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    event.stopPropagation()
-    closeComposerMenu(true)
-    return
-  }
-  if (event.key === 'Tab') {
-    closeComposerMenu()
-    return
-  }
-  if (!items.length) return
-  let next = null
-  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
-  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = items.length - 1
-  if (next === null) return
-  event.preventDefault()
-  items[next].focus()
+  handleMenuKeydown(event, $('composerMenu'), closeComposerMenu, true)
 })
 $('inviteContactButton').addEventListener('click', () => {
   closeComposerMenu()

@@ -996,9 +996,10 @@ needs live verification.
 Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
 focus into the active dialog, contain keyboard tab movement, close on Escape,
 and restore focus when dismissed.
-The composer menu now follows the same keyboard contract: focus enters the
-actions, arrow/Home/End keys move between them, Escape restores focus, and Tab
-leaves the menu without trapping sidebar navigation. MarmotApp chats keep invite
+The new-chat, group-options, and composer menus now share one keyboard handler:
+focus enters the actions, arrow/Home/End keys move between them, Escape
+restores focus, and Tab leaves the menu without trapping sidebar navigation.
+MarmotApp chats keep invite
 and contact actions available; media actions are shown only when the Rust
 group-details projection enables encrypted media.
 Chat-menu rename and leave now use the shared account operations facade for
