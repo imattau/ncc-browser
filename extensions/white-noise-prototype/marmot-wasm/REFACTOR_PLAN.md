@@ -1353,6 +1353,13 @@ runtime delivery dispositions still distinguish pending and uncertain Rust
 operations. The old split handlers and compatibility-only instance refresh
 were removed.
 
+Admin promotion/demotion now uses the same member-action handler and the
+facade's capability-gated `updateGroupMember` operation. Rust account-backed
+groups dispatch the role update to MarmotApp; the compatibility runtime
+continues to expose removal but rejects unsupported role changes. Confirmation,
+refresh, and delivery messaging are shared, while MDK remains authoritative
+for admin policy such as last-active-admin rules.
+
 Saving Chat relays on an active MarmotApp session now also dispatches through
 the session facade. It retains the sidecar restart, signer reattachment,
 account-identity check, and rollback to the previous relay set; panel code no

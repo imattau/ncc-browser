@@ -964,8 +964,8 @@ test('shared group and messaging operations bind every Rust call to the session 
   ].map(method => [method, (...args) => { calls.push([method, ...args]); return method }]))
   const operations = createMarmotUiOperations(session, { marmot, compatibility: {} })
 
-  operations.setMemberAdmin(group, 'member', true)
-  operations.removeMember(group, 'member')
+  operations.updateGroupMember(group, 'member', 'set-admin', true)
+  operations.updateGroupMember(group, 'member', 'remove')
   operations.updateGroupImage(group, 'base64', 'image/png')
   operations.downloadGroupImage(group)
   operations.updateGroupProfile(group, 'name', 'description')
@@ -991,7 +991,7 @@ test('shared group and messaging operations bind every Rust call to the session 
   ])
 })
 
-test('compatibility member removal and admin handoff stay inside the session facade', async () => {
+test('compatibility member removal dispatches through the common operation and admin handoff stays inside the facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }
   const group = { id: new Uint8Array([5, 6]), idStr: 'legacy-group' }
@@ -1003,7 +1003,8 @@ test('compatibility member removal and admin handoff stay inside the session fac
     }
   })
 
-  assert.equal(await operations.removeMember(group, 'member-pubkey'), 'removed')
+  assert.equal(await operations.updateGroupMember(group, 'member-pubkey', 'remove'), 'removed')
+  assert.throws(() => operations.updateGroupMember(group, 'member-pubkey', 'set-admin', true), /unavailable for this group runtime/)
   assert.equal(await operations.transferAdminAndLeave(group, 'successor-pubkey'), 'left')
   assert.deepEqual(calls, [
     ['remove', client, group.id, 'member-pubkey'],

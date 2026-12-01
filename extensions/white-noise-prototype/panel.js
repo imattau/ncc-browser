@@ -2933,7 +2933,7 @@ async function renderGroupDetails(group) {
       admin.className = 'text-button'
       admin.textContent = member.is_admin ? 'Remove admin' : 'Make admin'
       admin.setAttribute('aria-label', `${member.is_admin ? 'Remove admin access from' : 'Make'} ${memberName}${member.is_admin ? '' : ' an admin'}`)
-      admin.addEventListener('click', () => void setMarmotAppMemberAdmin(group, member, !member.is_admin))
+      admin.addEventListener('click', () => void updateGroupMember(group, member, 'set-admin', !member.is_admin))
       row.append(admin)
     }
     if (details.self_is_admin && !member.is_self) {
@@ -2942,7 +2942,7 @@ async function renderGroupDetails(group) {
       remove.type = 'button'
       remove.textContent = 'Remove'
       remove.setAttribute('aria-label', `Remove member ${memberName}`)
-      remove.addEventListener('click', () => void removeGroupMember(group, member))
+      remove.addEventListener('click', () => void updateGroupMember(group, member, 'remove'))
       row.append(remove)
     }
     content.append(row)
@@ -2958,26 +2958,6 @@ async function renderGroupDetails(group) {
     }
   }
   openConversationSubview('groupDetailsView')
-}
-
-async function setMarmotAppMemberAdmin(group, member, isAdmin) {
-  const name = member.display_name || formatPubkey(member.member_id_hex)
-  const question = isAdmin
-    ? `Give ${name} admin access to “${group.name}”?`
-    : `Remove ${name}'s admin access from “${group.name}”?`
-  if (!confirm(question)) return
-  try {
-    const result = await connection.operations.setMemberAdmin(group, member.member_id_hex, isAdmin)
-    await refreshGroups()
-    const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
-    await showGroupDetails(current)
-    message(result?.accept_disposition === 'completion_unknown'
-      ? 'MarmotApp could not confirm the admin update. Check the group before retrying.'
-      : result?.accept_disposition === 'accepted_pending'
-        ? 'Admin update queued in MarmotApp; relay delivery is pending.'
-        : isAdmin ? 'Admin access update submitted.' : 'Admin access removal submitted.',
-    result?.accept_disposition === 'completion_unknown')
-  } catch (error) { message(error?.message || String(error), true) }
 }
 
 function retentionLabel(value) {
@@ -3144,26 +3124,32 @@ function formatBytes(size) {
   return size < 1024 * 1024 ? `${Math.ceil(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`
 }
 
-async function removeGroupMember(group, member) {
+async function updateGroupMember(group, member, action, isAdmin) {
   const memberId = typeof member === 'string' ? member : member?.member_id_hex
   if (!memberId) return
   const name = typeof member === 'string'
     ? knownProfile(member)?.name || formatPubkey(member)
     : member.display_name || knownProfile(memberId)?.name || formatPubkey(memberId)
-  if (!confirm(`Remove ${name} from “${group.name}”? They will lose access to future group messages.`)) return
+  const question = action === 'set-admin'
+    ? isAdmin
+      ? `Give ${name} admin access to “${group.name}”?`
+      : `Remove ${name}'s admin access from “${group.name}”?`
+    : `Remove ${name} from “${group.name}”? They will lose access to future group messages.`
+  if (!confirm(question)) return
   const session = connection
   if (!session) return
   try {
-    const result = await session.operations.removeMember(group, memberId)
+    const result = await session.operations.updateGroupMember(group, memberId, action, isAdmin)
     if (connection !== session) return
     await refreshGroups()
     const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
     if (refreshed) await showGroupDetails(refreshed)
     message(result?.accept_disposition === 'completion_unknown'
-      ? 'MarmotApp could not confirm member removal. Check the group before retrying.'
+      ? 'The group could not confirm this member update. Check the group before retrying.'
       : result?.accept_disposition === 'accepted_pending'
-        ? 'Member removal queued; relay delivery is pending.'
-        : 'Member removal submitted.', result?.accept_disposition === 'completion_unknown')
+        ? 'Member update queued; relay delivery is pending.'
+        : action === 'remove' ? 'Member removal submitted.' : 'Admin role updated.',
+    result?.accept_disposition === 'completion_unknown')
   } catch (error) {
     message(error?.message || String(error), true)
   }

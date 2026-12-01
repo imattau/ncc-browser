@@ -334,15 +334,19 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         ? compatibility.joinInvite(session.client, item.rumor)
         : compatibility.dismissInvite(session.client, item.rumor)
     },
-    setMemberAdmin(group, memberId, isAdmin) {
-      if (!group?.marmotApp) throw new Error('Member administration requires an account-backed group.')
-      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
-    },
-    removeMember(group, memberId) {
-      return forGroup(group,
-        () => marmot.removeGroupMember(session.accountRef, group.idStr, memberId),
-        () => compatibility.removeGroupMember(session.client, group.id, memberId))
+    updateGroupMember(group, memberId, action, isAdmin) {
+      if (action === 'remove') {
+        return forGroup(group,
+          () => marmot.removeGroupMember(session.accountRef, group.idStr, memberId),
+          () => compatibility.removeGroupMember(session.client, group.id, memberId))
+      }
+      if (action === 'set-admin') {
+        if (typeof isAdmin !== 'boolean') throw new Error('Choose the member admin role.')
+        if (!group?.marmotApp) throw new Error('Admin-role changes are unavailable for this group runtime.')
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
+      }
+      throw new Error('Unsupported member action.')
     },
     transferAdminAndLeave(group, successorId) {
       if (group?.marmotApp) throw new Error('Admin handoff is not available for this group runtime.')
