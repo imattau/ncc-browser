@@ -1915,6 +1915,18 @@ diagnostic change now returns a distinct host-side error if the NCC snapshot
 validator itself rejects an action; keep or revert it after the next live
 reproduction identifies the rejecting layer.
 
+**Rust account recovery UI path (2026-12-01):** chat backup and restore now
+live in `recovery-backup.js`, an extension-owned module wired directly into
+the shared panel runtime. It opens the existing account-encrypted IndexedDB
+mirror using the signer-wrapped account key and uses the existing NCC Blossom
+and vault APIs. The panel no longer sends these operations through the lazy
+MarmotTS compatibility proxy, and backup authorization is bound to the active
+account through `bindSignerToAccount`. The packaged runtime keeps the large
+`marmot-entry` compatibility chunk behind its dynamic import. Companion tests
+and the optimized package build pass; the backup/restore round trip against a
+populated MarmotApp account and the live Blossom/vault bridge remains an open
+Dev-browser verification gate.
+
 - Can upstream provide a browser-compatible `marmot-app`/`marmot-session`
   storage and transport boundary for wasm32? (Phase 0 ruled out the current
   SQLCipher/Tokio dependency graph; this is a possible future simplification,

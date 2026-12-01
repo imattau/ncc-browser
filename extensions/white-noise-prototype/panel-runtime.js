@@ -6,6 +6,7 @@ import { watchGroups } from './group-watch.js'
 import { getMediaAttachments, getMediaAttachmentOutcomes } from './media-attachments.js'
 import { QUICK_REACTIONS, reactionLabel, summarizeReactions } from './message-reactions.js'
 import { projectMarmotPoll, summarizeMarmotReactions } from './marmot-reactions.js'
+import { createRecoveryBackup, restoreRecoveryBackup } from './recovery-backup.js'
 
 function formatPubkey(pubkey, { prefixLength = 12, suffixLength = 8 } = {}) {
   let npub
@@ -45,7 +46,9 @@ const shared = {
   coalesce,
   createOutbox,
   createKeyedList,
-  watchGroups
+  watchGroups,
+  createRecoveryBackup,
+  restoreRecoveryBackup
 }
 
 let compatibilityPromise
