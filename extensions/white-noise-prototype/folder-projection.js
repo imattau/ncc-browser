@@ -88,6 +88,7 @@ export function chatMatchesFolderRule(folder, chat) {
   const participantMatch = rule.participantPubkeys.length > 0 && Array.isArray(chat.memberPubkeys) && chat.memberPubkeys.some(pubkey => rule.participantPubkeys.includes(String(pubkey).toLowerCase()))
   const automaticBase = Boolean(rule.includeAll || keyword || hasCategory || rule.participantPubkeys.length)
   if (!automaticBase) return false
+  if (Boolean(chat.archived) !== Boolean(rule.archivedOnly)) return false
   if (!rule.includeMuted && chat.muted) return false
   if (keyword || rule.participantPubkeys.length) {
     const title = String(chat.name || '').toLowerCase()

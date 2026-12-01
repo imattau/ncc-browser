@@ -77,6 +77,16 @@ test('participant rules match only when a loaded roster contains a selected key'
   assert.equal(chatMatchesFolderRule(folder, { memberPubkeys: undefined }), false)
 })
 
+test('automatic folder rules stay on the matching active or archived side', () => {
+  const activeFolder = { id: 'active', rule: { unreadOnly: true, includeMuted: true } }
+  const archivedFolder = { id: 'archived', rule: { archivedOnly: true, includeMuted: true } }
+  const chat = { unread: true, archived: false }
+  assert.equal(chatMatchesFolderRule(activeFolder, chat), true)
+  assert.equal(chatMatchesFolderRule(activeFolder, { ...chat, archived: true }), false)
+  assert.equal(chatMatchesFolderRule(archivedFolder, { ...chat, archived: true }), true)
+  assert.equal(chatMatchesFolderRule(archivedFolder, chat), false)
+})
+
 test('default unread and group filters restore only the missing templates', () => {
   const custom = { id: 'custom', name: 'Work' }
   const initial = restoreDefaultFolders([custom], { makeId: () => 'generated' })

@@ -1339,8 +1339,9 @@ sort and hides empty folders unless configured visible. The editor also
 supports automatic title/description, unread, group/direct, pinned, archived,
 and muted filters, plus restoring missing Unread and Groups defaults. The
 existing All and Archived controls remain the other two built-in filters.
-Participant matching remains outstanding because it requires roster snapshots
-and unknown-roster handling.
+Mention, draft, pending-send, and participant filters were added in the later
+folder rule parity update below; native optimistic-send parity and advanced
+participant modes remain open.
 
 The branch package was installed through NCC Browser's normal update review in
 the isolated paired-account Dev profile. At 380 px, Manage opened the full-page
@@ -1433,6 +1434,22 @@ the heavier profile-enriched details call. Focused chat/folder projection tests 
 `ODIN=/tmp/odin-dev-2026-10/odin cargo check -p ncc-marmot` pass. Live 380 px
 Dev review of filter editing, restored defaults, persistence, and participant
 matching remains open.
+
+**Paired-profile Dev restart (2026-12-02):** launched the actual Dev build with
+`NCC_AUTOMATION=1`, the registered throwaway automation bearer, and the existing
+isolated `/tmp/ncc-marmot-parity-clean-03` profile. At 380 px the panel restored
+the paired test account and populated `NCC Rust refactor test 2026-12`; Account
+settings showed the same MarmotApp account and linked-device roster containing
+`This device` and `White Noise Android`. This confirms the current package loads
+into the paired profile. The Electron child exited while navigating back to
+the folder manager, so filter editing/restoration and assignment persistence
+were not exercised in this run.
+
+**Archive rule parity correction (2026-12-02):** Android applies archive state
+to all automatic folder rules. Sidebar matching now excludes archived chats
+from ordinary rule folders and requires archived chats for archive-only rules,
+so folder counts and quick-filter visibility agree with the archive view. A
+focused regression covers both directions.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
