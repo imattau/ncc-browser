@@ -4055,6 +4055,12 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
           pin_mismatch: 'TLS pin mismatch',
           expired_certificate: 'expired TLS certificate',
           unreadable_certificate: 'unreadable TLS certificate',
+          connection_refused: 'connection refused',
+          connection_reset: 'connection reset',
+          connection_timeout: 'connection timed out',
+          network_unreachable: 'network unreachable',
+          dns_lookup_failed: 'DNS lookup failed',
+          tls_handshake_failed: 'TLS handshake failed',
           relay_rejected: 'relay rejected the query',
           connection_failed: 'connection failed',
           closed: 'connection closed'

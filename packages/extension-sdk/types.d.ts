@@ -195,7 +195,7 @@ export interface NostrRelayReport {
   unanswered: string[]
   failures?: Array<{
     url: string
-    reason: 'timeout' | 'pin_mismatch' | 'expired_certificate' | 'unreadable_certificate' | 'relay_rejected' | 'connection_failed' | 'closed'
+    reason: 'timeout' | 'pin_mismatch' | 'expired_certificate' | 'unreadable_certificate' | 'connection_refused' | 'connection_reset' | 'connection_timeout' | 'network_unreachable' | 'dns_lookup_failed' | 'tls_handshake_failed' | 'relay_rejected' | 'connection_failed' | 'closed'
   }>
 }
 

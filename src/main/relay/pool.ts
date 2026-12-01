@@ -13,7 +13,7 @@ import WebSocket from 'ws'
 
 import { isOnionRelayUrl } from '@shared/relays'
 import type { QueryFn } from '../ncc/resolver'
-import { createRelayWebSocket, RelayPinStore } from './socket'
+import { createRelayWebSocket, RelayPinStore, type RelaySocketFailure } from './socket'
 
 export interface RelayReport {
   events: Event[]
@@ -29,6 +29,12 @@ export type RelayQueryFailureReason =
   | 'pin_mismatch'
   | 'expired_certificate'
   | 'unreadable_certificate'
+  | 'connection_refused'
+  | 'connection_reset'
+  | 'connection_timeout'
+  | 'network_unreachable'
+  | 'dns_lookup_failed'
+  | 'tls_handshake_failed'
   | 'relay_rejected'
   | 'connection_failed'
   | 'closed'
@@ -176,10 +182,10 @@ export class RelayPool {
             finish({ answered: true })
             return
           }
-          const pinFailure = this.options.pins.consumeFailure(url)
+          const socketFailure = this.options.pins.consumeFailure(url)
           finish({
             answered: false,
-            failure: pinFailure ? pinFailureReason(pinFailure) : classifyRelayClose(reasons)
+            failure: socketFailure ? relaySocketFailureReason(socketFailure) : classifyRelayClose(reasons)
           })
         },
         ...(onauth ? { onauth: onauth as never } : {})
@@ -286,11 +292,17 @@ export class RelayPool {
   }
 }
 
-function pinFailureReason(reason: ReturnType<RelayPinStore['consumeFailure']>): RelayQueryFailureReason {
+function relaySocketFailureReason(reason: RelaySocketFailure): RelayQueryFailureReason {
   switch (reason) {
     case 'pin-mismatch': return 'pin_mismatch'
     case 'expired-cert': return 'expired_certificate'
     case 'unreadable-cert': return 'unreadable_certificate'
+    case 'connection-refused': return 'connection_refused'
+    case 'connection-reset': return 'connection_reset'
+    case 'connection-timeout': return 'connection_timeout'
+    case 'network-unreachable': return 'network_unreachable'
+    case 'dns-lookup-failed': return 'dns_lookup_failed'
+    case 'tls-handshake-failed': return 'tls_handshake_failed'
     default: return 'connection_failed'
   }
 }

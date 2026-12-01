@@ -28,10 +28,11 @@ explicit go/no-go decision points, not a schedule with dates.
 local module graph required by the sidebar, fixing a Dev install that rendered
 but did not execute its event handlers. The corrected package restored the
 paired account and populated chat at 380 px. Inbox relay health is Healthy, but
-the sidebar's addressed-query report still disagrees with direct relay EOSE.
-The report now includes payload-free failure categories; a clean in-app rerun
-is still needed to identify the host-side cause. Multi-member Welcome
-delivery/acceptance remains open.
+the sidebar's addressed query cannot establish its WebSocket connections.
+The report now includes payload-free failure categories; Dev reports connect
+timeouts while the direct live query succeeds. The remaining discrepancy is
+specific to the Electron host's network path and is still under investigation.
+Multi-member Welcome delivery/acceptance remains open.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -2596,12 +2597,19 @@ invalid test filter did not explain the in-app discrepancy. The host report now
 returns coarse, payload-free failure categories (timeout, relay rejection,
 connection failure, TLS pin mismatch/expiry, or close) alongside unanswered
 relays. Local relay tests verify timeout and TLS pin mismatch classification.
-The updated report has not yet completed a fresh in-app run: after repackaging,
-the old disposable profile hit MarmotApp `RuntimeBusy`, and a new clean profile
-had no registered automation agent. Re-establish the Dev profile and use the
-reported failure reason to diagnose the host path. Neither direct EOSE nor a
-successful relay report identifies a specific Welcome or proves MarmotApp
-processed/accepted it; delivery and acceptance remain open.
+The first refreshed-profile run exposed an orphaned `ncc-marmot` process holding
+`.marmot-runtime.lock`; stopping the stale Dev owner cleared `RuntimeBusy`.
+With one Dev owner and the registered disposable automation agent, the fresh
+sidebar check reports `connection timed out`. Automation-only logs identify
+Node `AggregateError: ETIMEDOUT` (with a nested `ENETUNREACH`) while connecting
+to both Inbox relays. The same recipient-addressed `#p` query through the live
+Node `RelayPool` test reaches EOSE on the US relay. This establishes a failure
+in the Electron host's connect path for this Dev run, but does not yet identify
+why its socket routing differs from the direct Node test. MarmotApp's separate
+Rust relay-health result is not evidence that the browser host socket can
+connect. Neither direct EOSE nor a successful relay report identifies a
+specific Welcome or proves MarmotApp processed/accepted it; delivery and
+acceptance remain open.
 
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
