@@ -3422,7 +3422,7 @@ async function backupChats() {
   button.disabled = true
   $('recoveryStatus').textContent = 'Encrypting chats and saving the backup to your vault…'
   try {
-    const result = await window.MarmotCompanion.createRecoveryBackup(connection.pubkey, connection.blossomServers || ['https://blossom.ditto.pub', 'https://blossom.primal.net'])
+    const result = await connection.operations.createRecoveryBackup(connection.blossomServers || ['https://blossom.ditto.pub', 'https://blossom.primal.net'])
     $('recoveryStatus').textContent = `Backup saved to your NCC vault · ${new Date(result.createdAt).toLocaleString()}`
     message('Encrypted chat backup saved to your NCC vault.')
   } catch (error) {
@@ -3436,10 +3436,11 @@ async function restoreChats() {
   const button = $('restoreChatsButton')
   button.disabled = true
   const pubkey = connection.pubkey
+  const operations = connection.operations
   $('recoveryStatus').textContent = 'Checking your vault and downloading the encrypted backup…'
   await disconnectCurrentAccount()
   try {
-    const result = await window.MarmotCompanion.restoreRecoveryBackup(pubkey)
+    const result = await operations.restoreRecoveryBackup(pubkey)
     $('recoveryStatus').textContent = `Chats restored from backup · ${new Date(result.createdAt).toLocaleString()}`
     message('Chats restored. Reconnecting to relays…')
   } catch (error) {

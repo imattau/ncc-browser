@@ -95,6 +95,17 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       return compatibility.createKeyPackage(session.client, relays || session.relays || [])
         .then(result => ({ backend: 'compatibility', ...result }))
     },
+    createRecoveryBackup(servers) {
+      if (!session.pubkey || !compatibility?.createRecoveryBackup) throw new Error('The account recovery runtime is unavailable.')
+      return compatibility.createRecoveryBackup(session.pubkey, servers)
+    },
+    restoreRecoveryBackup(pubkey = session.pubkey) {
+      if (!session.pubkey || String(pubkey).toLowerCase() !== String(session.pubkey).toLowerCase()) {
+        throw new Error('Recovery must use the currently connected account.')
+      }
+      if (!compatibility?.restoreRecoveryBackup) throw new Error('The account recovery runtime is unavailable.')
+      return compatibility.restoreRecoveryBackup(session.pubkey)
+    },
     clearLocalHistory(group) {
       if (group?.marmotApp || !group?.instance?.history) throw new Error('Local history clearing is unavailable for this chat.')
       return group.instance.history.purgeMessages()

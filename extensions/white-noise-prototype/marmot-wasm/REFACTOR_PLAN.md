@@ -1267,6 +1267,12 @@ continues through its existing reaction adapter. The panel no longer selects
 or imports a backend-specific reaction projection. Focused tests cover both
 data shapes; the broader UI cutover remains incomplete.
 
+Account backup and restore now also route through session operations. They
+use the extension-owned lazy recovery module, bind both actions to the
+connected account, and reject a restore request for a different account. The
+panel captures the operation before disconnecting for restore; focused tests
+cover account binding. A live Blossom/vault round trip remains unverified.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

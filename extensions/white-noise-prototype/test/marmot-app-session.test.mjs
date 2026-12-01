@@ -333,6 +333,27 @@ test('reaction summaries project Rust state or compatibility history through one
   assert.deepEqual(received, [history, 'target', 'compat-pubkey'])
 })
 
+test('recovery backup and restore stay bound to the session account', async () => {
+  const calls = []
+  const account = 'a'.repeat(64)
+  const session = createMarmotAppSession(account, 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {},
+    compatibility: {
+      createRecoveryBackup: async (...args) => { calls.push(['backup', ...args]); return { createdAt: 100 } },
+      restoreRecoveryBackup: async (...args) => { calls.push(['restore', ...args]); return { createdAt: 101 } }
+    }
+  })
+  const servers = ['https://blossom.example']
+  assert.deepEqual(await operations.createRecoveryBackup(servers), { createdAt: 100 })
+  assert.deepEqual(await operations.restoreRecoveryBackup(account.toUpperCase()), { createdAt: 101 })
+  assert.deepEqual(calls, [
+    ['backup', account, servers],
+    ['restore', account]
+  ])
+  assert.throws(() => operations.restoreRecoveryBackup('b'.repeat(64)), /currently connected account/)
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }
