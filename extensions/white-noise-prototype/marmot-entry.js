@@ -1050,8 +1050,10 @@ const api = {
       if (!groupRelays.length || groupRelays.length > 16) throw new Error('Choose between 1 and 16 group relays.')
       const mediaServers = await resolveBlossomServers(client.pubkey, groupRelays)
       const module = client.wasm.module
+      const optionalAppComponents = [
+        { component_id: 0x8002, data: [...emptyGroupImageData(module)] }
+      ]
       const appComponents = [
-        { component_id: 0x8002, data: [...emptyGroupImageData(module)] },
         {
           component_id: NOSTR_ROUTING_COMPONENT_ID,
           data: [...encodeWasmNostrRouting(module, { nostrGroupId: crypto.getRandomValues(new Uint8Array(32)), relays: groupRelays })]
@@ -1064,7 +1066,12 @@ const api = {
       if (Number.isSafeInteger(messageRetention) && messageRetention > 0) {
         appComponents.push({ component_id: GROUP_MESSAGE_RETENTION_COMPONENT_ID, data: [...encodeWasmMessageRetention(module, messageRetention)] })
       }
-      const created = await client.wasm.createGroup(groupRelays, { name, description: description.trim(), app_components: appComponents })
+      const created = await client.wasm.createGroup(groupRelays, {
+        name,
+        description: description.trim(),
+        app_components: appComponents,
+        optional_app_components: optionalAppComponents
+      })
       const group = await client.groups.get(created.groupId)
       if (seedNote) {
         await sendWasmRumor(client, groupRelays, group.snapshot.id, createWasmRumor(client.pubkey, 9, 'This is a private note to self.'))

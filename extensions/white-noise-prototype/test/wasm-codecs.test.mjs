@@ -91,3 +91,20 @@ test('Rust wasm capability inspection uses the MDK engine surface', async () => 
   assert.throws(() => engine.own_leaf_index('00'), /group|not found|unknown/i)
   await assert.rejects(engine.upgrade_group_capabilities_json('00'), /group|not found|unknown/i)
 })
+
+test('Rust wasm group creation keeps optional image state out of required components', async () => {
+  const engine = new wasm.MarmotStorageHandle().into_ephemeral_engine_for_smoke()
+  const image = wasm.encode_group_blossom_image_v1(
+    new Uint8Array(), new Uint8Array(), new Uint8Array(), new Uint8Array(), ''
+  )
+  const created = JSON.parse(await engine.create_group_json(JSON.stringify({
+    name: 'Optional image component',
+    optional_app_components: [{ component_id: 0x8002, data: Array.from(image) }]
+  })))
+  assert.ok(created.group_id)
+  assert.ok(Object.hasOwn(created.send_result, 'FoundingGroupCreated'))
+
+  const [group] = JSON.parse(engine.list_groups_json())
+  sameBytes(group.group_image_data, image, 'optional group image state')
+  assert.ok(!group.required_components.includes(0x8002), 'image is not a required capability')
+})

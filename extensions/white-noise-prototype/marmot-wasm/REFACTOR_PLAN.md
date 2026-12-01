@@ -67,6 +67,14 @@ Generated-WASM checks cover malformed component lists, missing groups, and
 fixed-width member/hash validation. The broader trait audit and live recovery
 flows remain open.
 
+**WASM group-creation optional-state update (2026-12-02):**
+`create_group_json` now routes `optional_app_components` through MDK's
+`create_group_with_optional_app_components`. The compatibility sidebar seeds
+the group-image component as optional initial state, separate from the required
+routing and media state. A generated-WASM integration test confirms the image
+bytes are present in the new group while the image component is absent from its
+required-component list.
+
 **Browser device-history key durability update (2026-12-02):**
 `account_device_history_keys` now uses its own zeroizing serialization path
 into the account-encrypted IndexedDB mirror and hydrates before engine use.
@@ -183,12 +191,14 @@ engine. The adapter projects the group's required component ids from engine
 state and preserves that list when enabling encrypted media; admin policy
 updates do not rewrite it. Removed, unrecoverable, and disbanded groups are
 projected as read-only. Group creation now seeds Nostr routing (with a fresh
-transport id), encrypted-media policy, and optional message retention in its
-  initial engine request; subsequent relay changes preserve that independent
-  transport id. Media policy projection and v2 payload upload/download now use
+transport id), encrypted-media policy, optional message retention, and the
+group-image component as optional initial state in its engine request;
+subsequent relay changes preserve that independent transport id. Media policy
+projection and v2 payload upload/download now use
   the engine's current or retained epoch exporter, the policy-approved Blossom
-  transport, and an account-partitioned source-secret cache. Group-image
-  operations remain outstanding on the compatibility/wasm path. General
+  transport, and an account-partitioned source-secret cache. Compatibility
+  group-image reads and mutations use the optional component state; live
+  browser verification remains open. General
   IndexedDB mirror values now use account-bound encryption,
 and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
 cutover as Phase 7 complete until Phase 6 verification and the required

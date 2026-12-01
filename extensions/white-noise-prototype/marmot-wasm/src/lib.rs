@@ -3170,6 +3170,8 @@ impl MarmotEngineHandle {
             #[serde(default)]
             app_components: Vec<AppComponentData>,
             #[serde(default)]
+            optional_app_components: Vec<AppComponentData>,
+            #[serde(default)]
             initial_admins: Vec<MemberId>,
         }
 
@@ -3179,18 +3181,21 @@ impl MarmotEngineHandle {
             })?;
         let (group_id, result) = self
             .0
-            .create_group(CreateGroupRequest {
-                name: request.name,
-                description: request.description,
-                members: request.members,
-                required_features: request
-                    .required_features
-                    .into_iter()
-                    .map(|feature| Feature(Box::leak(feature.into_boxed_str())))
-                    .collect(),
-                app_components: request.app_components,
-                initial_admins: request.initial_admins,
-            })
+            .create_group_with_optional_app_components(
+                CreateGroupRequest {
+                    name: request.name,
+                    description: request.description,
+                    members: request.members,
+                    required_features: request
+                        .required_features
+                        .into_iter()
+                        .map(|feature| Feature(Box::leak(feature.into_boxed_str())))
+                        .collect(),
+                    app_components: request.app_components,
+                    initial_admins: request.initial_admins,
+                },
+                request.optional_app_components,
+            )
             .await
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&serde_json::json!({
