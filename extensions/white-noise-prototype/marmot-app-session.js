@@ -1,3 +1,5 @@
+import { summarizeMarmotReactions } from './marmot-reactions.js'
+
 const bytesToHex = value => typeof value === 'string'
   ? value
   : [...value].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
@@ -65,6 +67,11 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     return decodeBase64(downloaded.plaintext_base64)
   }
   return Object.freeze({
+    summarizeReactions(group, target, history) {
+      return forGroup(group,
+        () => summarizeMarmotReactions(target?.marmotReactions, session.pubkey),
+        () => compatibility.summarizeReactions(history, target.id, session.pubkey))
+    },
     compatibilityGroups() {
       if (!session.client || !compatibility) return []
       return compatibility.listGroups(session.client)

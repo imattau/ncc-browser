@@ -309,6 +309,30 @@ test('invitation key-package publishing uses Rust account or compatibility sessi
   ])
 })
 
+test('reaction summaries project Rust state or compatibility history through one operation', () => {
+  const rust = createMarmotAppSession('A'.repeat(64), 'account-ref')
+  const rustOperations = createMarmotUiOperations(rust, { marmot: {}, compatibility: {} })
+  assert.deepEqual(rustOperations.summarizeReactions({ marmotApp: true }, {
+    marmotReactions: { by_emoji: { '❤️': ['a'.repeat(64), 'b'.repeat(64)], '👍': ['b'.repeat(64)] } }
+  }, []), [
+    { emoji: '❤️', count: 2, reacted: true },
+    { emoji: '👍', count: 1, reacted: false }
+  ])
+
+  const client = { backend: 'marmot-wasm' }
+  const history = [{ id: 'target' }]
+  const target = { id: 'target' }
+  let received
+  const compatibilityOperations = createMarmotUiOperations({ client, pubkey: 'compat-pubkey' }, {
+    marmot: {},
+    compatibility: { summarizeReactions: (...args) => { received = args; return [{ emoji: '🔥', count: 1, reacted: true }] } }
+  })
+  assert.deepEqual(compatibilityOperations.summarizeReactions({ id: new Uint8Array([1]) }, target, history), [
+    { emoji: '🔥', count: 1, reacted: true }
+  ])
+  assert.deepEqual(received, [history, 'target', 'compat-pubkey'])
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }

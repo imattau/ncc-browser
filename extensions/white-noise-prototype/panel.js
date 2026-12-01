@@ -1,4 +1,4 @@
-import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, projectMarmotPoll, summarizeMarmotReactions, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub } from './panel-runtime.bundle.js'
+import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, projectMarmotPoll, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub } from './panel-runtime.bundle.js'
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
@@ -2265,8 +2265,7 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
 }
 
 function reactionSummaryFor(target, history, group) {
-  if (!isMarmotAppGroup(group)) return window.MarmotCompanion.summarizeReactions(history, target.id, connection.pubkey)
-  return summarizeMarmotReactions(target.marmotReactions, connection.pubkey)
+  return connection.operations.summarizeReactions(group, target, history)
 }
 
 function pendingItem(entry) {

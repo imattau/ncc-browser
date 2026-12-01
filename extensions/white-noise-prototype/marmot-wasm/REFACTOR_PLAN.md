@@ -1261,6 +1261,12 @@ compatibility client otherwise. The panel retains only progress and result
 copy. Focused tests verify both dispatch paths and relay binding; live
 invitation setup remains part of the pending Dev verification.
 
+Reaction summaries now also use one session operation: MarmotApp timeline
+projections are mapped from Rust reaction state, while compatibility history
+continues through its existing reaction adapter. The panel no longer selects
+or imports a backend-specific reaction projection. Focused tests cover both
+data shapes; the broader UI cutover remains incomplete.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
