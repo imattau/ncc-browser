@@ -1129,6 +1129,11 @@ attachment parser, source jumps page older messages, and previews select the
 corresponding compatibility download result. Focused tests cover tied
 timestamps and per-attachment preview selection. Live populated compatibility
 gallery behavior remains part of the Dev verification gate.
+Gallery cards now use a separate preview control and source-message action
+instead of nesting media controls inside a whole-card button. The Audio tab
+downloads/decrypts through the selected backend facade and renders a native
+audio player. Panel syntax and the full companion suite pass; a live gallery
+playback check remains pending Dev access.
 
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore
