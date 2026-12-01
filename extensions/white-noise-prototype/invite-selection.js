@@ -9,3 +9,18 @@ export function mergeInviteSelections(currentValue, selectedPubkeys) {
   }
   return addresses.join('\n')
 }
+
+export function filterInvitePubkeys(pubkeys, existingMemberIds = [], ownPubkey = '') {
+  const excluded = new Set([...existingMemberIds, ownPubkey].filter(Boolean).map(value => String(value).toLowerCase()))
+  const eligible = []
+  const skipped = []
+  for (const pubkey of pubkeys || []) {
+    const value = String(pubkey || '').toLowerCase()
+    if (!value || excluded.has(value)) skipped.push(pubkey)
+    else {
+      eligible.push(value)
+      excluded.add(value)
+    }
+  }
+  return { eligible, skipped }
+}

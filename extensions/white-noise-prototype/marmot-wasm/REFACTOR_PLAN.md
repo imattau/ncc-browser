@@ -2334,6 +2334,15 @@ These refactor regressions will run with the existing companion session,
 projection, protocol, and relay suite rather than requiring a separate manual
 command.
 
+**Existing-member invite filtering (2026-12-01):** the followed-contact picker
+loads the selected group's normalized roster and excludes existing members
+and the connected account before selection. Typed addresses receive the same
+filter immediately before invite dispatch, with duplicate keys removed. A
+session/group identity check fences roster reads and contact-sharing operations
+across account or conversation changes. Focused tests cover self, existing,
+and duplicate candidates. The NCC bridge still does not expose the mobile
+picker's pending-invite projection or initial-admin selection.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

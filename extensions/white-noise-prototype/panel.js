@@ -12,7 +12,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
-import { mergeInviteSelections } from './invite-selection.js'
+import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
@@ -4570,6 +4570,7 @@ $('newChatMenu').addEventListener('keydown', event => {
 let contactPickerPurpose = 'chat'
 let contactsPickerReturnFocus = null
 let contactAvatarObserver = null
+let inviteGroupMemberIds = []
 async function openContactsPicker(purpose = 'chat') {
   contactPickerPurpose = purpose
   if (purpose === 'invite') selectedInviteContacts.clear()
@@ -4587,6 +4588,23 @@ async function openContactsPicker(purpose = 'chat') {
   $('useSelectedInviteContacts').disabled = true
   $('directAddressForm').classList.toggle('hidden', purpose === 'invite')
   $('useSelectedInviteContacts').textContent = 'Use selected members'
+  inviteGroupMemberIds = []
+  if (purpose === 'invite' && activeGroup && connection) {
+    const session = connection
+    const group = activeGroup
+    try {
+      const details = await session.operations.groupDetails(group)
+      if (connection !== session || activeGroup !== group) {
+        closeContactsPicker()
+        return
+      }
+      inviteGroupMemberIds = (details.members || []).map(member => member.member_id_hex).filter(Boolean)
+    } catch (error) {
+      closeContactsPicker()
+      message(error?.message || 'The current group roster could not be checked.', true)
+      return
+    }
+  }
   $('contactSearch').focus()
   await loadContacts(false)
 }
@@ -4637,11 +4655,17 @@ function renderContactChoices(query = '') {
   }, { root: list, rootMargin: '80px 0px' })
   list.replaceChildren()
   const term = query.trim().toLocaleLowerCase()
-  const matches = contactEntries.filter(contact => [contact.displayName, contact.name, contact.nip05, contact.pubkey].some(value => String(value || '').toLocaleLowerCase().includes(term)))
+  const eligibleKeys = contactPickerPurpose === 'invite'
+    ? new Set(filterInvitePubkeys(contactEntries.map(contact => contact.pubkey), inviteGroupMemberIds, connection?.pubkey).eligible)
+    : null
+  const matchingContacts = contactEntries.filter(contact => [contact.displayName, contact.name, contact.nip05, contact.pubkey].some(value => String(value || '').toLocaleLowerCase().includes(term)))
+  const matches = eligibleKeys ? matchingContacts.filter(contact => eligibleKeys.has(String(contact.pubkey).toLowerCase())) : matchingContacts
   if (!matches.length) {
     const empty = document.createElement('div')
     empty.className = 'contacts-empty'
-    empty.textContent = contactEntries.length ? 'No matching contacts.' : contactPickerPurpose === 'invite'
+    empty.textContent = contactPickerPurpose === 'invite' && matchingContacts.length
+      ? 'Matching contacts are already members of this group.'
+      : contactEntries.length ? 'No matching contacts.' : contactPickerPurpose === 'invite'
       ? 'No contacts found. Follow someone to add them from contacts.'
       : 'No contacts found. Follow someone or enter their npub below.'
     list.append(empty)
@@ -4913,13 +4937,16 @@ $('inviteForm').addEventListener('submit', async event => {
   event.preventDefault()
   const button = $('inviteForm').querySelector('button[type="submit"]')
   if (!connection || !activeGroup) return
+  const submissionSession = connection
+  const submissionGroup = activeGroup
   button.disabled = true
   try {
     let outcome
-    const pubkeys = parseInviteAddresses($('contactAddress').value,
+    let pubkeys = parseInviteAddresses($('contactAddress').value,
       address => decodeContactNpub(address), connection.pubkey)
     if (contactAction === 'share') {
-      await connection.operations.shareContacts(activeGroup, pubkeys)
+      await submissionSession.operations.shareContacts(submissionGroup, pubkeys)
+      if (connection !== submissionSession || activeGroup !== submissionGroup) return
       $('contactAddress').value = ''
       $('contactAddress').placeholder = 'Paste one or more profile addresses'
       closeConversationSubview()
@@ -4927,9 +4954,20 @@ $('inviteForm').addEventListener('submit', async event => {
       message(`${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'} shared.`)
       return
     }
+    if (contactAction === 'invite') {
+      const details = await submissionSession.operations.groupDetails(submissionGroup)
+      if (connection !== submissionSession || activeGroup !== submissionGroup) return
+      const filtered = filterInvitePubkeys(pubkeys, (details.members || []).map(member => member.member_id_hex), connection.pubkey)
+      pubkeys = filtered.eligible
+      if (filtered.skipped.length) message(`${filtered.skipped.length} existing group member${filtered.skipped.length === 1 ? ' was' : 's were'} removed from the invitation list.`)
+      if (!pubkeys.length) {
+        message('Every selected contact is already a member of this group.', true)
+        return
+      }
+    }
     message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
-    const inviteSession = connection
-    const inviteGroup = activeGroup
+    const inviteSession = submissionSession
+    const inviteGroup = submissionGroup
     outcome = await inviteSession.operations.inviteMembers(inviteGroup, pubkeys)
     if (connection !== inviteSession || activeGroup !== inviteGroup) return
     const isRustInvite = isMarmotAppGroup(inviteGroup)
