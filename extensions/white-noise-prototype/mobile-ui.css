@@ -84,6 +84,18 @@ footer {
   padding: var(--wn-space-4) var(--wn-space-4) var(--wn-space-2);
 }
 
+#mainView.main-subview-open > :not(.main-subview) { display: none !important; }
+.create-group-view { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; background: var(--wn-background); }
+.create-group-view > .view-heading { flex: 0 0 auto; margin: 0; padding: 0 var(--wn-space-4); border-bottom: 1px solid var(--wn-outline-variant); }
+.create-group-view > .create-group { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--wn-space-2); max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }
+.create-group-view .create-group > label { margin-top: var(--wn-space-2); font-weight: 600; }
+.create-group-view .create-group > input:not([type="file"]), .create-group-view .create-group > textarea, .create-group-view .create-group > select { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); background: var(--wn-surface); color: var(--wn-on-surface); font: inherit; }
+.create-group-view .create-group > textarea { min-height: 92px; resize: vertical; }
+.create-group-view .create-group > input:focus, .create-group-view .create-group > textarea:focus, .create-group-view .create-group > select:focus { border-color: var(--wn-on-surface); outline: 2px solid color-mix(in srgb, var(--wn-on-surface) 22%, transparent); }
+.create-group-view .create-group > .field-hint { margin: 0; }
+.create-group-view .create-group > .invite-actions { position: sticky; bottom: calc(-1 * var(--wn-space-4)); margin-top: auto; padding: var(--wn-space-3) 0 var(--wn-space-4); background: var(--wn-background); }
+.create-group-view .create-group > .invite-actions > .primary { width: 100%; }
+
 .search,
 .chat-search input,
 .create-group input,

@@ -2306,9 +2306,9 @@ followed-contact picker now supports selecting multiple recipients for a group
 invitation, shows selected state accessibly, and transfers the chosen keys into
 the invitation form for review before submission. The single-contact direct
 chat path is unchanged. Selection merging preserves typed addresses and
-deduplicates keys case-insensitively; focused tests cover that handoff. The
-sidebar does not yet provide Android's candidate search beyond followed
-contacts. Initial-admin selection was added separately below.
+deduplicates keys case-insensitively; focused tests cover that handoff. Relay
+profile search now adds non-followed candidates when configured relays support
+NIP-50; initial-admin selection is described separately below.
 
 **Invitation outcome review progress (2026-12-01):** the group invite route now
 stays open after submission and renders one result row per Rust recipient or
@@ -2316,8 +2316,9 @@ compatibility delivery attempt. Rust device selection is labeled as selection
 only; the UI explicitly says this does not confirm Welcome delivery, recipient
 receipt, or joining. Compatibility relay acceptance and failure detail is also
 shown per contact. Focused projection tests cover selected, skipped, and
-failed outcomes. This is partial outcome review, not the full Android picker
-and initial-admin selection flow.
+failed outcomes. Pending invitations are not yet available as candidate
+exclusions, and recipient acceptance remains a separate status from relay
+delivery.
 
 **Initial admin invitation review (2026-12-01):** the invite form now shows a
 review list for valid invitees in MarmotApp groups and lets the sender select
@@ -2348,6 +2349,13 @@ closes the task before leaving selection mode and restores focus to the toolbar
 action. The full companion suite and root desktop/package build pass; live
 380-pixel interaction review remains pending Dev access.
 
+**New Group destination (2026-12-01):** group creation now opens as a dedicated
+sidebar page, matching the mobile flow's separate task destination. The page
+groups name, optional description, photo, and retention fields, validates the
+required name, and retains the draft when Back or Escape returns to the chat
+list. The full companion suite and root desktop/package build pass; live
+380-pixel form and creation verification remains pending Dev access.
+
 **Shared attachment budget progress (2026-12-01):** attachment selection and
 the session send operation now enforce the same limits for Rust and
 compatibility chats: at most ten non-empty files, 25 MB per file, and 25 MB
@@ -2358,7 +2366,8 @@ cover selection budgeting and both backend send boundaries.
 
 **Companion regression suite coverage (2026-12-01):** the package's standard
 `npm test` command now includes the focused member-search, multi-recipient
-selection, and shared attachment-budget tests added during the sidebar port.
+selection, relay profile-search, and shared attachment-budget tests added
+during the sidebar port.
 These refactor regressions will run with the existing companion session,
 projection, protocol, and relay suite rather than requiring a separate manual
 command.

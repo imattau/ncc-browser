@@ -373,6 +373,28 @@ function closeConversationSubview() {
   $(returnFocusId).focus()
 }
 
+function openMainSubview(id, returnFocusId = 'newChat') {
+  for (const page of document.querySelectorAll('#mainView > .main-subview')) page.classList.add('hidden')
+  const page = $(id)
+  page.dataset.returnFocusId = returnFocusId
+  page.classList.remove('hidden')
+  mainView.classList.add('main-subview-open')
+  page.focus()
+}
+
+function closeMainSubview() {
+  if (!mainView.classList.contains('main-subview-open')) return
+  const page = document.querySelector('#mainView > .main-subview:not(.hidden)')
+  const returnFocusId = page?.dataset.returnFocusId || 'newChat'
+  for (const item of document.querySelectorAll('#mainView > .main-subview')) {
+    item.classList.add('hidden')
+    delete item.dataset.returnFocusId
+  }
+  mainView.classList.remove('main-subview-open')
+  const target = $(returnFocusId)
+  if (target?.isConnected && !target.closest('.hidden')) target.focus()
+}
+
 function closeGroupSettings() {
   const form = $('groupSettingsForm')
   if (groupSettingsDraftChanged(form)) {
@@ -4271,10 +4293,15 @@ document.addEventListener('keydown', event => {
     closeInviteReview()
     return
   }
+  if (event.key === 'Escape' && mainView.classList.contains('main-subview-open')) {
+    event.preventDefault()
+    if ($('createGroupButton').disabled) return
+    closeMainSubview()
+    return
+  }
   if (event.key !== 'Escape') return
   closeGroupMenu(true)
   closeNewChatMenu(!$('newChatMenu').classList.contains('hidden') && $('newChatMenu').contains(document.activeElement))
-  if (!$('createGroupButton').disabled) $('createGroupForm').classList.add('hidden')
   closeComposerMenu(!$('composerMenu').classList.contains('hidden') && $('composerMenu').contains(document.activeElement))
   if (!$('contactsPicker').classList.contains('hidden')) closeContactsPicker()
 })
@@ -4581,8 +4608,8 @@ $('newChatMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-new-action]')?.dataset.newAction
   closeNewChatMenu()
   if (action === 'group') {
-    const open = $('createGroupForm').classList.toggle('hidden') === false
-    if (open) $('groupName').focus()
+    openMainSubview('createGroupView', 'newChat')
+    $('groupName').focus()
   }
   else if (action === 'chat') void openContactsPicker()
   else if (action === 'keypackage') void publishKeyPackage()
@@ -4635,7 +4662,7 @@ async function openContactsPicker(purpose = 'chat') {
   if (purpose === 'invite') selectedInviteContacts.clear()
   contactsPickerReturnFocus = document.activeElement
   $('contactsPickerTitle').textContent = purpose === 'invite' ? 'Choose a member to invite' : 'New chat'
-  $('createGroupForm').classList.add('hidden')
+  if (mainView.classList.contains('main-subview-open')) closeMainSubview()
   if (purpose === 'invite') {
     // The contact picker lives in mainView. Reveal it while temporarily hiding the
     // conversation, then restore the active chat when the picker is closed.
@@ -4856,14 +4883,10 @@ $('directAddressForm').addEventListener('submit', event => {
 })
 $('cancelCreateGroup').addEventListener('click', () => {
   if ($('createGroupButton').disabled) return
-  $('createGroupForm').classList.add('hidden')
-  $('groupName').value = 'Note to self'
-  $('groupDescription').value = ''
-  $('groupRetention').value = '0'
-  $('groupInitialImage').value = ''
-  message('')
+  closeMainSubview()
 })
-$('createGroupButton').addEventListener('click', async () => {
+$('createGroupForm').addEventListener('submit', async event => {
+  event.preventDefault()
   if (!connection) { message('Connect your browser account first.', true); return }
   const name = $('groupName').value.trim()
   if (!name) { message('Enter a group name.', true); return }
@@ -4896,7 +4919,7 @@ $('createGroupButton').addEventListener('click', async () => {
     const groupId = created.group_id_hex
     photoWarning = created.photo_warning || ''
     if (!groupId) throw new Error('MarmotApp did not create the group. Check member readiness and try again.')
-    $('createGroupForm').classList.add('hidden')
+    closeMainSubview()
     $('groupDescription').value = ''
     $('groupRetention').value = '0'
     $('groupInitialImage').value = ''
