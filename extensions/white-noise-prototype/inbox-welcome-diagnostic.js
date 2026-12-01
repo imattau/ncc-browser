@@ -28,11 +28,19 @@ export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPub
     const summary = summarizeInboxGiftWraps(report?.events, recipientPubkey)
     const asked = Number.isSafeInteger(report?.asked) && report.asked >= 0 ? report.asked : null
     const answered = Number.isSafeInteger(report?.answered) && report.answered >= 0 ? report.answered : null
+    const unansweredRelays = Array.isArray(report?.unanswered)
+      ? report.unanswered.filter(relay => typeof relay === 'string')
+      : []
     return {
       ...summary,
       relayReport: asked === null || answered === null
         ? null
-        : { asked, answered, unanswered: Array.isArray(report?.unanswered) ? report.unanswered.length : Math.max(0, asked - answered) }
+        : {
+            asked,
+            answered,
+            unanswered: Math.max(unansweredRelays.length, asked - answered),
+            unansweredRelays
+          }
     }
   }
 
@@ -42,4 +50,17 @@ export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPub
 
 export function canCheckInboxRelays({ accountRef, session, connectionAttempt }) {
   return Boolean(accountRef && session && !connectionAttempt)
+}
+
+/** Keep the inbox-check hint aligned with account/session readiness. */
+export function inboxCheckAvailabilityMessage({ accountRef, session, connectionAttempt, currentMessage = '' }) {
+  if (!accountRef) return 'Connect an account to check its invitation inbox relays.'
+  if (!session) return 'Finish account setup and connect before checking inbox relay delivery.'
+  if (connectionAttempt) return 'Wait for account connection to finish before checking inbox relays.'
+  if ([
+    'Connect an account to check its invitation inbox relays.',
+    'Finish account setup and connect before checking inbox relay delivery.',
+    'Wait for account connection to finish before checking inbox relays.'
+  ].includes(currentMessage)) return 'Check recent delivery to this account’s invitation inbox relays.'
+  return null
 }

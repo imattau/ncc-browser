@@ -24,6 +24,13 @@ sidebar path, but Welcome delivery/acceptance remains unverified. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
+**Status update (2026-12-02):** the companion packager now includes the full
+local module graph required by the sidebar, fixing a Dev install that rendered
+but did not execute its event handlers. The corrected package restored the
+paired account and populated chat at 380 px. Inbox relay health is Healthy, but
+NCC's relay-report path currently disagrees with direct relay EOSE queries; the
+Welcome delivery/acceptance gate remains open pending that investigation.
+
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
 (`b2037171456ae5725de69a65aac5491040287f5d`). `marmot-app` does not compile
@@ -2545,6 +2552,37 @@ renderer console was empty. This run verifies build, package, profile, and
 panel-open state only; it does not verify onboarding or the inbox query. The
 panel-control mismatch needs to be resolved (including checking the other
 installed companion instance) before continuing live Welcome diagnosis.
+
+**Dev stage dependency-graph fix (2026-12-02):** comparing the two installed
+instances showed that the refreshed `e66e98…` panel script matched the source
+but its staged folder omitted newly imported local modules, so its ES module
+failed before registering UI handlers. The bundled `518486…` instance still
+responded, confirming the control bridge itself worked. The companion packager
+now parses the panel's local import graph and includes its transitive source
+modules in the `.nccx`, while continuing to copy Vite's generated chunks from
+the bundle manifest. A rebuilt package passed the WASM codec parity check; a
+separate graph check found 23 reachable modules and no missing imports. After
+reinstalling that package via `NCC_EXTENSION_DIR`, the same test extension ID
+restored the account, connected its relay session, loaded the populated chat,
+and responded to Settings at 380 px. This resolves the earlier panel-control
+no-op and confirms the current panel source is executing in Dev.
+
+**Inbox report path discrepancy (2026-12-02):** with the refreshed panel
+connected, MarmotApp reports `relay.us.whitenoise.chat` Healthy as the sole
+Inbox relay, but the sidebar's `requestEventsReport` check reports 0 of 1
+relays answered and no matching events. A separate raw WebSocket subscription
+using the same recipient public key and kind-1059 `#p` filter reached EOSE on
+both `relay.eu.whitenoise.chat` and `relay.us.whitenoise.chat`, returning 12
+addressed gift wraps from each during the 30-day window. The payloads were not
+inspected or retained. A local reproduction using `nostr-tools` `SimplePool`
+also reached EOSE on the US relay and counted 12, so the relay itself and
+nostr-tools query behavior are reachable; the discrepancy appears specific to
+the NCC `RelayPool`/extension report path. None of these results identifies
+the specific Welcome or proves MarmotApp processed it. Diagnose the NCC report
+path before interpreting a zero-result sidebar check; Welcome receipt and
+acceptance remain open. This later query supersedes the earlier zero-event raw
+query recorded above; the difference between those raw-query runs is
+unexplained and should be treated as transient until reproduced.
 
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with

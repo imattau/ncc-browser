@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canCheckInboxRelays, queryInboxGiftWrapSummary, summarizeInboxGiftWraps } from '../inbox-welcome-diagnostic.js'
+import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapSummary, summarizeInboxGiftWraps } from '../inbox-welcome-diagnostic.js'
 
 const recipient = 'a'.repeat(64)
 
@@ -41,7 +41,7 @@ test('inbox query keeps partial relay answers and reports only gift-wrap metadat
   assert.deepEqual(result, {
     count: 1,
     latestCreatedAt: 25,
-    relayReport: { asked: 2, answered: 1, unanswered: 1 }
+    relayReport: { asked: 2, answered: 1, unanswered: 1, unansweredRelays: ['wss://offline.example'] }
   })
   assert.equal(JSON.stringify(result).includes('secret'), false)
 })
@@ -63,4 +63,22 @@ test('inbox relay checks are enabled only for a connected account outside connec
   assert.equal(canCheckInboxRelays({ accountRef: 'account', session: null, connectionAttempt: false }), false)
   assert.equal(canCheckInboxRelays({ accountRef: 'account', session: {}, connectionAttempt: true }), false)
   assert.equal(canCheckInboxRelays({ accountRef: 'account', session: {}, connectionAttempt: false }), true)
+})
+
+test('inbox check hint follows session readiness and clears stale pre-connection copy', () => {
+  assert.equal(inboxCheckAvailabilityMessage({ accountRef: null, session: null, connectionAttempt: false }), 'Connect an account to check its invitation inbox relays.')
+  assert.equal(inboxCheckAvailabilityMessage({ accountRef: 'account', session: null, connectionAttempt: false }), 'Finish account setup and connect before checking inbox relay delivery.')
+  assert.equal(inboxCheckAvailabilityMessage({ accountRef: 'account', session: {}, connectionAttempt: true }), 'Wait for account connection to finish before checking inbox relays.')
+  assert.equal(inboxCheckAvailabilityMessage({
+    accountRef: 'account',
+    session: {},
+    connectionAttempt: false,
+    currentMessage: 'Finish account setup and connect before checking inbox relay delivery.'
+  }), 'Check recent delivery to this account’s invitation inbox relays.')
+  assert.equal(inboxCheckAvailabilityMessage({
+    accountRef: 'account',
+    session: {},
+    connectionAttempt: false,
+    currentMessage: 'Last query: 0 of 1 Inbox relays answered.'
+  }), null)
 })
