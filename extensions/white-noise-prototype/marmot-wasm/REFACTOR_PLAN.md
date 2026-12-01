@@ -966,6 +966,12 @@ Rust-backed poll, cast a vote, and showed the resulting `1 participant` tally
 and selected option; no renderer errors were recorded. Other media types and
 relay recovery still need live flows.
 
+MarmotApp attachment downloads now keep per-item outcomes: if one Rust media
+read fails, successfully downloaded siblings remain available and the UI can
+report the unavailable item without discarding the rest of the batch. A focused
+adapter regression test covers ordered mixed success/failure results. This is
+adapter coverage only; other media types still need live flows.
+
 The first live `View votes` attempt found the UI requested 200 records while
 `ncc-marmot` enforces a maximum page size of 100. The panel now requests 100,
 matching the sidecar contract. After a dev reload, the poll vote page showed

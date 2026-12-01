@@ -135,11 +135,17 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
     },
     downloadAttachments(group, rumor, outcomes) {
       return forGroup(group,
-        () => Promise.all(outcomes.map(async outcome => ({
-          status: 'ready',
-          attachment: outcome.attachment,
-          data: await downloadAttachment(group, rumor, outcome.attachmentIndex)
-        }))),
+        () => Promise.all(outcomes.map(async outcome => {
+          try {
+            return {
+              status: 'ready',
+              attachment: outcome.attachment,
+              data: await downloadAttachment(group, rumor, outcome.attachmentIndex)
+            }
+          } catch (error) {
+            return { status: 'unavailable', attachment: outcome.attachment, error }
+          }
+        })),
         () => compatibility.downloadMedia(session.client, group.id, rumor, session.mediaTransport))
     },
     downloadAttachment,

@@ -176,6 +176,32 @@ test('timeline and media reads bind Rust requests to the active account', async 
   ])
 })
 
+test('Rust attachment downloads preserve successful siblings and ordered failures', async () => {
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const group = { marmotApp: true, idStr: 'group-hex' }
+  const rumor = { source_epoch: 4, tags: [['imeta', 'first'], ['imeta', 'second'], ['imeta', 'third']] }
+  const attachments = ['first.png', 'second.mp4', 'third.txt'].map(filename => ({ filename }))
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      downloadMedia: async (_accountRef, _groupId, tag) => {
+        if (tag[1] === 'second') throw new Error('Unsupported media locator')
+        return { plaintext_base64: tag[1] }
+      }
+    },
+    compatibility: {},
+    decodeBase64: value => new Uint8Array([value.length])
+  })
+
+  const results = await operations.downloadAttachments(group, rumor, attachments.map((attachment, attachmentIndex) => ({
+    attachment,
+    attachmentIndex
+  })))
+
+  assert.deepEqual(results.map(result => result.status), ['ready', 'unavailable', 'ready'])
+  assert.deepEqual(results.map(result => result.attachment), attachments)
+  assert.deepEqual(results.map(result => result.data?.[0] ?? result.error.message), [5, 'Unsupported media locator', 5])
+})
+
 test('timeline and attachment reads preserve the compatibility client contract', async () => {
   const client = { backend: 'marmot-wasm' }
   const mediaTransport = { type: 'test' }
