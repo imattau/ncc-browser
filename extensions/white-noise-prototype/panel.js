@@ -1397,15 +1397,25 @@ function openMarmotOnboardingEditor(action, step) {
   const proposal = marmotOnboardingSnapshot?.proposal
   if (action === 'EditProfile') {
     const profile = proposal?.profile || {}
+    const missingProfile = step === 'Profile'
+      && marmotOnboardingSnapshot?.steps?.some(item => item.step === 'Profile'
+        && item.findings?.some(finding => finding.issue === 'Missing'))
     for (const [key, label] of [['name', 'Name'], ['display_name', 'Display name'], ['about', 'About'], ['picture', 'Picture URL'], ['banner', 'Banner URL'], ['nip05', 'NIP-05'], ['lud16', 'Lightning address']]) {
       const input = document.createElement(key === 'about' ? 'textarea' : 'input')
       input.dataset.profileField = key
       input.value = profile[key] || ''
       input.setAttribute('aria-label', label)
+      if (missingProfile && key === 'name') input.required = true
       const wrapper = document.createElement('label')
       wrapper.textContent = label
       wrapper.append(input)
       fields.append(wrapper)
+    }
+    if (missingProfile) {
+      const hint = document.createElement('p')
+      hint.className = 'field-hint'
+      hint.textContent = 'Create profile metadata for this account. Enter a name; all other fields are optional. The profile is published only after you review and approve the proposal.'
+      fields.prepend(hint)
     }
   } else if (action === 'EditDiscoveryRelays') {
     const relays = document.createElement('textarea')

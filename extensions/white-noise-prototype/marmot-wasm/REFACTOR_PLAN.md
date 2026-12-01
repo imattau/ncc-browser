@@ -1795,6 +1795,19 @@ protocol and UI parity gates are listed in Phase 6.
 
 ## 6. Open questions this plan deliberately leaves open
 
+**Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
+local test identity, discovery-relay search changed Profile from
+`RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as
+intended. The sidebar offered `Set profile metadata`; the editor is now clearer
+when the kind-0 record is genuinely missing: it explains that a name is
+required, other fields are optional, and the record will only publish after the
+proposal is reviewed and approved. The name field is required by the form.
+This small UI change passes `node --check` and the focused profile-cache test.
+The live editor/proposal approval and invitation acceptance have not yet been
+verified for this second recipient. Repackaging was attempted, but wasm-pack
+could not resolve the pinned MDK git revision because GitHub DNS/network access
+was unavailable, so this edit has not been installed in Dev.
+
 - Can upstream provide a browser-compatible `marmot-app`/`marmot-session`
   storage and transport boundary for wasm32? (Phase 0 ruled out the current
   SQLCipher/Tokio dependency graph; this is a possible future simplification,
