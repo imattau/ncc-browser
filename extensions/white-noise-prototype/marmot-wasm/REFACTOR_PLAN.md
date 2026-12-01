@@ -1277,6 +1277,10 @@ continues to own filtering, contact resolution, selection state, and navigation.
 bar, group-options entry, latest-messages affordance, and message-search field
 now mount through `mobile-conversation-header.js`. Search execution, group
 operations, and timeline positioning stay with the sidebar shell.
+**Chat-home header update (2026-12-02):** account identity, connection
+progress, and chat-search controls now mount through
+`mobile-chat-home-header.js`. The shell continues to update the identity,
+status, and search results through their stable element IDs.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

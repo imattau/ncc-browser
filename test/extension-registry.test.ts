@@ -360,6 +360,7 @@ describe('the White Noise package included with the app', () => {
     expect(names).toContain('marmot-wasm/marmot_wasm_bg.wasm')
     expect(names.some((name) => name === 'mobile-contact-picker.js')).toBe(true)
     expect(names.some((name) => name === 'mobile-conversation-header.js')).toBe(true)
+    expect(names.some((name) => name === 'mobile-chat-home-header.js')).toBe(true)
     expect(names.every((name) => !name.startsWith('test/') && !name.endsWith('.ts') && !name.endsWith('.md'))).toBe(true)
     expect(names.filter((name) => name.startsWith('chunks/')).every((name) => /^chunks\/[\w-]+\.js$/.test(name))).toBe(true)
     expect(names.filter((name) => name.startsWith('marmot-wasm/'))).toEqual([

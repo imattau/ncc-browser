@@ -15,13 +15,7 @@
       <button id="closeButton" class="icon-button" aria-label="Close panel" title="Close panel">×</button><button id="settingsButton" class="icon-button" aria-label="Settings" title="Settings">⚙</button>
     </header>
     <section id="mainView">
-      <div class="account">
-        <div class="avatar">●</div>
-        <div class="account-copy"><strong id="accountName">Not connected</strong><small id="accountKey">Connect your browser account to begin</small></div>
-        <span id="statusDot" class="status-dot" title="Connection status"></span>
-      </div>
-      <div class="connection-row"><span id="statusText" role="status" aria-live="polite">Not connected</span><button id="connectButton" class="text-button">Connect account</button></div>
-      <div class="search"><span>⌕</span><input id="search" placeholder="Search chats" autocomplete="off"><kbd>⌘ K</kbd></div>
+      <div id="chatHomeHeaderMount"></div>
       <section id="incomingInvites" class="incoming-invites hidden" aria-live="polite"></section>
       <section id="inviteReviewView" class="invite-review-view hidden" role="region" aria-labelledby="inviteReviewTitle" tabindex="-1">
       </section>
