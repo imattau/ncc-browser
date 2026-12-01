@@ -1,4 +1,4 @@
-import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, projectMarmotPoll, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub } from './panel-runtime.bundle.js'
+import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub } from './panel-runtime.bundle.js'
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
@@ -12,6 +12,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
+import { projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -2160,10 +2161,8 @@ function timePart(createdAt) {
 function messageItem(rumor, history, group, { startsRun = true, showName = false, showAvatar = false } = {}) {
   const parts = showName || showAvatar ? [authorPart(rumor.pubkey, { showName, showAvatar })] : []
   if (rumor.kind === 1068) {
-    const projection = isMarmotAppGroup(group) ? projectMarmotPoll(rumor.marmotPoll) : null
-    const results = projection || [...pollVotes(rumor, history, pollOptions(rumor))].map(([pubkey, entry]) => [pubkey, entry.responses])
-    const ended = projection ? !projection.open : Boolean((rumor.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
-    parts.push({ name: 'poll', signature: JSON.stringify([results, ended]), render: wrapper => renderPoll(wrapper, rumor, history, group) })
+    const pollView = projectPollView(rumor, history, connection.pubkey)
+    parts.push({ name: 'poll', signature: pollView.signature, render: wrapper => renderPoll(wrapper, rumor, group, pollView) })
   } else {
     const replyTag = (rumor.tags || []).find(tag => tag[0] === 'q')
     if (replyTag) {
@@ -2453,28 +2452,8 @@ function renderContactCard(row, rumor) {
   return true
 }
 
-function pollOptions(poll) {
-  return (poll.tags || []).filter(tag => tag[0] === 'option' && tag.length >= 3).map(tag => ({ id: String(tag[1]), label: String(tag[2]) }))
-}
-
-function pollVotes(poll, history, options) {
-  const ids = new Set(options.map(option => option.id))
-  const endsAt = Number((poll.tags || []).find(tag => tag[0] === 'endsAt')?.[1])
-  const latestByMember = new Map()
-  const votes = history.filter(rumor => rumor.kind === 1018 && (rumor.tags || []).some(tag => tag[0] === 'e' && tag[1] === poll.id))
-    .filter(rumor => !Number.isFinite(endsAt) || endsAt <= 0 || rumor.created_at <= endsAt)
-    .sort((left, right) => left.created_at - right.created_at || left.id.localeCompare(right.id))
-  for (const vote of votes) {
-    const responses = (vote.tags || []).filter(tag => tag[0] === 'response' && ids.has(String(tag[1]))).map(tag => String(tag[1]))
-    if (responses.length) latestByMember.set(vote.pubkey, { vote, responses: [...new Set(responses)] })
-  }
-  return latestByMember
-}
-
-function renderPoll(row, poll, history, group) {
-  const projection = isMarmotAppGroup(group) ? projectMarmotPoll(poll.marmotPoll) : null
-  const options = projection?.options || pollOptions(poll)
-  const type = projection?.type || ((poll.tags || []).find(tag => tag[0] === 'polltype')?.[1] === 'multiplechoice' ? 'multiplechoice' : 'singlechoice')
+function renderPoll(row, poll, group, view) {
+  const { options, type, myVote, totals, participants, ended, paginatedVotes, latestVotes } = view
   const heading = document.createElement('p')
   heading.className = 'poll-question'
   heading.textContent = poll.content
@@ -2486,10 +2465,6 @@ function renderPoll(row, poll, history, group) {
     row.append(invalid)
     return
   }
-  const latestVotes = projection ? null : pollVotes(poll, history, options)
-  const myVote = projection?.myVote || latestVotes.get(connection.pubkey)?.responses || []
-  const totals = new Map(options.map(option => [option.id, projection ? option.votes : 0]))
-  if (latestVotes) for (const { responses } of latestVotes.values()) for (const id of responses) totals.set(id, (totals.get(id) || 0) + 1)
   const choices = document.createElement('div')
   choices.className = 'poll-choices'
   for (const option of options) {
@@ -2497,7 +2472,7 @@ function renderPoll(row, poll, history, group) {
     choice.type = 'button'
     choice.className = `poll-choice${myVote.includes(option.id) ? ' selected' : ''}`
     choice.textContent = `${myVote.includes(option.id) ? '✓ ' : ''}${option.label} · ${totals.get(option.id) || 0}`
-    choice.disabled = projection ? !projection.open : Boolean((poll.tags || []).find(tag => tag[0] === 'endsAt' && Number(tag[1]) <= Math.floor(Date.now() / 1000)))
+    choice.disabled = ended
     choice.addEventListener('click', async () => {
       let next = myVote
       if (type === 'multiplechoice') {
@@ -2520,14 +2495,13 @@ function renderPoll(row, poll, history, group) {
   }
   const summary = document.createElement('small')
   summary.className = 'poll-summary'
-  const participantCount = projection ? projection.participants : latestVotes.size
-  summary.textContent = `${participantCount} ${participantCount === 1 ? 'participant' : 'participants'} · ${type === 'singlechoice' ? 'Single choice' : 'Multiple choice'} · Votes are visible to group members`
+  summary.textContent = `${participants} ${participants === 1 ? 'participant' : 'participants'} · ${type === 'singlechoice' ? 'Single choice' : 'Multiple choice'} · Votes are visible to group members`
   const viewVotes = document.createElement('details')
   viewVotes.className = 'poll-voters'
   const viewTitle = document.createElement('summary')
   viewTitle.textContent = 'View votes'
   viewVotes.append(viewTitle)
-  if (projection) {
+  if (paginatedVotes) {
     const results = document.createElement('div')
     results.className = 'poll-voter-results'
     const state = { votes: [], cursor: null, loading: false, hasMore: true }

@@ -1287,6 +1287,12 @@ reaction, and poll state. Focused tests cover complete and optional row fields.
 This prevents the two surfaces from silently losing different parts of the
 Rust timeline record as their UIs evolve.
 
+Poll rendering now consumes a shared view model for both Rust and
+compatibility timelines. It normalizes options, vote totals, local selection,
+participant count, open/closed state, and whether voter details need cursor
+pagination. The panel renderer no longer branches on backend for poll content;
+focused tests cover latest-vote compatibility behavior and MarmotApp summaries.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
