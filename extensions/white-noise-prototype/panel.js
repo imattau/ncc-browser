@@ -5009,28 +5009,26 @@ $('saveButton').addEventListener('click', async () => {
       message('Settings saved and the MarmotApp runtime reconnected to the selected relays.')
       return
     }
-    if (connection.backend === 'marmot-wasm') {
-      connection.client.relays = selectedRelays
-      connection = { ...connection, relays: selectedRelays, fallbackRelays: withWhiteNoiseFallbacks(selectedRelays) }
+    const fallbackRelays = withWhiteNoiseFallbacks(selectedRelays)
+    const subscriptions = await connection.operations.updateCompatibilitySubscriptions({
+      relays: selectedRelays,
+      fallbackRelays,
+      live: liveConnection,
+      inviteListener: connection.inviteListener
+    })
+    liveConnection = subscriptions.live
+    connection = { ...connection, relays: selectedRelays, fallbackRelays, inviteListener: subscriptions.inviteListener }
+    if (subscriptions.refreshGroupWatcher) {
       groupWatchStop?.()
       watchClient(connection.client)
-      await refreshGroups()
-      await refreshInvites()
+    }
+    await refreshGroups()
+    await refreshInvites()
+    if (!subscriptions.relayUpdate) {
       message('Relay list saved and wasm chat subscriptions refreshed.')
       return
     }
-    liveConnection?.unsubscribe()
-    connection.inviteListener?.unsubscribe()
-    const fallbackRelays = withWhiteNoiseFallbacks(selectedRelays)
-    connection = { ...connection, fallbackRelays }
-    liveConnection = connection.client.groups.connectAll({ fallbackRelays })
-    const inviteListener = await connection.client.invites.listen(selectedRelays)
-    connection = { ...connection, relays: selectedRelays, fallbackRelays, inviteListener }
-    const relayUpdate = await connection.operations.updateCompatibilityGroupRelays(selectedRelays)
-    liveConnection?.unsubscribe()
-    liveConnection = connection.client.groups.connectAll({ fallbackRelays: connection.fallbackRelays })
-    await refreshGroups()
-    await refreshInvites()
+    const relayUpdate = subscriptions.relayUpdate
     const summary = [`Relay list saved and active group subscriptions refreshed. ${relayUpdate.updated.length} group(s) updated.`]
     if (relayUpdate.adminRequired.length) {
       summary.push(`${relayUpdate.adminRequired.length} group(s) kept their shared relay list because only a group admin can change it.`)

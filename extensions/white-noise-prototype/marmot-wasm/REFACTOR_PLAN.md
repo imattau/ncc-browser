@@ -1409,9 +1409,12 @@ invitation refresh behavior remains part of the Dev verification gate.
 
 The compatibility relay-settings path now delegates group enumeration,
 admin-eligibility planning, and per-group relay updates to the session facade.
-The panel retains only connection/subscription refresh and user-facing summary
-rendering. Focused tests verify the account key, group selection, relay payload,
-and returned per-group outcomes; live relay recovery remains an independent
+The facade now also updates compatibility relay subscriptions, replacing direct
+panel access to client relays, group subscriptions, and invitation listeners.
+WASM refreshes its account-bound group watcher; MarmotTS refreshes group and
+invitation subscriptions and reports per-group relay outcomes. Focused tests
+verify the account key, group selection, relay payload, subscription cleanup,
+and both backend routes. Live relay recovery remains an independent
 verification gate.
 
 Local chat deletion, compatibility history clearing, and compatibility group

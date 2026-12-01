@@ -300,6 +300,31 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       }
       return { updated, failed, adminRequired: plan.adminRequired }
     },
+    async updateCompatibilitySubscriptions({ relays, fallbackRelays, live, inviteListener }) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      if (!Array.isArray(relays) || !Array.isArray(fallbackRelays)) throw new Error('The compatibility relay lists are invalid.')
+      if (session.client.backend === 'marmot-wasm') {
+        session.client.relays = [...relays]
+        return { live, inviteListener, refreshGroupWatcher: true, relayUpdate: null }
+      }
+      live?.unsubscribe?.()
+      inviteListener?.unsubscribe?.()
+      const relayUpdate = await this.updateCompatibilityGroupRelays(relays)
+      const nextLive = session.client.groups.connectAll({ fallbackRelays })
+      let nextInviteListener
+      try {
+        nextInviteListener = await session.client.invites.listen(relays)
+      } catch (error) {
+        nextLive?.unsubscribe?.()
+        throw error
+      }
+      return {
+        live: nextLive,
+        inviteListener: nextInviteListener,
+        refreshGroupWatcher: false,
+        relayUpdate
+      }
+    },
     groupDetails(group) {
       if (group?.marmotApp) {
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

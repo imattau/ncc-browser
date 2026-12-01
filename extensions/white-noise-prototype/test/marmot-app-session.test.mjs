@@ -375,6 +375,57 @@ test('compatibility relay changes plan admin access and report per-group outcome
   ])
 })
 
+test('compatibility relay subscriptions reconnect behind the session facade', async () => {
+  const calls = []
+  const oldLive = { unsubscribe: () => calls.push(['stop-live']) }
+  const oldInvites = { unsubscribe: () => calls.push(['stop-invites']) }
+  const nextLive = { unsubscribe: () => {} }
+  const nextInvites = { unsubscribe: () => {} }
+  const client = {
+    backend: 'marmot-ts',
+    groups: {
+      loadAll: async () => [],
+      connectAll: options => { calls.push(['connect', options]); return nextLive }
+    },
+    invites: { listen: async relays => { calls.push(['listen', relays]); return nextInvites } }
+  }
+  const relays = ['wss://relay.new']
+  const fallbackRelays = ['wss://relay.new', 'wss://relay.fallback']
+  const operations = createMarmotUiOperations({ client, pubkey: 'account' }, {
+    marmot: {},
+    compatibility: {
+      planGroupRelayUpdates: (...args) => { calls.push(['plan', ...args]); return { update: [], adminRequired: [] } },
+      updateGroupRelays: async () => { throw new Error('no groups should be updated') }
+    }
+  })
+  const result = await operations.updateCompatibilitySubscriptions({
+    relays, fallbackRelays, live: oldLive, inviteListener: oldInvites
+  })
+  assert.equal(result.live, nextLive)
+  assert.equal(result.inviteListener, nextInvites)
+  assert.equal(result.refreshGroupWatcher, false)
+  assert.deepEqual(result.relayUpdate, { updated: [], failed: [], adminRequired: [] })
+  assert.deepEqual(calls, [
+    ['stop-live'], ['stop-invites'], ['plan', [], 'account', relays],
+    ['connect', { fallbackRelays }], ['listen', relays]
+  ])
+})
+
+test('WASM relay subscription changes update the account-bound client and request a watcher refresh', async () => {
+  const client = { backend: 'marmot-wasm', relays: ['wss://relay.old'] }
+  const operations = createMarmotUiOperations({ client }, { marmot: {}, compatibility: {} })
+  const live = { unsubscribe() {} }
+  const inviteListener = { unsubscribe() {} }
+  const result = await operations.updateCompatibilitySubscriptions({
+    relays: ['wss://relay.new'], fallbackRelays: ['wss://relay.new', 'wss://relay.fallback'], live, inviteListener
+  })
+  assert.deepEqual(client.relays, ['wss://relay.new'])
+  assert.equal(result.live, live)
+  assert.equal(result.inviteListener, inviteListener)
+  assert.equal(result.refreshGroupWatcher, true)
+  assert.equal(result.relayUpdate, null)
+})
+
 test('local chat lifecycle stays behind session operations', async () => {
   const calls = []
   const client = {
