@@ -1864,6 +1864,8 @@ function updateMessageSelectionToolbar() {
   const selectedCount = selected.length
   $('selectedMessageCount').textContent = `${selectedCount} selected`
   $('copySelectedMessages').disabled = selectedCount === 0 || selected.some(rumor => !visibleChatContent(rumor.content).trim())
+  $('infoSelectedMessage').classList.toggle('hidden', selectedCount !== 1)
+  $('infoSelectedMessage').disabled = selectedCount !== 1
   const canSaveAttachments = selectedCount > 0 && selected.every(rumor =>
     getMediaAttachmentOutcomes(rumor.tags || []).some(outcome => outcome.kind === 'accepted'))
   $('saveSelectedAttachments').classList.toggle('hidden', !canSaveAttachments)
@@ -1992,6 +1994,29 @@ function replyToSelectedMessage() {
   exitMessageSelection(false)
   selectReplyTarget(rumor)
   void showMessages()
+}
+
+function showSelectedMessageInfo() {
+  const rumor = selectedMessages()[0]
+  if (!rumor || selectedMessages().length !== 1) return
+  $('selectedMessageInfoText').textContent = visibleChatContent(rumor.content).trim() || 'No text content'
+  $('selectedMessageInfoSender').textContent = rumor.pubkey === connection?.pubkey ? 'You' : formatPubkey(rumor.pubkey)
+  $('selectedMessageInfoTimeLabel').textContent = rumor.pubkey === connection?.pubkey ? 'Sent' : 'Received'
+  $('selectedMessageInfoTime').textContent = new Date(rumor.created_at * 1000).toLocaleString()
+  $('selectedMessageInfoId').textContent = rumor.id
+  const expiry = Number(rumor.retention_expires_at)
+  $('selectedMessageInfoExpiryRow').classList.toggle('hidden', !Number.isFinite(expiry) || expiry <= 0)
+  if (Number.isFinite(expiry) && expiry > 0) $('selectedMessageInfoExpiry').textContent = new Date(expiry * 1000).toLocaleString()
+  openModal('selectedMessageInfoDialog')
+}
+
+async function copySelectedMessageId() {
+  const id = $('selectedMessageInfoId').textContent
+  if (!id) return
+  try {
+    await navigator.clipboard.writeText(id)
+    message('Message ID copied.')
+  } catch (error) { message(error?.message || 'Could not copy the message ID.', true) }
 }
 
 async function loadOlderTimeline(group) {
@@ -4424,6 +4449,9 @@ $('composerMenu').addEventListener('keydown', event => {
 $('selectMessagesButton').addEventListener('click', enterMessageSelection)
 $('exitMessageSelection').addEventListener('click', () => exitMessageSelection())
 $('copySelectedMessages').addEventListener('click', () => void copySelectedMessages())
+$('infoSelectedMessage').addEventListener('click', showSelectedMessageInfo)
+$('copySelectedMessageId').addEventListener('click', () => void copySelectedMessageId())
+$('closeSelectedMessageInfo').addEventListener('click', () => closeModal('selectedMessageInfoDialog'))
 $('saveSelectedAttachments').addEventListener('click', () => void saveSelectedAttachments())
 $('replyToSelectedMessage').addEventListener('click', replyToSelectedMessage)
 $('inviteContactButton').addEventListener('click', () => {

@@ -537,6 +537,15 @@ the underlying task. Successful submission returns to the conversation. The
 change is ready for companion checks; real Dev sidebar interaction remains an
 open verification gate.
 
+**Mobile UI parity — selected-message details (2026-12-01):** message
+selection now offers Info for exactly one committed message, matching the
+pinned Android action eligibility. The accessible dialog shows message text,
+sender, sent/received time, expiry when present, and message ID, with a copy-ID
+action. Native Rust group delivery status and recipient details are not
+available from the current browser timeline contract, so those fields are not
+inferred. The dialog and focus-return behavior still need the live 380 px Dev
+review.
+
 The compatibility invite loop now retains and summarizes each MarmotTS
 `welcomeDelivery` result instead of dropping it when only the WASM
 `attempted.outcomes` shape is present. It reports relay acceptance, pending

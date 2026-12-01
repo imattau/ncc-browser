@@ -634,6 +634,36 @@ textarea:focus {
   padding: 6px 10px;
 }
 
+.selected-message-info-content {
+  display: grid;
+  gap: 8px;
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.selected-message-info-content > p {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.selected-message-info-content > p:first-child {
+  padding: 10px;
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: 12px;
+  color: var(--wn-on-surface);
+}
+
+.selected-message-info-content strong {
+  color: var(--wn-on-surface-variant);
+}
+
+.selected-message-info-content code {
+  font-size: 11px;
+  user-select: all;
+}
+
 .message-selection-control {
   display: flex;
   align-items: center;
