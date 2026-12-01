@@ -1197,6 +1197,10 @@ loaded states, media cards, and preview controls now render through
 `mobile-shared-media.js`. The sidebar injects decryption/download and
 conversation-jump callbacks; account fencing, Rust reads, URL caching, and
 timeline navigation stay in the host layer.
+**Invitation review update (2026-12-02):** the mobile invitation review
+surface is now mounted and populated by `mobile-invite-review.js`. The shell
+continues to choose backend-specific copy and owns accept/decline operations,
+session fencing, focus restoration, and navigation.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
