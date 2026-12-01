@@ -79,9 +79,11 @@ function closeModal(id) {
   if (returnFocus instanceof HTMLElement && returnFocus.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
 }
 
-function confirmMemberAction(question, destructive = false) {
+function confirmMemberAction(question, { title, confirmLabel, destructive }) {
+  $('memberActionConfirmTitle').textContent = title
   $('memberActionConfirmMessage').textContent = question
   $('confirmMemberAction').classList.toggle('danger-action', destructive)
+  $('confirmMemberAction').textContent = confirmLabel
   openModal('memberActionConfirmDialog')
   return new Promise(resolve => { memberActionConfirmResolve = resolve })
 }
@@ -3661,7 +3663,12 @@ async function updateGroupMember(group, member, action, isAdmin) {
     : `Remove ${name} from “${group.name}”? They will lose access to future group messages.`
   const session = connection
   if (!session) return
-  if (!await confirmMemberAction(question, action === 'remove' || !isAdmin)) return
+  const confirmCopy = action === 'remove'
+    ? { title: 'Remove member?', confirmLabel: 'Remove member', destructive: true }
+    : isAdmin
+      ? { title: 'Promote member?', confirmLabel: 'Make admin', destructive: false }
+      : { title: 'Remove admin access?', confirmLabel: 'Remove admin', destructive: true }
+  if (!await confirmMemberAction(question, confirmCopy)) return
   if (connection !== session) {
     message('The active account changed. Reopen group details before changing members.', true)
     return

@@ -683,11 +683,12 @@ require confirmation, then refresh the MDK-projected member roles. Live group
 verification remains outstanding.
 
 Member role changes and removals now use the sidebar's accessible confirmation
-dialog instead of a browser-native prompt. The initiating session is captured
-before the dialog opens and checked again before dispatch, so an account change
-cannot apply a stale group action under the newly active account. Escape and
-Cancel resolve the pending action without mutation; focus returns to the
-originating member control.
+dialog instead of a browser-native prompt. The title, action label, and
+destructive styling name the exact promotion, demotion, or removal. The
+initiating session is captured before the dialog opens and checked again before
+dispatch, so an account change cannot apply a stale group action under the
+newly active account. Escape and Cancel resolve the pending action without
+mutation; focus returns to the originating member control.
 
 The invitation setup control now republishes or repairs the active account's
 KeyPackage through Rust `publish_key_package`, using the legacy wasm path only
