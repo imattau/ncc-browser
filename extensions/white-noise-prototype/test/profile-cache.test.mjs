@@ -68,3 +68,21 @@ test('profile retry completes Rust discovery before starting a fresh metadata lo
   })
   assert.deepEqual(cache.getCached('account'), { name: 'published later' })
 })
+
+test('profile lookup errors from a superseded request are ignored', async () => {
+  let rejectLookup
+  const reported = []
+  const cache = createProfileLookupCache({
+    getConnection: () => ({ account: 'current' }),
+    requestProfile: () => new Promise((resolve, reject) => { rejectLookup = reject }),
+    onError: (...args) => reported.push(args)
+  })
+  const staleRequest = cache.get('account')
+  await Promise.resolve()
+  cache.invalidate('account')
+  rejectLookup(new Error('stale relay failure'))
+
+  assert.equal(await staleRequest, null)
+  assert.deepEqual(reported, [])
+  assert.equal(cache.has('account'), false)
+})

@@ -32,8 +32,8 @@ export function createProfileLookupCache({ getConnection, requestProfile, onProf
       } catch (error) {
         if (getConnection() === connection && isCurrentProfileLookup(requests, pubkey, request)) {
           cache.set(pubkey, null)
+          onError?.(error, pubkey, connection)
         }
-        onError?.(error, pubkey, connection)
         return null
       } finally {
         if (isCurrentProfileLookup(requests, pubkey, request)) requests.delete(pubkey)
