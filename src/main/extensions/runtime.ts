@@ -568,6 +568,9 @@ export class ExtensionService {
       case 'marmot.remove_group_member':
       case 'marmot.set_group_member_admin':
       case 'marmot.invite_group_members':
+      case 'marmot.group_invite_deliveries':
+      case 'marmot.pending_welcome_deliveries':
+      case 'marmot.redeliver_welcome':
       case 'marmot.send_text':
       case 'marmot.chat_action':
       case 'marmot.begin_external_signer_onboarding':

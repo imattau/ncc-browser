@@ -786,6 +786,29 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .await
                 .map_err(display)
         }
+        "group_invite_deliveries" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            host.group_invite_deliveries(&account_ref, &group_id_hex)
+                .await
+                .map_err(display)
+        }
+        "pending_welcome_deliveries" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.pending_welcome_deliveries(&account_ref)
+                .await
+                .map_err(display)
+        }
+        "redeliver_welcome" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let message_id_hex = string_param(&params, "message_id_hex")?;
+            serde_json::to_value(
+                host.redeliver_welcome(&account_ref, &message_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "run_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
             let public_key = string_param(&params, "public_key")?;

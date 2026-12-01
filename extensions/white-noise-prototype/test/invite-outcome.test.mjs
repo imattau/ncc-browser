@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { summarizeMemberInvites } from '../invite-outcome.js'
+import { inviteDeliveryStateLabel, summarizeMemberInvites } from '../invite-outcome.js'
 
 const outcomes = [
   { account_id_hex: 'a'.repeat(64), status: 'selected', selected_device_count: 2 },
@@ -34,4 +34,18 @@ test('reports each unresolved member when MarmotApp could not create an invite o
 test('uses a clear fallback if the runtime returns no per-member outcomes', () => {
   assert.equal(summarizeMemberInvites({ operation: null }).text,
     'No compatible White Noise devices were found for these contacts.')
+})
+
+test('distinguishes relay acceptance from recipient receipt or joining', () => {
+  assert.equal(inviteDeliveryStateLabel('relay_accepted', {
+    accepted_device_count: 1,
+    device_count: 2
+  }), 'Inbox relay accepted a Welcome for 1 of 2 devices. This does not confirm the recipient received or joined.')
+})
+
+test('explains why a Welcome remains pending and preserves retry status', () => {
+  assert.equal(inviteDeliveryStateLabel({ sending: { last_problem: 'relays_unreachable' } }, {}),
+    'Welcome delivery is pending (relays unreachable).')
+  assert.equal(inviteDeliveryStateLabel('waiting', {}),
+    'The group update is waiting to confirm before the Welcome can be sent.')
 })

@@ -78,6 +78,7 @@ body{min-width:280px}.resize-handle{position:fixed;z-index:20;inset:0 auto 0 0;w
    page grows, so a long chat opens at its oldest message. */
 .app{height:100vh;min-height:0;overflow:hidden}
 .topbar,.view-heading,.chat-search,.composer-wrap,.invite-form,#message{flex-shrink:0}
+.invite-delivery-status{flex-shrink:0;margin:0 12px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:12px}.invite-delivery-status p{margin:0 0 6px}.invite-delivery-status p:last-child{margin-bottom:0}.invite-delivery-status button{margin:4px 6px 0 0;padding:5px 9px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
 #mainView{overflow-y:auto}
 #mainView>*{flex-shrink:0}
 #mainView>.chat-list{flex:1 0 auto;min-height:180px;overflow:visible}

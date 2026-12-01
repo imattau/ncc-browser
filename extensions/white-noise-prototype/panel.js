@@ -5,7 +5,7 @@ import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache
 import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
-import { summarizeMemberInvites } from './invite-outcome.js'
+import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outcome.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -197,6 +197,53 @@ function message(text, error = false, warning = false) {
   $('message').classList.toggle('error', error)
   $('message').classList.toggle('warning', warning)
 }
+
+async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStatus')) {
+  target.replaceChildren()
+  target.classList.add('hidden')
+  if (!connection || !group?.marmotApp || !connection.operations.inviteDeliveries) return
+  const [deliveries, pending] = await Promise.all([
+    connection.operations.inviteDeliveries(group),
+    connection.operations.pendingWelcomeDeliveries()
+  ])
+  const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
+  const retryable = (Array.isArray(pending) ? pending : []).filter(item => item.group_id_hex === group.idStr)
+  if (!groupDeliveries.length && !retryable.length) return
+  const heading = document.createElement('strong')
+  heading.textContent = 'Invitation delivery'
+  target.append(heading)
+  for (const delivery of groupDeliveries) {
+    const row = document.createElement('p')
+    row.textContent = `${window.MarmotCompanion.formatPubkey(delivery.recipient_hex)} · ${inviteDeliveryStateLabel(delivery.state, delivery)}`
+    target.append(row)
+  }
+  for (const item of retryable) {
+    const row = document.createElement('p')
+    row.textContent = `A Welcome to ${window.MarmotCompanion.formatPubkey(item.recipient_hex)} is still queued for delivery.`
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset.retryWelcomeId = item.message_id_hex
+    button.textContent = 'Retry Welcome'
+    row.append(document.createTextNode(' '), button)
+    target.append(row)
+  }
+  target.classList.remove('hidden')
+}
+
+document.addEventListener('click', async event => {
+  const button = event.target.closest('button[data-retry-welcome-id]')
+  if (!button || !connection || !activeGroup) return
+  button.disabled = true
+  try {
+    await connection.operations.redeliverWelcome(button.dataset.retryWelcomeId)
+    await refreshInviteDeliveryStatus(activeGroup)
+    message('Welcome retry submitted. Relay acceptance still does not confirm recipient receipt or joining.')
+  } catch (error) {
+    message(error?.message || String(error), true)
+  } finally {
+    if (button.isConnected) button.disabled = false
+  }
+})
 
 function shortPubkey(pubkey) {
   return `${String(pubkey || '').slice(0, 10)}…${String(pubkey || '').slice(-6)}`
@@ -3057,6 +3104,14 @@ async function showMarmotAppGroupDetails(group) {
     }
     content.append(row)
   }
+  const deliveryStatus = document.createElement('section')
+  deliveryStatus.className = 'invite-delivery-status hidden'
+  deliveryStatus.setAttribute('aria-live', 'polite')
+  deliveryStatus.setAttribute('aria-label', 'Invitation delivery status')
+  content.append(deliveryStatus)
+  try { await refreshInviteDeliveryStatus(group, deliveryStatus) } catch (error) {
+    console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
+  }
   openConversationSubview('groupDetailsView')
 }
 
@@ -4295,6 +4350,9 @@ $('inviteForm').addEventListener('submit', async event => {
       const summary = summarizeMemberInvites(outcome, pubkey => window.MarmotCompanion.formatPubkey(pubkey))
       message(summary.text, summary.error, summary.warning)
       await refreshGroups()
+      try { await refreshInviteDeliveryStatus(activeGroup) } catch (error) {
+        console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
+      }
       return
     }
     if (contactAction === 'share') {

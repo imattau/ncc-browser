@@ -68,6 +68,30 @@ test('an absent MarmotApp account leaves the compatibility runtime available', (
   assert.equal(createMarmotAppSession('nostr-pubkey', '   '), null)
 })
 
+test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupInviteDeliveries: async (...args) => { calls.push(['deliveries', ...args]); return [] },
+      pendingWelcomeDeliveries: async (...args) => { calls.push(['pending', ...args]); return [] },
+      redeliverWelcome: async (...args) => { calls.push(['retry', ...args]); return {} }
+    },
+    compatibility: {}
+  })
+  const group = { marmotApp: true, idStr: 'group-hex' }
+
+  await operations.inviteDeliveries(group)
+  await operations.pendingWelcomeDeliveries()
+  await operations.redeliverWelcome('welcome-message-id')
+
+  assert.deepEqual(calls, [
+    ['deliveries', 'account-ref', 'group-hex'],
+    ['pending', 'account-ref'],
+    ['retry', 'account-ref', 'welcome-message-id']
+  ])
+})
+
 test('shared reaction action binds add and remove to the MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

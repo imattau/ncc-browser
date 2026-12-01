@@ -1824,12 +1824,51 @@ after approval. An additive relay repair proposed and then applied
 `wss://relay.eu.whitenoise.chat` as the read and write relay; Relays advanced
 to `Passed · Inspection Completed`.
 
-The next InboxRelays step reports `Needs Input · Missing` and shows `Edit relay
-list`, but clicking that Rust-offered action returns `onboarding action is
-unavailable or stale`. Retrying the setup check did not make the edit action
-usable. No InboxRelays edit, KeyPackage readiness, or Welcome delivery is
-claimed. Investigate the snapshot revision/action validation for this transition
-before repeating the multi-member invitation gate.
+The next InboxRelays step first reported `Needs Input · Missing` and showed
+`Edit relay list`, but clicking that Rust-offered action returned
+`onboarding action is unavailable or stale`. After rebuilding and restarting
+the isolated Dev profile, a persisted MarmotApp proposal became visible to the
+review UI: add `wss://relay.eu.whitenoise.chat` for Inbox. That exact proposal
+was approved, and a subsequent snapshot showed all six steps Passed (Profile,
+Follows, Relays, Inbox relays, Device setup, Encryption keys). The user
+explicitly accepted the single-device confirmation; the account then connected
+in the sidebar. This establishes successful one-device onboarding for this
+recipient, but does not explain the earlier stale response.
+
+On the populated inviter account, submitted an invitation to this recipient
+from `Rust retention mutation test 2026-12`. MarmotApp returned an operation
+with one selected member and one selected device. The extension status wording
+only reports that selection/submission result; it does not establish Welcome
+delivery. Switching back to the recipient and reconnecting it still showed no
+incoming invitation. Therefore no recipient acceptance, linked roster, or
+cross-device parity was claimed at that point.
+
+**Invite delivery observability follow-up (2026-12-01):** the sidecar now
+exposes MarmotApp's durable per-account/per-device `invite_deliveries`, pending
+Welcome retry handles, and `redeliver_welcome` operation. The sidebar checks
+delivery after inviting and shows the delivery record in group details, with a
+retry button when MarmotApp reports a Welcome still queued. The copy explicitly
+states that relay acceptance does not prove recipient receipt or joining. The
+focused invitation-summary/session tests, Rust compile check, TypeScript
+checks, WASM companion package, and package validation pass.
+
+On the live inviter account, group details now show the recipient in the
+two-member roster and `Inbox relay accepted a Welcome for 1 of 1 device`. After
+switching back, reconnecting the recipient account, and refreshing its overview,
+the sidebar still shows no chat or incoming invitation. The relay acknowledgement
+does not close the gate: investigate why the recipient MarmotApp account has no
+pending-confirmation group after the Welcome reached its inbox relay, then verify
+receipt, explicit acceptance, and the corresponding linked roster before closing
+the multi-device identity/invitation gate.
+
+The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
+its six focused onboarding-action tests pass when run with
+`ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same
+`OnboardingActionUnavailable` text for wrapper and MarmotApp rejection, so it
+does not yet identify which validation layer refused the action. A local
+diagnostic change now returns a distinct host-side error if the NCC snapshot
+validator itself rejects an action; keep or revert it after the next live
+reproduction identifies the rejecting layer.
 
 - Can upstream provide a browser-compatible `marmot-app`/`marmot-session`
   storage and transport boundary for wasm32? (Phase 0 ruled out the current

@@ -29,3 +29,18 @@ export function summarizeMemberInvites(outcome, formatPubkey = value => String(v
     skippedMembers: skipped.length
   }
 }
+
+export function inviteDeliveryStateLabel(state, delivery) {
+  const stateName = typeof state === 'string' ? state : Object.keys(state || {})[0] || 'unknown'
+  if (stateName === 'relay_accepted') {
+    return `Inbox relay accepted a Welcome for ${delivery.accepted_device_count} of ${delivery.device_count} device${delivery.device_count === 1 ? '' : 's'}. This does not confirm the recipient received or joined.`
+  }
+  if (stateName === 'waiting') return 'The group update is waiting to confirm before the Welcome can be sent.'
+  if (stateName === 'sending') {
+    const problem = state?.sending?.last_problem
+    return `Welcome delivery is pending${problem ? ` (${String(problem).replaceAll('_', ' ')})` : ''}.`
+  }
+  if (stateName === 'undeliverable') return `Welcome could not be delivered (${String(state?.undeliverable?.cause || 'unknown').replaceAll('_', ' ')}).`
+  if (stateName === 'cancelled') return `Welcome was cancelled (${String(state?.cancelled?.reason || 'unknown').replaceAll('_', ' ')}).`
+  return 'Welcome delivery status is not available.'
+}

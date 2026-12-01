@@ -118,6 +118,19 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys)
     },
+    inviteDeliveries(group) {
+      if (!group?.marmotApp) throw new Error('Invitation delivery status requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.groupInviteDeliveries(session.accountRef, group.idStr)
+    },
+    pendingWelcomeDeliveries() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.pendingWelcomeDeliveries(session.accountRef)
+    },
+    redeliverWelcome(messageIdHex) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.redeliverWelcome(session.accountRef, messageIdHex)
+    },
     uploadMedia(group, attachments, text, tags = []) {
       if (!group?.marmotApp) throw new Error('Media sending requires an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

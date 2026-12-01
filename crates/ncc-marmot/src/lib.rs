@@ -640,6 +640,74 @@ impl MarmotHost {
         }))
     }
 
+    pub async fn group_invite_deliveries(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let deliveries = self
+            .runtime
+            .invite_deliveries(account_ref, Some(&group_id))
+            .await?;
+        Ok(serde_json::Value::Array(
+            deliveries
+                .into_iter()
+                .map(|delivery| {
+                    serde_json::json!({
+                        "group_id_hex": delivery.group_id_hex,
+                        "recipient_hex": delivery.recipient_hex,
+                        "invite_id_hex": delivery.invite_id_hex,
+                        "state": delivery.state,
+                        "device_count": delivery.device_count,
+                        "accepted_device_count": delivery.accepted_device_count,
+                        "devices": delivery.devices.into_iter().map(|device| serde_json::json!({
+                            "delivery_id_hex": device.delivery_id_hex,
+                            "state": device.state,
+                            "created_at": device.created_at,
+                            "deliver_until": device.deliver_until,
+                            "attempt_count": device.attempt_count,
+                            "last_attempt_at": device.last_attempt_at,
+                            "accepted_at": device.accepted_at,
+                            "relays": device.relays
+                        })).collect::<Vec<_>>()
+                    })
+                })
+                .collect(),
+        ))
+    }
+
+    pub async fn pending_welcome_deliveries(
+        &self,
+        account_ref: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let pending = self.runtime.pending_welcome_deliveries(account_ref).await?;
+        Ok(serde_json::Value::Array(
+            pending
+                .into_iter()
+                .map(|delivery| {
+                    serde_json::json!({
+                        "group_id_hex": delivery.group_id_hex,
+                        "message_id_hex": delivery.message_id_hex,
+                        "recipient_hex": delivery.recipient_hex,
+                        "recorded_at": delivery.recorded_at,
+                        "size_class": delivery.size_class
+                    })
+                })
+                .collect(),
+        ))
+    }
+
+    pub async fn redeliver_welcome(
+        &self,
+        account_ref: &str,
+        message_id_hex: &str,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        self.runtime
+            .redeliver_welcome(account_ref, message_id_hex)
+            .await
+    }
+
     pub async fn send_text(
         &self,
         account_ref: &str,
@@ -1024,7 +1092,9 @@ impl MarmotHost {
             revision,
             recovery_epoch.as_deref(),
         ) {
-            return Err(AppError::OnboardingActionUnavailable);
+            return Err(AppError::InvalidAppMessagePayload(format!(
+                "NCC host rejected stale onboarding action {action} for {step:?} at revision {revision}"
+            )));
         }
         match action {
             "Retry" | "ReconnectSigner" => setup.retry_onboarding_step(account_ref, step).await,

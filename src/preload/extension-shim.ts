@@ -348,6 +348,15 @@ export const EXTENSION_SHIM = String.raw`
     inviteGroupMembers: function (accountRef, groupIdHex, memberIdsHex) {
       return bridge.invoke('marmot.invite_group_members', [{ account_ref: accountRef, group_id_hex: groupIdHex, member_ids_hex: memberIdsHex || [] }])
     },
+    groupInviteDeliveries: function (accountRef, groupIdHex) {
+      return bridge.invoke('marmot.group_invite_deliveries', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
+    },
+    pendingWelcomeDeliveries: function (accountRef) {
+      return bridge.invoke('marmot.pending_welcome_deliveries', [{ account_ref: accountRef }])
+    },
+    redeliverWelcome: function (accountRef, messageIdHex) {
+      return bridge.invoke('marmot.redeliver_welcome', [{ account_ref: accountRef, message_id_hex: messageIdHex }])
+    },
     sendText: function (accountRef, groupIdHex, content, tags, replyToMessageId) {
       return bridge.invoke('marmot.send_text', [{ account_ref: accountRef, group_id_hex: groupIdHex, content: content, tags: tags || [], reply_to_message_id: replyToMessageId }])
     },
