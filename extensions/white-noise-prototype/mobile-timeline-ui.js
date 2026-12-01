@@ -65,3 +65,41 @@ export function createMobileTimePart(createdAt, { documentRef = globalThis.docum
     wrapper.append(timestamp)
   } }
 }
+
+export function createMobilePendingMessageItem(entry, {
+  documentRef = globalThis.document,
+  onMoveToComposer = () => {},
+  onDiscard = () => {}
+} = {}) {
+  const failed = entry.status === 'failed'
+  return {
+    key: entry.key,
+    className: `message-bubble own-message pending-message${failed ? ' failed' : ''}`,
+    parts: [
+      { name: 'content', signature: '', render: wrapper => {
+        const content = documentRef.createElement('p')
+        content.textContent = entry.text || entry.attachments.map(file => file.name).join(', ')
+        wrapper.append(content)
+      } },
+      { name: 'status', signature: entry.status, render: wrapper => {
+        const status = documentRef.createElement('small')
+        status.className = 'pending-status'
+        status.setAttribute('role', 'status')
+        status.textContent = failed ? `Not sent. ${entry.error}` : 'Sending…'
+        wrapper.append(status)
+        if (!failed) return
+        const edit = documentRef.createElement('button')
+        edit.type = 'button'
+        edit.className = 'message-action'
+        edit.textContent = 'Move to message box'
+        edit.addEventListener('click', () => onMoveToComposer(entry))
+        const discard = documentRef.createElement('button')
+        discard.type = 'button'
+        discard.className = 'message-action'
+        discard.textContent = 'Discard'
+        discard.addEventListener('click', () => onDiscard(entry))
+        wrapper.append(edit, discard)
+      } }
+    ]
+  }
+}

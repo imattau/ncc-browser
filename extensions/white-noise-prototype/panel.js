@@ -12,7 +12,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
-import { createMobileAuthorPart, createMobileDaySeparatorItem, createMobileTimePart } from './mobile-timeline-ui.js'
+import { createMobileAuthorPart, createMobileDaySeparatorItem, createMobilePendingMessageItem, createMobileTimePart } from './mobile-timeline-ui.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -2000,7 +2000,10 @@ async function renderMessages(group) {
     items.push(messageItem(rumor, history, group, { ...sender, startsRun: !sameSenderAsOlder }))
     previousDay = dayKey
   }
-  if (!query) items.push(...outbox.pending(group.idStr).map(pendingItem))
+  if (!query) items.push(...outbox.pending(group.idStr).map(entry => createMobilePendingMessageItem(entry, {
+    onMoveToComposer: movePendingToComposer,
+    onDiscard: discardPendingMessage
+  })))
   if (!items.length) {
     const text = query ? 'No messages match this search.' : allHistory.length > history.length ? 'No messages remain under this group’s disappearing-message timer.' : 'No messages yet. Messages are end-to-end encrypted.'
     items.push({ key: 'empty', className: 'message-empty', parts: [{ name: 'text', signature: text, render: wrapper => {
@@ -2686,40 +2689,20 @@ function reactionSummaryFor(target, history, group) {
   return connection.operations.summarizeReactions(group, target, history)
 }
 
-function pendingItem(entry) {
-  const failed = entry.status === 'failed'
-  return { key: entry.key, className: `message-bubble own-message pending-message${failed ? ' failed' : ''}`, parts: [
-    { name: 'content', signature: '', render: wrapper => {
-      const content = document.createElement('p')
-      content.textContent = entry.text || entry.attachments.map(file => file.name).join(', ')
-      wrapper.append(content)
-    } },
-    { name: 'status', signature: entry.status, render: wrapper => {
-      const status = document.createElement('small')
-      status.className = 'pending-status'
-      status.setAttribute('role', 'status')
-      status.textContent = failed ? `Not sent. ${entry.error}` : 'Sending…'
-      wrapper.append(status)
-      if (!failed) return
-      const edit = document.createElement('button')
-      edit.type = 'button'
-      edit.className = 'message-action'
-      edit.textContent = 'Move to message box'
-      edit.addEventListener('click', () => {
-        if (hasDraft(readComposer())) { message('Send or clear what is in the message box first.', true); return }
-        outbox.discard(entry.key)
-        drafts.set(entry.chatId, { text: entry.text, reply: entry.reply, attachments: [...entry.attachments] })
-        showDraft(entry.chatId)
-        void showMessages()
-      })
-      const discard = document.createElement('button')
-      discard.type = 'button'
-      discard.className = 'message-action'
-      discard.textContent = 'Discard'
-      discard.addEventListener('click', () => { outbox.discard(entry.key); void showMessages() })
-      wrapper.append(edit, discard)
-    } }
-  ] }
+function movePendingToComposer(entry) {
+  if (hasDraft(readComposer())) {
+    message('Send or clear what is in the message box first.', true)
+    return
+  }
+  outbox.discard(entry.key)
+  drafts.set(entry.chatId, { text: entry.text, reply: entry.reply, attachments: [...entry.attachments] })
+  showDraft(entry.chatId)
+  void showMessages()
+}
+
+function discardPendingMessage(entry) {
+  outbox.discard(entry.key)
+  void showMessages()
 }
 
 function renderAttachments(area, row, rumor, group) {
