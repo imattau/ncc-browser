@@ -104,6 +104,7 @@ const mainView = $('mainView')
 const settingsView = $('settingsView')
 let connection = null
 let connectionAttempt = false
+const pendingGroupMemberUpdates = new Set()
 let marmotAccountRef = null
 let marmotAccountOperations = null
 let marmotUpdateGeneration = 0
@@ -3826,41 +3827,48 @@ function formatBytes(size) {
 async function updateGroupMember(group, member, action, isAdmin) {
   const memberId = typeof member === 'string' ? member : member?.member_id_hex
   if (!memberId) return
-  const name = typeof member === 'string'
-    ? knownProfile(member)?.name || formatPubkey(member)
-    : member.display_name || knownProfile(memberId)?.name || formatPubkey(memberId)
-  const details = action === 'set-admin'
-    ? isAdmin
-      ? `Give ${name} admin access to “${group.name}”?`
-      : `Remove ${name}'s admin access from “${group.name}”?`
-    : `Remove ${name} from “${group.name}”? They will lose access to future group messages.`
-  const session = connection
-  if (!session) return
-  const confirmCopy = action === 'remove'
-    ? { title: 'Remove member?', confirmLabel: 'Remove member', destructive: true }
-    : isAdmin
-      ? { title: 'Promote member?', confirmLabel: 'Make admin', destructive: false }
-      : { title: 'Remove admin access?', confirmLabel: 'Remove admin', destructive: true }
-  if (!await confirmSidebarAction({ ...confirmCopy, message: details })) return
-  if (connection !== session) {
-    message('The active account changed. Reopen group details before changing members.', true)
-    return
-  }
+  const updateKey = `${group.idStr}:${memberId}`.toLowerCase()
+  if (pendingGroupMemberUpdates.has(updateKey)) return
+  pendingGroupMemberUpdates.add(updateKey)
   try {
-    const result = await session.operations.updateGroupMember(group, memberId, action, isAdmin)
-    if (connection !== session) return
-    await refreshGroups()
-    if (connection !== session) return
-    const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
-    if (refreshed) await showGroupDetails(refreshed)
-    message(result?.accept_disposition === 'completion_unknown'
-      ? 'The group could not confirm this member update. Check the group before retrying.'
-      : result?.accept_disposition === 'accepted_pending'
-        ? 'Member update queued; relay delivery is pending.'
-        : action === 'remove' ? 'Member removal submitted.' : 'Admin role updated.',
-    result?.accept_disposition === 'completion_unknown')
-  } catch (error) {
-    message(error?.message || String(error), true)
+    const name = typeof member === 'string'
+      ? knownProfile(member)?.name || formatPubkey(member)
+      : member.display_name || knownProfile(memberId)?.name || formatPubkey(memberId)
+    const details = action === 'set-admin'
+      ? isAdmin
+        ? `Give ${name} admin access to “${group.name}”?`
+        : `Remove ${name}'s admin access from “${group.name}”?`
+      : `Remove ${name} from “${group.name}”? They will lose access to future group messages.`
+    const session = connection
+    if (!session) return
+    const confirmCopy = action === 'remove'
+      ? { title: 'Remove member?', confirmLabel: 'Remove member', destructive: true }
+      : isAdmin
+        ? { title: 'Promote member?', confirmLabel: 'Make admin', destructive: false }
+        : { title: 'Remove admin access?', confirmLabel: 'Remove admin', destructive: true }
+    if (!await confirmSidebarAction({ ...confirmCopy, message: details })) return
+    if (connection !== session) {
+      message('The active account changed. Reopen group details before changing members.', true)
+      return
+    }
+    try {
+      const result = await session.operations.updateGroupMember(group, memberId, action, isAdmin)
+      if (connection !== session) return
+      await refreshGroups()
+      if (connection !== session) return
+      const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
+      if (refreshed) await showGroupDetails(refreshed)
+      message(result?.accept_disposition === 'completion_unknown'
+        ? 'The group could not confirm this member update. Check the group before retrying.'
+        : result?.accept_disposition === 'accepted_pending'
+          ? 'Member update queued; relay delivery is pending.'
+          : action === 'remove' ? 'Member removal submitted.' : 'Admin role updated.',
+      result?.accept_disposition === 'completion_unknown')
+    } catch (error) {
+      message(error?.message || String(error), true)
+    }
+  } finally {
+    pendingGroupMemberUpdates.delete(updateKey)
   }
 }
 
