@@ -1702,12 +1702,14 @@ async function publishKeyPackage() {
     const entry = await window.MarmotCompanion.createKeyPackage(connection.client, connection.relays)
     const responses = Object.entries(entry.publication?.responses || {})
     const accepted = responses.filter(([, result]) => result.ok).map(([relay]) => new URL(relay).hostname)
-    const failed = responses.filter(([, result]) => !result.ok).map(([relay, result]) => `${new URL(relay).hostname}${result.message ? ` (${result.message})` : ''}`)
+    const pending = responses.filter(([, result]) => result.pending).map(([relay]) => new URL(relay).hostname)
+    const failed = responses.filter(([, result]) => !result.ok && !result.pending).map(([relay, result]) => `${new URL(relay).hostname}${result.message ? ` (${result.message})` : ''}`)
     const inboxAccepted = Object.values(entry.inboxPublication || {}).filter(result => result.ok).length
     if (!accepted.length) {
       message(`Could not make invitations available. No relay accepted them.${failed.length ? ` ${failed.join('; ')}` : ' No relay response was received.'}`, true)
     } else {
-      message(`You can now be invited to a group. Your invitation is available on ${accepted.length} relay(s), and incoming invites are set to ${inboxAccepted} relay(s). Share your profile address with a contact.${failed.length ? ` Some relays are unavailable: ${failed.join('; ')}` : ''}`, false, failed.length > 0)
+      const awaiting = pending.length ? ` Still waiting for ${pending.join('; ')}.` : ''
+      message(`You can now be invited to a group. Your invitation is available on ${accepted.length} relay(s), and incoming invites are set to ${inboxAccepted} relay(s). Share your profile address with a contact.${awaiting}${failed.length ? ` Some relays are unavailable: ${failed.join('; ')}` : ''}`, false, failed.length > 0 || pending.length > 0)
     }
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }

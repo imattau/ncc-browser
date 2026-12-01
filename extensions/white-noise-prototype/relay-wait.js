@@ -62,14 +62,19 @@ export function gatherFromRelays(relays, ask, { settleEarly = false, grace = LOO
 export function publishToRelays(relays, publishOne, { settleEarly = false, grace = PUBLISH_GRACE } = {}) {
   return new Promise(resolve => {
     const replies = new Map()
+    const outcomes = Object.fromEntries(relays.map(relay => [relay, {
+      from: relay,
+      ok: null,
+      pending: true,
+      message: 'No reply yet; publication is still in progress.'
+    }]))
     let timer = null
     let done = false
     const finish = () => {
       if (done) return
       done = true
       clearTimeout(timer)
-      resolve(Object.fromEntries(relays.map(relay => [relay, replies.get(relay) ||
-        { from: relay, ok: false, message: 'No reply yet; still sending to this relay.' }])))
+      resolve(outcomes)
     }
     if (!relays.length) { finish(); return }
     for (const relay of relays) {
@@ -78,6 +83,7 @@ export function publishToRelays(relays, publishOne, { settleEarly = false, grace
         .catch(error => ({ from: relay, ok: false, message: error instanceof Error ? error.message : String(error) }))
         .then(reply => {
           replies.set(relay, reply)
+          outcomes[relay] = { ...reply, pending: false }
           if (replies.size === relays.length) finish()
           else if (settleEarly && reply.ok && timer === null) timer = setTimeout(finish, grace)
         })

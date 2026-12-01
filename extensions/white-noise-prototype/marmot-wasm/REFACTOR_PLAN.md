@@ -436,6 +436,15 @@ relay closure, `NOTICE`, `CLOSED`, socket errors, timeout, event observation,
 and result deduplication. This closes local request cleanup gaps while leaving
 live relay recovery and per-relay publication behavior open.
 
+**Early per-relay publication outcomes (2026-12-01):** chat-message and
+gift-wrap fanout can return after one relay accepts plus a short grace period.
+Other relays are now reported as `pending` with an unknown (`null`) acceptance
+instead of a false failure. The returned response map stays live and records
+each relay's final accepted/rejected result if it arrives later; the setup UI
+also distinguishes pending relays from failures. Two relay-wait tests cover
+early pending-to-final updates and all-relay settlement. This improves truthful
+local outcome reporting but does not replace live offline/recovery validation.
+
 **Relay socket replacement guard (2026-12-01):** reconnect replaces each
 subscription socket, but queued `message`, `error`, or `close` callbacks from
 the old socket could otherwise mutate the replacement relay state. Live relay
