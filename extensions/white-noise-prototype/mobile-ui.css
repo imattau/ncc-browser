@@ -97,6 +97,14 @@ footer {
 .folder-editor > textarea { min-height: 84px; resize: vertical; }
 .folder-editor .folder-show-empty { display: flex; align-items: center; gap: var(--wn-space-2); margin: var(--wn-space-4) 0; font-weight: 500; }
 .folder-editor .folder-show-empty input { width: 18px; height: 18px; accent-color: var(--wn-on-surface); }
+.folder-editor .folder-rules { display: flex; flex-direction: column; gap: var(--wn-space-2); margin: var(--wn-space-4) 0; padding: var(--wn-space-3); border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); }
+.folder-editor .folder-rules legend { padding: 0 var(--wn-space-1); font-weight: 650; }
+.folder-editor .folder-rules label { display: flex; align-items: center; gap: var(--wn-space-2); min-height: 36px; }
+.folder-editor .folder-rules label > span { flex: 1; }
+.folder-editor .folder-rules input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; accent-color: var(--wn-on-surface); }
+.folder-editor .folder-rules input[type="text"], .folder-editor .folder-rules input:not([type]) { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); background: var(--wn-surface); color: var(--wn-on-surface); font: inherit; }
+.folder-editor .folder-rules label:has(input:not([type="checkbox"])) { display: block; font-weight: 600; }
+.folder-editor .folder-rules label:has(input:not([type="checkbox"])) input { display: block; margin-top: var(--wn-space-1); font-weight: 400; }
 .folder-editor > .invite-actions { position: sticky; bottom: calc(-1 * var(--wn-space-4)); margin-top: auto; padding: var(--wn-space-3) 0 var(--wn-space-4); background: var(--wn-background); }
 .folder-editor > .invite-actions > button { flex: 1; }
 .folder-manager-view > .folder-manager-list { flex: 1; min-height: 0; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }

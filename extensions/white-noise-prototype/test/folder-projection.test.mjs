@@ -1,16 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from '../folder-projection.js'
+import { chatMatchesFolder, chatMatchesFolderRule, folderRuleSummary, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from '../folder-projection.js'
 
 test('empty folders are hidden unless the folder is configured to remain visible', () => {
   const folders = [
     { id: 'used', showWhenEmpty: false },
     { id: 'empty-hidden', showWhenEmpty: false },
-    { id: 'empty-visible', showWhenEmpty: true }
+    { id: 'empty-visible', showWhenEmpty: true },
+    { id: 'automatic', showWhenEmpty: false, rule: { unreadOnly: true, includeMuted: true } }
   ]
-  const chats = [{ folderId: 'used' }, { folderId: null }]
+  const chats = [{ folderId: 'used' }, { folderId: null, unread: true }]
 
-  assert.deepEqual(visibleChatFolders(folders, chats).map(folder => folder.id), ['used', 'empty-visible'])
+  assert.deepEqual(visibleChatFolders(folders, chats).map(folder => folder.id), ['used', 'empty-visible', 'automatic'])
 })
 
 test('folder sorts support name, unread-first, and stable recent order without mutating input', () => {
@@ -39,4 +40,50 @@ test('deleting a folder clears only its assignment from the loaded chat projecti
     { id: 'unassigned', folderId: null, name: 'Unassigned' }
   ])
   assert.equal(chats[0].folderId, 'deleted')
+})
+
+test('folder rules combine supported title and category filters, with manual assignments retained', () => {
+  const folder = {
+    id: 'work',
+    rule: { keyword: 'release', groupsOnly: true, unreadOnly: true, includeMuted: false }
+  }
+  const matching = { name: 'Release notes', conversationKind: 'Group', unread: true, muted: false }
+  const muted = { ...matching, muted: true }
+  const read = { ...matching, unread: false }
+  const direct = { ...matching, conversationKind: 'Direct' }
+  const unknownType = { ...matching, conversationKind: undefined }
+
+  assert.equal(chatMatchesFolderRule(folder, matching), true)
+  assert.equal(chatMatchesFolderRule(folder, muted), false)
+  assert.equal(chatMatchesFolderRule(folder, read), false)
+  assert.equal(chatMatchesFolderRule(folder, direct), false)
+  assert.equal(chatMatchesFolderRule(folder, unknownType), false)
+  assert.equal(chatMatchesFolder({ ...folder, rule: null }, { folderId: 'work', muted: true }), true)
+  assert.equal(chatMatchesFolder({ ...folder, rule: null }, { folderId: 'other' }), false)
+  assert.match(folderRuleSummary(folder), /title contains “release”, unread, groups, muted excluded/)
+})
+
+test('default unread and group filters restore only the missing templates', () => {
+  const custom = { id: 'custom', name: 'Work' }
+  const initial = restoreDefaultFolders([custom], { makeId: () => 'generated' })
+  assert.deepEqual(initial.map(folder => folder.id), ['custom', 'system:unread', 'system:groups'])
+  assert.deepEqual(missingDefaultFolders(initial), [])
+
+  const afterDelete = initial.filter(folder => folder.systemKind !== 'unread')
+  const restored = restoreDefaultFolders(afterDelete, { makeId: () => 'generated' })
+  assert.deepEqual(restored.map(folder => folder.id), ['custom', 'system:groups', 'system:unread'])
+  assert.deepEqual(restored.find(folder => folder.systemKind === 'unread').rule, { unreadOnly: true, includeMuted: true })
+  assert.equal(restored.filter(folder => folder.systemKind === 'groups').length, 1)
+
+  const folderIdCollision = restoreDefaultFolders([{ id: 'system:unread', name: 'Custom' }], { makeId: () => 'unique' })
+  assert.equal(folderIdCollision[1].id, 'system:unread:unique')
+})
+
+test('folder rules discard unsupported shapes and non-boolean fields', () => {
+  assert.equal(normalizeFolderRule(null), null)
+  assert.equal(normalizeFolderRule({ unreadOnly: 'false', keyword: '  ' }), null)
+  assert.deepEqual(normalizeFolderRule({ unreadOnly: true, includeMuted: 'true', unknown: true }), {
+    keyword: '', includeAll: false, unreadOnly: true, groupsOnly: false,
+    directChatsOnly: false, pinnedOnly: false, archivedOnly: false, includeMuted: false
+  })
 })

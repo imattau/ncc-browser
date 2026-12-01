@@ -49,7 +49,7 @@ import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, render
 import { mountMobileSidebarDialogs } from './mobile-dialogs.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
-import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
+import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -767,13 +767,15 @@ function renderGroups(filter = '') {
   const query = filter.trim().toLowerCase()
   renderFolderBar()
   const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
+  const archivedScope = showArchived || Boolean(selectedFolder?.rule?.archivedOnly)
   const matching = sortChatsForFolder(groups
-    .filter(group => Boolean(group.archived) === showArchived && (showArchived || selectedFolderId === 'all' || group.folderId === selectedFolderId) && (group.name || 'Untitled group').toLowerCase().includes(query)), selectedFolder)
-  $('toggleArchived').textContent = showArchived ? 'Chats' : 'Archived'
-  $('chatSectionTitle').textContent = showArchived ? 'Archived chats' : 'Chats'
+    .filter(group => Boolean(group.archived) === archivedScope && (selectedFolderId === 'all' || chatMatchesFolder(selectedFolder, group)) && (group.name || 'Untitled group').toLowerCase().includes(query)), selectedFolder)
+  $('toggleArchived').textContent = archivedScope ? 'Chats' : 'Archived'
+  $('chatSectionTitle').textContent = archivedScope ? 'Archived chats' : 'Chats'
   if (!matching.length) {
-    const title = query ? 'No chats match your search' : !showArchived && selectedFolderId !== 'all' ? 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
-    const description = query ? 'Try a different name.' : !showArchived && selectedFolderId !== 'all' ? 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
+    const automaticFolder = Boolean(selectedFolder?.rule)
+    const title = query ? 'No chats match your search' : selectedFolderId !== 'all' ? automaticFolder ? 'No chats match this folder' : 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
+    const description = query ? 'Try a different name.' : selectedFolderId !== 'all' ? automaticFolder ? 'Chats that match this folder’s filters will appear here.' : 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
     const actionLabel = query ? undefined : connection ? 'Set up invitations' : 'Connect account'
     const onAction = connection ? () => void publishKeyPackage() : () => void connect()
     const empty = createMobileChatEmptyState({ title, description, actionLabel, onAction })
@@ -856,6 +858,10 @@ function folderStorageKey(session = connection) {
   return session ? `marmot:folders:${session.pubkey}` : null
 }
 
+function folderDefaultsInitializedKey(session = connection) {
+  return session ? `marmot:folders-defaults-initialized:${session.pubkey}` : null
+}
+
 async function saveFolders(session = connection, folderRows = folders) {
   const key = folderStorageKey(session)
   if (!key) return
@@ -875,6 +881,15 @@ function openFolderEditor(folderId = null) {
   $('folderDescription').value = folder?.description || ''
   $('folderSort').value = ['recent', 'name', 'unread'].includes(folder?.sort) ? folder.sort : 'recent'
   $('folderShowWhenEmpty').checked = Boolean(folder?.showWhenEmpty)
+  const rule = folder?.rule || {}
+  $('folderKeyword').value = typeof rule.keyword === 'string' ? rule.keyword : ''
+  $('folderIncludeAll').checked = Boolean(rule.includeAll)
+  $('folderUnreadOnly').checked = Boolean(rule.unreadOnly)
+  $('folderGroupsOnly').checked = Boolean(rule.groupsOnly)
+  $('folderDirectChatsOnly').checked = Boolean(rule.directChatsOnly)
+  $('folderPinnedOnly').checked = Boolean(rule.pinnedOnly)
+  $('folderArchivedOnly').checked = Boolean(rule.archivedOnly)
+  $('folderIncludeMuted').checked = Boolean(rule.includeMuted)
   $('folderName').focus()
 }
 
@@ -899,8 +914,25 @@ function closeFolderEditor() {
 function renderFolderManager() {
   renderMobileFolderManagerList($('folderManagerList'), folders, groups, {
     onEdit: openFolderEditor,
-    onDelete: (folderId, button) => void deleteFolder(folderId, button)
+    onDelete: (folderId, button) => void deleteFolder(folderId, button),
+    onRestoreDefaults: (button) => void restoreFolderDefaults(button),
+    missingDefaults: missingDefaultFolders(folders).length > 0
   })
+}
+
+async function restoreFolderDefaults(button) {
+  const session = connection
+  if (!session || !missingDefaultFolders(folders).length) return
+  button.disabled = true
+  const restored = restoreDefaultFolders(folders)
+  try { await saveFolders(session, restored) }
+  catch (error) { button.disabled = false; message(error?.message || String(error), true); return }
+  if (connection !== session) return
+  folders = restored
+  renderFolderManager()
+  renderFolderBar()
+  renderGroups($('search').value)
+  message('Default folders restored.')
 }
 
 async function deleteFolder(folderId, button) {
@@ -999,10 +1031,24 @@ async function loadGroups() {
   const current = connection
   if (!current) return
   const foldersKey = folderStorageKey()
-  const storedFolders = (await chrome.storage.local.get(foldersKey))[foldersKey]
+  const defaultsKey = folderDefaultsInitializedKey(current)
+  const storedFolderState = await chrome.storage.local.get([foldersKey, defaultsKey])
+  if (connection !== current) return
+  const storedFolders = storedFolderState[foldersKey]
   folders = Array.isArray(storedFolders)
     ? storedFolders.filter(folder => folder && typeof folder.id === 'string' && typeof folder.name === 'string' && folder.name.trim()).slice(0, 100)
+      .map(folder => ({
+        ...folder,
+        rule: normalizeFolderRule(folder.rule),
+        systemKind: ['unread', 'groups'].includes(folder.systemKind) ? folder.systemKind : null
+      }))
     : []
+  if (storedFolderState[defaultsKey] !== true) {
+    const migrated = restoreDefaultFolders(folders)
+    await chrome.storage.local.set({ [foldersKey]: migrated, [defaultsKey]: true })
+    if (connection !== current) return
+    folders = migrated
+  }
   if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
   try { marmotDeviceState = await current.operations.accountOverviewIfAvailable() }
   catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
@@ -3524,7 +3570,13 @@ $('openChatSettings').addEventListener('click', () => {
 $('closeChatSettings').addEventListener('click', closeSettingsSubview)
 $('openRecoverySettings').addEventListener('click', () => openSettingsSubview('recoverySettingsView', 'openRecoverySettings'))
 $('closeRecoverySettings').addEventListener('click', closeSettingsSubview)
-$('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
+$('toggleArchived').addEventListener('click', () => {
+  const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
+  const currentlyArchived = showArchived || Boolean(selectedFolder?.rule?.archivedOnly)
+  showArchived = !currentlyArchived
+  selectedFolderId = 'all'
+  renderGroups($('search').value)
+})
 $('groupActions').addEventListener('click', () => {
   if (!activeGroup) return
   if (!$('groupMenu').classList.contains('hidden') && groupMenuTrigger === $('groupActions')) {
@@ -3563,10 +3615,21 @@ $('folderEditorForm').addEventListener('submit', async event => {
   }
   const description = $('folderDescription').value.trim().slice(0, 180)
   const sort = ['recent', 'name', 'unread'].includes($('folderSort').value) ? $('folderSort').value : 'recent'
+  const rule = normalizeFolderRule({
+    keyword: $('folderKeyword').value.trim().slice(0, 256),
+    includeAll: $('folderIncludeAll').checked,
+    unreadOnly: $('folderUnreadOnly').checked,
+    groupsOnly: $('folderGroupsOnly').checked,
+    directChatsOnly: $('folderDirectChatsOnly').checked,
+    pinnedOnly: $('folderPinnedOnly').checked,
+    archivedOnly: $('folderArchivedOnly').checked,
+    includeMuted: $('folderIncludeMuted').checked
+  })
   const updatedFolder = {
     ...(folders.find(folder => folder.id === editing.folderId) || {}),
     id: editing.folderId || crypto.randomUUID(), name, description, sort,
-    showWhenEmpty: $('folderShowWhenEmpty').checked
+    showWhenEmpty: $('folderShowWhenEmpty').checked,
+    rule
   }
   const updatedFolders = editing.folderId
     ? folders.map(folder => folder.id === editing.folderId ? updatedFolder : folder)

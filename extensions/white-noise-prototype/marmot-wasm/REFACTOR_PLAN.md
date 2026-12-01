@@ -1335,9 +1335,12 @@ a browser modal. Folder rows show assigned-chat counts and descriptions, and
 both create and edit use one account-fenced editor. It persists folder name,
 description, sort mode (most recent, name, unread first), and whether an empty
 folder remains in the quick-filter bar. Chat projection applies the chosen
-sort and hides empty folders unless configured visible. The editor does not
-yet port Android's rule filters or restore-defaults action; those remain open
-for folder feature parity.
+sort and hides empty folders unless configured visible. The editor also
+supports automatic title/description, unread, group/direct, pinned, archived,
+and muted filters, plus restoring missing Unread and Groups defaults. The
+existing All and Archived controls remain the other two built-in filters.
+Participant, mention, draft, and pending-send rules still need richer fields
+from the Rust chat projection before they can match Android's full rule set.
 
 The branch package was installed through NCC Browser's normal update review in
 the isolated paired-account Dev profile. At 380 px, Manage opened the full-page
@@ -1405,6 +1408,20 @@ the scroll thresholds and media growth, and the complete companion suite
 passes. The clean Dev launch used for the planned live review did not leave a
 running browser or a registered automation agent, so this interaction still
 needs verification in the actual Dev sidebar.
+
+**Folder rule and default-filter parity (2026-12-02):** the mobile folder
+editor now saves account-local automatic filters for title/description,
+unread, group/direct type, pinned, archived, and muted chats. Manual folder
+assignments remain included alongside automatic matches, and folder counts
+show the combined membership. Existing accounts receive Unread and Groups
+defaults once; users can restore missing defaults later. The All and Archived
+controls provide the other built-in filters. Stored rules are normalized to
+known boolean/string fields and unknown chat types fail closed. Focused folder
+tests, the full companion suite, and packaged `.nccx` inspection pass. Android
+participant, mention, draft, and pending-send criteria remain unavailable
+because the current Rust chat projection does not provide those signals;
+live 380 px Dev review of filter editing, restored defaults, and persistence
+remains open.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

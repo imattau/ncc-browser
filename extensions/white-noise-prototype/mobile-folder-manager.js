@@ -1,3 +1,5 @@
+import { chatMatchesFolder, folderRuleSummary } from './folder-projection.js'
+
 /** Mount the mobile-style chat-folder management destination. */
 export function mountMobileFolderManagerView(parent, documentRef = globalThis.document) {
   const template = documentRef.createElement('template')
@@ -8,6 +10,16 @@ export function mountMobileFolderManagerView(parent, documentRef = globalThis.do
       <label for="folderDescription">Description</label><textarea id="folderDescription" maxlength="180" rows="3" placeholder="Optional description"></textarea>
       <label for="folderSort">Sort chats</label><select id="folderSort"><option value="recent">Most recent</option><option value="name">Name</option><option value="unread">Unread first</option></select>
       <label class="folder-show-empty"><input id="folderShowWhenEmpty" type="checkbox"><span>Show this folder when it is empty</span></label>
+      <fieldset class="folder-rules"><legend>Automatically include chats</legend>
+        <label><span>Title or description contains</span><input id="folderKeyword" maxlength="256" placeholder="Optional keyword"></label>
+        <label><input id="folderIncludeAll" type="checkbox"><span>All chats</span></label>
+        <label><input id="folderUnreadOnly" type="checkbox"><span>Unread chats</span></label>
+        <label><input id="folderGroupsOnly" type="checkbox"><span>Group chats</span></label>
+        <label><input id="folderDirectChatsOnly" type="checkbox"><span>Direct chats</span></label>
+        <label><input id="folderPinnedOnly" type="checkbox"><span>Pinned chats</span></label>
+        <label><input id="folderArchivedOnly" type="checkbox"><span>Archived chats</span></label>
+        <label><input id="folderIncludeMuted" type="checkbox"><span>Include muted chats</span></label>
+      </fieldset>
       <div class="invite-actions"><button id="cancelFolderEdit" class="secondary" type="button">Cancel</button><button id="saveFolderEdit" class="primary" type="submit">Save folder</button></div>
     </form>
     <div id="folderManagerList" class="folder-manager-list" aria-live="polite"></div>
@@ -64,6 +76,8 @@ export function mountMobileFolderAssignmentDialog(parent, documentRef = globalTh
 export function renderMobileFolderManagerList(parent, folders, chats, {
   onEdit = () => {},
   onDelete = () => {},
+  onRestoreDefaults = () => {},
+  missingDefaults = false,
   documentRef = globalThis.document
 } = {}) {
   parent.replaceChildren()
@@ -72,7 +86,6 @@ export function renderMobileFolderManagerList(parent, folders, chats, {
     empty.className = 'field-hint'
     empty.textContent = 'Create folders to organize your chats.'
     parent.append(empty)
-    return
   }
 
   for (const folder of folders) {
@@ -82,9 +95,10 @@ export function renderMobileFolderManagerList(parent, folders, chats, {
     copy.className = 'folder-manager-copy'
     const name = documentRef.createElement('strong')
     name.textContent = folder.name
-    const count = chats.filter(chat => chat.folderId === folder.id).length
+    const count = chats.filter(chat => chatMatchesFolder(folder, chat)).length
     const summary = documentRef.createElement('small')
-    summary.textContent = `${count} ${count === 1 ? 'chat' : 'chats'}${folder.description ? ` · ${folder.description}` : ''}`
+    const rules = folderRuleSummary(folder)
+    summary.textContent = `${count} ${count === 1 ? 'chat' : 'chats'}${folder.description ? ` · ${folder.description}` : ''}${rules ? ` · Filters: ${rules}` : ''}`
     copy.append(name, summary)
 
     const edit = documentRef.createElement('button')
@@ -104,5 +118,15 @@ export function renderMobileFolderManagerList(parent, folders, chats, {
 
     row.append(copy, edit, remove)
     parent.append(row)
+  }
+
+  if (missingDefaults) {
+    const restore = documentRef.createElement('button')
+    restore.type = 'button'
+    restore.className = 'secondary folder-restore-defaults'
+    restore.textContent = 'Restore default folders'
+    restore.setAttribute('aria-label', 'Restore missing default folders')
+    restore.addEventListener('click', () => onRestoreDefaults(restore))
+    parent.append(restore)
   }
 }

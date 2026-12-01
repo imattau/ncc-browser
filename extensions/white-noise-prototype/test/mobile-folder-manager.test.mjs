@@ -52,6 +52,24 @@ test('folder manager renders account data and routes row actions to the shell', 
   assert.deepEqual(calls, [['edit', 'work'], ['delete', 'work', remove]])
 })
 
+test('folder manager counts automatic matches and exposes Restore defaults only when needed', () => {
+  const parent = new ElementStub('div')
+  const calls = []
+  const folders = [{ id: 'unread', name: 'Unread', rule: { unreadOnly: true, includeMuted: true } }]
+  const chats = [{ unread: true, folderId: null }, { unread: false, folderId: null }]
+  renderMobileFolderManagerList(parent, folders, chats, {
+    documentRef,
+    missingDefaults: true,
+    onRestoreDefaults: button => calls.push(button)
+  })
+  assert.equal(parent.children[0].children[0].children[1].textContent, '1 chat · Filters: unread')
+  const restore = parent.children[1]
+  assert.equal(restore.textContent, 'Restore default folders')
+  assert.equal(restore.attributes['aria-label'], 'Restore missing default folders')
+  restore.click()
+  assert.deepEqual(calls, [restore])
+})
+
 test('empty folder manager renders its empty state', () => {
   const parent = new ElementStub('div')
   renderMobileFolderManagerList(parent, [], [], { documentRef })
