@@ -95,17 +95,7 @@
         <input id="attachmentInput" type="file" multiple hidden>
         <div id="composerFieldMount" class="composer"></div>
       </div>
-      <form id="inviteForm" class="invite-form conversation-subview hidden" role="region" aria-labelledby="inviteTitle" tabindex="-1">
-        <header class="view-heading"><button type="button" id="cancelInvite" class="icon-button" aria-label="Back to conversation">←</button><h1 id="inviteTitle">Invite member</h1></header>
-        <div class="invite-form-body">
-          <label for="contactAddress" id="contactAddressLabel">Member profile addresses, one per line</label>
-          <textarea id="contactAddress" rows="3" autocomplete="off" placeholder="Paste one or more profile addresses"></textarea>
-          <button type="button" id="chooseInviteContact" class="secondary invite-contact-select">Choose from contacts</button>
-          <section id="inviteInitialAdmins" class="invite-initial-admins hidden" aria-label="Initial group admins"></section>
-          <section id="inviteOutcomeResults" class="invite-outcome-results hidden" aria-live="polite" aria-label="Invitation results"></section>
-          <div class="invite-actions"><button class="primary" type="submit">Invite</button></div>
-        </div>
-      </form>
+      <div id="inviteFormMount"></div>
       <section id="pollCreateView" class="poll-create-view conversation-subview hidden" role="region" aria-labelledby="pollDialogTitle" tabindex="-1">
         <header class="view-heading"><button id="cancelPoll" type="button" class="icon-button" aria-label="Back to conversation">←</button><h1 id="pollDialogTitle">Create poll</h1></header>
         <div id="pollFormMount"></div>

@@ -1264,6 +1264,11 @@ encrypt, and submit image bytes through the Rust-backed media path.
 search filtering, empty state, and retry-status surface now render through
 `mobile-forward-messages.js`. The shell retains source-message snapshots,
 account fencing, retry policy, and Rust-backed forwarding.
+**Invitation task page update (2026-12-02):** the invite/share task form,
+initial-admin mount, per-recipient outcomes, and submit/back controls now mount
+through `mobile-invite-form.js`. The shell continues to own address parsing,
+contact selection, account/session fencing, and MarmotApp or compatibility
+submission.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
