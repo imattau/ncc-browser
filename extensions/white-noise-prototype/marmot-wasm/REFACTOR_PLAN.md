@@ -1045,9 +1045,11 @@ relay recovery still need live flows.
 
 MarmotApp attachment downloads now keep per-item outcomes: if one Rust media
 read fails, successfully downloaded siblings remain available and the UI can
-report the unavailable item without discarding the rest of the batch. A focused
-adapter regression test covers ordered mixed success/failure results. This is
-adapter coverage only; other media types still need live flows.
+report the unavailable item without discarding the rest of the batch. Audio
+attachments now render an inline browser player after download and retain a
+separate save link; video and image previews keep their existing renderers.
+This is an implementation step only; audio/video/file transfer and rendering
+still need live flow verification.
 
 The first live `View votes` attempt found the UI requested 200 records while
 `ncc-marmot` enforces a maximum page size of 100. The panel now requests 100,

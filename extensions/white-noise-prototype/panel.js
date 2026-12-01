@@ -480,6 +480,21 @@ function cachedMedia(key) {
 
 function appendMediaPreview(row, entry) {
   const { url, attachment } = entry
+  if (attachment.mediaType.startsWith('audio/')) {
+    const audio = document.createElement('audio')
+    audio.src = url
+    audio.controls = true
+    audio.preload = 'metadata'
+    audio.setAttribute('aria-label', attachment.filename)
+    audio.className = 'attachment-audio'
+    const save = document.createElement('a')
+    save.href = url
+    save.download = attachment.filename
+    save.className = 'attachment-file'
+    save.textContent = `Save ${attachment.filename}`
+    row.append(audio, save)
+    return
+  }
   if (attachment.mediaType.startsWith('video/')) {
     const video = document.createElement('video')
     video.src = url
