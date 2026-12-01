@@ -1158,7 +1158,9 @@ cancel callbacks. The composer action menu now mounts its mobile-style action
 rows from the same UI layer, while the shell retains its keyboard controller,
 permission checks, and command handlers. The message field now grows with the
 draft up to its styled height limit, then scrolls internally; restoring a saved
-draft or clearing after send recalculates its height.
+draft or clearing after send recalculates its height. Quoted-message previews
+are also rendered by a mobile timeline component, with the shell resolving the
+parent message and supplying a safe author/body fallback.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

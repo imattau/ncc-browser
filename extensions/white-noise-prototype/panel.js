@@ -18,6 +18,7 @@ import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobil
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
 import { mountMobileComposerMenu } from './mobile-composer-menu.js'
 import { mountMobileComposerField } from './mobile-composer-field.js'
+import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -2878,12 +2879,9 @@ function renderReplyContext(row, rumor, history) {
   const replyTag = (rumor.tags || []).find(tag => tag[0] === 'q' && /^[0-9a-f]{64}$/i.test(tag[1] || ''))
   if (!replyTag) return
   const parent = history.find(item => item.id === replyTag[1])
-  const quote = document.createElement('blockquote')
-  quote.className = 'reply-quote'
   const author = parent?.pubkey === connection.pubkey ? 'You' : parent ? formatPubkey(parent.pubkey) : 'Original message'
   const body = parent ? visibleChatContent(parent.content).trim() || getMediaAttachments(parent.tags || []).map(item => item.filename).join(', ') || 'Message' : 'Message is not in the loaded history.'
-  quote.textContent = `${author}: ${body.slice(0, 140)}`
-  row.append(quote)
+  renderMobileReplyPreview(row, { author, body: body.slice(0, 140) })
 }
 
 function renderContactCard(row, rumor) {
