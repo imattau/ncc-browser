@@ -1861,6 +1861,14 @@ pending-confirmation group after the Welcome reached its inbox relay, then verif
 receipt, explicit acceptance, and the corresponding linked roster before closing
 the multi-device identity/invitation gate.
 
+The receive-side UI loop was checked: while connected, the sidebar long-polls
+MarmotApp runtime updates and refreshes both chat rows and pending invitations;
+it also refreshes both lists every 60 seconds as a fallback. This rules out a
+missing panel refresh loop as the cause, but does not establish that the inbox
+relay subscription received the Welcome or that the account worker processed
+it. The remaining investigation needs an inbox-delivery/runtime diagnostic on
+the recipient side.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same
