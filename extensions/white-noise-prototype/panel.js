@@ -804,11 +804,9 @@ async function loadGroups() {
     try { marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef) }
     catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
   }
-  const loaded = connection.client
-    ? await window.MarmotCompanion.listGroups(connection.client)
-    : []
+  const loaded = await current.operations.compatibilityGroups()
   const loadedGroups = await Promise.all(loaded.map(async group => {
-    const history = retainedHistory(group, await window.MarmotCompanion.history(group))
+    const history = retainedHistory(group, await current.operations.compatibilityHistory(group))
     if (!observedGroupInstances.has(group)) {
       observedGroupInstances.add(group)
       group.on('changed', () => void refreshGroups())
@@ -891,9 +889,7 @@ async function loadInvites() {
   const current = connection
   if (!current) return
   try {
-    const invites = current.client
-      ? await window.MarmotCompanion.getInvites(current.client)
-      : []
+    const invites = await current.operations.compatibilityInvites()
     if (connection !== current) return
     pendingInvites = invites
     if (marmotAccountRef) {
@@ -1815,7 +1811,7 @@ async function renderMessages(group) {
       marmotReactions: row.reactions || null,
       marmotPoll: row.poll || null
     }))
-    : await window.MarmotCompanion.history(group.instance)
+    : await session.operations.compatibilityHistory(group.instance)
   // The chat or account may have changed while the history was loading.
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
   const now = Math.floor(Date.now() / 1000)

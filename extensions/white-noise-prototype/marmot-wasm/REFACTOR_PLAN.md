@@ -1236,6 +1236,12 @@ same operation for Rust and compatibility groups. Focused tests cover both
 dispatch paths, and compatibility image bytes are cleared after preview blob
 creation. Live compatibility-image verification remains open.
 
+Compatibility group enumeration, legacy timeline history reads, and legacy
+invitation reads now also go through named session operations. The panel still
+combines those compatibility results with the MarmotApp chat projection, while
+backend-specific reads stay inside the adapter. Focused coverage verifies the
+legacy dispatch and empty results for a Rust-only session.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

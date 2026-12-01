@@ -65,6 +65,20 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     return decodeBase64(downloaded.plaintext_base64)
   }
   return Object.freeze({
+    compatibilityGroups() {
+      if (!session.client || !compatibility) return []
+      return compatibility.listGroups(session.client)
+    },
+    compatibilityHistory(group) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const instance = group?.instance || group
+      if (!instance) throw new Error('The compatibility group is unavailable.')
+      return compatibility.history(instance)
+    },
+    compatibilityInvites() {
+      if (!session.client || !compatibility) return []
+      return compatibility.getInvites(session.client)
+    },
     groupDetails(group) {
       if (!group?.marmotApp) throw new Error('Group details require an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

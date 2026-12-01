@@ -195,6 +195,36 @@ test('group-photo read and clear dispatch through the shared facade', async () =
   ])
 })
 
+test('legacy groups, history, and invitations are loaded through session operations', async () => {
+  const calls = []
+  const client = { backend: 'marmot-wasm' }
+  const group = { id: new Uint8Array([3]) }
+  const history = [{ id: 'message' }]
+  const invites = [{ rumor: { id: 'welcome' } }]
+  const operations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      listGroups: async (...args) => { calls.push(['groups', ...args]); return [group] },
+      history: async (...args) => { calls.push(['history', ...args]); return history },
+      getInvites: async (...args) => { calls.push(['invites', ...args]); return invites }
+    }
+  })
+  const projection = { instance: group }
+  assert.deepEqual(await operations.compatibilityGroups(), [group])
+  assert.deepEqual(await operations.compatibilityHistory(projection), history)
+  assert.deepEqual(await operations.compatibilityInvites(), invites)
+  assert.deepEqual(calls, [
+    ['groups', client],
+    ['history', group],
+    ['invites', client]
+  ])
+  const rustOnly = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot: {}, compatibility: {}
+  })
+  assert.deepEqual(await rustOnly.compatibilityGroups(), [])
+  assert.deepEqual(await rustOnly.compatibilityInvites(), [])
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }
