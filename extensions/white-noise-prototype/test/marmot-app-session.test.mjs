@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyMarmotAppRelayChange, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
+import { applyMarmotAppRelayChange, connectCompatibilitySession, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
 
 const validImageTag = [
   'imeta', 'v encrypted-media-v2', 'locator blossom-v1 https://blossom.example/image',
@@ -154,6 +154,20 @@ test('an active MarmotApp account selects the Rust runtime without a compatibili
 test('an absent MarmotApp account leaves the compatibility runtime available', () => {
   assert.equal(createMarmotAppSession('nostr-pubkey', null), null)
   assert.equal(createMarmotAppSession('nostr-pubkey', '   '), null)
+})
+
+test('compatibility connection is centralized and bound to the public key read by onboarding', async () => {
+  const calls = []
+  const runtime = { backend: 'marmot-wasm' }
+  const compatibility = {
+    connectWasm: async (...args) => { calls.push(args); return runtime }
+  }
+  const relays = ['wss://relay.example']
+  const onProgress = stage => calls.push(['progress', stage])
+  assert.equal(await connectCompatibilitySession({ compatibility, publicKey: 'active-pubkey', relays, onProgress }), runtime)
+  assert.deepEqual(calls, [[relays, 'active-pubkey', onProgress]])
+  assert.throws(() => connectCompatibilitySession({ compatibility, publicKey: '', relays }), /public key/)
+  assert.throws(() => connectCompatibilitySession({ compatibility, publicKey: 'key', relays: [] }), /relay is required/)
 })
 
 test('direct conversations dispatch through the account runtime or compatibility client', async () => {

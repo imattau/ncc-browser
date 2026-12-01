@@ -46,6 +46,17 @@ export function createMarmotAppSession(publicKey, accountRef, marmotIdentity = a
   }
 }
 
+/** Connect the compatibility engine only when the MarmotApp session is unavailable. */
+export function connectCompatibilitySession({ compatibility, publicKey, relays, onProgress = () => {} }) {
+  if (!compatibility || typeof compatibility.connectWasm !== 'function') {
+    throw new Error('The compatibility messaging runtime is unavailable.')
+  }
+  if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('The active account public key is unavailable.')
+  if (!Array.isArray(relays) || !relays.length) throw new Error('At least one messaging relay is required.')
+  if (typeof onProgress !== 'function') throw new TypeError('The connection progress callback must be a function.')
+  return compatibility.connectWasm(relays, publicKey, onProgress)
+}
+
 /** Restore or onboard the active signer, keeping the staged onboarding state observable to the shell. */
 export async function ensureMarmotAppAccount({
   marmot,

@@ -1016,6 +1016,11 @@ prototype stylesheet, and package staging includes it. Existing event
 handlers remain the shell integration boundary; active browser accounts now
 use the MarmotApp Rust sidecar for the shared account-backed flows implemented
 so far, while the wasm compatibility engine remains for unported features.
+The narrow compatibility-session startup now goes through the session layer
+and binds its WASM connection to the public key already read by onboarding;
+the panel no longer invokes `connectWasm` directly or permits an account
+switch between the identity read and engine startup. Focused tests cover the
+bound key, relays, progress callback, and rejected invalid inputs.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
 Direct-chat and creator-only group creation, encrypted media/file attachments,

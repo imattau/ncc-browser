@@ -2,7 +2,7 @@ import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
+import { connectCompatibilitySession, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
@@ -1252,7 +1252,12 @@ async function connect() {
       marmotDeviceState?.marmot_identity_hex || marmotAccountRef
     )
     if (!runtime) {
-      runtime = await window.MarmotCompanion.connectWasm(relays, null, stage => setStatus(stage))
+      runtime = await connectCompatibilitySession({
+        compatibility: window.MarmotCompanion,
+        publicKey,
+        relays,
+        onProgress: stage => setStatus(stage)
+      })
     }
     connection = {
       ...runtime,
