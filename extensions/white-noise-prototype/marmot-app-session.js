@@ -79,6 +79,23 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.client || !compatibility) return []
       return compatibility.getInvites(session.client)
     },
+    async updateCompatibilityGroupRelays(relays) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const groups = await session.client.groups.loadAll()
+      const plan = compatibility.planGroupRelayUpdates(groups, session.pubkey, relays)
+      const updated = []
+      const failed = []
+      for (const { group, name } of plan.update) {
+        try {
+          const result = await compatibility.updateGroupRelays(session.client, group.id, relays)
+          if (Object.values(result || {}).some(relay => relay.ok)) updated.push(name)
+          else failed.push(`${name} (no relay acknowledged)`)
+        } catch (error) {
+          failed.push(`${name} (${error?.message || String(error)})`)
+        }
+      }
+      return { updated, failed, adminRequired: plan.adminRequired }
+    },
     groupDetails(group) {
       if (!group?.marmotApp) throw new Error('Group details require an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

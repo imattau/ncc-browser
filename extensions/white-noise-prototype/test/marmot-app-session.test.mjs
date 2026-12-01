@@ -225,6 +225,34 @@ test('legacy groups, history, and invitations are loaded through session operati
   assert.deepEqual(await rustOnly.compatibilityInvites(), [])
 })
 
+test('compatibility relay changes plan admin access and report per-group outcomes', async () => {
+  const calls = []
+  const group = { id: new Uint8Array([4]), name: 'Editable' }
+  const relays = ['wss://relay.example']
+  const client = { groups: { loadAll: async () => { calls.push(['load']); return [group] } } }
+  const operations = createMarmotUiOperations({ client, pubkey: 'account-pubkey' }, {
+    marmot: {},
+    compatibility: {
+      planGroupRelayUpdates: (...args) => {
+        calls.push(['plan', ...args])
+        return { update: [{ group, name: group.name }], adminRequired: ['Read only'] }
+      },
+      updateGroupRelays: async (...args) => {
+        calls.push(['update', ...args])
+        return { 'wss://relay.example': { ok: true } }
+      }
+    }
+  })
+  assert.deepEqual(await operations.updateCompatibilityGroupRelays(relays), {
+    updated: ['Editable'], failed: [], adminRequired: ['Read only']
+  })
+  assert.deepEqual(calls, [
+    ['load'],
+    ['plan', [group], 'account-pubkey', relays],
+    ['update', client, group.id, relays]
+  ])
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }

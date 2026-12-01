@@ -1242,6 +1242,13 @@ combines those compatibility results with the MarmotApp chat projection, while
 backend-specific reads stay inside the adapter. Focused coverage verifies the
 legacy dispatch and empty results for a Rust-only session.
 
+The compatibility relay-settings path now delegates group enumeration,
+admin-eligibility planning, and per-group relay updates to the session facade.
+The panel retains only connection/subscription refresh and user-facing summary
+rendering. Focused tests verify the account key, group selection, relay payload,
+and returned per-group outcomes; live relay recovery remains an independent
+verification gate.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

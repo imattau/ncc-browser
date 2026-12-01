@@ -4526,31 +4526,17 @@ $('saveButton').addEventListener('click', async () => {
     liveConnection = connection.client.groups.connectAll({ fallbackRelays })
     const inviteListener = await connection.client.invites.listen(selectedRelays)
     connection = { ...connection, relays: selectedRelays, fallbackRelays, inviteListener }
-    const changedRelayGroups = []
-    const failedRelayGroups = []
-    const accountPubkey = await connection.client.signer.getPublicKey()
-    const relayPlan = window.MarmotCompanion.planGroupRelayUpdates(
-      await connection.client.groups.loadAll(), accountPubkey, selectedRelays
-    )
-    for (const { group, name } of relayPlan.update) {
-      try {
-        const result = await window.MarmotCompanion.updateGroupRelays(connection.client, group.id, selectedRelays)
-        if (Object.values(result || {}).some(relay => relay.ok)) changedRelayGroups.push(name)
-        else failedRelayGroups.push(`${name} (no relay acknowledged)`)
-      } catch (error) {
-        failedRelayGroups.push(`${name} (${error?.message || String(error)})`)
-      }
-    }
+    const relayUpdate = await connection.operations.updateCompatibilityGroupRelays(selectedRelays)
     liveConnection?.unsubscribe()
     liveConnection = connection.client.groups.connectAll({ fallbackRelays: connection.fallbackRelays })
     await refreshGroups()
     await refreshInvites()
-    const summary = [`Relay list saved and active group subscriptions refreshed. ${changedRelayGroups.length} group(s) updated.`]
-    if (relayPlan.adminRequired.length) {
-      summary.push(`${relayPlan.adminRequired.length} group(s) kept their shared relay list because only a group admin can change it.`)
+    const summary = [`Relay list saved and active group subscriptions refreshed. ${relayUpdate.updated.length} group(s) updated.`]
+    if (relayUpdate.adminRequired.length) {
+      summary.push(`${relayUpdate.adminRequired.length} group(s) kept their shared relay list because only a group admin can change it.`)
     }
-    if (failedRelayGroups.length) summary.push(`Failed: ${failedRelayGroups.join('; ')}`)
-    message(summary.join(' '), failedRelayGroups.length > 0)
+    if (relayUpdate.failed.length) summary.push(`Failed: ${relayUpdate.failed.join('; ')}`)
+    message(summary.join(' '), relayUpdate.failed.length > 0)
   } else message('Relay list saved. It will be used when you connect your browser account.')
 })
 $('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White Noise EU/US are selected by default.')
