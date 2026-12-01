@@ -32,6 +32,7 @@ import { renderMobileSelectedInviteReview } from './mobile-selected-invite-revie
 import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-contact-choice.js'
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
+import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -51,6 +52,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+const adminHandoffUi = mountMobileAdminHandoffDialog($('adminHandoffDialog'))
 const messageSelectionUi = mountMobileMessageSelectionToolbar($('messageSelectionToolbar'))
 mountMobileGroupMenu($('groupMenu'))
 const inviteReviewElements = mountMobileInviteReview($('inviteReviewView'))
@@ -3473,15 +3475,12 @@ function openAdminHandoff(group, session = connection) {
     message('You are the only group member and admin. This group cannot be left through a member handoff.', true)
     return
   }
-  const select = $('adminSuccessor')
-  select.replaceChildren()
-  for (const pubkey of candidates) {
-    const option = document.createElement('option')
-    option.value = pubkey
-    option.textContent = `${formatPubkey(pubkey)}${admins.includes(pubkey) ? ' (current admin)' : ''}`
-    select.append(option)
-  }
-  $('adminHandoffDescription').textContent = `Choose a member to retain admin access for “${group.name}”. The companion first publishes the admin change, then requests your removal.`
+  renderMobileAdminHandoff(adminHandoffUi, {
+    groupName: group.name,
+    candidates,
+    admins,
+    formatAddress: formatPubkey
+  })
   openModal('adminHandoffDialog')
   adminHandoffState = { group, session }
 }

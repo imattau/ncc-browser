@@ -1225,6 +1225,10 @@ selected group operation.
 visibility/disabled state, and the conversation-header switch now render
 through `mobile-message-selection-toolbar.js`. The shell continues to own the
 selected messages and decides which account actions are available.
+**Admin handoff update (2026-12-02):** the admin successor dialog now mounts
+and renders through `mobile-admin-handoff.js`; the sidebar supplies the
+eligible member list and still executes the account-bound Rust transfer-and-
+leave operation.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
