@@ -1,6 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
+import { applyMarmotAppRelayChange, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
+
+test('Marmot account onboarding operations stay bound to the selected account', async () => {
+  const calls = []
+  const marmot = Object.fromEntries([
+    'accountOverview', 'deviceLinkSnapshot', 'onboardingSnapshot', 'cancelOnboarding', 'onboardingAction'
+  ].map(method => [method, async (...args) => { calls.push([method, ...args]); return method }]))
+  const operations = createMarmotAccountOperations(marmot, 'active-account')
+  await operations.accountOverview()
+  await operations.deviceLinkSnapshot()
+  await operations.onboardingSnapshot()
+  await operations.cancelOnboarding()
+  await operations.onboardingAction('EditProfile', 'Profile', 5, 2, { name: 'Agent' })
+  assert.deepEqual(calls, [
+    ['accountOverview', 'active-account'],
+    ['deviceLinkSnapshot', 'active-account'],
+    ['onboardingSnapshot', 'active-account'],
+    ['cancelOnboarding', 'active-account'],
+    ['onboardingAction', 'active-account', 'EditProfile', 'Profile', 5, 2, { name: 'Agent' }]
+  ])
+  assert.throws(() => createMarmotAccountOperations(marmot, ''), /runtime is unavailable/)
+})
 
 test('account setup restores the matching signer and resumes onboarding through the session boundary', async () => {
   const calls = []

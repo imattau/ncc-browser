@@ -1316,8 +1316,13 @@ resumes onboarding, retries discovery-relay setup when that action is offered,
 and reports snapshots back to the browser shell for rendering. The panel no
 longer owns that onboarding protocol sequence. Focused tests cover new-account
 discovery retry, staged snapshot updates, and rejection of a device-unlinked
-account; the remaining onboarding buttons and proposal-editor actions are
-still being moved behind the account boundary.
+account. The remaining onboarding editor and review actions now use an
+immutable account-bound operation set for overview, device-link snapshot,
+cancel, refresh, and proposal/retry actions. Panel handlers no longer pass the
+account identifier separately for each onboarding operation; unscoped sidecar
+calls are limited to relay-runtime setup and signer attachment during relay
+changes. Focused tests verify account binding and the revision/recovery-epoch
+arguments.
 
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot

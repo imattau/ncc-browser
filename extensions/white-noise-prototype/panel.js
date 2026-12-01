@@ -2,7 +2,7 @@ import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
+import { applyMarmotAppRelayChange, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
@@ -1091,8 +1091,9 @@ async function connect() {
     await ncc.marmot.configureRelays(relays)
     setStatus('Setting up MarmotApp account…')
     marmotAccountRef = await ensureMarmotAppAccount(publicKey, relays)
-    marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
-    try { marmotDeviceLinkState = await ncc.marmot.deviceLinkSnapshot(marmotAccountRef) }
+    const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
+    marmotDeviceState = await accountOperations.accountOverview()
+    try { marmotDeviceLinkState = await accountOperations.deviceLinkSnapshot() }
     catch (error) { console.warn('[white-noise] MarmotApp device-link snapshot failed', error?.message || error) }
     renderMarmotDeviceStatus()
     renderDeviceLinkState()
@@ -3757,7 +3758,7 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
   if (!marmotAccountRef || !marmotOnboardingPending) return
   button.disabled = true
   try {
-    await ncc.marmot.cancelOnboarding(marmotAccountRef)
+    await createMarmotAccountOperations(ncc.marmot, marmotAccountRef).cancelOnboarding()
     marmotOnboardingPending = false
     marmotAccountError = null
     marmotAccountRef = null
@@ -3777,6 +3778,7 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   if (editButton) {
     const action = editButton.dataset.onboardingEdit
     const step = editButton.dataset.onboardingStep
+    const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
     if (action !== 'EditRelays' || marmotOnboardingSnapshot?.proposal?.step === step) {
       openMarmotOnboardingEditor(action, step)
       return
@@ -3784,8 +3786,8 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
     connectionAttempt = true
     renderMarmotDeviceStatus()
     try {
-      marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
-        marmotAccountRef, action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch
+      marmotOnboardingSnapshot = await accountOperations.onboardingAction(
+        action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch
       )
       renderMarmotDeviceStatus()
       openMarmotOnboardingEditor(action, step)
@@ -3804,6 +3806,7 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   const step = button.dataset.onboardingStep
   const revision = Number(button.dataset.onboardingRevision)
   const retryingProfileDiscovery = action === 'Retry' && step === 'Profile'
+  const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
   if (action === 'ContinueAnyway' && !window.confirm('Continue with a single-device setup? This acknowledges that another device has not been confirmed yet. You can link another device later from Settings.')) return
   if (action === 'ContinueWithout' && !window.confirm('Skip this optional account setup step?')) return
   if (action === 'ApproveRepair') {
@@ -3823,27 +3826,27 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
       const result = await retryProfileDiscovery({
         lookupCache: profiles,
         pubkey: connection.pubkey,
-        retry: () => ncc.marmot.onboardingAction(
-          marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
+        retry: () => accountOperations.onboardingAction(
+          action, step, revision, marmotOnboardingSnapshot.recovery_epoch
         )
       })
       marmotOnboardingSnapshot = result.onboarding
       if (result.profile) renderAccountProfile(result.profile)
     } else {
-      marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
-        marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
+      marmotOnboardingSnapshot = await accountOperations.onboardingAction(
+        action, step, revision, marmotOnboardingSnapshot.recovery_epoch
       )
     }
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     if (marmotOnboardingPending) {
       message(action.startsWith('Use') || action.startsWith('Remove') ? 'Relay repair preview updated. Review it before approving.' : 'Account setup updated. Review the remaining steps in Settings.', true)
     } else {
-      marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
+      marmotDeviceState = await accountOperations.accountOverview()
       message('MarmotApp account setup is complete. Connect the account to load chats.')
     }
   } catch (error) {
     marmotAccountError = error?.message || String(error)
-    try { marmotOnboardingSnapshot = await ncc.marmot.onboardingSnapshot(marmotAccountRef) } catch {}
+    try { marmotOnboardingSnapshot = await accountOperations.onboardingSnapshot() } catch {}
     marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
     message(marmotAccountError, true)
   } finally {
@@ -3859,6 +3862,7 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   const editor = event.currentTarget
   const action = editor.dataset.action
   const step = editor.dataset.step
+  const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
   const edit = action === 'EditProfile'
     ? Object.fromEntries([...editor.querySelectorAll('[data-profile-field]')].map(input => [input.dataset.profileField, input.value.trim() || null]))
     : action === 'EditFollows'
@@ -3875,15 +3879,15 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   }
   renderMarmotDeviceStatus()
   try {
-    marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
-      marmotAccountRef, action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch, edit
+    marmotOnboardingSnapshot = await accountOperations.onboardingAction(
+      action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch, edit
     )
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     editor.classList.add('hidden')
     message('Proposal prepared. Review every field below before approving it.')
   } catch (error) {
     marmotAccountError = error?.message || String(error)
-    try { marmotOnboardingSnapshot = await ncc.marmot.onboardingSnapshot(marmotAccountRef) } catch {}
+    try { marmotOnboardingSnapshot = await accountOperations.onboardingSnapshot() } catch {}
     marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
     message(marmotAccountError, true)
   } finally {

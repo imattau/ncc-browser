@@ -80,6 +80,25 @@ export async function ensureMarmotAppAccount({
   return { accountRef, snapshot }
 }
 
+/** Bind account lifecycle operations once so onboarding UI cannot mix account ids. */
+export function createMarmotAccountOperations(marmot, accountRef) {
+  if (!marmot || typeof accountRef !== 'string' || !accountRef.trim()) {
+    throw new Error('The MarmotApp account runtime is unavailable.')
+  }
+  const accountCall = (name, ...args) => {
+    if (typeof marmot[name] !== 'function') throw new Error(`The MarmotApp operation ${name} is unavailable.`)
+    return marmot[name](accountRef, ...args)
+  }
+  return Object.freeze({
+    accountOverview: () => accountCall('accountOverview'),
+    deviceLinkSnapshot: () => accountCall('deviceLinkSnapshot'),
+    onboardingSnapshot: () => accountCall('onboardingSnapshot'),
+    cancelOnboarding: () => accountCall('cancelOnboarding'),
+    onboardingAction: (action, step, revision, recoveryEpoch, edit) =>
+      accountCall('onboardingAction', action, step, revision, recoveryEpoch, edit)
+  })
+}
+
 /** Restart the sidecar on a new relay set and restore its external signer. */
 export async function applyMarmotAppRelayChange({
   configureRelays,
