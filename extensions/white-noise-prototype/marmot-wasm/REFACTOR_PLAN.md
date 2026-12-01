@@ -2284,6 +2284,15 @@ state directly in its listener. Focused session coverage verifies both
 storage paths; live cross-device unread synchronization remains part of the
 paired-account Dev verification.
 
+**Shared editor discard behavior progress (2026-12-01):** group editing and
+Chat settings now use one accessible discard-confirmation surface. Chat settings
+capture relay and invitation-encoding values on entry and ask before Back or
+Escape discards changed values; choosing Discard preserves the established
+return page and focus behavior. Group editing retains its existing draft
+comparison and return-to-details behavior through the same guard. This matches
+the pinned Android editor contract for dismissing changed forms; field-specific
+save and network validation remain owned by the existing forms.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

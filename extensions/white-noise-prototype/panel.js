@@ -40,7 +40,8 @@ function base64ToBytes(value) {
   return bytes
 }
 const modalReturnFocus = new WeakMap()
-let groupSettingsDiscardResolve = null
+let editorDiscardResolve = null
+let editorDiscardOnConfirm = null
 let sidebarConfirmResolve = null
 let adminHandoffState = null
 let reactionDetailsState = null
@@ -312,6 +313,15 @@ function openSettingsSubview(id, returnFocusId, returnViewId = '') {
 function closeSettingsSubview() {
   if (!settingsView.classList.contains('settings-subview-open')) return
   const activePage = document.querySelector('#settingsView > .settings-subview:not(.hidden)')
+  if (activePage?.id === 'chatSettingsView' && chatSettingsDraftChanged()) {
+    return confirmEditorDiscard(() => closeSettingsSubviewPage(), 'Discard chat settings?', 'Your unsaved relay and invitation settings will be lost.')
+  }
+  return closeSettingsSubviewPage()
+}
+
+function closeSettingsSubviewPage() {
+  if (!settingsView.classList.contains('settings-subview-open')) return
+  const activePage = document.querySelector('#settingsView > .settings-subview:not(.hidden)')
   const returnFocusId = activePage?.dataset.returnFocusId
   const returnViewId = activePage?.dataset.returnViewId
   for (const page of document.querySelectorAll('#settingsView > .settings-subview')) {
@@ -328,6 +338,15 @@ function closeSettingsSubview() {
   }
   settingsView.classList.remove('settings-subview-open')
   $(returnFocusId || 'manageMutedChats').focus()
+}
+
+function chatSettingsDraft() {
+  return JSON.stringify({ relays: $('relayInput').value, keyPackageEncoding: $('keyPackageEncoding').value })
+}
+
+function chatSettingsDraftChanged() {
+  return Boolean($('chatSettingsView').dataset.initialDraft &&
+    chatSettingsDraft() !== $('chatSettingsView').dataset.initialDraft)
 }
 
 function openConversationSubview(id, returnFocusId = 'groupActions') {
@@ -352,12 +371,7 @@ function closeConversationSubview() {
 function closeGroupSettings() {
   const form = $('groupSettingsForm')
   if (groupSettingsDraftChanged(form)) {
-    openModal('groupSettingsDiscardDialog')
-    return new Promise(resolve => { groupSettingsDiscardResolve = resolve })
-      .then(discard => {
-        if (!discard) return false
-        return closeGroupSettingsPage()
-      })
+    return confirmEditorDiscard(() => closeGroupSettingsPage(), 'Discard group changes?', 'Your unsaved group settings will be lost.')
   }
   return closeGroupSettingsPage()
 }
@@ -373,11 +387,21 @@ function closeGroupSettingsPage() {
   return true
 }
 
-function finishGroupSettingsDiscard(discard) {
-  closeModal('groupSettingsDiscardDialog')
-  const resolve = groupSettingsDiscardResolve
-  groupSettingsDiscardResolve = null
-  resolve?.(discard)
+function confirmEditorDiscard(onConfirm, title, description) {
+  $('editorDiscardTitle').textContent = title
+  $('editorDiscardDescription').textContent = description
+  editorDiscardOnConfirm = onConfirm
+  openModal('editorDiscardDialog')
+  return new Promise(resolve => { editorDiscardResolve = resolve })
+}
+
+function finishEditorDiscard(discard) {
+  closeModal('editorDiscardDialog')
+  const resolve = editorDiscardResolve
+  const onConfirm = editorDiscardOnConfirm
+  editorDiscardResolve = null
+  editorDiscardOnConfirm = null
+  resolve?.(discard ? onConfirm?.() : false)
 }
 
 function groupSettingsDraft(form) {
@@ -3949,7 +3973,10 @@ $('manageNotificationsButton').addEventListener('click', () => openSettingsSubvi
 $('closeNotificationSettings').addEventListener('click', closeSettingsSubview)
 $('openAppearanceSettings').addEventListener('click', () => openSettingsSubview('appearanceSettingsView', 'openAppearanceSettings'))
 $('closeAppearanceSettings').addEventListener('click', closeSettingsSubview)
-$('openChatSettings').addEventListener('click', () => openSettingsSubview('chatSettingsView', 'openChatSettings'))
+$('openChatSettings').addEventListener('click', () => {
+  $('chatSettingsView').dataset.initialDraft = chatSettingsDraft()
+  openSettingsSubview('chatSettingsView', 'openChatSettings')
+})
 $('closeChatSettings').addEventListener('click', closeSettingsSubview)
 $('openRecoverySettings').addEventListener('click', () => openSettingsSubview('recoverySettingsView', 'openRecoverySettings'))
 $('closeRecoverySettings').addEventListener('click', closeSettingsSubview)
@@ -4036,8 +4063,8 @@ function selectSharedMediaCategory(tab) {
   } else void loadSharedMediaPage(true)
 }
 $('cancelGroupSettings').addEventListener('click', closeGroupSettings)
-$('keepGroupSettings').addEventListener('click', () => finishGroupSettingsDiscard(false))
-$('discardGroupSettings').addEventListener('click', () => finishGroupSettingsDiscard(true))
+$('keepEditorChanges').addEventListener('click', () => finishEditorDiscard(false))
+$('discardEditorChanges').addEventListener('click', () => finishEditorDiscard(true))
 $('closeReactionDetails').addEventListener('click', closeReactionDetails)
 $('clearGroupPhoto').addEventListener('click', async () => {
   const form = $('groupSettingsForm')
@@ -4148,7 +4175,7 @@ document.addEventListener('keydown', event => {
       return
     }
     if (modal.id === 'adminHandoffDialog') adminHandoffState = null
-    if (modal.id === 'groupSettingsDiscardDialog') finishGroupSettingsDiscard(false)
+    if (modal.id === 'editorDiscardDialog') finishEditorDiscard(false)
     else closeModal(modal.id)
     return
   }
