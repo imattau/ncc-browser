@@ -2,7 +2,7 @@ import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
+import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
@@ -100,6 +100,7 @@ const settingsView = $('settingsView')
 let connection = null
 let connectionAttempt = false
 let marmotAccountRef = null
+let marmotAccountOperations = null
 let marmotUpdateGeneration = 0
 let marmotDeviceState = null
 let marmotDeviceLinkState = null
@@ -1242,6 +1243,7 @@ async function connect() {
       relays,
       resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
       onStatus: setStatus,
+      onAccountOperations: operations => { marmotAccountOperations = operations },
       onSnapshot: (accountRef, snapshot) => {
         marmotAccountRef = accountRef
         marmotOnboardingSnapshot = snapshot
@@ -1251,6 +1253,7 @@ async function connect() {
       onDeviceLinkError: error => console.warn('[white-noise] MarmotApp device-link snapshot failed', error?.message || error)
     })
     marmotAccountRef = account.accountRef
+    marmotAccountOperations = account.accountOperations
     marmotOnboardingSnapshot = account.snapshot
     marmotOnboardingPending = false
     marmotAccountError = null
@@ -1789,6 +1792,7 @@ async function disconnectCurrentAccount() {
   connection = null
   exitMessageSelection(false)
   marmotAccountRef = null
+  marmotAccountOperations = null
   marmotDeviceState = null
   marmotDeviceLinkState = null
   if (marmotDeviceLinkRefreshTimer) clearInterval(marmotDeviceLinkRefreshTimer)
@@ -4328,13 +4332,14 @@ $('linkedDeviceList').addEventListener('click', async event => {
 })
 $('cancelMarmotSetup').addEventListener('click', async event => {
   const button = event.currentTarget
-  if (!marmotAccountRef || !marmotOnboardingPending) return
+  if (!marmotAccountRef || !marmotAccountOperations || !marmotOnboardingPending) return
   button.disabled = true
   try {
-    await createMarmotAccountOperations(ncc.marmot, marmotAccountRef).cancelOnboarding()
+    await marmotAccountOperations.cancelOnboarding()
     marmotOnboardingPending = false
     marmotAccountError = null
     marmotAccountRef = null
+    marmotAccountOperations = null
     marmotOnboardingSnapshot = null
     renderMarmotDeviceStatus()
     message('MarmotApp account setup cancelled.')
@@ -4349,9 +4354,10 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
 $('marmotOnboardingActions').addEventListener('click', async event => {
   const editButton = event.target.closest('[data-onboarding-edit]')
   if (editButton) {
+    if (!marmotAccountRef || !marmotAccountOperations) return
     const action = editButton.dataset.onboardingEdit
     const step = editButton.dataset.onboardingStep
-    const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
+    const accountOperations = marmotAccountOperations
     if (action !== 'EditRelays' || marmotOnboardingSnapshot?.proposal?.step === step) {
       openMarmotOnboardingEditor(action, step)
       return
@@ -4374,13 +4380,13 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
     return
   }
   const button = event.target.closest('[data-onboarding-action]')
-  if (!button || !marmotAccountRef || !marmotOnboardingPending || connectionAttempt) return
+  if (!button || !marmotAccountRef || !marmotAccountOperations || !marmotOnboardingPending || connectionAttempt) return
   const action = button.dataset.onboardingAction
   const step = button.dataset.onboardingStep
   const revision = Number(button.dataset.onboardingRevision)
   const accountRef = marmotAccountRef
   const retryingProfileDiscovery = action === 'Retry' && step === 'Profile'
-  const accountOperations = createMarmotAccountOperations(ncc.marmot, accountRef)
+  const accountOperations = marmotAccountOperations
   const confirmOnboardingAction = async options => {
     if (!await confirmSidebarAction(options)) return false
     if (marmotAccountRef !== accountRef || marmotOnboardingSnapshot?.revision !== revision) {
@@ -4451,11 +4457,11 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
 $('cancelMarmotOnboardingEdit').addEventListener('click', () => $('marmotOnboardingEditor').classList.add('hidden'))
 $('marmotOnboardingEditor').addEventListener('submit', async event => {
   event.preventDefault()
-  if (!marmotAccountRef || !marmotOnboardingSnapshot || connectionAttempt) return
+  if (!marmotAccountRef || !marmotAccountOperations || !marmotOnboardingSnapshot || connectionAttempt) return
   const editor = event.currentTarget
   const action = editor.dataset.action
   const step = editor.dataset.step
-  const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
+  const accountOperations = marmotAccountOperations
   const edit = action === 'EditProfile'
     ? Object.fromEntries([...editor.querySelectorAll('[data-profile-field]')].map(input => [input.dataset.profileField, input.value.trim() || null]))
     : action === 'EditFollows'

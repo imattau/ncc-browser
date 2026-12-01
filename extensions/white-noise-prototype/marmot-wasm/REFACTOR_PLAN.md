@@ -1577,8 +1577,12 @@ account-identity check, and rollback to the previous relay set; panel code no
 longer coordinates those runtime calls. Initial connection now uses one
 `connectMarmotAppAccount` session helper to configure relays, restore or onboard
 the selected signer, and read account/device-link state before constructing the
-UI session. Panel callbacks only publish progress/snapshots for rendering.
-Focused tests cover ordering, account binding, onboarding, and returned state.
+UI session. It publishes the account-bound operation handle as soon as the
+account id is known, so incomplete onboarding remains retryable after connect
+reports that setup needs attention. The same handle is reused by every editor
+and action and cleared on cancellation or disconnect; handlers do not rebuild
+wrappers from a mutable global account id. Focused tests cover ordering,
+account binding, pending onboarding, and returned state.
 
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot

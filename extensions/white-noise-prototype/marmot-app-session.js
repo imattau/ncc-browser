@@ -147,6 +147,7 @@ export async function connectMarmotAppAccount({
   resolveDiscoveryRelays,
   onStatus = () => {},
   onSnapshot = () => {},
+  onAccountOperations = () => {},
   onDeviceLinkError = () => {}
 }) {
   if (!marmot || typeof marmot.configureRelays !== 'function') throw new Error('The MarmotApp account runtime is unavailable.')
@@ -154,20 +155,30 @@ export async function connectMarmotAppAccount({
   onStatus('Configuring MarmotApp relays…')
   await marmot.configureRelays(relays)
   onStatus('Setting up MarmotApp account…')
+  let boundAccountRef = null
+  let boundAccountOperations = null
   const { accountRef, snapshot } = await ensureMarmotAppAccount({
     marmot,
     publicKey,
     relays,
     resolveDiscoveryRelays,
     onStatus,
-    onSnapshot
+    onSnapshot: (nextAccountRef, nextSnapshot) => {
+      if (boundAccountRef !== nextAccountRef) {
+        boundAccountRef = nextAccountRef
+        boundAccountOperations = createMarmotAccountOperations(marmot, nextAccountRef)
+      }
+      onAccountOperations(boundAccountOperations)
+      onSnapshot(nextAccountRef, nextSnapshot)
+    }
   })
-  const accountOperations = createMarmotAccountOperations(marmot, accountRef)
+  const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef)
+  onAccountOperations(accountOperations)
   const accountState = await accountOperations.accountOverview()
   let deviceLinkState = null
   try { deviceLinkState = await accountOperations.deviceLinkSnapshot() }
   catch (error) { onDeviceLinkError(error) }
-  return { accountRef, snapshot, accountState, deviceLinkState }
+  return { accountRef, snapshot, accountState, deviceLinkState, accountOperations }
 }
 
 /** Restart the sidecar on a new relay set and restore its external signer. */

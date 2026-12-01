@@ -83,7 +83,8 @@ test('MarmotApp connection configures relays, completes onboarding, and loads ac
     listAccounts: async () => [],
     beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return snapshot },
     accountOverview: async (...args) => { calls.push(['overview', ...args]); return accountState },
-    deviceLinkSnapshot: async (...args) => { calls.push(['devices', ...args]); return deviceLinkState }
+    deviceLinkSnapshot: async (...args) => { calls.push(['devices', ...args]); return deviceLinkState },
+    onboardingSnapshot: async (...args) => { calls.push(['snapshot', ...args]); return snapshot }
   }
   const snapshots = []
   const result = await connectMarmotAppAccount({
@@ -94,12 +95,42 @@ test('MarmotApp connection configures relays, completes onboarding, and loads ac
     onStatus: status => calls.push(['status', status]),
     onSnapshot: (...args) => snapshots.push(args)
   })
-  assert.deepEqual(result, { accountRef: publicKey, snapshot, accountState, deviceLinkState })
-  assert.deepEqual(calls.map(call => call[0]), ['status', 'configure', 'status', 'status', 'discovery', 'begin', 'overview', 'devices'])
+  assert.equal(result.accountRef, publicKey)
+  assert.equal(result.snapshot, snapshot)
+  assert.equal(result.accountState, accountState)
+  assert.equal(result.deviceLinkState, deviceLinkState)
+  await result.accountOperations.onboardingSnapshot()
+  assert.deepEqual(calls.map(call => call[0]), ['status', 'configure', 'status', 'status', 'discovery', 'begin', 'overview', 'devices', 'snapshot'])
+  assert.deepEqual(calls.at(-1), ['snapshot', publicKey])
   assert.equal(snapshots.length, 1)
   assert.deepEqual(calls.find(call => call[0] === 'begin'), [
     'begin', publicKey, { default_relays: relays, inbox_relays: relays, discovery_relays: ['wss://directory.example'] }
   ])
+})
+
+test('incomplete MarmotApp onboarding still publishes its bound operations for retry', async () => {
+  const publicKey = 'B'.repeat(64)
+  const pending = { account_id_hex: publicKey, ready: false, proposal: null, revision: 3, recovery_epoch: 1, steps: [{ step: 'Profile', status: 'NeedsInput' }] }
+  let operations = null
+  let snapshotCalls = 0
+  const marmot = {
+    configureRelays: async () => {},
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => pending,
+    runOnboarding: async () => pending,
+    onboardingSnapshot: async accountRef => { assert.equal(accountRef, publicKey); snapshotCalls += 1; return pending }
+  }
+  await assert.rejects(connectMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => ['wss://directory.example'],
+    onAccountOperations: value => { operations = value }
+  }), /needs attention/)
+  assert.ok(operations)
+  assert.equal(snapshotCalls, 0)
+  assert.deepEqual(await operations.onboardingSnapshot(), pending)
+  assert.equal(snapshotCalls, 1)
 })
 
 test('relay changes restart MarmotApp and reattach the same account signer', async () => {
