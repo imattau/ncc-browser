@@ -93,3 +93,85 @@ test('relay closure rejects a pending query immediately', async () => {
   await assert.rejects(result, /Relay closed the connection/)
   assert.equal(socket.closeCount, 1)
 })
+
+test('cancellation closes an opened query once and detaches its abort handler', async () => {
+  const socket = new FakeSocket()
+  let abortHandler
+  let removedHandler
+  const signal = {
+    aborted: false,
+    addEventListener: (_type, handler) => { abortHandler = handler },
+    removeEventListener: (_type, handler) => { removedHandler = handler }
+  }
+  const request = createRelayRequester({
+    createSocket: () => socket,
+    signAuth: async () => ({ id: 'auth-event' })
+  })
+  const result = request('wss://relay.example', [], () => {}, signal)
+
+  socket.open()
+  signal.aborted = true
+  abortHandler()
+
+  await assert.rejects(result, /request cancelled/)
+  assert.equal(removedHandler, abortHandler)
+  assert.equal(socket.sent.at(-1)[0], 'CLOSE')
+  assert.equal(socket.closeCount, 1)
+  abortHandler()
+  assert.equal(socket.closeCount, 1)
+})
+
+test('NOTICE, CLOSED, and socket errors reject and clean up the request', async t => {
+  for (const scenario of [
+    { name: 'NOTICE', frame: ['NOTICE', 'relay maintenance'], expected: /Relay notice: relay maintenance/ },
+    {
+      name: 'CLOSED',
+      frameFor: socket => ['CLOSED', socket.sent.find(frame => frame[0] === 'REQ')[1], 'restricted'],
+      expected: /Relay refused request: restricted/
+    },
+    { name: 'socket error', error: true, expected: /Relay connection failed/ }
+  ]) {
+    await t.test(scenario.name, async () => {
+      const socket = new FakeSocket()
+      const request = createRelayRequester({
+        createSocket: () => socket,
+        signAuth: async () => ({ id: 'auth-event' }),
+        timeout: 100
+      })
+      const result = request('wss://relay.example', [])
+      socket.open()
+      if (scenario.error) socket.onerror?.()
+      else socket.receive(scenario.frameFor ? scenario.frameFor(socket) : scenario.frame)
+
+      await assert.rejects(result, scenario.expected)
+      assert.equal(socket.closeCount, 1)
+    })
+  }
+})
+
+test('a timeout rejects and closes a silent relay', async () => {
+  const socket = new FakeSocket()
+  const request = createRelayRequester({
+    createSocket: () => socket,
+    signAuth: async () => ({ id: 'auth-event' }),
+    timeout: 5
+  })
+
+  await assert.rejects(request('wss://relay.example', []), /Relay request timed out/)
+  assert.equal(socket.closeCount, 1)
+})
+
+test('failed NIP-42 signing rejects without resuming the query', async () => {
+  const socket = new FakeSocket()
+  const request = createRelayRequester({
+    createSocket: () => socket,
+    signAuth: async () => { throw new Error('signer denied') }
+  })
+  const result = request('wss://relay.example', [])
+  socket.open()
+  socket.receive(['AUTH', 'challenge-1'])
+
+  await assert.rejects(result, /signer denied/)
+  assert.equal(socket.sent.filter(frame => frame[0] === 'REQ').length, 1)
+  assert.equal(socket.closeCount, 1)
+})
