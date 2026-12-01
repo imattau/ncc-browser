@@ -38,6 +38,7 @@ import { mountMobileAccountSettings } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
+import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -4176,36 +4177,20 @@ let invitePendingRecipientIds = []
 const inviteInitialAdminPubkeys = new Set()
 function renderInitialAdminChoices() {
   const target = $('inviteInitialAdmins')
-  target.replaceChildren()
   const enabled = contactAction === 'invite' && isMarmotAppGroup(activeGroup)
-  target.classList.toggle('hidden', !enabled)
-  if (!enabled) return
   let pubkeys
   try {
     pubkeys = parseInviteAddresses($('contactAddress').value, decodeContactNpub, connection?.pubkey)
-  } catch { return }
-  if (!pubkeys.length) return
-  const heading = document.createElement('h2')
-  heading.textContent = 'Review members and initial admins'
-  const hint = document.createElement('p')
-  hint.textContent = 'Choose invitees who should have the admin role when they join.'
-  target.append(heading, hint)
-  for (const pubkey of pubkeys) {
-    const label = document.createElement('label')
-    const checkbox = document.createElement('input')
-    checkbox.type = 'checkbox'
-    checkbox.value = pubkey
-    checkbox.checked = inviteInitialAdminPubkeys.has(pubkey)
-    checkbox.setAttribute('aria-label', `Make ${formatPubkey(pubkey)} an initial admin`)
-    checkbox.addEventListener('change', () => {
-      if (checkbox.checked) inviteInitialAdminPubkeys.add(pubkey)
+  } catch { pubkeys = [] }
+  renderMobileInitialAdminChoices(target, pubkeys, {
+    selected: inviteInitialAdminPubkeys,
+    formatAddress: formatPubkey,
+    enabled,
+    onToggle: (pubkey, enabled) => {
+      if (enabled) inviteInitialAdminPubkeys.add(pubkey)
       else inviteInitialAdminPubkeys.delete(pubkey)
-    })
-    const name = document.createElement('span')
-    name.textContent = `${formatPubkey(pubkey)} · initial admin`
-    label.append(checkbox, name)
-    target.append(label)
-  }
+    }
+  })
 }
 async function openContactsPicker(purpose = 'chat') {
   contactPickerPurpose = purpose
@@ -4718,27 +4703,7 @@ $('inviteForm').addEventListener('submit', async event => {
 })
 
 function renderInviteOutcomeResults(rows) {
-  const target = $('inviteOutcomeResults')
-  target.replaceChildren()
-  const heading = document.createElement('h2')
-  heading.textContent = 'Invitation results'
-  target.append(heading)
-  if (!rows.length) {
-    const empty = document.createElement('p')
-    empty.textContent = 'The runtime returned no per-contact outcome. Check group details before retrying.'
-    target.append(empty)
-  }
-  for (const item of rows) {
-    const row = document.createElement('div')
-    row.className = 'invite-outcome-row'
-    const title = document.createElement('strong')
-    title.textContent = `${item.account || 'Contact'} · ${item.status}`
-    const detail = document.createElement('p')
-    detail.textContent = item.detail
-    row.append(title, detail)
-    target.append(row)
-  }
-  target.classList.remove('hidden')
+  renderMobileInviteOutcomeResults($('inviteOutcomeResults'), rows)
 }
 $('sendButton').addEventListener('click', () => {
   const text = $('composer').value.trim()

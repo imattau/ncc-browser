@@ -1252,6 +1252,10 @@ device-discovery findings, and snapshot-offered actions now render through
 `Retry profile discovery` and profile metadata editing; retries invalidate the
 cached missing profile and query the account relays again. Action dispatch and
 snapshot/revision validation remain in the shell.
+**Invite selection update (2026-12-02):** manual initial-admin choices and
+per-recipient invitation outcomes now render through
+`mobile-invite-selection.js`. The shell still parses/filters addresses and
+owns the chosen admin keys and invite submission.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
