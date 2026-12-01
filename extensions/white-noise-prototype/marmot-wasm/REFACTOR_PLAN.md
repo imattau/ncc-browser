@@ -1315,6 +1315,14 @@ different category. Focused lifecycle tests cover both players and a missing
 gallery root. This is an interaction parity improvement; live populated gallery
 and playback verification remains required.
 
+**Reduced-motion parity progress (2026-12-02):** jumping from a gallery item
+to its source message now uses instant scrolling when the browser reports
+`prefers-reduced-motion: reduce`, while retaining smooth scrolling otherwise.
+Focused tests cover both preferences and unavailable media-query support. This
+implements the pinned Android interaction guide's reduced-motion requirement
+for this navigation action; live sidebar review remains part of the Phase 8
+gate.
+
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore
 focus to the composer action button; submissions still route to MarmotApp's

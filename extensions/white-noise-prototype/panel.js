@@ -19,6 +19,7 @@ import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapS
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
+import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -2583,7 +2584,7 @@ function createSharedMediaButton(item, visual) {
       target = [...$('messageList').children].find(node => node.dataset.key === item.rumor.id)
     }
     if (target) {
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      target.scrollIntoView({ block: 'center', behavior: scrollBehaviorForMotionPreference() })
       target.classList.add('shared-media-highlight')
       setTimeout(() => target.classList.remove('shared-media-highlight'), 1400)
     } else message('That message is outside the loaded history. Load older messages and try again.', true)
