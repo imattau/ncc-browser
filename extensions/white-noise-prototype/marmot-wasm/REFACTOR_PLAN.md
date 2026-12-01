@@ -423,6 +423,12 @@ relay interruption and recovery, and per-relay publish outcomes before treating
 the host transport as complete. `NostrMlsPeeler` only peels messages supplied
 by the host; it does not provide relay I/O.
 
+Deterministic `relay-live.js` tests now cover the one-hour event overlap,
+three-day gift-wrap overlap, reconnect after a dropped socket, resume from the
+last live timestamp, and NIP-42 challenge signing. These checks protect the
+host adapter's local behavior; they do not replace live NCC relay interruption
+and publication-outcome verification.
+
 **MarmotApp sidebar integration (2026-12-01):** NCC now builds the pinned
 `marmot-app` Rust sidecar and exposes its account, onboarding, conversation,
 timeline, invitation, and group-administration operations through the
