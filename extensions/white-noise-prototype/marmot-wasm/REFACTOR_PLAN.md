@@ -1007,9 +1007,11 @@ Appearance now follows the pinned Android theme choices: System, Light, Dark,
 and AMOLED black. The selected mode is saved locally and applies immediately;
 theme variables cover both the prototype shell and the mobile UI layer. A
 focused regression test covers accepted modes, invalid-value fallback, and
-document-root application; the companion suite and optimized package build
-pass. Live theme selection and contrast review at the supported sidebar width
-remain to be checked in Dev.
+document-root application. Settings now opens Appearance as a separate page
+with Back/Escape focus restoration, matching the mobile settings navigation
+pattern. The companion suite, TypeScript check, CSS parse, and optimized
+package build pass. Live theme selection and contrast review at the supported
+sidebar width remain to be checked in Dev.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,

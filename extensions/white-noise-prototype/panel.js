@@ -3510,6 +3510,8 @@ $('manageDevicesButton').addEventListener('click', () => openSettingsSubview('li
 $('closeLinkedDevices').addEventListener('click', closeSettingsSubview)
 $('manageNotificationsButton').addEventListener('click', () => openSettingsSubview('notificationSettingsView', 'manageNotificationsButton'))
 $('closeNotificationSettings').addEventListener('click', closeSettingsSubview)
+$('openAppearanceSettings').addEventListener('click', () => openSettingsSubview('appearanceSettingsView', 'openAppearanceSettings'))
+$('closeAppearanceSettings').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
   if (!activeGroup) return

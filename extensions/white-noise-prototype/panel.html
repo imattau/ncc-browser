@@ -139,15 +139,9 @@
       <div class="settings-notice"><strong>Experimental messaging client</strong><p>Your browser account signs messages. Encrypted chat data is stored on this device.</p></div>
       <section class="settings-group" aria-labelledby="appearanceSettingsTitle">
         <h2 id="appearanceSettingsTitle">Appearance</h2>
-        <div class="settings-card settings-card-form">
-          <label for="themeMode">Theme</label>
-          <select id="themeMode" class="settings-select" aria-describedby="themeModeHint">
-            <option value="system">Use system setting</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-            <option value="amoled">AMOLED black</option>
-          </select>
-          <div id="themeModeHint" class="field-hint">Changes apply immediately and are saved on this device.</div>
+        <div class="settings-card">
+          <div class="settings-row"><span class="settings-icon" aria-hidden="true">◐</span><div class="settings-copy"><strong>Theme</strong><small>Choose Light, Dark, AMOLED black, or follow the system setting.</small></div></div>
+          <button id="openAppearanceSettings" type="button" class="secondary settings-action">Open appearance</button>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="accountSettingsTitle">
@@ -245,6 +239,22 @@
           <div class="settings-card">
             <div class="settings-row"><span class="settings-icon" aria-hidden="true">◌</span><div class="settings-copy"><strong>Manage muted chats</strong><small>Unmute a conversation or review which chats stay quiet.</small></div></div>
             <button id="manageMutedChats" type="button" class="secondary settings-action">Manage muted chats</button>
+          </div>
+        </section>
+      </section>
+      <section id="appearanceSettingsView" class="settings-subview hidden" role="region" aria-labelledby="appearanceSettingsPageTitle" tabindex="-1">
+        <div class="view-heading"><button id="closeAppearanceSettings" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="appearanceSettingsPageTitle">Appearance</h1><p>Theme and display</p></div></div>
+        <section class="settings-group" aria-labelledby="themeSettingsTitle">
+          <h2 id="themeSettingsTitle">Theme</h2>
+          <div class="settings-card settings-card-form">
+            <label for="themeMode">Theme</label>
+            <select id="themeMode" class="settings-select" aria-describedby="themeModeHint">
+              <option value="system">Use system setting</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="amoled">AMOLED black</option>
+            </select>
+            <div id="themeModeHint" class="field-hint">Changes apply immediately and are saved on this device.</div>
           </div>
         </section>
       </section>
