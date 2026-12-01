@@ -964,6 +964,18 @@ device count, relays, retention, and media policy; the renderer log was empty.
 This verifies the detail read and UI projection. Chat mutations and invitation
 decisions still need live flows.
 
+The first current-source check exposed a navigation edge case: selecting
+`Group details` from the chat-list menu filled the details subview inside the
+still-hidden conversation. Both the MarmotApp and compatibility branches now
+open the selected conversation context before showing details. After updating
+the installed source, the 380 px dev sidebar opened details directly from the
+chat-list menu and displayed the Rust-backed group's members, admin role,
+relays, retention, media policy, and linked-device count. `Edit group details`
+then opened the account-backed settings form with the current group name,
+description, photo controls, and retention value; no save was submitted. The
+renderer log was empty. This verifies group-detail navigation and settings
+reads, not settings mutation or member administration.
+
 The invitation screen's `Dismiss all` action now applies to both compatibility
 and MarmotApp invitation lists. MarmotApp declines use the active connection's
 account-scoped chat-action facade; the action stops if the account changes and

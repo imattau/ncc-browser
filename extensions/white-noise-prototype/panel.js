@@ -2663,6 +2663,7 @@ async function manageGroup(group, action) {
   if (isMarmotAppGroup(group)) {
     try {
       if (action === 'details') {
+        if ($('conversationView').classList.contains('hidden')) await openGroup(group)
         await showMarmotAppGroupDetails(group)
         return
       } else if (action === 'rename') {
@@ -2733,6 +2734,7 @@ async function manageGroup(group, action) {
     return
   }
   if (action === 'details') {
+    if ($('conversationView').classList.contains('hidden')) await openGroup(group)
     showGroupDetails(group)
     return
   }
