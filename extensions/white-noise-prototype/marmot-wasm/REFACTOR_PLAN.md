@@ -28,8 +28,7 @@ explicit go/no-go decision points, not a schedule with dates.
 local module graph required by the sidebar, fixing a Dev install that rendered
 but did not execute its event handlers. The corrected package restored the
 paired account and populated chat at 380 px. Inbox relay health is Healthy, but
-NCC's relay-report path currently disagrees with direct relay EOSE queries; the
-Welcome delivery/acceptance gate remains open pending that investigation.
+the multi-member Welcome delivery/acceptance gate remains open.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -2583,6 +2582,21 @@ path before interpreting a zero-result sidebar check; Welcome receipt and
 acceptance remain open. This later query supersedes the earlier zero-event raw
 query recorded above; the difference between those raw-query runs is
 unexplained and should be treated as transient until reproduced.
+
+**Inbox report diagnosis (2026-12-02):** the apparent NCC `RelayPool` EOSE
+regression was reproduced in the opt-in live test and traced to the test's
+filter, not the relay transport: it queried kind `30078`, which
+`relay.us.whitenoise.chat` rejects with `kind not allowed`. Since
+`queryAuthReport` correctly counts relay refusals as unanswered, the test was
+asserting the wrong behavior for this relay. The live test now uses the
+relay-accepted kind `1059`, and includes the actual 30-day, recipient-addressed
+`#p` filter when `NCC_SYNC_PUBKEY` is provided. Both the reachability/mixed
+relay test and the addressed query passed against the US inbox relay. The
+earlier panel result of 0/1 is therefore not reproduced by the corrected direct
+`RelayPool` query; it still needs a fresh in-app check before the panel result is
+considered resolved. This does not identify the specific Welcome among returned
+gift wraps or prove MarmotApp processed/accepted it; recipient delivery and
+acceptance remain open.
 
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
