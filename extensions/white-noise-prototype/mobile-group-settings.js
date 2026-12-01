@@ -15,3 +15,39 @@ export function mountMobileGroupSettingsForm(parent, documentRef = globalThis.do
   parent.replaceChildren(form)
   return form
 }
+
+/** Reset and bind the mobile group-photo controls; image loading stays injected by the host. */
+export function resetMobileGroupPhotoEditor(form, preview, clearButton, { hasPhoto = false } = {}) {
+  form.dataset.clearPhoto = 'false'
+  form.dataset.hasPhoto = String(Boolean(hasPhoto))
+  preview.classList.add('hidden')
+  clearButton.textContent = 'Remove photo'
+  clearButton.disabled = !hasPhoto
+}
+
+export function bindMobileGroupPhotoEditor({ form, preview, input, clearButton, resolveGroup, loadPhoto }) {
+  clearButton.addEventListener('click', () => {
+    if (input.files?.length && form.dataset.hasPhoto !== 'true') {
+      input.value = ''
+      clearButton.disabled = true
+      clearButton.textContent = 'Remove photo'
+      return
+    }
+    if (input.files?.length) input.value = ''
+    const clearing = form.dataset.clearPhoto !== 'true'
+    form.dataset.clearPhoto = String(clearing)
+    clearButton.textContent = clearing ? 'Undo remove' : 'Remove photo'
+    if (clearing) preview.classList.add('hidden')
+    else if (preview.dataset.imageUrl) preview.classList.remove('hidden')
+    else {
+      const group = resolveGroup(form.dataset.groupId)
+      if (group) void loadPhoto(group, preview)
+    }
+  })
+  input.addEventListener('change', () => {
+    form.dataset.clearPhoto = 'false'
+    const hasSelectedPhoto = input.files?.length > 0
+    clearButton.disabled = !hasSelectedPhoto && form.dataset.hasPhoto !== 'true'
+    clearButton.textContent = hasSelectedPhoto && form.dataset.hasPhoto !== 'true' ? 'Remove selected photo' : 'Remove photo'
+  })
+}

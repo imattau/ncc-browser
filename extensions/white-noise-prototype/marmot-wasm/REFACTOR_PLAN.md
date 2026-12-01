@@ -1256,6 +1256,10 @@ snapshot/revision validation remain in the shell.
 per-recipient invitation outcomes now render through
 `mobile-invite-selection.js`. The shell still parses/filters addresses and
 owns the chosen admin keys and invite submission.
+**Group photo editor update (2026-12-02):** photo selection, remove/undo
+state, button labeling, and preview visibility now belong to the mobile group
+settings module. The shell supplies photo loading and continues to validate,
+encrypt, and submit image bytes through the Rust-backed media path.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

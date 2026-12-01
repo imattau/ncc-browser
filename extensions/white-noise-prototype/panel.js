@@ -23,7 +23,7 @@ import { renderMobileReactionControls } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { renderMobileGroupDetails } from './mobile-group-details.js'
-import { mountMobileGroupSettingsForm } from './mobile-group-settings.js'
+import { mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, renderMobileSharedMediaItems } from './mobile-shared-media.js'
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateForm } from './mobile-poll-create.js'
@@ -3157,11 +3157,9 @@ async function renderGroupSettings(group) {
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
   $('editGroupPhoto').value = ''
-  $('groupSettingsForm').dataset.clearPhoto = 'false'
-  $('groupSettingsForm').dataset.hasPhoto = String(isMarmotAppGroup(group) ? Boolean(details.image_present) : true)
-  $('editGroupPhotoPreview').classList.add('hidden')
-  $('clearGroupPhoto').textContent = 'Remove photo'
-  $('clearGroupPhoto').disabled = $('groupSettingsForm').dataset.hasPhoto !== 'true'
+  resetMobileGroupPhotoEditor($('groupSettingsForm'), $('editGroupPhotoPreview'), $('clearGroupPhoto'), {
+    hasPhoto: isMarmotAppGroup(group) ? Boolean(details.image_present) : true
+  })
   const retention = String(details.retention_seconds ?? 0)
   const select = $('editGroupRetention')
   if (![...select.options].some(option => option.value === retention)) {
@@ -3670,33 +3668,13 @@ $('cancelGroupSettings').addEventListener('click', closeGroupSettings)
 $('keepEditorChanges').addEventListener('click', () => finishEditorDiscard(false))
 $('discardEditorChanges').addEventListener('click', () => finishEditorDiscard(true))
 $('closeReactionDetails').addEventListener('click', closeReactionDetails)
-$('clearGroupPhoto').addEventListener('click', async () => {
-  const form = $('groupSettingsForm')
-  const preview = $('editGroupPhotoPreview')
-  const button = $('clearGroupPhoto')
-  if ($('editGroupPhoto').files?.length && form.dataset.hasPhoto !== 'true') {
-    $('editGroupPhoto').value = ''
-    button.disabled = true
-    button.textContent = 'Remove photo'
-    return
-  }
-  if ($('editGroupPhoto').files?.length) $('editGroupPhoto').value = ''
-  const clearing = form.dataset.clearPhoto !== 'true'
-  form.dataset.clearPhoto = String(clearing)
-  button.textContent = clearing ? 'Undo remove' : 'Remove photo'
-  if (clearing) preview.classList.add('hidden')
-  else if (preview.dataset.imageUrl) preview.classList.remove('hidden')
-  else {
-    const group = groups.find(item => item.idStr === form.dataset.groupId)
-    if (group) void loadGroupPhoto(group, preview)
-  }
-})
-$('editGroupPhoto').addEventListener('change', () => {
-  const form = $('groupSettingsForm')
-  form.dataset.clearPhoto = 'false'
-  const hasSelectedPhoto = $('editGroupPhoto').files?.length > 0
-  $('clearGroupPhoto').disabled = !hasSelectedPhoto && form.dataset.hasPhoto !== 'true'
-  $('clearGroupPhoto').textContent = hasSelectedPhoto && form.dataset.hasPhoto !== 'true' ? 'Remove selected photo' : 'Remove photo'
+bindMobileGroupPhotoEditor({
+  form: $('groupSettingsForm'),
+  preview: $('editGroupPhotoPreview'),
+  input: $('editGroupPhoto'),
+  clearButton: $('clearGroupPhoto'),
+  resolveGroup: groupId => groups.find(item => item.idStr === groupId),
+  loadPhoto: loadGroupPhoto
 })
 $('groupSettingsForm').addEventListener('submit', async event => {
   event.preventDefault()
