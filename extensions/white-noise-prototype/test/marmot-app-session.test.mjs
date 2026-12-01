@@ -153,6 +153,48 @@ test('contact sharing dispatches through Rust text or compatibility contact oper
   ])
 })
 
+test('group-photo read and clear dispatch through the shared facade', async () => {
+  const calls = []
+  const photoBytes = new Uint8Array([1, 2, 3])
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOps = createMarmotUiOperations(rust, {
+    marmot: {
+      groupDetails: async (...args) => { calls.push(['details', ...args]); return { image_present: true, image_media_type: 'image/webp', image_hash_hex: 'hash' } },
+      downloadGroupImage: async (...args) => { calls.push(['download', ...args]); return { plaintext_base64: 'AQID' } },
+      updateGroupImage: async (...args) => { calls.push(['clear-rust', ...args]) }
+    },
+    compatibility: {},
+    decodeBase64: value => value === 'AQID' ? photoBytes.slice() : new Uint8Array()
+  })
+  const rustGroup = { marmotApp: true, idStr: 'rust-group' }
+  const downloaded = await rustOps.readGroupImage(rustGroup, [])
+  assert.equal(downloaded.kind, 'available')
+  assert.deepEqual([...downloaded.bytes], [1, 2, 3])
+  assert.equal(downloaded.mediaType, 'image/webp')
+  assert.equal(downloaded.imageHash, 'hash')
+  await rustOps.clearGroupImage(rustGroup)
+
+  const client = { backend: 'marmot-wasm' }
+  const legacyGroup = { id: new Uint8Array([9]) }
+  const endpoints = ['https://blossom.example']
+  const compatOps = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      readGroupImage: async (...args) => { calls.push(['read-compat', ...args]); return { kind: 'no-image' } },
+      clearGroupImage: async (...args) => { calls.push(['clear-compat', ...args]) }
+    }
+  })
+  assert.deepEqual(await compatOps.readGroupImage(legacyGroup, endpoints), { kind: 'no-image' })
+  await compatOps.clearGroupImage(legacyGroup)
+  assert.deepEqual(calls, [
+    ['details', 'account-ref', 'rust-group'],
+    ['download', 'account-ref', 'rust-group'],
+    ['clear-rust', 'account-ref', 'rust-group', '', ''],
+    ['read-compat', client, legacyGroup.id, endpoints],
+    ['clear-compat', client, legacyGroup.id]
+  ])
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }

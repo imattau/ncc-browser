@@ -3246,10 +3246,12 @@ async function loadGroupPhoto(group, image) {
   if (Date.now() - (photoFailures.get(attempt) ?? -PHOTO_RETRY) < PHOTO_RETRY) return false
   try {
     await connection.blossomReady
-    const result = await window.MarmotCompanion.readGroupImage(connection.client, group.id, connection.blossomServers)
+    const result = await connection.operations.readGroupImage(group, connection.blossomServers)
     if (result.kind !== 'available' && result.reason !== 'no-image') photoFailures.set(attempt, Date.now())
     if (result.kind !== 'available' || !image.isConnected) return false
-    const url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType }))
+    let url
+    try { url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType })) }
+    finally { result.bytes.fill(0) }
     if (image.dataset.imageUrl) URL.revokeObjectURL(image.dataset.imageUrl)
     image.dataset.imageUrl = url
     if (image instanceof HTMLImageElement) image.src = url
@@ -3635,12 +3637,8 @@ $('clearGroupPhoto').addEventListener('click', async () => {
   const button = $('clearGroupPhoto')
   button.disabled = true
   try {
-    if (isMarmotAppGroup(group)) {
-      await connection.operations.updateGroupImage(group, '', '')
-      invalidateMarmotGroupPhoto(group.idStr)
-    } else {
-      await window.MarmotCompanion.clearGroupImage(connection.client, group.id)
-    }
+    await connection.operations.clearGroupImage(group)
+    invalidateMarmotGroupPhoto(group.idStr)
     $('editGroupPhotoPreview').classList.add('hidden')
     await refreshGroups()
     message('Group photo removed.')

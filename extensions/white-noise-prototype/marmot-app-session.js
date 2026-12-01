@@ -136,6 +136,26 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.downloadGroupImage(session.accountRef, group.idStr)
     },
+    readGroupImage(group, endpoints) {
+      return forGroup(group,
+        async () => {
+          const details = await marmot.groupDetails(session.accountRef, group.idStr)
+          if (!details.image_present) return { kind: 'no-image' }
+          const downloaded = await marmot.downloadGroupImage(session.accountRef, group.idStr)
+          return {
+            kind: 'available',
+            bytes: decodeBase64(downloaded.plaintext_base64),
+            mediaType: details.image_media_type || 'image/png',
+            imageHash: details.image_hash_hex
+          }
+        },
+        () => compatibility.readGroupImage(session.client, group.id, endpoints))
+    },
+    clearGroupImage(group) {
+      return forGroup(group,
+        () => marmot.updateGroupImage(session.accountRef, group.idStr, '', ''),
+        () => compatibility.clearGroupImage(session.client, group.id))
+    },
     updateGroupProfile(group, name, description) {
       if (!group?.marmotApp) throw new Error('Group profile updates require an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

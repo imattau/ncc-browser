@@ -1229,6 +1229,13 @@ needs-input, so this expanded set of mutations has not yet been exercised
 against the populated paired account. Live member, settings, invite, and
 message-send flows remain open gates.
 
+Group-photo reads and clears now also route through the shared operations
+facade. MarmotApp reads fetch the account-scoped Rust detail and image data;
+compatibility reads keep their scoped Blossom transport. Clearing uses the
+same operation for Rust and compatibility groups. Focused tests cover both
+dispatch paths, and compatibility image bytes are cleared after preview blob
+creation. Live compatibility-image verification remains open.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
