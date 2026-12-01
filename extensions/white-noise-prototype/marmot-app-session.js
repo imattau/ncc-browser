@@ -2,6 +2,7 @@ import { summarizeMarmotReactions } from './marmot-reactions.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 import { getMediaAttachmentOutcomes } from './media-attachments.js'
 import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
+import { currentInviteRecipientIds } from './invite-selection.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
@@ -533,6 +534,16 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
           is_self: memberId === session.pubkey,
           is_admin: admins.has(memberId)
         }))
+      }
+    },
+    async inviteRoster(group) {
+      const [details, deliveries] = await Promise.all([
+        this.groupDetails(group),
+        group?.marmotApp ? this.inviteDeliveries(group) : Promise.resolve([])
+      ])
+      return {
+        members: details.members || [],
+        pending_member_ids: currentInviteRecipientIds(deliveries)
       }
     },
     updateGroupRelays(group, relays) {

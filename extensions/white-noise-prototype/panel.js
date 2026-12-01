@@ -4634,6 +4634,7 @@ let contactsPickerReturnFocus = null
 let contactAvatarObserver = null
 let inviteSelectionReviewOpen = false
 let inviteGroupMemberIds = []
+let invitePendingRecipientIds = []
 const inviteInitialAdminPubkeys = new Set()
 function renderInitialAdminChoices() {
   const target = $('inviteInitialAdmins')
@@ -4688,16 +4689,18 @@ async function openContactsPicker(purpose = 'chat') {
   $('useSelectedInviteContacts').textContent = 'Review selected members'
   renderContactPickerStep()
   inviteGroupMemberIds = []
+  invitePendingRecipientIds = []
   if (purpose === 'invite' && activeGroup && connection) {
     const session = connection
     const group = activeGroup
     try {
-      const details = await session.operations.groupDetails(group)
+      const roster = await session.operations.inviteRoster(group)
       if (connection !== session || activeGroup !== group) {
         closeContactsPicker()
         return
       }
-      inviteGroupMemberIds = (details.members || []).map(member => member.member_id_hex).filter(Boolean)
+      inviteGroupMemberIds = (roster.members || []).map(member => member.member_id_hex).filter(Boolean)
+      invitePendingRecipientIds = roster.pending_member_ids || []
     } catch (error) {
       closeContactsPicker()
       message(error?.message || 'The current group roster could not be checked.', true)
@@ -4835,7 +4838,9 @@ $('searchRelayProfiles').addEventListener('click', async () => {
   try {
     const events = await ncc.nostr.requestEvents(session.relays, [{ kinds: [0], search: term, limit: 50 }])
     if (connection !== session || $('contactSearch').value.trim() !== term) return
-    const currentMembers = contactPickerPurpose === 'invite' ? inviteGroupMemberIds : []
+    const currentMembers = contactPickerPurpose === 'invite'
+      ? [...inviteGroupMemberIds, ...invitePendingRecipientIds]
+      : []
     relayProfileEntries = projectProfileSearchResults(events, [session.pubkey, ...currentMembers])
     renderContactChoices(term)
     $('relayProfileSearchStatus').textContent = relayProfileEntries.length
@@ -4866,7 +4871,7 @@ function renderContactChoices(query = '') {
   list.replaceChildren()
   const term = query.trim().toLocaleLowerCase()
   const eligibleKeys = contactPickerPurpose === 'invite'
-    ? new Set(filterInvitePubkeys(contactEntries.map(contact => contact.pubkey), inviteGroupMemberIds, connection?.pubkey).eligible)
+    ? new Set(filterInvitePubkeys(contactEntries.map(contact => contact.pubkey), [...inviteGroupMemberIds, ...invitePendingRecipientIds], connection?.pubkey).eligible)
     : null
   const combined = new Map()
   for (const contact of [...contactEntries, ...relayProfileEntries]) {
@@ -4879,7 +4884,7 @@ function renderContactChoices(query = '') {
     const empty = document.createElement('div')
     empty.className = 'contacts-empty'
     empty.textContent = contactPickerPurpose === 'invite' && matchingContacts.length
-      ? 'Matching contacts are already members of this group.'
+      ? 'Matching contacts are already members or have an outstanding invitation.'
       : contactEntries.length ? 'No matching contacts.' : contactPickerPurpose === 'invite'
       ? 'No contacts found. Follow someone to add them from contacts.'
       : 'No contacts found. Follow someone or enter their npub below.'
@@ -5181,13 +5186,17 @@ $('inviteForm').addEventListener('submit', async event => {
       return
     }
     if (contactAction === 'invite') {
-      const details = await submissionSession.operations.groupDetails(submissionGroup)
+      const roster = await submissionSession.operations.inviteRoster(submissionGroup)
       if (connection !== submissionSession || activeGroup !== submissionGroup) return
-      const filtered = filterInvitePubkeys(pubkeys, (details.members || []).map(member => member.member_id_hex), connection.pubkey)
+      const excludedMembers = [
+        ...(roster.members || []).map(member => member.member_id_hex),
+        ...(roster.pending_member_ids || [])
+      ]
+      const filtered = filterInvitePubkeys(pubkeys, excludedMembers, connection.pubkey)
       pubkeys = filtered.eligible
-      if (filtered.skipped.length) message(`${filtered.skipped.length} existing group member${filtered.skipped.length === 1 ? ' was' : 's were'} removed from the invitation list.`)
+      if (filtered.skipped.length) message(`${filtered.skipped.length} existing member${filtered.skipped.length === 1 ? '' : 's'} or outstanding invitation${filtered.skipped.length === 1 ? ' was' : 's were'} removed from the invitation list.`)
       if (!pubkeys.length) {
-        message('Every selected contact is already a member of this group.', true)
+        message('Every selected contact is already a member or has an outstanding invitation.', true)
         return
       }
     }

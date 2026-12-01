@@ -2326,9 +2326,14 @@ compatibility delivery attempt. Rust device selection is labeled as selection
 only; the UI explicitly says this does not confirm Welcome delivery, recipient
 receipt, or joining. Compatibility relay acceptance and failure detail is also
 shown per contact. Focused projection tests cover selected, skipped, and
-failed outcomes. Pending invitations are not yet available as candidate
-exclusions, and recipient acceptance remains a separate status from relay
-delivery.
+failed outcomes. MarmotApp's persisted invitation-delivery records now exclude
+recipients with a waiting, sending, or relay-accepted Welcome from both the
+contact picker and the final submission check; cancelled or undeliverable
+records remain eligible for a fresh invitation. The compatibility bridge still
+does not expose outgoing pending-invite records. Recipient acceptance remains
+a separate status from relay delivery. Both reads now use the account-bound
+`inviteRoster` session operation; focused tests cover its Rust and compatibility
+projections plus the delivery-state filtering.
 
 **Initial admin invitation review (2026-12-01):** the invite form now shows a
 review list for valid invitees in MarmotApp groups and lets the sender select

@@ -10,6 +10,20 @@ export function mergeInviteSelections(currentValue, selectedPubkeys) {
   return addresses.join('\n')
 }
 
+/** Recipients with an active or relay-accepted Welcome should not get a duplicate invite. */
+export function currentInviteRecipientIds(deliveries = []) {
+  const activeStates = new Set(['waiting', 'sending', 'relay_accepted'])
+  const recipients = new Set()
+  for (const delivery of deliveries || []) {
+    const state = typeof delivery?.state === 'string'
+      ? delivery.state
+      : Object.keys(delivery?.state || {})[0]
+    const recipient = String(delivery?.recipient_hex || '').toLowerCase()
+    if (recipient && activeStates.has(state)) recipients.add(recipient)
+  }
+  return [...recipients]
+}
+
 export function filterInvitePubkeys(pubkeys, existingMemberIds = [], ownPubkey = '') {
   const excluded = new Set([...existingMemberIds, ownPubkey].filter(Boolean).map(value => String(value).toLowerCase()))
   const eligible = []

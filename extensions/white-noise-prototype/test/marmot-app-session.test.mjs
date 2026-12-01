@@ -1459,6 +1459,49 @@ test('group details normalize both backends for the shared sidebar view', async 
   })
 })
 
+test('invite roster combines Rust members and active delivery recipients behind the session facade', async () => {
+  const calls = []
+  const session = createMarmotAppSession('self-key', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async (...args) => {
+        calls.push(['rust-details', ...args])
+        return { members: [{ member_id_hex: 'member-key' }] }
+      },
+      groupInviteDeliveries: async (...args) => {
+        calls.push(['rust-deliveries', ...args])
+        return [
+          { recipient_hex: 'pending-key', state: 'waiting' },
+          { recipient_hex: 'failed-key', state: { undeliverable: { cause: 'no_relay' } } }
+        ]
+      }
+    },
+    compatibility: {}
+  })
+  assert.deepEqual(await operations.inviteRoster({ marmotApp: true, idStr: 'rust-group' }), {
+    members: [{ member_id_hex: 'member-key' }],
+    pending_member_ids: ['pending-key']
+  })
+
+  const legacy = createMarmotUiOperations({ client: {}, pubkey: 'self-key' }, {
+    marmot: {}, compatibility: {}
+  })
+  assert.deepEqual(await legacy.inviteRoster({
+    idStr: 'legacy-group',
+    instance: { snapshot: { members: ['self-key', 'legacy-member'] } }
+  }), {
+    members: [
+      { member_id_hex: 'self-key', is_self: true, is_admin: false },
+      { member_id_hex: 'legacy-member', is_self: false, is_admin: false }
+    ],
+    pending_member_ids: []
+  })
+  assert.deepEqual(calls, [
+    ['rust-details', 'account-ref', 'rust-group'],
+    ['rust-deliveries', 'account-ref', 'rust-group']
+  ])
+})
+
 test('shared group and messaging operations bind every Rust call to the session account', async () => {
   const calls = []
   const session = createMarmotAppSession('pubkey', 'account-ref')
