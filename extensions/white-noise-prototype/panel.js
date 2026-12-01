@@ -3,7 +3,7 @@ import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
 import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
-import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
+import { localDayKey } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
@@ -12,7 +12,6 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
-import { createMobileDaySeparatorItem, createMobilePendingMessageItem } from './mobile-timeline-ui.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
@@ -48,6 +47,7 @@ import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mountMobileSidebarDialogs } from './mobile-dialogs.js'
+import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
@@ -1843,7 +1843,6 @@ async function renderMessages(group) {
       if (activeGroup?.idStr === group.idStr) void showMessages()
     }, Math.min(2147483647, Math.max(100, (nextExpiry - now) * 1000 + 50)))
   }
-  const visibleHistory = history.filter(rumor => rumor.kind === 9 || rumor.kind === 1068)
   const list = $('messageList')
   const chat = `${session.pubkey}:${group.idStr}`
   if (renderedChat !== chat) {
@@ -1858,42 +1857,21 @@ async function renderMessages(group) {
   for (const id of [...selectedMessageIds]) if (!selectableMessages.has(id)) selectedMessageIds.delete(id)
   updateMessageSelectionToolbar()
   const query = $('messageSearch').value.trim().toLowerCase()
-  const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || getMediaAttachments(rumor.tags || []).some(item => item.filename.toLowerCase().includes(query)))
-  const sending = new Set(outbox.pending(group.idStr).map(entry => entry.rumorId).filter(Boolean))
-  const orderedMatches = [...matches].reverse().filter(rumor => query || !sending.has(rumor.id))
-  const items = []
-  let previousDay = null
-  for (let index = 0; index < orderedMatches.length; index += 1) {
-    const rumor = orderedMatches[index]
-    const previous = orderedMatches[index - 1]
-    const day = new Date(rumor.created_at * 1000)
-    const dayKey = localDayKey(day)
-    if (dayKey !== previousDay) items.push(createMobileDaySeparatorItem(day))
-    const next = orderedMatches[index + 1]
-    const sameSenderAsOlder = messagesShareSenderRun(previous, rumor)
-    const sameSenderAsNewer = messagesShareSenderRun(rumor, next)
-    const sender = transcriptSenderDecoration({
-      isDirect: usesDirectTranscriptChrome(group),
-      mine: rumor.pubkey.toLowerCase() === session.pubkey.toLowerCase(),
-      sameSenderAsOlder,
-      sameSenderAsNewer
-    })
-    items.push(messageItem(rumor, history, group, { ...sender, startsRun: !sameSenderAsOlder }))
-    previousDay = dayKey
-  }
-  if (!query) items.push(...outbox.pending(group.idStr).map(entry => createMobilePendingMessageItem(entry, {
-    onMoveToComposer: movePendingToComposer,
-    onDiscard: discardPendingMessage
-  })))
-  if (!items.length) {
-    const text = query ? 'No messages match this search.' : allHistory.length > history.length ? 'No messages remain under this group’s disappearing-message timer.' : 'No messages yet. Messages are end-to-end encrypted.'
-    items.push({ key: 'empty', className: 'message-empty', parts: [{ name: 'text', signature: text, render: wrapper => {
-      const empty = document.createElement('p')
-      empty.className = 'field-hint'
-      empty.textContent = text
-      wrapper.append(empty)
-    } }] })
-  }
+  const pending = outbox.pending(group.idStr)
+  const { items } = projectMobileTimeline({
+    allHistory,
+    history,
+    group,
+    selfPubkey: session.pubkey,
+    query,
+    getMediaAttachments,
+    sendingIds: new Set(pending.map(entry => entry.rumorId).filter(Boolean)),
+    pending,
+    isExpiredHistory: allHistory.length > history.length,
+    createMessageItem: messageItem,
+    onMovePendingToComposer: movePendingToComposer,
+    onDiscardPending: discardPendingMessage
+  })
   messageRows.sync(items)
   if (followLatest) list.scrollTop = list.scrollHeight
   updateLatestMessagesButton()

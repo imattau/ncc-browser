@@ -1387,6 +1387,15 @@ from `panel.html`. A focused test checks dialog semantics, accessible labels,
 live regions, action controls, and message-time elements. The component is not
 yet fully reviewed in the live 380 px Dev sidebar; in particular, the editor
 discard flow still needs a safe interaction pass.
+
+**Conversation timeline projection (2026-12-02):** mobile timeline ordering,
+search across message text, poll choices, and attachment filenames, sender-run
+decoration, day separators, pending-send rows, and empty states now live in
+`mobile-timeline-screen.js`. The sidebar retains Rust history reads, account
+fencing, paging, expiry scheduling, selection state, and message action
+callbacks. Focused tests cover those projection rules, the full companion
+suite passes, and the staged `.nccx` contains the new module. Live timeline
+regression review in the Dev sidebar remains open.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
