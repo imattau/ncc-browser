@@ -193,6 +193,10 @@ export interface NostrRelayReport {
   answered: number
   asked: number
   unanswered: string[]
+  failures?: Array<{
+    url: string
+    reason: 'timeout' | 'pin_mismatch' | 'expired_certificate' | 'unreadable_certificate' | 'relay_rejected' | 'connection_failed' | 'closed'
+  }>
 }
 
 export interface EventTemplate {

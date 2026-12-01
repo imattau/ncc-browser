@@ -28,7 +28,10 @@ explicit go/no-go decision points, not a schedule with dates.
 local module graph required by the sidebar, fixing a Dev install that rendered
 but did not execute its event handlers. The corrected package restored the
 paired account and populated chat at 380 px. Inbox relay health is Healthy, but
-the multi-member Welcome delivery/acceptance gate remains open.
+the sidebar's addressed-query report still disagrees with direct relay EOSE.
+The report now includes payload-free failure categories; a clean in-app rerun
+is still needed to identify the host-side cause. Multi-member Welcome
+delivery/acceptance remains open.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -2584,19 +2587,21 @@ query recorded above; the difference between those raw-query runs is
 unexplained and should be treated as transient until reproduced.
 
 **Inbox report diagnosis (2026-12-02):** the apparent NCC `RelayPool` EOSE
-regression was reproduced in the opt-in live test and traced to the test's
-filter, not the relay transport: it queried kind `30078`, which
-`relay.us.whitenoise.chat` rejects with `kind not allowed`. Since
-`queryAuthReport` correctly counts relay refusals as unanswered, the test was
-asserting the wrong behavior for this relay. The live test now uses the
-relay-accepted kind `1059`, and includes the actual 30-day, recipient-addressed
-`#p` filter when `NCC_SYNC_PUBKEY` is provided. Both the reachability/mixed
-relay test and the addressed query passed against the US inbox relay. The
-earlier panel result of 0/1 is therefore not reproduced by the corrected direct
-`RelayPool` query; it still needs a fresh in-app check before the panel result is
-considered resolved. This does not identify the specific Welcome among returned
-gift wraps or prove MarmotApp processed/accepted it; recipient delivery and
-acceptance remain open.
+first surfaced a live-test defect: its reachability probe queried kind `30078`,
+which `relay.us.whitenoise.chat` rejects with `kind not allowed`. The live test
+now uses the relay-accepted kind `1059`; both the mixed-relay reachability test
+and a 30-day recipient-addressed `#p` query passed against the US Inbox relay.
+The sidebar's 0/1 result was then reproduced in the actual Dev app, so the
+invalid test filter did not explain the in-app discrepancy. The host report now
+returns coarse, payload-free failure categories (timeout, relay rejection,
+connection failure, TLS pin mismatch/expiry, or close) alongside unanswered
+relays. Local relay tests verify timeout and TLS pin mismatch classification.
+The updated report has not yet completed a fresh in-app run: after repackaging,
+the old disposable profile hit MarmotApp `RuntimeBusy`, and a new clean profile
+had no registered automation agent. Re-establish the Dev profile and use the
+reported failure reason to diagnose the host path. Neither direct EOSE nor a
+successful relay report identifies a specific Welcome or proves MarmotApp
+processed/accepted it; delivery and acceptance remain open.
 
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with

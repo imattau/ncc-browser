@@ -148,6 +148,27 @@ describe('relay pinning', () => {
     }
   }, 20_000)
 
+  it('reports a pinned relay certificate mismatch without exposing socket details', async () => {
+    const relay = await startRelay()
+    try {
+      const pins = new RelayPinStore()
+      pins.setForEntry(pinnedEntry(relay.url, Buffer.from('wrong').toString('base64url')))
+      const pool = new RelayPool({ pins, proxy: () => null })
+      try {
+        expect(await pool.queryAuthReport([relay.url], { kinds: [1] })).toMatchObject({
+          answered: 0,
+          asked: 1,
+          unanswered: [relay.url],
+          failures: [{ url: relay.url, reason: 'pin_mismatch' }]
+        })
+      } finally {
+        pool.closeAll()
+      }
+    } finally {
+      await relay.close()
+    }
+  }, 20_000)
+
   it('rejects a self-signed relay when the locator publishes no pin', async () => {
     const relay = await startRelay()
     try {

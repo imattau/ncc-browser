@@ -50,7 +50,12 @@ describe('RelayPool.queryAuthReport', () => {
   }
 
   it('still counts the others when one relay is too slow', async () => {
-    expect(await ask([urls.healthy, urls.slow])).toMatchObject({ asked: 2, answered: 1, unanswered: [urls.slow] })
+    expect(await ask([urls.healthy, urls.slow])).toMatchObject({
+      asked: 2,
+      answered: 1,
+      unanswered: [urls.slow],
+      failures: [{ url: urls.slow, reason: 'timeout' }]
+    })
   }, 15_000)
 
   it('finishes both sends when one relay is written two ways', async () => {
@@ -66,6 +71,11 @@ describe('RelayPool.queryAuthReport', () => {
   }, 10_000)
 
   it('asks one relay written two ways once', async () => {
-    expect(await ask([urls.healthy, `${urls.healthy}/`])).toMatchObject({ asked: 1, answered: 1, unanswered: [] })
+    expect(await ask([urls.healthy, `${urls.healthy}/`])).toMatchObject({
+      asked: 1,
+      answered: 1,
+      unanswered: [],
+      failures: []
+    })
   })
 })

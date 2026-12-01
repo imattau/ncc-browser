@@ -28,7 +28,8 @@ test('inbox query keeps partial relay answers and reports only gift-wrap metadat
         events: [{ kind: 1059, created_at: 25, tags: [['p', recipient]], content: 'secret' }],
         asked: 2,
         answered: 1,
-        unanswered: ['wss://offline.example']
+        unanswered: ['wss://offline.example'],
+        failures: [{ url: 'wss://offline.example', reason: 'timeout' }]
       }
     },
     async requestEvents() { throw new Error('should prefer per-relay answer reporting') }
@@ -41,7 +42,13 @@ test('inbox query keeps partial relay answers and reports only gift-wrap metadat
   assert.deepEqual(result, {
     count: 1,
     latestCreatedAt: 25,
-    relayReport: { asked: 2, answered: 1, unanswered: 1, unansweredRelays: ['wss://offline.example'] }
+    relayReport: {
+      asked: 2,
+      answered: 1,
+      unanswered: 1,
+      unansweredRelays: ['wss://offline.example'],
+      failures: [{ url: 'wss://offline.example', reason: 'timeout' }]
+    }
   })
   assert.equal(JSON.stringify(result).includes('secret'), false)
 })

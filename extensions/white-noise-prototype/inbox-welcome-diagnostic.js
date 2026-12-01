@@ -31,6 +31,9 @@ export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPub
     const unansweredRelays = Array.isArray(report?.unanswered)
       ? report.unanswered.filter(relay => typeof relay === 'string')
       : []
+    const failures = Array.isArray(report?.failures)
+      ? report.failures.filter(item => typeof item?.url === 'string' && typeof item?.reason === 'string')
+      : []
     return {
       ...summary,
       relayReport: asked === null || answered === null
@@ -39,7 +42,8 @@ export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPub
             asked,
             answered,
             unanswered: Math.max(unansweredRelays.length, asked - answered),
-            unansweredRelays
+            unansweredRelays,
+            failures
           }
     }
   }

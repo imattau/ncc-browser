@@ -21,6 +21,21 @@ export interface RelayReport {
   /** Relays actually asked, after removing repeats. */
   asked: number
   unanswered: string[]
+  failures: Array<{ url: string; reason: RelayQueryFailureReason }>
+}
+
+export type RelayQueryFailureReason =
+  | 'timeout'
+  | 'pin_mismatch'
+  | 'expired_certificate'
+  | 'unreadable_certificate'
+  | 'relay_rejected'
+  | 'connection_failed'
+  | 'closed'
+
+interface RelayReadResult {
+  answered: boolean
+  failure?: RelayQueryFailureReason
 }
 
 /** The same for every way of writing one relay. Anything unreadable is left as typed. */
@@ -122,12 +137,15 @@ export class RelayPool {
     const results = await Promise.all(
       asked.map((url) => this.readRelay(url, filter, (event) => events.set(event.id, event), onauth))
     )
-    const unanswered = asked.filter((_url, index) => !results[index])
+    const unanswered = asked.filter((_url, index) => !results[index].answered)
     return {
       events: [...events.values()],
       answered: asked.length - unanswered.length,
       asked: asked.length,
-      unanswered
+      unanswered,
+      failures: results.flatMap((result, index) =>
+        result.failure ? [{ url: asked[index], reason: result.failure }] : []
+      )
     }
   }
 
@@ -137,23 +155,33 @@ export class RelayPool {
     filter: Filter,
     onevent: (event: Event) => void,
     onauth?: (event: EventTemplate) => Promise<Event>
-  ): Promise<boolean> {
+  ): Promise<RelayReadResult> {
     return new Promise((resolve) => {
       let finished = false
-      const finish = (answered: boolean): void => {
+      const finish = (result: RelayReadResult): void => {
         if (finished) return
         finished = true
         clearTimeout(timeout)
-        resolve(answered)
+        resolve(result)
       }
       const timeout = setTimeout(() => {
-        finish(false)
+        finish({ answered: false, failure: 'timeout' })
         void subscription.close('timed out')
       }, 6_000)
       timeout.unref?.()
       const subscription = this.instance().subscribeEose([url], filter, {
         onevent,
-        onclose: (reasons) => finish(countAnswered(reasons) > 0),
+        onclose: (reasons) => {
+          if (countAnswered(reasons) > 0) {
+            finish({ answered: true })
+            return
+          }
+          const pinFailure = this.options.pins.consumeFailure(url)
+          finish({
+            answered: false,
+            failure: pinFailure ? pinFailureReason(pinFailure) : classifyRelayClose(reasons)
+          })
+        },
         ...(onauth ? { onauth: onauth as never } : {})
       })
     })
@@ -256,6 +284,27 @@ export class RelayPool {
   private track(urls: string[]): void {
     for (const url of urls) this.known.add(url)
   }
+}
+
+function pinFailureReason(reason: ReturnType<RelayPinStore['consumeFailure']>): RelayQueryFailureReason {
+  switch (reason) {
+    case 'pin-mismatch': return 'pin_mismatch'
+    case 'expired-cert': return 'expired_certificate'
+    case 'unreadable-cert': return 'unreadable_certificate'
+    default: return 'connection_failed'
+  }
+}
+
+function classifyRelayClose(reasons: unknown): RelayQueryFailureReason {
+  if (!Array.isArray(reasons)) return 'closed'
+  const reason = reasons
+    .map((entry) => typeof entry === 'string' ? entry : (entry as { reason?: unknown } | null)?.reason)
+    .find((value): value is string => typeof value === 'string' && value !== EOSE_REASON)
+    ?.toLowerCase() ?? ''
+  if (reason.includes('timed out') || reason.includes('timeout')) return 'timeout'
+  if (reason.includes('bad req') || reason.includes('not allowed') || reason.includes('auth-required')) return 'relay_rejected'
+  if (reason.includes('connection failed') || reason.includes('error')) return 'connection_failed'
+  return 'closed'
 }
 
 /** The close reason nostr-tools reports for a relay that finished sending its events. */

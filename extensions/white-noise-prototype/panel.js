@@ -4049,8 +4049,21 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
           Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60
         )
         const unansweredRelays = result.relayReport?.unansweredRelays?.map(relayName) || []
+        const relayFailures = result.relayReport?.failures || []
+        const failureReason = reason => ({
+          timeout: 'timed out',
+          pin_mismatch: 'TLS pin mismatch',
+          expired_certificate: 'expired TLS certificate',
+          unreadable_certificate: 'unreadable TLS certificate',
+          relay_rejected: 'relay rejected the query',
+          connection_failed: 'connection failed',
+          closed: 'connection closed'
+        })[reason] || 'query failed'
         const unansweredStatus = unansweredRelays.length
-          ? `; no response from ${unansweredRelays.join(', ')}`
+          ? `; no response from ${unansweredRelays.map(relay => {
+              const failure = relayFailures.find(item => relayName(item.url) === relay)
+              return failure ? `${relay} (${failureReason(failure.reason)})` : relay
+            }).join(', ')}`
           : result.relayReport?.unanswered ? `; ${result.relayReport.unanswered} did not answer` : ''
         const relayStatus = result.relayReport
           ? ` ${result.relayReport.answered} of ${result.relayReport.asked} Inbox relays answered${unansweredStatus}.`
