@@ -1864,6 +1864,11 @@ function updateMessageSelectionToolbar() {
   const selectedCount = selected.length
   $('selectedMessageCount').textContent = `${selectedCount} selected`
   $('copySelectedMessages').disabled = selectedCount === 0 || selected.some(rumor => !visibleChatContent(rumor.content).trim())
+  const canForwardText = selectedCount > 0 && selected.every(rumor =>
+    rumor.kind === 9 && !(rumor.tags || []).some(tag => tag[0] === 'imeta') &&
+    visibleChatContent(rumor.content).trim())
+  $('forwardSelectedMessages').classList.toggle('hidden', !canForwardText)
+  $('forwardSelectedMessages').disabled = !canForwardText
   $('infoSelectedMessage').classList.toggle('hidden', selectedCount !== 1)
   $('infoSelectedMessage').disabled = selectedCount !== 1
   const canSaveAttachments = selectedCount > 0 && selected.every(rumor =>
@@ -2017,6 +2022,90 @@ async function copySelectedMessageId() {
     await navigator.clipboard.writeText(id)
     message('Message ID copied.')
   } catch (error) { message(error?.message || 'Could not copy the message ID.', true) }
+}
+
+function openForwardSelectedMessages() {
+  const selected = selectedMessages()
+  if (!selected.length || selected.some(rumor => rumor.kind !== 9 ||
+      (rumor.tags || []).some(tag => tag[0] === 'imeta') || !visibleChatContent(rumor.content).trim())) return
+  const sourceSession = connection
+  const sourceGroup = activeGroup
+  const targets = groups.filter(group => group.idStr !== sourceGroup?.idStr && !group.archived)
+  const list = $('forwardTargetList')
+  list.replaceChildren()
+  if (!targets.length) {
+    const empty = document.createElement('p')
+    empty.className = 'field-hint'
+    empty.textContent = 'No other chats are available.'
+    list.append(empty)
+    $('confirmForwardSelectedMessages').disabled = true
+  } else {
+    $('confirmForwardSelectedMessages').disabled = false
+    for (const target of targets) {
+      const label = document.createElement('label')
+      label.className = 'forward-target-choice'
+      const checkbox = document.createElement('input')
+      checkbox.type = 'checkbox'
+      checkbox.value = target.idStr
+      const name = document.createElement('span')
+      name.textContent = target.name || 'Encrypted group'
+      label.append(checkbox, name)
+      list.append(label)
+    }
+  }
+  $('confirmForwardSelectedMessages').dataset.sourceGroupId = sourceGroup?.idStr || ''
+  forwardSelectionSnapshot = { session: sourceSession, group: sourceGroup, messages: selected.map(rumor => ({ id: rumor.id, text: visibleChatContent(rumor.content).trim() })) }
+  openModal('forwardSelectedMessagesDialog')
+}
+
+let forwardSelectionSnapshot = null
+let forwardSelectionSending = false
+async function sendForwardedMessages() {
+  const snapshot = forwardSelectionSnapshot
+  const selectedTargets = [...$('forwardTargetList').querySelectorAll('input:checked')].map(input => groups.find(group => group.idStr === input.value)).filter(Boolean)
+  if (!snapshot || !selectedTargets.length) return
+  const button = $('confirmForwardSelectedMessages')
+  button.disabled = true
+  button.textContent = 'Forwarding…'
+  forwardSelectionSending = true
+  $('cancelForwardSelectedMessages').disabled = true
+  let sentTargets = 0
+  let submittedMessages = 0
+  const failures = []
+  try {
+    for (const target of selectedTargets) {
+      if (connection !== snapshot.session || activeGroup !== snapshot.group) break
+      try {
+        for (const item of snapshot.messages) {
+          if (connection !== snapshot.session || activeGroup !== snapshot.group) throw new Error('The account or source chat changed.')
+          const result = await snapshot.session.operations.sendMessage(target, item.text, null, [])
+          if (!result?.saved) throw new Error('The runtime could not confirm that a forwarded message was saved.')
+          submittedMessages += 1
+        }
+        sentTargets += 1
+      } catch (error) { failures.push(`${target.name || 'Chat'}: ${error?.message || String(error)}`) }
+    }
+  } finally {
+    forwardSelectionSending = false
+    $('cancelForwardSelectedMessages').disabled = false
+    button.disabled = false
+    button.textContent = 'Forward'
+    closeModal('forwardSelectedMessagesDialog')
+    forwardSelectionSnapshot = null
+  }
+  if (connection !== snapshot.session || activeGroup !== snapshot.group) return
+  if (submittedMessages) {
+    try {
+      await refreshGroups()
+      if (connection === snapshot.session && activeGroup === snapshot.group) await showMessages()
+    } catch (error) { console.warn('[white-noise] forwarded messages saved but the chat list could not refresh', error?.message || error) }
+  }
+  if (sentTargets === selectedTargets.length) {
+    exitMessageSelection()
+    message(`${submittedMessages} forwarded message${submittedMessages === 1 ? '' : 's'} saved to ${sentTargets} chat${sentTargets === 1 ? '' : 's'}.`)
+  } else if (sentTargets) {
+    message(`${submittedMessages} forwarded message${submittedMessages === 1 ? '' : 's'} saved; ${failures.join(' ')}`, true)
+  } else message(failures.join(' ') || 'Forwarding was stopped because the account or source chat changed.', true)
 }
 
 async function loadOlderTimeline(group) {
@@ -3880,6 +3969,8 @@ document.addEventListener('keydown', event => {
   const modal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
   if (event.key === 'Escape' && modal) {
     event.preventDefault()
+    if (modal.id === 'forwardSelectedMessagesDialog' && forwardSelectionSending) return
+    if (modal.id === 'forwardSelectedMessagesDialog') forwardSelectionSnapshot = null
     if (modal.id === 'groupSettingsDiscardDialog') finishGroupSettingsDiscard(false)
     else closeModal(modal.id)
     return
@@ -4449,6 +4540,15 @@ $('composerMenu').addEventListener('keydown', event => {
 $('selectMessagesButton').addEventListener('click', enterMessageSelection)
 $('exitMessageSelection').addEventListener('click', () => exitMessageSelection())
 $('copySelectedMessages').addEventListener('click', () => void copySelectedMessages())
+$('forwardSelectedMessages').addEventListener('click', openForwardSelectedMessages)
+$('forwardTargetList').addEventListener('change', () => {
+  $('confirmForwardSelectedMessages').disabled = !$('forwardTargetList').querySelector('input:checked')
+})
+$('cancelForwardSelectedMessages').addEventListener('click', () => {
+  forwardSelectionSnapshot = null
+  closeModal('forwardSelectedMessagesDialog')
+})
+$('confirmForwardSelectedMessages').addEventListener('click', () => void sendForwardedMessages())
 $('infoSelectedMessage').addEventListener('click', showSelectedMessageInfo)
 $('copySelectedMessageId').addEventListener('click', () => void copySelectedMessageId())
 $('closeSelectedMessageInfo').addEventListener('click', () => closeModal('selectedMessageInfoDialog'))

@@ -618,6 +618,7 @@ textarea:focus {
   display: flex;
   min-height: 48px;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 4px 10px;
   border-bottom: 1px solid var(--wn-outline-variant);
@@ -625,7 +626,7 @@ textarea:focus {
 }
 
 .message-selection-toolbar strong {
-  flex: 1;
+  flex: 1 1 90px;
   font-size: 13px;
 }
 
@@ -662,6 +663,39 @@ textarea:focus {
 .selected-message-info-content code {
   font-size: 11px;
   user-select: all;
+}
+
+.forward-target-list {
+  display: flex;
+  max-height: 42vh;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  margin: 10px 0;
+}
+
+.forward-target-choice {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+
+.forward-target-choice:hover {
+  background: var(--wn-surface-container);
+}
+
+.forward-target-choice input {
+  flex: 0 0 auto;
+  accent-color: var(--wn-primary);
+}
+
+.forward-target-choice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .message-selection-control {

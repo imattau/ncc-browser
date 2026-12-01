@@ -57,6 +57,7 @@
         <button id="exitMessageSelection" class="icon-button" type="button" aria-label="Cancel message selection">×</button>
         <strong id="selectedMessageCount" aria-live="polite">0 selected</strong>
         <button id="copySelectedMessages" class="secondary" type="button" disabled>Copy</button>
+        <button id="forwardSelectedMessages" class="secondary hidden" type="button" disabled>Forward</button>
         <button id="infoSelectedMessage" class="secondary hidden" type="button" disabled>Info</button>
         <button id="saveSelectedAttachments" class="secondary hidden" type="button" disabled>Save</button>
         <button id="replyToSelectedMessage" class="secondary hidden" type="button" disabled>Reply</button>
@@ -364,6 +365,14 @@
         <h2 id="selectedMessageInfoTitle">Message details</h2>
         <div class="selected-message-info-content"><p id="selectedMessageInfoText"></p><p class="field-hint"><strong>From</strong><span id="selectedMessageInfoSender"></span></p><p class="field-hint"><strong id="selectedMessageInfoTimeLabel">Sent</strong><time id="selectedMessageInfoTime"></time></p><p id="selectedMessageInfoExpiryRow" class="field-hint hidden"><strong>Disappears</strong><time id="selectedMessageInfoExpiry"></time></p><p class="field-hint"><strong>Message ID</strong><code id="selectedMessageInfoId"></code></p></div>
         <div class="invite-actions"><button id="copySelectedMessageId" type="button" class="secondary">Copy ID</button><button id="closeSelectedMessageInfo" type="button" class="primary">Done</button></div>
+      </section>
+    </div>
+    <div id="forwardSelectedMessagesDialog" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="forwardSelectedMessagesTitle" tabindex="-1">
+        <h2 id="forwardSelectedMessagesTitle">Forward messages</h2>
+        <p class="field-hint">Choose one or more chats. Forwarded text does not include the original sender or chat.</p>
+        <div id="forwardTargetList" class="forward-target-list"></div>
+        <div class="invite-actions"><button id="cancelForwardSelectedMessages" type="button" class="secondary">Cancel</button><button id="confirmForwardSelectedMessages" type="button" class="primary">Forward</button></div>
       </section>
     </div>
     <p id="message" class="message" role="status"></p>

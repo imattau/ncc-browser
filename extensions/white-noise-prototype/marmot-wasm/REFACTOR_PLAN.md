@@ -1212,6 +1212,23 @@ conversations during download. The selection bar replaces the normal
 conversation header and Escape or Cancel exits the mode. Populated selection
 behavior remains part of the Dev UI review.
 
+Message selection now also offers Info for one committed message and Forward
+for an atomic selection of plain-text chat messages. Forward lets the user
+choose multiple destination chats, preserves source order, omits sender and
+source-chat attribution, and sends through the account-bound shared session
+operation. Partial destination failures are reported, and the UI refreshes
+after any saved sends. Media, pending sends, and non-message records are not
+offered to this text-only forward path; full media forwarding still requires
+the MarmotApp attachment-materialization and retry operation. Live sidebar
+interaction remains part of the Dev gate.
+
+The selection toolbar wraps at narrow widths to keep its actions reachable.
+The companion Vite bundle stage succeeded for this change, and the full
+companion unit suite plus `node --check panel.js` passed. Packaging then stopped
+in `wasm-pack` because the sandbox could not write the Cargo install location
+while installing `wasm-bindgen`; the resulting `.nccx` has not been built or
+installed in Dev.
+
 MarmotApp attachment downloads now keep per-item outcomes: if one Rust media
 read fails, successfully downloaded siblings remain available and the UI can
 report the unavailable item without discarding the rest of the batch. Audio
