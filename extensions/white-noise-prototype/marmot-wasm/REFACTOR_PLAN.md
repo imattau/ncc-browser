@@ -1227,13 +1227,14 @@ screens into `mainView` with append semantics and removes the obsolete nested
 mount slot. It is committed as `477d1b0` and pushed to the working branch;
 the focused Rust WASM codec suite passes (5/5). The 0.1.17 package was
 installed through the Dev browser's normal update flow and checked after a
-full profile restart at 380 px. The sidebar rendered its home header, account
-status row, search, chat/folder controls, and empty state; New opened the
-complete group form, and Back returned to chats without blanking the panel.
-This confirms the mount and navigation fix. The disposable profile remained
-disconnected and reported a denied NIP-07 request, so account restoration and
-connected-account behavior remain unverified. Multi-member Welcome delivery
-and acceptance remain an independent open Phase 6/8 gate.
+full profile restart at 380 px. With the disposable Dev signer approval
+enabled, the sidebar reconnected the existing account, showed its npub and
+active relay session, and restored both existing group rows. New opened the
+complete group form; Back returned to the same account and group list without
+blanking the panel. This verifies home mounting and connected account
+restoration/navigation across restart. It does not exercise group creation,
+multi-member Welcome delivery, or Welcome acceptance; those remain separate
+open Phase 6/8 gates.
 **Group settings form update (2026-12-02):** the sidebar now mounts the
 mobile-style group editor from `mobile-group-settings.js` rather than keeping a
 second static form definition in `panel.html`. Stable field IDs preserve the
