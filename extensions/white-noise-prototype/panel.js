@@ -1,4 +1,4 @@
-import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub } from './panel-runtime.bundle.js'
+import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub, recovery } from './panel-runtime.bundle.js'
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
@@ -1311,6 +1311,7 @@ async function connect() {
       operations: createMarmotUiOperations(runtime, {
         marmot: ncc.marmot,
         compatibility: window.MarmotCompanion,
+        recovery,
         storage: chrome.storage.local,
         encodeNpub: encodeContactNpub,
         decodeBase64: base64ToBytes,

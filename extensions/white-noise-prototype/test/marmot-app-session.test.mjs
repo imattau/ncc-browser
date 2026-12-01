@@ -725,9 +725,10 @@ test('recovery backup and restore stay bound to the session account', async () =
   const session = createMarmotAppSession(account, 'account-ref')
   const operations = createMarmotUiOperations(session, {
     marmot: {},
-    compatibility: {
-      createRecoveryBackup: async (...args) => { calls.push(['backup', ...args]); return { createdAt: 100 } },
-      restoreRecoveryBackup: async (...args) => { calls.push(['restore', ...args]); return { createdAt: 101 } }
+    compatibility: { createRecoveryBackup: async () => { throw new Error('must not use compatibility') } },
+    recovery: {
+      createBackup: async (...args) => { calls.push(['backup', ...args]); return { createdAt: 100 } },
+      restoreBackup: async (...args) => { calls.push(['restore', ...args]); return { createdAt: 101 } }
     }
   })
   const servers = ['https://blossom.example']
@@ -738,6 +739,10 @@ test('recovery backup and restore stay bound to the session account', async () =
     ['restore', account]
   ])
   assert.throws(() => operations.restoreRecoveryBackup('b'.repeat(64)), /currently connected account/)
+  const noRecovery = createMarmotUiOperations(session, {
+    marmot: {}, compatibility: { createRecoveryBackup: async () => ({ createdAt: 1 }) }
+  })
+  assert.throws(() => noRecovery.createRecoveryBackup(servers), /account recovery runtime is unavailable/)
 })
 
 test('device-link snapshots and mutations stay bound to the active MarmotApp account', async () => {

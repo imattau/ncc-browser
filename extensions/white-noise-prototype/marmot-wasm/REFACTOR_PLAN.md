@@ -2464,7 +2464,11 @@ MarmotTS compatibility proxy, and backup authorization is bound to the active
 account through `bindSignerToAccount`. The panel runtime loads the recovery
 module only when backup or restore is requested, in its own 20 KB package
 chunk; the 633 KB `marmot-entry` compatibility chunk remains behind its
-separate dynamic import. Companion tests and the optimized package build pass;
+separate dynamic import. Recovery functions now enter the UI facade as an
+explicit lazy extension-owned dependency rather than through the compatibility
+proxy, so active-account backup/restore cannot accidentally load MarmotTS.
+Focused tests verify the account binding and fail closed when only compatibility
+helpers are provided. Companion tests and the optimized package build pass;
 the backup/restore round trip against a populated MarmotApp account and the
 live Blossom/vault bridge remains an open Dev-browser verification gate.
 

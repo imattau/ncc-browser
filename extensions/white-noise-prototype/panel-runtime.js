@@ -15,6 +15,8 @@ async function restoreRecoveryBackup(...args) {
   return (await import('./recovery-backup.js')).restoreRecoveryBackup(...args)
 }
 
+const recovery = Object.freeze({ createBackup: createRecoveryBackup, restoreBackup: restoreRecoveryBackup })
+
 function formatPubkey(pubkey, { prefixLength = 12, suffixLength = 8 } = {}) {
   let npub
   try { npub = nip19.npubEncode(pubkey) }
@@ -55,7 +57,8 @@ const shared = {
   createKeyedList,
   watchGroups,
   createRecoveryBackup,
-  restoreRecoveryBackup
+  restoreRecoveryBackup,
+  recovery
 }
 
 let compatibilityPromise
@@ -78,4 +81,4 @@ window.MarmotCompanion = new Proxy(shared, {
   }
 })
 
-export { coalesce, createOutbox, createKeyedList, watchGroups, getMediaAttachments, getMediaAttachmentOutcomes, QUICK_REACTIONS, reactionLabel, summarizeReactions, projectMarmotPoll, summarizeMarmotReactions, formatPubkey, decodeContactNpub, encodeContactNpub }
+export { coalesce, createOutbox, createKeyedList, watchGroups, getMediaAttachments, getMediaAttachmentOutcomes, QUICK_REACTIONS, reactionLabel, summarizeReactions, projectMarmotPoll, summarizeMarmotReactions, formatPubkey, decodeContactNpub, encodeContactNpub, recovery }

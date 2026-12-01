@@ -212,7 +212,7 @@ export async function applyMarmotAppRelayChange({
   }
 }
 
-export function createMarmotUiOperations(session, { marmot, compatibility, storage, encodeNpub = value => value, decodeBase64 = value => value, encodeBase64 = value => value }) {
+export function createMarmotUiOperations(session, { marmot, compatibility, recovery, storage, encodeNpub = value => value, decodeBase64 = value => value, encodeBase64 = value => value }) {
   if (!session) throw new TypeError('A connected Marmot session is required.')
   const forGroup = (group, rust, fallback) => {
     if (group?.marmotApp) {
@@ -445,15 +445,15 @@ export function createMarmotUiOperations(session, { marmot, compatibility, stora
         })
     },
     createRecoveryBackup(servers) {
-      if (!session.pubkey || !compatibility?.createRecoveryBackup) throw new Error('The account recovery runtime is unavailable.')
-      return compatibility.createRecoveryBackup(session.pubkey, servers)
+      if (!session.pubkey || typeof recovery?.createBackup !== 'function') throw new Error('The account recovery runtime is unavailable.')
+      return recovery.createBackup(session.pubkey, servers)
     },
     restoreRecoveryBackup(pubkey = session.pubkey) {
       if (!session.pubkey || String(pubkey).toLowerCase() !== String(session.pubkey).toLowerCase()) {
         throw new Error('Recovery must use the currently connected account.')
       }
-      if (!compatibility?.restoreRecoveryBackup) throw new Error('The account recovery runtime is unavailable.')
-      return compatibility.restoreRecoveryBackup(session.pubkey)
+      if (typeof recovery?.restoreBackup !== 'function') throw new Error('The account recovery runtime is unavailable.')
+      return recovery.restoreBackup(session.pubkey)
     },
     clearLocalHistory(group) {
       if (group?.marmotApp || !group?.instance?.history) throw new Error('Local history clearing is unavailable for this chat.')
