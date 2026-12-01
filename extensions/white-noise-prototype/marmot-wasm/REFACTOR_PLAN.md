@@ -1131,6 +1131,10 @@ navigation and media loading; it is one screen slice of the broader Phase 8
 port, not completion of the shared UI cutover. The chat-list empty state now
 uses the same component module and receives its connect/invitation action from
 the shell; the package builder follows local imports when staging panel modules.
+**Timeline component update (2026-12-02):** sender identity/avatar, localized
+timestamps, and day separators now come from a dedicated browser timeline UI
+module. Profile lookup and avatar rendering remain injected by the account
+shell, while the timeline component owns the shared markup and date labels.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

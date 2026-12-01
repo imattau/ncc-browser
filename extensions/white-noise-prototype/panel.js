@@ -12,6 +12,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
+import { createMobileAuthorPart, createMobileDaySeparatorItem, createMobileTimePart } from './mobile-timeline-ui.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -1986,7 +1987,7 @@ async function renderMessages(group) {
     const previous = orderedMatches[index - 1]
     const day = new Date(rumor.created_at * 1000)
     const dayKey = localDayKey(day)
-    if (dayKey !== previousDay) items.push(daySeparatorItem(day))
+    if (dayKey !== previousDay) items.push(createMobileDaySeparatorItem(day))
     const next = orderedMatches[index + 1]
     const sameSenderAsOlder = messagesShareSenderRun(previous, rumor)
     const sameSenderAsNewer = messagesShareSenderRun(rumor, next)
@@ -2588,63 +2589,15 @@ function chatListTimestamp(date) {
   })
 }
 
-function daySeparatorItem(date) {
-  const today = new Date()
-  const yesterday = new Date(today)
-  yesterday.setDate(yesterday.getDate() - 1)
-  let label
-  if (localDayKey(date) === localDayKey(today)) label = 'Today'
-  else if (localDayKey(date) === localDayKey(yesterday)) label = 'Yesterday'
-  else {
-    const differentYear = date.getFullYear() !== today.getFullYear()
-    label = date.toLocaleDateString(undefined, {
-      weekday: 'short', month: 'short', day: 'numeric',
-      ...(differentYear ? { year: 'numeric' } : {})
-    })
-  }
-  return {
-    key: `day:${localDayKey(date)}`,
-    className: 'message-day-separator',
-    parts: [{ name: 'label', signature: label, render: wrapper => {
-      const separator = document.createElement('div')
-      separator.setAttribute('role', 'separator')
-      separator.textContent = label
-      wrapper.append(separator)
-    } }]
-  }
-}
-
-function authorPart(pubkey, { showName = true, showAvatar = true } = {}) {
-  const profile = knownProfile(pubkey)
-  const name = pubkey === connection.pubkey ? (profile?.name || 'You') : (profile?.name || formatPubkey(pubkey))
-  return { name: 'author', signature: `${showName}|${showAvatar}|${name}|${profile?.pictureDataUrl?.length || 0}`, render: wrapper => {
-    const header = document.createElement('div')
-    header.className = 'message-author'
-    if (showAvatar) {
-      const avatar = document.createElement('span')
-      avatar.className = 'chat-avatar message-avatar'
-      setAvatar(avatar, profile, name.slice(0, 1).toUpperCase() || '•')
-      header.append(avatar)
-    }
-    if (showName) {
-      const author = document.createElement('strong')
-      author.textContent = name
-      header.append(author)
-    }
-    wrapper.append(header)
-  } }
-}
-
-function timePart(createdAt) {
-  return { name: 'time', signature: String(createdAt), render: wrapper => {
-    const timestamp = document.createElement('time')
-    timestamp.textContent = new Date(createdAt * 1000).toLocaleString()
-    wrapper.append(timestamp)
-  } }
-}
-
 function messageItem(rumor, history, group, { startsRun = true, showName = false, showAvatar = false } = {}) {
-  const parts = showName || showAvatar ? [authorPart(rumor.pubkey, { showName, showAvatar })] : []
+  const parts = showName || showAvatar ? [createMobileAuthorPart(rumor.pubkey, {
+    getProfile: knownProfile,
+    selfPubkey: connection.pubkey,
+    formatPubkey,
+    setAvatar,
+    showName,
+    showAvatar
+  })] : []
   if (messageSelectionMode && rumor.kind === 9 && !rumor.deleted && !rumor.invalidated) {
     parts.unshift({ name: 'selection', signature: 'selectable', render: (wrapper, row) => {
       const label = document.createElement('label')
@@ -2695,7 +2648,7 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
       wrapper.append(content)
     } })
   }
-  parts.push(timePart(rumor.created_at))
+  parts.push(createMobileTimePart(rumor.created_at))
   if (unconfirmed.has(rumor.id)) {
     parts.push({ name: 'delivery', signature: '', render: wrapper => {
       const status = document.createElement('small')
