@@ -1582,6 +1582,17 @@ passes (121 files, 1,148 tests; 5 skipped), and typecheck and companion package
 build pass. Relay outage/recovery, and the post-single-device onboarding state,
 remain live Dev verification items.
 
+**Extension panel JavaScript dialog recovery (2026-12-01):** the automation
+surface previously validated the panel URL by evaluating `location.href`
+before it armed the dialog listener. A native `window.confirm` paused the
+renderer, so this validation timed out and the regular-tab dialog tools could
+not reach the panel. Panel automation now arms dialogs before page evaluation
+and exposes direct dialog status and answer tools that do not evaluate the
+blocked renderer. A focused test verifies a pending single-device confirm is
+read and answered without a page evaluation; all 44 automation tests and
+typecheck pass. Resume live onboarding using the new panel dialog tools; this
+implementation does not itself verify the Rust device-setup result.
+
 **Rust-only active account session (2026-12-01):** when MarmotApp account setup
 returns an account reference, the sidebar now selects a lightweight
 `marmot-app` session with no MarmotTS/wasm client. The compatibility engine is

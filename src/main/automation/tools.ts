@@ -139,6 +139,7 @@ async function extensionPanelSurface(
   if (isResult(access)) return access
   const contents = host.extensionPanelContents?.()
   if (!contents) return fail('No extension side panel is open.')
+  contents.armDialogs()
   const url = await contents.evaluate('location.href')
   if (typeof url !== 'string' || !url.startsWith('ncc-ext://')) {
     return fail('The active side panel is not an extension page.')
@@ -280,6 +281,37 @@ export const TOOLS: ToolDefinition[] = [
       const button = args.button === 'right' || args.button === 'middle' ? args.button : 'left'
       await contents.click(x, y, { button })
       return text('clicked')
+    }
+  },
+  {
+    name: 'extension_panel_dialog_status',
+    description: 'Report a pending alert, confirm, prompt, or beforeunload dialog in the active extension side panel. Requires browser-development access.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async (host, _args, gate) => {
+      const access = await developmentSurface(host, gate, 'inspect an extension panel dialog')
+      if (isResult(access)) return access
+      const contents = host.extensionPanelContents?.()
+      if (!contents) return fail('No extension side panel is open.')
+      contents.armDialogs()
+      return json({ dialog: contents.pendingDialog() })
+    }
+  },
+  {
+    name: 'extension_panel_handle_dialog',
+    description: 'Answer a pending JavaScript dialog in the active extension side panel. Requires browser-development access.',
+    inputSchema: {
+      type: 'object',
+      properties: { accept: { type: 'boolean' }, promptText: { type: 'string' } },
+      required: ['accept']
+    },
+    run: async (host, args, gate) => {
+      const access = await developmentSurface(host, gate, 'answer an extension panel dialog')
+      if (isResult(access)) return access
+      const contents = host.extensionPanelContents?.()
+      if (!contents) return fail('No extension side panel is open.')
+      contents.armDialogs()
+      const ok = contents.resolveDialog(args.accept === true, str(args, 'promptText'))
+      return ok ? text('answered') : fail('No dialog is pending in the extension side panel.')
     }
   },
   {
