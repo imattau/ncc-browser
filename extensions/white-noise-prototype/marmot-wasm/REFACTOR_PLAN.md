@@ -1286,6 +1286,10 @@ notification, muted-chat, and linked-device destinations now mount through
 `mobile-settings-view.js`. Account, chat-network, and recovery forms continue
 to mount through their focused mobile modules, while host access and account
 operations remain in the sidebar shell.
+**Chat-home screen update (2026-12-02):** the invite sections, new-chat and
+group task entry points, folder bar, empty chat list, and footer now mount
+through `mobile-chat-home-screens.js`. The existing invite-review, group
+creation, and contact-picker modules mount into its stable screen slots.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
