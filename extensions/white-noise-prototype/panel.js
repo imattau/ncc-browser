@@ -2593,6 +2593,10 @@ async function markMarmotChatRead(group) {
 
 async function manageGroup(group, action) {
   closeGroupMenu()
+  if (action === 'leave') {
+    await requestLeaveGroup(group)
+    return
+  }
   if (action === 'shared-media') {
     await showSharedMedia(group)
     return
@@ -2629,23 +2633,6 @@ async function manageGroup(group, action) {
         const shouldMarkUnread = !group.unread
         if (shouldMarkUnread) await connection.operations.chatAction(group.idStr, 'mark_unread', true)
         else await markMarmotChatRead(group)
-      } else if (action === 'leave') {
-        if (!confirm(`Leave “${group.name}”? MarmotApp will submit the request to the group. If you are an admin, the request may be blocked when you are the last active admin.`)) return
-        const result = await connection.operations.leaveGroup(group)
-        if (activeGroup?.idStr === group.idStr) {
-          activeGroup = null
-          $('conversationView').classList.add('hidden')
-          mainView.classList.remove('hidden')
-        }
-        drafts.delete(group.idStr)
-        if (composerChatId === group.idStr) composerChatId = null
-        await refreshGroups()
-        message(result?.accept_disposition === 'accepted_pending'
-          ? 'Leave request queued in MarmotApp; relay delivery is pending.'
-          : result?.accept_disposition === 'completion_unknown'
-            ? 'MarmotApp could not confirm the leave request. Check the chat before retrying.'
-            : 'Leave request submitted through MarmotApp.')
-        return
       } else if (action === 'delete') {
         if (!confirm(`Delete local chat data for “${group.name}”? This removes this device’s chat history but keeps the account’s MLS membership.`)) return
         const result = await connection.operations.chatAction(group.idStr, 'delete_local')
@@ -2730,37 +2717,42 @@ async function manageGroup(group, action) {
       mainView.classList.remove('hidden')
       await refreshGroups()
       message('Local chat data deleted from this device.')
-    } else if (action === 'leave') {
-      const ownPubkey = connection.pubkey
-      const admins = group.instance.snapshot.groupData?.adminPubkeys || []
-      const isAdmin = admins.includes(ownPubkey)
-      if (isAdmin && connection.client.backend !== 'marmot-wasm') {
-        openAdminHandoff(group)
-        return
-      }
-      const confirmation = connection.client.backend === 'marmot-wasm'
-        ? isAdmin
-          ? `Request to leave “${group.name}”? The group engine will step down your admin role and block the request if you are the last active admin.`
-          : `Leave “${group.name}”? The group engine will publish your removal request.`
-        : `Leave “${group.name}”? Its chat data will be removed from this device after the request is delivered.`
-      if (!confirm(confirmation)) return
-      const leaveResult = await connection.operations.leaveGroup(group)
-      drafts.delete(group.idStr)
-      if (composerChatId === group.idStr) composerChatId = null
-      if (activeGroup?.idStr === group.idStr) {
-        activeGroup = null
-        $('conversationView').classList.add('hidden')
-        mainView.classList.remove('hidden')
-      }
-      await refreshGroups()
-      message(connection.client.backend === 'marmot-wasm'
-        ? leaveResult.variant === 'Queued'
-          ? 'Leave request queued behind the group update.'
-          : leaveResult.variant === 'LeaveRequested'
-            ? 'Leave request recorded. The group engine will complete it when the group converges.'
-            : 'Leave request sent.'
-        : 'Leave request acknowledged. Local group data removed.')
     }
+  } catch (error) {
+    message(error?.message || String(error), true)
+  }
+}
+
+async function requestLeaveGroup(group) {
+  const session = connection
+  if (!session) return
+  try {
+    const plan = await session.operations.leavePlan(group)
+    if (connection !== session) return
+    if (plan.requiresAdminHandoff) {
+      openAdminHandoff(group)
+      return
+    }
+    if (!confirm(plan.confirmation)) return
+    const result = await session.operations.leaveGroup(group)
+    if (connection !== session) return
+    drafts.delete(group.idStr)
+    if (composerChatId === group.idStr) composerChatId = null
+    if (activeGroup?.idStr === group.idStr) {
+      activeGroup = null
+      $('conversationView').classList.add('hidden')
+      mainView.classList.remove('hidden')
+    }
+    await refreshGroups()
+    const feedback = {
+      unknown: ['Could not confirm the leave request. Check the chat before retrying.', true],
+      pending: ['Leave request queued; relay delivery is pending.', false],
+      queued: ['Leave request queued behind the group update.', false],
+      requested: ['Leave request recorded. The group engine will complete it when the group converges.', false],
+      acknowledged: ['Leave request acknowledged. Local group data removed.', false],
+      sent: ['Leave request sent.', false]
+    }[result.status] || ['Leave request submitted.', false]
+    message(feedback[0], feedback[1])
   } catch (error) {
     message(error?.message || String(error), true)
   }

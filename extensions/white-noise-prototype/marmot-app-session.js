@@ -311,10 +311,49 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         },
         () => compatibility.renameGroup(session.client, group.id, name))
     },
-    leaveGroup(group) {
-      return forGroup(group,
-        () => marmot.chatAction(session.accountRef, group.idStr, 'leave'),
-        () => compatibility.leaveGroup(session.client, group.id))
+    async leavePlan(group) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        const details = await marmot.groupDetails(session.accountRef, group.idStr)
+        return {
+          requiresAdminHandoff: false,
+          confirmation: `Leave “${group.name}”? MarmotApp will submit the request to the group.${details.self_is_admin ? ' The request may be blocked when you are the last active admin.' : ''}`
+        }
+      }
+      if (!session.client || !compatibility || !group?.instance?.snapshot) {
+        throw new Error('The compatibility group runtime is unavailable.')
+      }
+      const isAdmin = (group.instance.snapshot.groupData?.adminPubkeys || []).includes(session.pubkey)
+      const usesWasm = session.client.backend === 'marmot-wasm'
+      return {
+        requiresAdminHandoff: isAdmin && !usesWasm,
+        confirmation: isAdmin && !usesWasm
+          ? null
+          : usesWasm
+            ? isAdmin
+              ? `Request to leave “${group.name}”? The group engine will step down your admin role and block the request if you are the last active admin.`
+              : `Leave “${group.name}”? The group engine will publish your removal request.`
+            : `Leave “${group.name}”? Its chat data will be removed from this device after the request is delivered.`
+      }
+    },
+    async leaveGroup(group) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        const result = await marmot.chatAction(session.accountRef, group.idStr, 'leave')
+        return {
+          status: result?.accept_disposition === 'completion_unknown' ? 'unknown'
+            : result?.accept_disposition === 'accepted_pending' ? 'pending' : 'sent'
+        }
+      }
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const result = await compatibility.leaveGroup(session.client, group.id)
+      if (session.client.backend === 'marmot-wasm') {
+        return {
+          status: result?.variant === 'Queued' ? 'queued'
+            : result?.variant === 'LeaveRequested' ? 'requested' : 'sent'
+        }
+      }
+      return { status: 'acknowledged' }
     },
     chatAction(groupId, action, value, lastMessageId) {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

@@ -714,21 +714,33 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
   ])
 })
 
-test('shared leave action dispatches through the account-bound runtime for either backend', async () => {
+test('shared leave plan and action normalize outcomes across the account and compatibility runtimes', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const operations = createMarmotUiOperations(session, {
-    marmot: { chatAction: async (...args) => { calls.push(['rust', ...args]); return { accept_disposition: 'accepted_pending' } } },
+    marmot: {
+      groupDetails: async (...args) => { calls.push(['rust-details', ...args]); return { self_is_admin: true } },
+      chatAction: async (...args) => { calls.push(['rust', ...args]); return { accept_disposition: 'accepted_pending' } }
+    },
     compatibility: { leaveGroup: async (...args) => { calls.push(['compat', ...args]); return { variant: 'LeaveRequested' } } }
   })
-  const rustGroup = { marmotApp: true, idStr: 'rust-group' }
-  const compatibilityGroup = { id: new Uint8Array([3, 4]), idStr: 'compat-group' }
+  const rustGroup = { marmotApp: true, idStr: 'rust-group', name: 'Rust group' }
+  const compatibilityGroup = {
+    id: new Uint8Array([3, 4]), idStr: 'compat-group', name: 'Compat group',
+    instance: { snapshot: { groupData: { adminPubkeys: ['nostr-pubkey'] } } }
+  }
   const client = { backend: 'marmot-wasm' }
   session.client = client
 
-  assert.deepEqual(await operations.leaveGroup(rustGroup), { accept_disposition: 'accepted_pending' })
-  assert.deepEqual(await operations.leaveGroup(compatibilityGroup), { variant: 'LeaveRequested' })
+  assert.match((await operations.leavePlan(rustGroup)).confirmation, /last active admin/)
+  assert.deepEqual(await operations.leaveGroup(rustGroup), { status: 'pending' })
+  assert.match((await operations.leavePlan(compatibilityGroup)).confirmation, /step down your admin role/)
+  assert.deepEqual(await operations.leaveGroup(compatibilityGroup), { status: 'requested' })
+
+  session.client = { backend: 'marmot-ts' }
+  assert.deepEqual(await operations.leavePlan(compatibilityGroup), { requiresAdminHandoff: true, confirmation: null })
   assert.deepEqual(calls, [
+    ['rust-details', 'account-ref', 'rust-group'],
     ['rust', 'account-ref', 'rust-group', 'leave'],
     ['compat', client, compatibilityGroup.id]
   ])

@@ -153,6 +153,15 @@ keys readable. `GroupRumorHistory` and its key/value backend remain only on
 the parallel legacy MarmotClient path; general mirror values are encrypted at
 rest under the account-bound key described in §3.
 
+**Unified leave action progress (2026-12-01):** both MarmotApp and
+compatibility groups now use one panel leave flow. The session facade supplies
+the confirmation/admin-handoff plan and normalizes runtime-specific results
+(`pending`, `queued`, `requested`, `acknowledged`, or `unknown`) for shared UI
+feedback. MarmotTS admin handoff stays an explicit plan outcome; wasm and
+MarmotApp admin leave remain engine/runtime decisions. Focused session tests
+cover these paths and panel syntax validation passes. Live leave and
+last-active-admin rejection remain part of the populated Dev verification.
+
 **CI packaging progress (2026-11-30):** the CI workflow now has a dedicated
 job that installs the Rust wasm target, `wasm-pack`, and clang, then runs the
 actual White Noise companion package script. This makes the separately
