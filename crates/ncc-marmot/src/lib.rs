@@ -669,6 +669,20 @@ impl MarmotHost {
         }))
     }
 
+    /// Read identifier-only member rosters for a bounded batch of chats.
+    /// Used by participant smart folders without fetching profile-enriched
+    /// group details for every chat.
+    pub async fn group_member_ids_page(
+        &self,
+        account_ref: &str,
+        group_ids_hex: &[String],
+    ) -> Result<Vec<marmot_app::AppGroupMemberIds>, AppError> {
+        let ids = group_ids_hex.iter()
+            .map(|value| hex::decode(value).map(GroupId::new))
+            .collect::<Result<Vec<_>, _>>()?;
+        self.runtime.group_member_ids_page(account_ref, &ids).await
+    }
+
     pub async fn update_group_relays(
         &self,
         account_ref: &str,

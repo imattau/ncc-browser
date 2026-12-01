@@ -1096,6 +1096,25 @@ async function loadGroups() {
       return projected
     }]
   }).map(load => load()))
+  const needsParticipantRosters = folders.some(folder => normalizeFolderRule(folder.rule)?.participantPubkeys.length)
+  if (needsParticipantRosters && runtimeGroups.length && current.operations.groupMemberIdsPage) {
+    const rowsById = new Map(runtimeGroups.map(group => [group.id.toLowerCase(), group]))
+    const ids = [...rowsById.keys()]
+    const pageSize = 64
+    for (let offset = 0; offset < ids.length; offset += pageSize) {
+      try {
+        const page = await current.operations.groupMemberIdsPage(ids.slice(offset, offset + pageSize))
+        for (const roster of page || []) {
+          const group = rowsById.get(String(roster.group_id_hex || '').toLowerCase())
+          if (group && Array.isArray(roster.member_ids_hex)) group.memberPubkeys = roster.member_ids_hex
+        }
+      } catch (error) {
+        // The roster is unknown for this page; participant-only automatic
+        // membership stays false until a later refresh succeeds.
+        console.warn('[white-noise] participant folder roster refresh failed', error?.message || error)
+      }
+    }
+  }
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
   groups = [...runtimeGroups, ...loadedGroups]

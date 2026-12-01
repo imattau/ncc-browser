@@ -45,6 +45,15 @@ test('optional account overview stays behind the session backend boundary', asyn
   assert.deepEqual(calls, ['account-ref'])
 })
 
+test('participant roster page reads stay bound to the MarmotApp account', async () => {
+  const calls = []
+  const marmot = { groupMemberIdsPage: async (...args) => { calls.push(args); return [{ group_id_hex: 'aa', member_ids_hex: ['bb'] }] } }
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), { marmot, compatibility: {} })
+  const ids = ['aa']
+  assert.deepEqual(await operations.groupMemberIdsPage(ids), [{ group_id_hex: 'aa', member_ids_hex: ['bb'] }])
+  assert.deepEqual(calls, [['account-ref', ids]])
+})
+
 test('group runtime classification follows the projected group capability', () => {
   const rustOperations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
     marmot: {}, compatibility: {}

@@ -70,6 +70,13 @@ test('smart folder mention, draft, and pending-send criteria consume projected R
   assert.match(folderRuleSummary(folder), /unread mentions, drafts, pending sends/)
 })
 
+test('participant rules match only when a loaded roster contains a selected key', () => {
+  const folder = { id: 'people', rule: { participantPubkeys: ['a'.repeat(64)], includeMuted: true } }
+  assert.equal(chatMatchesFolderRule(folder, { memberPubkeys: ['A'.repeat(64)] }), true)
+  assert.equal(chatMatchesFolderRule(folder, { memberPubkeys: ['b'.repeat(64)] }), false)
+  assert.equal(chatMatchesFolderRule(folder, { memberPubkeys: undefined }), false)
+})
+
 test('default unread and group filters restore only the missing templates', () => {
   const custom = { id: 'custom', name: 'Work' }
   const initial = restoreDefaultFolders([custom], { makeId: () => 'generated' })
@@ -92,6 +99,6 @@ test('folder rules discard unsupported shapes and non-boolean fields', () => {
   assert.deepEqual(normalizeFolderRule({ unreadOnly: true, includeMuted: 'true', unknown: true }), {
     keyword: '', includeAll: false, unreadOnly: true, groupsOnly: false,
     directChatsOnly: false, pinnedOnly: false, archivedOnly: false, includeMuted: false,
-    mentionsOnly: false, draftOnly: false, pendingSendOnly: false
+    mentionsOnly: false, draftOnly: false, pendingSendOnly: false, participantPubkeys: []
   })
 })

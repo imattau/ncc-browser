@@ -292,6 +292,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) return null
       return marmot.accountOverview(session.accountRef)
     },
+    groupMemberIdsPage(groupIdsHex) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.groupMemberIdsPage(session.accountRef, groupIdsHex)
+    },
     waitForUpdate() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.waitForUpdate()

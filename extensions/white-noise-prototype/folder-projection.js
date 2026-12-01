@@ -37,9 +37,12 @@ export function normalizeFolderRule(raw) {
     includeMuted: raw.includeMuted === true,
     mentionsOnly: raw.mentionsOnly === true,
     draftOnly: raw.draftOnly === true,
-    pendingSendOnly: raw.pendingSendOnly === true
+    pendingSendOnly: raw.pendingSendOnly === true,
+    participantPubkeys: Array.isArray(raw.participantPubkeys)
+      ? raw.participantPubkeys.filter(value => typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)).slice(0, 64).map(value => value.toLowerCase())
+      : []
   }
-  return rule.keyword || rule.includeAll || rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly
+  return rule.keyword || rule.includeAll || rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly || rule.participantPubkeys.length
     ? rule
     : null
 }
@@ -71,6 +74,7 @@ export function folderRuleSummary(folder) {
   if (rule.mentionsOnly) labels.push('unread mentions')
   if (rule.draftOnly) labels.push('drafts')
   if (rule.pendingSendOnly) labels.push('pending sends')
+  if (rule.participantPubkeys.length) labels.push(`${rule.participantPubkeys.length} participants`)
   if (labels.length && !rule.includeMuted) labels.push('muted excluded')
   return labels.join(', ')
 }
@@ -81,14 +85,16 @@ export function chatMatchesFolderRule(folder, chat) {
   if (!rule || typeof rule !== 'object') return false
   const keyword = String(rule.keyword || '').trim().toLowerCase()
   const hasCategory = Boolean(rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly)
-  const automaticBase = Boolean(rule.includeAll || keyword || hasCategory)
+  const participantMatch = rule.participantPubkeys.length > 0 && Array.isArray(chat.memberPubkeys) && chat.memberPubkeys.some(pubkey => rule.participantPubkeys.includes(String(pubkey).toLowerCase()))
+  const automaticBase = Boolean(rule.includeAll || keyword || hasCategory || rule.participantPubkeys.length)
   if (!automaticBase) return false
   if (!rule.includeMuted && chat.muted) return false
-  if (keyword) {
+  if (keyword || rule.participantPubkeys.length) {
     const title = String(chat.name || '').toLowerCase()
     const description = String(chat.description || chat.instance?.snapshot?.groupData?.description || '').toLowerCase()
-    if (!title.includes(keyword) && !description.includes(keyword)) return false
+    if (!(keyword && (title.includes(keyword) || description.includes(keyword))) && !participantMatch) return false
   }
+  if (!keyword && rule.participantPubkeys.length && !participantMatch) return false
   if (rule.unreadOnly && !chat.unread) return false
   if (rule.mentionsOnly && !chat.unreadMentions) return false
   if (rule.draftOnly && !chat.hasDraft) return false

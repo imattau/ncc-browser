@@ -1425,9 +1425,11 @@ those as small derived fields, and the sidebar evaluates the matching rules.
 Pending-send membership includes Rust's last-message `Pending` delivery state
 and this browser's local retry outbox, but not MarmotApp's in-memory optimistic
 send reservations; that needs an account-level subscribed signal to match
-Android's `awaitingSendPreview`. Participant matching remains outstanding: it
-needs roster snapshots and tri-state handling while a roster is unknown,
-rather than loading every roster in the base overview. Focused chat/folder projection tests and
+Android's `awaitingSendPreview`. Participant filtering now uses MarmotApp's
+bounded `group_member_ids_page` operation. The sidebar requests identifier-only
+roster pages only when a saved rule references participant keys; failed pages
+stay unknown/unmatched and are retried on the next chat refresh. This avoids
+the heavier profile-enriched details call. Focused chat/folder projection tests and
 `ODIN=/tmp/odin-dev-2026-10/odin cargo check -p ncc-marmot` pass. Live 380 px
 Dev review of filter editing, restored defaults, persistence, and participant
 matching remains open.
