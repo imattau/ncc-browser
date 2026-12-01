@@ -14,6 +14,7 @@ import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-proj
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
 import { createMobileDaySeparatorItem, createMobilePendingMessageItem } from './mobile-timeline-ui.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
+import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -1106,66 +1107,39 @@ function renderInvites() {
   const inviteCount = pendingInvites.length + pendingMarmotInvites.length
   section.classList.toggle('hidden', inviteCount === 0)
   if (!inviteCount) return
-  const header = document.createElement('div')
-  header.className = 'incoming-invite-header'
-  const heading = document.createElement('strong')
-  heading.className = 'incoming-heading'
-  heading.textContent = inviteCount === 1 ? 'NEW INVITATION' : `${inviteCount} NEW INVITATIONS`
-  const dismissAll = document.createElement('button')
-  dismissAll.type = 'button'
-  dismissAll.className = 'text-button dismiss-all-invites'
-  dismissAll.textContent = 'Dismiss all'
-  dismissAll.addEventListener('click', () => void dismissAllInvites(dismissAll))
-  header.append(heading, dismissAll)
-  section.append(header)
+  section.append(createMobileInviteSectionHeader(inviteCount, {
+    onDismissAll: dismissAll => void dismissAllInvites(dismissAll)
+  }))
   for (const item of pendingInvites) {
-    const card = document.createElement('article')
-    card.className = 'invite-card'
-    const title = document.createElement('strong')
-    title.textContent = item.preview.group?.name || 'Encrypted group invitation'
-    const detail = document.createElement('small')
     const inviter = item.preview.inviter
     const relayCount = item.preview.group?.relays?.length || item.preview.relays?.length || 0
     const inviterName = inviter ? formatPubkey(inviter) : null
-    detail.textContent = !item.canJoin
+    const detail = !item.canJoin
       ? 'This account no longer has the information needed to accept this invite.'
       : inviterName ? `Invited by ${inviterName} · ${relayCount} group relays` : `${relayCount} group relays`
+    const inviteId = item.rumor.id
+    const inviteConnection = connection
+    const { element: card, details } = createMobileInviteCard({
+      title: item.preview.group?.name || 'Encrypted group invitation',
+      detail,
+      onAction: review => openInviteReview('compatibility', item, review)
+    })
     if (item.canJoin && inviter) {
-      const inviteId = item.rumor.id
-      const inviteConnection = connection
       void profileFor(inviter).then(profile => {
         if (!profile?.name || !card.isConnected || connection !== inviteConnection ||
             !pendingInvites.some(pending => pending.rumor.id === inviteId)) return
-        detail.textContent = `Invited by ${profile.name} · ${relayCount} group relays`
+        details.textContent = `Invited by ${profile.name} · ${relayCount} group relays`
       })
     }
-    const actions = document.createElement('div')
-    actions.className = 'invite-card-actions'
-    const review = document.createElement('button')
-    review.className = 'secondary'
-    review.textContent = 'Review invitation'
-    review.addEventListener('click', () => openInviteReview('compatibility', item, review))
-    actions.append(review)
-    card.append(title, detail, actions)
     section.append(card)
   }
   for (const chat of pendingMarmotInvites) {
     const row = chat.row
-    const groupId = row.group_id_hex
-    const card = document.createElement('article')
-    card.className = 'invite-card'
-    const title = document.createElement('strong')
-    title.textContent = marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation'
-    const detail = document.createElement('small')
-    detail.textContent = 'Review this authenticated White Noise group invitation.'
-    const actions = document.createElement('div')
-    actions.className = 'invite-card-actions'
-    const review = document.createElement('button')
-    review.className = 'secondary'
-    review.textContent = 'Review invitation'
-    review.addEventListener('click', () => openInviteReview('marmot-app', chat, review))
-    actions.append(review)
-    card.append(title, detail, actions)
+    const { element: card } = createMobileInviteCard({
+      title: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation',
+      detail: 'Review this authenticated White Noise group invitation.',
+      onAction: review => openInviteReview('marmot-app', chat, review)
+    })
     section.append(card)
   }
 }

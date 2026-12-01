@@ -1146,6 +1146,10 @@ now verify the initiating account after each asynchronous operation and only
 update or close the review instance that started the action. A delayed action
 from a dismissed invitation can no longer close a newer invitation review or
 re-enable its controls. Live invite acceptance and dismissal remain unverified.
+Incoming compatibility and MarmotApp invitations now share a browser-native
+mobile card and section-header component; each backend supplies its own title,
+detail, and review callback, while compatibility inviter profile discovery can
+still update the card detail asynchronously.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
