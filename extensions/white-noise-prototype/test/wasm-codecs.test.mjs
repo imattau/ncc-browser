@@ -80,5 +80,7 @@ test('Rust wasm capability inspection uses the MDK engine surface', async () => 
   assert.throws(() => engine.constructable_capabilities_json('{'), /invalid KeyPackage list/i)
   assert.throws(() => engine.feature_status_json('00', ''), /feature name/i)
   assert.throws(() => engine.upgradeable_capabilities_json('00'), /group|not found|unknown/i)
+  assert.throws(() => engine.epoch_pin_json('00'), /group|not found|unknown/i)
+  assert.throws(() => engine.own_leaf_index('00'), /group|not found|unknown/i)
   await assert.rejects(engine.upgrade_group_capabilities_json('00'), /group|not found|unknown/i)
 })

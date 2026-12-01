@@ -3404,6 +3404,31 @@ impl MarmotEngineHandle {
             .map(|epoch| epoch.0)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
     }
+
+    /// Return the branch-specific epoch pin. Unlike the epoch number alone,
+    /// this distinguishes forks that reach the same epoch on different MLS
+    /// authenticators.
+    pub fn epoch_pin_json(&self, group_id_hex: String) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        let pin = self
+            .0
+            .epoch_pin(&group_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&pin).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode epoch pin: {error}"))
+        })
+    }
+
+    /// Return the local leaf's MLS tree index. This is not its index in the
+    /// committed member roster, which can differ after removals.
+    pub fn own_leaf_index(&self, group_id_hex: String) -> Result<u32, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::CgkaEngine;
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        self.0
+            .own_leaf_index(&group_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
 }
 
 #[cfg(target_arch = "wasm32")]

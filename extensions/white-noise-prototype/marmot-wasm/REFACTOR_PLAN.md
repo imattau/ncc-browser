@@ -49,12 +49,14 @@ the sidebar WebSocket adapter.
 **WASM capability surface update (2026-12-02):** the generated Rust engine
 handle now exposes MDK-backed feature status, constructable capability
 intersection, upgradeable capability inspection, and the atomic capability
-upgrade operation. The bridge validates and interns feature identifiers with
-bounded length and cardinality; capability upgrade results retain the normal
-publish/confirm lifecycle. Generated-WASM tests exercise the capability
-projection and malformed-input/group paths, and the WASM release build passes.
-These APIs close part of the Phase 3 trait-surface gap but are not yet used by
-the compatibility sidebar flows or live-tested in NCC Browser.
+upgrade operation. It also exposes branch-specific epoch pins and the local
+MLS leaf index so callers need not infer them from roster order. The bridge
+validates and interns feature identifiers with bounded length and cardinality;
+capability upgrade results retain the normal publish/confirm lifecycle.
+Generated-WASM tests exercise the capability projection and malformed-input/
+group paths, and the WASM release build passes. These APIs close part of the
+Phase 3 trait-surface gap but are not yet used by the compatibility sidebar
+flows or live-tested in NCC Browser.
 
 **Rust KeyPackage integration update (2026-12-02):** the wasm engine binding
 now exposes `key_package_metadata_json`, backed by MDK's
