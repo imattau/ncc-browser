@@ -52,6 +52,18 @@ The wasm release build, `wasm-bindgen` generation, sidebar package build,
 typecheck, full companion suite, and WASM target check pass. Live multi-member
 Welcome delivery and acceptance remain unverified.
 
+**WASM invite parser update (2026-12-02):** the compatibility adapter now
+selects remote KeyPackages using the Rust metadata binding plus extension-owned
+Nostr event checks. It verifies the event signature and expected contact,
+required singleton tags, event-to-package reference and credential identity,
+current lifetime, and exact or legacy GREASE-stripped proposal tags before
+submitting the engine Invite intent. WASM direct-chat preflight uses this same
+path. This removes MarmotTS KeyPackage decoding and `createInviteIntent` from
+both WASM invite entry points; the legacy client still uses MarmotTS. Five
+focused event/selection tests, the full companion test suite, typecheck, WASM
+target check, and production bundle pass. Actual multi-member relay Welcome
+delivery and recipient acceptance remain unverified.
+
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
 (`b2037171456ae5725de69a65aac5491040287f5d`). `marmot-app` does not compile
@@ -374,9 +386,8 @@ reference points for the native sidecar route.
   invite/Welcome, member administration, and other attachment types remain
   open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
-  client and its helpers. The wasm adapter now uses MDK validation and an
-  extension-owned KeyPackage event-template adapter, but still uses MarmotTS
-  to parse/build remote invite intents. Profile, routing, image,
+  client and its helpers. The wasm adapter uses MDK validation and
+  extension-owned KeyPackage publication and invite adapters. Profile, routing, image,
   component-list, retention, and encrypted-media policy codecs now come from
   Rust MDK or extension-owned code (see the inventory below).
 
@@ -391,9 +402,9 @@ adapter. The wasm/legacy split is more useful than counting imports alone:
 | Session/account | `MarmotClient` | The legacy client still supplies the complete client object. The wasm path uses the account-bound `cgka-engine` adapter; Option A's `marmot-app`/`marmot-session` runtime remains blocked by the wasm/storage boundary. |
 | Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Legacy history remains on MarmotTS. The wasm path uses the extension-owned account-scoped IndexedDB history facade; MDK does not expose a matching history API. |
 | Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve the legacy path. The wasm path owns encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
-| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve legacy invites and proposals. The wasm path translates invite, removal, admin, and metadata actions into lower-level engine intents. |
+| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve legacy invites and proposals. The wasm path validates remote packages through MDK and translates invite, removal, admin, and metadata actions into lower-level engine intents. |
 | Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve legacy sends. The wasm path builds and validates application rumors in extension-owned code and submits `AppMessage` intents. |
-| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. The WASM path builds kind-30443 events from MDK metadata and validates inbound packages with MDK; MarmotTS still parses/builds the remote invite intent. The parallel legacy client retains MarmotTS's canonical kind-30443 encoder. |
+| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. The WASM path builds kind-30443 events and validates inbound package events with MDK metadata plus extension-owned checks. The parallel legacy client retains MarmotTS's canonical kind-30443 encoder and invite parser. |
 | Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
 
 The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,

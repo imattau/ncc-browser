@@ -15,7 +15,7 @@ import { createLiveRelays } from './relay-live.js'
 import { createRelayRequester } from './relay-request.js'
 import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
-import { createRustKeyPackageEvent } from './key-package-event.js'
+import { createRustKeyPackageEvent, selectRustInviteKeyPackage } from './key-package-event.js'
 import { planGroupRelayUpdates } from './group-relay-updates.js'
 import { planLegacyAccountMigration } from './legacy-storage-migration.js'
 import { ExtensionStore, IndexedDbStorageArea, migrateMarmotStorage, restoreStoredValue } from './extension-store.js'
@@ -70,6 +70,10 @@ const mediaCache = createMediaCache(16 * 1024 * 1024)
 
 async function buildInviteIntent(client, keyPackageEvent) {
   return createInviteIntent({ keyPackageEvent, actorPubkey: await client.signer.getPublicKey(), verifyEvent })
+}
+
+async function rustKeyPackageMetadata(client, keyPackage) {
+  return JSON.parse(await client.wasm.engine.key_package_metadata_json(JSON.stringify(keyPackage)))
 }
 
 async function signRelayAuth(relay, challenge) {
@@ -1555,24 +1559,14 @@ const api = {
     if (pubkey === ownPubkey) {
       throw new Error('This account is already in the group. Adding another device for the same account is not supported yet.')
     }
-    const keyPackages = knownKeyPackage ? [knownKeyPackage] : await client.network.request(relays, [{ kinds: [30443], authors: [pubkey], limit: 10 }])
-    const { intent } = await selectUsableKeyPackage(keyPackages, keyPackage => buildInviteIntent(client, keyPackage))
     if (client.backend === 'marmot-wasm') {
-      const event = intent.welcomeRecipients[0].keyPackageEvent
-      let bytes = Uint8Array.from(atob(event.content), character => character.charCodeAt(0))
-      if (bytes[0] !== 0 || bytes[1] !== 1 || bytes[2] !== 0 || bytes[3] !== 5) {
-        const framed = new Uint8Array(bytes.length + 4)
-        framed.set([0, 1, 0, 5])
-        framed.set(bytes, 4)
-        bytes = framed
-      }
-      const packageForEngine = {
-        bytes: [...bytes],
-        source: { event_id: hexBytes(event.id) },
-        protocol_profile: 'current'
-      }
-      await client.wasm.engine.key_package_metadata_json(JSON.stringify(packageForEngine))
+      const keyPackages = knownKeyPackage ? [knownKeyPackage] : await client.network.request(relays, [{ kinds: [30443], authors: [pubkey], limit: 10 }])
       try {
+        const { keyPackage: packageForEngine } = await selectRustInviteKeyPackage(keyPackages, {
+          metadataFor: keyPackage => rustKeyPackageMetadata(client, keyPackage),
+          verifyEvent,
+          expectedPubkey: pubkey
+        })
         const delivery = await client.wasm.sendIntent(relays, {
           Invite: { group_id: [...groupId], key_packages: [packageForEngine], initial_admins: [] }
         })
@@ -1591,6 +1585,8 @@ const api = {
         throw error
       }
     }
+    const keyPackages = knownKeyPackage ? [knownKeyPackage] : await client.network.request(relays, [{ kinds: [30443], authors: [pubkey], limit: 10 }])
+    const { intent } = await selectUsableKeyPackage(keyPackages, keyPackage => buildInviteIntent(client, keyPackage))
     try {
       const [result] = await client.groups.send(groupId, intent)
       return result.welcomeDelivery
@@ -1611,7 +1607,13 @@ const api = {
       createGroup: async (targetClient, targetRelays, groupName, options) => {
         const pubkey = this.decodeContactNpub(address)
         const keyPackages = await targetClient.network.request(targetRelays, [{ kinds: [30443], authors: [pubkey], limit: 10 }])
-        const { keyPackage } = await selectUsableKeyPackage(keyPackages, candidate => buildInviteIntent(targetClient, candidate))
+        const keyPackage = targetClient.backend === 'marmot-wasm'
+          ? (await selectRustInviteKeyPackage(keyPackages, {
+              metadataFor: candidate => rustKeyPackageMetadata(targetClient, candidate),
+              verifyEvent,
+              expectedPubkey: pubkey
+            })).event
+          : (await selectUsableKeyPackage(keyPackages, candidate => buildInviteIntent(targetClient, candidate))).keyPackage
         const group = await this.createGroup(targetClient, targetRelays, groupName, '', 0, options)
         await this.inviteContact(targetClient, group.snapshot.id, pubkey, targetRelays, keyPackage)
         return group
