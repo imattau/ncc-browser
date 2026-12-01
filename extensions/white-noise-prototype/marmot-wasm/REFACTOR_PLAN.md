@@ -991,8 +991,9 @@ group admin; the compatibility session delegates through the same UI facade.
 Relay-input normalization, Rust component encoding, and backend dispatch have
 focused tests. The optimized WASM build and validated `.nccx` package pass
 with the locally cached `wasm-bindgen` and `wasm-opt` binaries. Live Rust
-group-relay mutation is still unverified in Dev: the isolated browser currently
-has a pending per-session `browser://development` grant for panel inspection.
+group-relay mutation is still unverified in Dev: the isolated Dev endpoint
+currently reports no `browser://development` session grant and lists only
+`example.com` tabs, so the extension panel is not available for live inspection.
 The group editor now saves relay changes, photos, profile fields, and retention
 through one session operation for either backend. The panel validates the form
 once; the compatibility photo bytes are cleared after upload, and Rust send
@@ -1002,7 +1003,8 @@ admins when the policy is absent. The sidecar verifies active admin status and
 encodes the HTTPS Blossom v2 policy with MDK's codec before the component
 update; compatibility and Rust actions now share the same UI operation. The
 codec test and backend-dispatch tests pass; live Rust policy mutation remains
-unverified while Dev's per-session browser-development grant is pending.
+unverified until the isolated Dev profile grants browser-development access
+and exposes the extension panel.
 Appearance now follows the pinned Android theme choices: System, Light, Dark,
 and AMOLED black. The selected mode is saved locally and applies immediately;
 theme variables cover both the prototype shell and the mobile UI layer. A
