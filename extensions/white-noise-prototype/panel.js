@@ -11,6 +11,7 @@ import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './th
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
+import { memberMatchesSearch } from './group-member-search.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
@@ -3513,7 +3514,32 @@ async function renderGroupDetails(group) {
   const memberHeading = document.createElement('h3')
   memberHeading.textContent = 'Members'
   content.append(memberHeading)
-  for (const member of details.members || []) {
+  const members = details.members || []
+  const memberSearch = document.createElement('input')
+  memberSearch.type = 'search'
+  memberSearch.className = 'member-search'
+  memberSearch.placeholder = 'Search members'
+  memberSearch.setAttribute('aria-label', 'Search group members')
+  content.append(memberSearch)
+  const memberList = document.createElement('div')
+  memberList.className = 'group-member-list'
+  memberList.setAttribute('aria-live', 'polite')
+  content.append(memberList)
+  const renderMembers = () => {
+    if (!memberList.isConnected) return
+    const filtered = members.filter(member => {
+      const pubkey = member.member_id_hex
+      const profile = knownProfile(pubkey)
+      return memberMatchesSearch(member, profile, memberSearch.value)
+    })
+    memberList.replaceChildren()
+    if (!filtered.length) {
+      const empty = document.createElement('p')
+      empty.className = 'field-hint'
+      empty.textContent = memberSearch.value.trim() ? 'No members match this search.' : 'No members are available.'
+      memberList.append(empty)
+    }
+    for (const member of filtered) {
     const pubkey = member.member_id_hex
     const row = document.createElement('div')
     row.className = 'member-row'
@@ -3529,12 +3555,9 @@ async function renderGroupDetails(group) {
     const key = document.createElement('code')
     key.textContent = pubkey
     identity.append(label, key)
-    const updateIdentity = resolved => {
-      if (!row.isConnected || !resolved || isMarmotAppGroup(group)) return
-      label.textContent = member.is_self ? `${resolved.name || 'You'} (you)` : resolved.name || formatPubkey(pubkey)
-      setAvatar(avatar, resolved, (resolved.name || '•').slice(0, 1).toUpperCase())
-    }
-    if (!isMarmotAppGroup(group)) void profileFor(pubkey).then(updateIdentity)
+    void profileFor(pubkey).then(() => {
+      if (row.isConnected) renderMembers()
+    })
     const role = document.createElement('span')
     role.textContent = `${member.is_admin ? 'Admin' : 'Member'}${member.device_count > 1 ? ` · ${member.device_count} devices` : ''}`
     row.append(avatar, identity, role)
@@ -3556,8 +3579,11 @@ async function renderGroupDetails(group) {
       remove.addEventListener('click', () => void updateGroupMember(group, member, 'remove'))
       row.append(remove)
     }
-    content.append(row)
+    memberList.append(row)
+    }
   }
+  memberSearch.addEventListener('input', renderMembers)
+  renderMembers()
   if (isMarmotAppGroup(group)) {
     const deliveryStatus = document.createElement('section')
     deliveryStatus.className = 'invite-delivery-status hidden'

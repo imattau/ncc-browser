@@ -2293,6 +2293,14 @@ comparison and return-to-details behavior through the same guard. This matches
 the pinned Android editor contract for dismissing changed forms; field-specific
 save and network validation remain owned by the existing forms.
 
+**Group member roster search progress (2026-12-01):** group details now provide
+a searchable member roster, matching resolved profile names, Rust-provided
+display names, and public keys. Profile lookups refresh visible rows as results
+arrive for both Rust and compatibility groups; existing role and admin actions
+remain attached to the filtered rows. The filter predicate has focused tests.
+This is a browser translation of the Android roster search interaction, not yet
+the Android multi-member picker and selection-review flow.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

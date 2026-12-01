@@ -953,6 +953,17 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.member-search {
+  width: 100%;
+  min-height: 40px;
+  margin: var(--wn-space-2) 0;
+  padding: 0 var(--wn-space-3);
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-medium);
+  background: var(--wn-surface);
+  color: var(--wn-on-surface);
+}
+
 .member-row > span:not(.member-avatar):not(.member-identity) {
   flex: 0 0 auto;
   font-size: 10px;
