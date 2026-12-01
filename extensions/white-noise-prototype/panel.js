@@ -48,6 +48,7 @@ import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mountMobileSidebarDialogs } from './mobile-dialogs.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
+import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
@@ -2639,26 +2640,15 @@ function debounce(run, delay = 150) {
   }
 }
 
-$('messageList').addEventListener('scroll', () => {
-  const list = $('messageList')
-  followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 80
-  if (list.scrollTop < 60 && activeGroup) void loadOlderTimeline(activeGroup)
-  updateLatestMessagesButton()
-}, { passive: true })
-$('latestMessagesButton').addEventListener('click', () => {
-  followLatest = true
-  $('messageList').scrollTop = $('messageList').scrollHeight
-  updateLatestMessagesButton()
+bindMobileTimelineScroll({
+  list: $('messageList'),
+  latestButton: $('latestMessagesButton'),
+  getActiveGroup: () => activeGroup,
+  loadOlder: loadOlderTimeline,
+  getFollowingLatest: () => followLatest,
+  setFollowingLatest: value => { followLatest = value },
+  updateLatestButton: updateLatestMessagesButton
 })
-for (const loaded of ['load', 'loadedmetadata']) {
-  $('messageList').addEventListener(loaded, updateLatestMessagesButton, true)
-}
-// Images and videos grow the list after it is drawn.
-for (const loaded of ['load', 'loadedmetadata']) {
-  $('messageList').addEventListener(loaded, () => {
-    if (followLatest) $('messageList').scrollTop = $('messageList').scrollHeight
-  }, true)
-}
 
 $('messageSearch').addEventListener('input', debounce(() => {
   if (activeGroup) void showMessages()

@@ -1396,6 +1396,15 @@ fencing, paging, expiry scheduling, selection state, and message action
 callbacks. Focused tests cover those projection rules, the full companion
 suite passes, and the staged `.nccx` contains the new module. Live timeline
 regression review in the Dev sidebar remains open.
+
+**Conversation scroll behavior (2026-12-02):** `mobile-timeline-scroll.js`
+now owns latest-following detection, the top-of-list older-history trigger,
+the jump-to-latest action, and media-growth scroll preservation. The sidebar
+injects its active group and Rust-backed older-page loader. Focused tests cover
+the scroll thresholds and media growth, and the complete companion suite
+passes. The clean Dev launch used for the planned live review did not leave a
+running browser or a registered automation agent, so this interaction still
+needs verification in the actual Dev sidebar.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
