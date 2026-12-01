@@ -1217,6 +1217,11 @@ impl MarmotHost {
             .onboarding_snapshot(account_ref)
     }
 
+    /// Return the inbox relays currently persisted by MarmotApp for this account.
+    pub fn account_inbox_relays(&self, account_ref: &str) -> Result<Vec<String>, AppError> {
+        self.runtime.account_inbox_relays(account_ref)
+    }
+
     pub async fn run_onboarding(
         &self,
         account_ref: &str,

@@ -381,6 +381,9 @@ export const EXTENSION_SHIM = String.raw`
     onboardingSnapshot: function (accountRef) {
       return bridge.invoke('marmot.onboarding_snapshot', [{ account_ref: accountRef }])
     },
+    accountInboxRelays: function (accountRef) {
+      return bridge.invoke('marmot.account_inbox_relays', [{ account_ref: accountRef }])
+    },
     runOnboarding: function (accountRef) {
       return Promise.all([nostr.getPublicKey()]).then(function (values) {
         return bridge.invoke('marmot.run_onboarding', [{ account_ref: accountRef, public_key: values[0] }])

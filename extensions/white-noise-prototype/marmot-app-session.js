@@ -155,6 +155,7 @@ export function createMarmotAccountOperations(marmot, accountRef) {
     accountOverview: () => accountCall('accountOverview'),
     deviceLinkSnapshot: () => accountCall('deviceLinkSnapshot'),
     onboardingSnapshot: () => accountCall('onboardingSnapshot'),
+    accountInboxRelays: () => accountCall('accountInboxRelays'),
     cancelOnboarding: () => accountCall('cancelOnboarding'),
     onboardingAction: (action, step, revision, recoveryEpoch, edit) =>
       accountCall('onboardingAction', action, step, revision, recoveryEpoch, edit)

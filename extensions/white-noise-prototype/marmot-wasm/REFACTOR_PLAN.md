@@ -35,6 +35,16 @@ verification. The isolated Dev browser MCP now has a pending Agent Control
 request for `browser://development`. Multi-member Welcome
 delivery/acceptance remains open.
 
+**Rust account inbox binding (2026-12-02):** MarmotApp already owns the
+persisted inbox-relay list and its signed kind-10050 publication operation.
+The NCC sidecar previously exposed onboarding snapshots/actions but not this
+account record. Added a read-only `account_inbox_relays` path through the
+native host, extension API, and account operations. The sidebar's invitation
+inbox check now compares this persisted Rust value with the relay-health report
+and surfaces drift. This is a diagnostic integration only; it does not repair
+or republish relay declarations. Native compilation and TypeScript typecheck
+pass. Live Dev verification and a user-triggered safe repair path remain open.
+
 **Relay query bridge update (2026-12-02):** one-shot companion relay requests
 now use `ncc.nostr.requestEvents` through the main-process RelayPool instead of
 opening sockets in the sidebar renderer. The extension host performs relay

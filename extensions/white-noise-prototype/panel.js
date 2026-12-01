@@ -3499,9 +3499,10 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
   button.disabled = true
   status.textContent = 'Checking this account’s invitation inbox relays…'
   try {
-    const [health, overview] = await Promise.all([
+    const [health, overview, persistedInboxRelays] = await Promise.all([
       session.operations.checkAccountRelays(),
-      session.operations.accountOverview()
+      session.operations.accountOverview(),
+      marmotAccountOperations?.accountInboxRelays?.() ?? Promise.resolve(null)
     ])
     if (connection !== session || marmotAccountRef !== accountRef) return
     marmotDeviceState = overview
@@ -3563,8 +3564,12 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
       }
     }
     if (connection !== session || marmotAccountRef !== accountRef) return
+    const declaredInboxRelays = Array.isArray(persistedInboxRelays) ? persistedInboxRelays : null
+    const declaredRelayDrift = declaredInboxRelays && JSON.stringify([...declaredInboxRelays].sort()) !== JSON.stringify(inboxRows.map(row => row.url).filter(Boolean).sort())
+      ? ` Rust account record declares ${declaredInboxRelays.map(relayName).join(', ') || 'no Inbox relays'}, which differs from the relay-health report.`
+      : ''
     const inboxMessage = inboxRows.length
-      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}.${giftWrapSummary} A healthy reply or an addressed gift wrap does not confirm MarmotApp processed this invitation.`
+      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}.${declaredRelayDrift}${giftWrapSummary} A healthy reply or an addressed gift wrap does not confirm MarmotApp processed this invitation.`
       : 'No inbox relays are configured for this account.'
     status.textContent = pendingMarmotInvites.length
       ? `${inboxMessage} ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
