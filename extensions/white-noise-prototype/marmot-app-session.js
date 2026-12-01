@@ -640,41 +640,6 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
           return { saved: Boolean(rumor?.id), rumorId: rumor?.id || null }
         })
     },
-    async forwardTextMessages(sourceGroup, targets, texts, isCurrent = () => true) {
-      if (!sourceGroup?.idStr || !Array.isArray(targets) || !targets.length) throw new Error('Choose at least one destination chat.')
-      if (typeof isCurrent !== 'function') throw new Error('The forwarding session guard is invalid.')
-      if (!Array.isArray(texts) || !texts.length || texts.some(text => typeof text !== 'string' || !text.trim())) {
-        throw new Error('The selected messages cannot be forwarded as text.')
-      }
-      const sourceId = String(sourceGroup.idStr).toLowerCase()
-      const seen = new Set()
-      for (const target of targets) {
-        const id = String(target?.idStr || '').toLowerCase()
-        if (!id || id === sourceId || seen.has(id)) throw new Error('Forward destinations must be distinct chats other than the source.')
-        seen.add(id)
-      }
-      const outcomes = []
-      for (const target of targets) {
-        let saved = 0
-        let error = null
-        if (!isCurrent()) error = 'The account or source chat changed.'
-        for (const text of texts) {
-          if (error) break
-          if (!isCurrent()) { error = 'The account or source chat changed.'; break }
-          try {
-            const result = await this.sendMessage(target, text, null, [])
-            if (!result?.saved) throw new Error('The runtime could not confirm that the forwarded message was saved.')
-            saved += 1
-            if (!isCurrent() && saved < texts.length) error = 'The account or source chat changed.'
-          } catch (failure) {
-            error = failure?.message || String(failure)
-            break
-          }
-        }
-        outcomes.push({ groupId: target.idStr, saved, complete: saved === texts.length, error })
-      }
-      return outcomes
-    },
     async forwardMessages(sourceGroup, targets, messages, isCurrent = () => true, previousOutcomes = []) {
       if (!sourceGroup?.idStr || !Array.isArray(targets) || !targets.length) throw new Error('Choose at least one destination chat.')
       if (typeof isCurrent !== 'function') throw new Error('The forwarding session guard is invalid.')

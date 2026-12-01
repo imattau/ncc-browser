@@ -1219,8 +1219,8 @@ pending media is blocked until its source bytes are durable. Forward lets the us
 choose multiple destination chats, preserves source order, omits sender and
 source-chat attribution, and sends through the account-bound shared session
 operation. Partial destination failures are reported, and the UI refreshes
-after any saved sends. Media messages and non-message records are not offered
-to this text-only forward path. Media selection now captures accepted
+after any saved sends. Non-message records are not forwardable. Media
+selection captures accepted
 attachments, materializes each source once through the session facade, and
 sends fresh encrypted copies to selected chats with the original caption.
 Pending, expired, malformed, view-once, and sticker messages are blocked.
@@ -1244,8 +1244,7 @@ dispatch, ordered submission, and per-chat outcomes now live in
 `forwardMessages` on the shared operations facade; the panel only gathers the
 selection and presents results. Both the Rust-backed and compatibility send
 implementations are reached through the facade's existing `sendMessage`
-operation. `forwardTextMessages` remains as the text-only compatibility helper
-for existing callers.
+operation; the previous text-only forwarding implementation was removed.
 
 The selection toolbar wraps at narrow widths to keep its actions reachable.
 The full root `npm run build` now passes: NCC Search and Site Publisher build,
