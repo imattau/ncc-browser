@@ -363,11 +363,41 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     publishKeyPackage(relays) {
       if (session.accountRef) {
         if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-        return marmot.publishKeyPackage(session.accountRef).then(result => ({ backend: 'marmot-app', ...result }))
+        return marmot.publishKeyPackage(session.accountRef).then(result => ({
+          summary: result?.key_package_bytes > 0
+            ? 'Your MarmotApp key package is ready for invitations.'
+            : 'MarmotApp did not return a key package. Try again after account setup completes.',
+          error: !(result?.key_package_bytes > 0),
+          warning: false
+        }))
       }
       if (!session.client || !compatibility) throw new Error('The invitation runtime is unavailable.')
       return compatibility.createKeyPackage(session.client, relays || session.relays || [])
-        .then(result => ({ backend: 'compatibility', ...result }))
+        .then(result => {
+          const labelRelay = relay => {
+            try { return new URL(relay).hostname }
+            catch { return String(relay) }
+          }
+          const responses = Object.entries(result?.publication?.responses || {})
+          const accepted = responses.filter(([, response]) => response?.ok).map(([relay]) => labelRelay(relay))
+          const pending = responses.filter(([, response]) => response?.pending).map(([relay]) => labelRelay(relay))
+          const failed = responses.filter(([, response]) => !response?.ok && !response?.pending)
+            .map(([relay, response]) => `${labelRelay(relay)}${response?.message ? ` (${response.message})` : ''}`)
+          const inboxAccepted = Object.values(result?.inboxPublication || {}).filter(response => response?.ok).length
+          if (!accepted.length) {
+            return {
+              summary: `Could not make invitations available. No relay accepted them.${failed.length ? ` ${failed.join('; ')}` : ' No relay response was received.'}`,
+              error: true,
+              warning: false
+            }
+          }
+          const awaiting = pending.length ? ` Still waiting for ${pending.join('; ')}.` : ''
+          return {
+            summary: `You can now be invited to a group. Your invitation is available on ${accepted.length} relay(s), and incoming invites are set to ${inboxAccepted} relay(s). Share your profile address with a contact.${awaiting}${failed.length ? ` Some relays are unavailable: ${failed.join('; ')}` : ''}`,
+            error: false,
+            warning: failed.length > 0 || pending.length > 0
+          }
+        })
     },
     createRecoveryBackup(servers) {
       if (!session.pubkey || !compatibility?.createRecoveryBackup) throw new Error('The account recovery runtime is unavailable.')

@@ -569,22 +569,54 @@ test('invitation key-package publishing uses Rust account or compatibility sessi
     compatibility: {}
   })
   assert.deepEqual(await rustOperations.publishKeyPackage(['wss://relay.example']), {
-    backend: 'marmot-app', key_package_bytes: 321
+    summary: 'Your MarmotApp key package is ready for invitations.', error: false, warning: false
   })
 
   const client = { backend: 'marmot-wasm' }
   const relays = ['wss://relay.example']
   const compatibilityOperations = createMarmotUiOperations({ client, relays }, {
     marmot: {},
-    compatibility: { createKeyPackage: async (...args) => { calls.push(['compatibility', ...args]); return { publication: { responses: {} } } } }
+    compatibility: { createKeyPackage: async (...args) => {
+      calls.push(['compatibility', ...args])
+      return {
+        publication: { responses: {
+          'wss://relay.example': { ok: true },
+          'wss://slow.example': { pending: true },
+          'wss://bad.example': { message: 'offline' }
+        } },
+        inboxPublication: { 'wss://inbox.example': { ok: true } }
+      }
+    } }
   })
   assert.deepEqual(await compatibilityOperations.publishKeyPackage(), {
-    backend: 'compatibility', publication: { responses: {} }
+    summary: 'You can now be invited to a group. Your invitation is available on 1 relay(s), and incoming invites are set to 1 relay(s). Share your profile address with a contact. Still waiting for slow.example. Some relays are unavailable: bad.example (offline)',
+    error: false,
+    warning: true
   })
   assert.deepEqual(calls, [
     ['rust', 'account-ref'],
     ['compatibility', client, relays]
   ])
+
+  const unavailableOperations = createMarmotUiOperations({ client, relays }, {
+    marmot: {},
+    compatibility: { createKeyPackage: async () => ({ publication: { responses: {} } }) }
+  })
+  assert.deepEqual(await unavailableOperations.publishKeyPackage(), {
+    summary: 'Could not make invitations available. No relay accepted them. No relay response was received.',
+    error: true,
+    warning: false
+  })
+
+  const emptyRustOperations = createMarmotUiOperations(rust, {
+    marmot: { publishKeyPackage: async () => null },
+    compatibility: {}
+  })
+  assert.deepEqual(await emptyRustOperations.publishKeyPackage(), {
+    summary: 'MarmotApp did not return a key package. Try again after account setup completes.',
+    error: true,
+    warning: false
+  })
 })
 
 test('reaction summaries project Rust state or compatibility history through one operation', () => {

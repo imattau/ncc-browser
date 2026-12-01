@@ -1845,23 +1845,7 @@ async function publishKeyPackage() {
   try {
     message('Preparing your invitation setup…')
     const entry = await connection.operations.publishKeyPackage(connection.relays)
-    if (entry.backend === 'marmot-app') {
-      message(entry.key_package_bytes > 0
-        ? 'Your MarmotApp key package is ready for invitations.'
-        : 'MarmotApp did not return a key package. Try again after account setup completes.', entry.key_package_bytes <= 0)
-      return
-    }
-    const responses = Object.entries(entry.publication?.responses || {})
-    const accepted = responses.filter(([, result]) => result.ok).map(([relay]) => new URL(relay).hostname)
-    const pending = responses.filter(([, result]) => result.pending).map(([relay]) => new URL(relay).hostname)
-    const failed = responses.filter(([, result]) => !result.ok && !result.pending).map(([relay, result]) => `${new URL(relay).hostname}${result.message ? ` (${result.message})` : ''}`)
-    const inboxAccepted = Object.values(entry.inboxPublication || {}).filter(result => result.ok).length
-    if (!accepted.length) {
-      message(`Could not make invitations available. No relay accepted them.${failed.length ? ` ${failed.join('; ')}` : ' No relay response was received.'}`, true)
-    } else {
-      const awaiting = pending.length ? ` Still waiting for ${pending.join('; ')}.` : ''
-      message(`You can now be invited to a group. Your invitation is available on ${accepted.length} relay(s), and incoming invites are set to ${inboxAccepted} relay(s). Share your profile address with a contact.${awaiting}${failed.length ? ` Some relays are unavailable: ${failed.join('; ')}` : ''}`, false, failed.length > 0 || pending.length > 0)
-    }
+    message(entry.summary, entry.error, entry.warning)
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
 }
