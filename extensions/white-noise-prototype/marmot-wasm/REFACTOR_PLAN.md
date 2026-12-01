@@ -2500,14 +2500,17 @@ added. The second-recipient delivery/acceptance gate still requires live Dev
 verification and remains open.
 
 **Addressed inbox query follow-up (2026-12-02):** the Settings check now also
-queries configured Inbox relays for up to 100 recent kind-1059 events addressed
-to the active public key, limited to the previous 30 days. It reports only a
-count and newest timestamp; encrypted event contents are not inspected,
-logged, or persisted, and MarmotApp remains the only Welcome ingestion path.
-This establishes whether those relays return addressed gift wraps, not whether
-a particular Welcome was present, processed, or accepted. A focused projection
-test verifies recipient/kind/timestamp filtering and that no payload data leaves
-the summary. Live verification of this query on the Dev profile remains open.
+queries configured Inbox relays for up to 100 recent kind-1059 events per relay
+addressed to the active public key, limited to the previous 30 days. NCC's per-relay EOSE
+report preserves partial answers and distinguishes answering relays from
+unanswered relays; on older NCC versions the diagnostic labels answer status as
+unavailable. It reports only a count and newest timestamp; encrypted event
+contents are not inspected, logged, or persisted, and MarmotApp remains the only
+Welcome ingestion path. This establishes whether answering relays return
+addressed gift wraps, not whether a particular Welcome was present, processed,
+or accepted. Focused tests verify recipient/kind/timestamp filtering, partial
+relay reporting, fallback behavior, and that no payload data leaves the summary.
+Live verification of this query on the Dev profile remains open.
 
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with

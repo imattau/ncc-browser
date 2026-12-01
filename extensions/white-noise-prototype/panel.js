@@ -15,7 +15,7 @@ import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
 import { selectAttachmentsWithinBudget } from './attachment-limits.js'
-import { summarizeInboxGiftWraps } from './inbox-welcome-diagnostic.js'
+import { queryInboxGiftWrapSummary } from './inbox-welcome-diagnostic.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
@@ -4029,16 +4029,23 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
     const inboxRelays = inboxRows.map(row => row.url).filter(Boolean)
     if (inboxRelays.length) {
       try {
-        const events = await ncc.nostr.requestEvents(inboxRelays, [{
-          kinds: [1059],
-          '#p': [session.pubkey],
-          since: Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60,
-          limit: 100
-        }])
-        const result = summarizeInboxGiftWraps(events, session.pubkey)
+        const result = await queryInboxGiftWrapSummary(
+          ncc.nostr,
+          inboxRelays,
+          session.pubkey,
+          Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60
+        )
+        const relayStatus = result.relayReport
+          ? ` ${result.relayReport.answered} of ${result.relayReport.asked} Inbox relays answered${result.relayReport.unanswered ? `; ${result.relayReport.unanswered} did not answer` : ''}.`
+          : ' Relay answer status is unavailable in this NCC Browser version.'
+        const emptyResult = result.relayReport
+          ? result.relayReport.answered
+            ? ' Answering Inbox relays returned no recent matching gift wraps.'
+            : ' No matching gift-wrap result is available because no Inbox relay answered.'
+          : ' No recent matching gift wraps were returned in this query.'
         giftWrapSummary = result.count
-          ? ` Relay queries returned ${result.count} recent encrypted message${result.count === 1 ? '' : 's'} addressed to this account${result.latestCreatedAt ? `; newest at ${new Date(result.latestCreatedAt * 1000).toLocaleString()}` : ''}. The message contents were not inspected.`
-          : ' Relay queries returned no recent kind-1059 messages addressed to this account.'
+          ? ` Inbox relays returned ${result.count} recent encrypted message${result.count === 1 ? '' : 's'} addressed to this account${result.latestCreatedAt ? `; newest at ${new Date(result.latestCreatedAt * 1000).toLocaleString()}` : ''}. The message contents were not inspected.${relayStatus}`
+          : `${emptyResult}${relayStatus}`
       } catch (error) {
         giftWrapSummary = ` Encrypted-message lookup failed: ${error?.message || String(error)}.`
       }

@@ -13,3 +13,29 @@ export function summarizeInboxGiftWraps(events, recipientPubkey) {
   }
   return { count, latestCreatedAt }
 }
+
+/** Query each inbox relay independently when the host supports answer reporting. */
+export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPubkey, since) {
+  const filter = {
+    kinds: [1059],
+    '#p': [recipientPubkey],
+    since,
+    limit: 100
+  }
+
+  if (typeof nostr?.requestEventsReport === 'function') {
+    const report = await nostr.requestEventsReport(inboxRelays, filter)
+    const summary = summarizeInboxGiftWraps(report?.events, recipientPubkey)
+    const asked = Number.isSafeInteger(report?.asked) && report.asked >= 0 ? report.asked : null
+    const answered = Number.isSafeInteger(report?.answered) && report.answered >= 0 ? report.answered : null
+    return {
+      ...summary,
+      relayReport: asked === null || answered === null
+        ? null
+        : { asked, answered, unanswered: Array.isArray(report?.unanswered) ? report.unanswered.length : Math.max(0, asked - answered) }
+    }
+  }
+
+  const events = await nostr.requestEvents(inboxRelays, [filter])
+  return { ...summarizeInboxGiftWraps(events, recipientPubkey), relayReport: null }
+}

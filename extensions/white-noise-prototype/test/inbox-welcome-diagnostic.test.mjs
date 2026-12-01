@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { summarizeInboxGiftWraps } from '../inbox-welcome-diagnostic.js'
+import { queryInboxGiftWrapSummary, summarizeInboxGiftWraps } from '../inbox-welcome-diagnostic.js'
 
 const recipient = 'a'.repeat(64)
 
@@ -17,4 +17,43 @@ test('gift-wrap diagnostics count only addressed kind-1059 events and expose no 
   assert.deepEqual(summary, { count: 2, latestCreatedAt: 14 })
   assert.equal(JSON.stringify(summary).includes('secret'), false)
   assert.deepEqual(summarizeInboxGiftWraps(events, 'invalid-key'), { count: 0, latestCreatedAt: null })
+})
+
+test('inbox query keeps partial relay answers and reports only gift-wrap metadata', async () => {
+  const calls = []
+  const result = await queryInboxGiftWrapSummary({
+    async requestEventsReport(relays, filter) {
+      calls.push({ relays, filter })
+      return {
+        events: [{ kind: 1059, created_at: 25, tags: [['p', recipient]], content: 'secret' }],
+        asked: 2,
+        answered: 1,
+        unanswered: ['wss://offline.example']
+      }
+    },
+    async requestEvents() { throw new Error('should prefer per-relay answer reporting') }
+  }, ['wss://online.example', 'wss://offline.example'], recipient, 7)
+
+  assert.deepEqual(calls, [{
+    relays: ['wss://online.example', 'wss://offline.example'],
+    filter: { kinds: [1059], '#p': [recipient], since: 7, limit: 100 }
+  }])
+  assert.deepEqual(result, {
+    count: 1,
+    latestCreatedAt: 25,
+    relayReport: { asked: 2, answered: 1, unanswered: 1 }
+  })
+  assert.equal(JSON.stringify(result).includes('secret'), false)
+})
+
+test('inbox query falls back when per-relay answer reporting is unavailable', async () => {
+  const result = await queryInboxGiftWrapSummary({
+    async requestEvents(relays, filters) {
+      assert.deepEqual(relays, ['wss://inbox.example'])
+      assert.equal(filters[0].limit, 100)
+      return []
+    }
+  }, ['wss://inbox.example'], recipient, 7)
+
+  assert.deepEqual(result, { count: 0, latestCreatedAt: null, relayReport: null })
 })
