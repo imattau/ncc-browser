@@ -1512,11 +1512,18 @@ read-only query then found the resulting kind-3 event on
 snapshot advanced Follow list to Passed. This exercises actual profile and
 follow metadata publication/discovery in the NCC Browser Dev build. It does
 not verify importing pre-existing metadata from another Nostr client or
-cross-device onboarding parity. The normal Profile/Follows proposal already
-displays the fields being approved; the sidebar now avoids a redundant second
-browser confirmation after its explicit review-and-approve button. Inconclusive
-relay proposals retain their additional risk confirmation, as do other
-proposal types.
+cross-device onboarding parity. Reviewed proposals display the fields beside
+their explicit approval button and do not require a second generic browser
+confirmation. Inconclusive relay proposals retain their separate risk prompt.
+
+**Relay-repair Dev follow-up (2026-12-01):** on that same disposable profile,
+the recommended repair preview proposed EU read/write relays. The approval
+action did not return and the automation endpoint stopped responding, so the
+relay mutation is not counted as applied. Inspection showed relay proposals
+still triggered a redundant generic browser confirmation after the review
+button; that second prompt is now removed for reviewed proposals, while the
+inconclusive-relay risk prompt remains. Re-run the preview/approval and then
+verify relay discovery and the later onboarding steps in Dev.
 
 **Malformed-profile retry diagnostic (2026-12-01):** in the isolated
 `/tmp/ncc-marmot-agent-account` dev profile, MarmotApp reported

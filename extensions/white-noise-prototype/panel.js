@@ -3800,11 +3800,8 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
     if (proposal?.inconclusive && !window.confirm(
       'Relay discovery was inconclusive because a lookup source failed or no declared relay answered. A newer record may exist on a source that did not answer. Approve this change at your own risk?'
     )) return
-    // Profile and follow proposals are shown in full next to this explicit
-    // approval button. Do not put a second browser confirm between review and
-    // the action, which also makes the normal approval path keyboard-automatable.
-    if (!proposal?.inconclusive && !['Profile', 'Follows'].includes(proposal?.step)
-      && !window.confirm('Publish the reviewed account setup change?')) return
+    // The proposal details are shown in full next to this explicit approval
+    // button. Only an inconclusive relay proposal needs a separate risk prompt.
   }
   button.disabled = true
   connectionAttempt = true
