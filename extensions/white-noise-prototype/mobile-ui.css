@@ -655,6 +655,49 @@ textarea:focus {
   outline-offset: 2px;
 }
 
+#inviteForm.conversation-subview {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--wn-background);
+}
+
+#inviteForm > .view-heading {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 var(--wn-space-4);
+  border-bottom: 1px solid var(--wn-outline-variant);
+}
+
+.invite-form-body {
+  flex: 1;
+  min-height: 0;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 12px var(--wn-space-4) 18px;
+  overflow-y: auto;
+}
+
+.invite-form-body textarea {
+  min-height: 92px;
+  background: var(--wn-surface);
+  color: var(--wn-on-surface);
+}
+
+.invite-form-body .invite-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--wn-background);
+}
+
+.invite-form-body .invite-actions .primary {
+  width: 100%;
+}
+
 .notice,
 .attachment-warning {
   border-color: color-mix(in srgb, var(--wn-warning) 55%, var(--wn-outline-variant));

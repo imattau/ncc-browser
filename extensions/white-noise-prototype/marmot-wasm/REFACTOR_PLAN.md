@@ -529,6 +529,14 @@ latest attempt could read the extension panel, but Dev automation clicks did
 not change its state even for the panel's Close control, so account reconnect
 and live invite verification could not proceed in that run.
 
+**Mobile UI parity — invite/share task page (2026-12-01):** invite and contact
+sharing now open a dedicated conversation subpage with a Back action, matching
+the mobile task-page navigation pattern. The invite contact picker returns to
+the same page and restores focus; Escape closes the picker before it can close
+the underlying task. Successful submission returns to the conversation. The
+change is ready for companion checks; real Dev sidebar interaction remains an
+open verification gate.
+
 The compatibility invite loop now retains and summarizes each MarmotTS
 `welcomeDelivery` result instead of dropping it when only the WASM
 `attempted.outcomes` shape is present. It reports relay acceptance, pending

@@ -396,6 +396,25 @@ function selectReplyTarget(rumor) {
   $('composer').focus()
 }
 
+function openContactTask(action) {
+  contactAction = action
+  const sharing = action === 'share'
+  $('inviteTitle').textContent = sharing ? 'Share user' : 'Invite member'
+  $('contactAddressLabel').textContent = sharing
+    ? 'Profile addresses to share, one per line'
+    : 'Member profile addresses, one per line'
+  $('inviteForm').querySelector('button[type="submit"]').textContent = sharing ? 'Share contact' : 'Invite'
+  $('chooseInviteContact').classList.toggle('hidden', sharing)
+  openConversationSubview('inviteForm', 'plusButton')
+  $('contactAddress').focus()
+}
+
+function cancelContactTask() {
+  $('contactAddress').value = ''
+  $('contactAddress').placeholder = 'Paste one or more profile addresses'
+  closeConversationSubview()
+}
+
 function addPollOption(value = '') {
   const options = $('pollOptions')
   if (options.children.length >= 10) return
@@ -3863,6 +3882,11 @@ document.addEventListener('keydown', event => {
     exitMessageSelection()
     return
   }
+  if (event.key === 'Escape' && !$('contactsPicker').classList.contains('hidden')) {
+    event.preventDefault()
+    closeContactsPicker()
+    return
+  }
   if (event.key === 'Escape' && $('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
     if (!$('groupSettingsView').classList.contains('hidden')) closeGroupSettings()
@@ -4153,9 +4177,11 @@ $('newChatMenu').addEventListener('keydown', event => {
   handleMenuKeydown(event, $('newChatMenu'), closeNewChatMenu, true)
 })
 let contactPickerPurpose = 'chat'
+let contactsPickerReturnFocus = null
 let contactAvatarObserver = null
 async function openContactsPicker(purpose = 'chat') {
   contactPickerPurpose = purpose
+  contactsPickerReturnFocus = document.activeElement
   $('contactsPickerTitle').textContent = purpose === 'invite' ? 'Choose a member to invite' : 'New chat'
   $('createGroupForm').classList.add('hidden')
   if (purpose === 'invite') {
@@ -4174,6 +4200,9 @@ function closeContactsPicker() {
     mainView.classList.add('hidden')
     $('conversationView').classList.remove('hidden')
   }
+  const returnFocus = contactsPickerReturnFocus
+  contactsPickerReturnFocus = null
+  if (returnFocus?.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
 }
 let contactEntries = []
 async function loadContacts(refresh) {
@@ -4241,11 +4270,9 @@ function renderContactChoices(query = '') {
     contactAvatarObserver.observe(button)
     button.addEventListener('click', () => {
       if (contactPickerPurpose === 'invite') {
-        contactAction = 'invite'
         $('contactAddress').value = contact.pubkey
         $('contactAddress').placeholder = `Selected: ${name}`
         closeContactsPicker()
-        $('inviteForm').classList.remove('hidden')
         message(`${name} selected. Choose Invite to continue.`)
       } else {
         void startDirectChat(contact.pubkey, name, button)
@@ -4401,21 +4428,11 @@ $('saveSelectedAttachments').addEventListener('click', () => void saveSelectedAt
 $('replyToSelectedMessage').addEventListener('click', replyToSelectedMessage)
 $('inviteContactButton').addEventListener('click', () => {
   closeComposerMenu()
-  contactAction = 'invite'
-  $('contactAddressLabel').textContent = 'Member profile addresses, one per line'
-  $('inviteForm').querySelector('button[type="submit"]').textContent = 'Invite'
-  $('chooseInviteContact').classList.remove('hidden')
-  $('inviteForm').classList.remove('hidden')
-  $('contactAddress').focus()
+  openContactTask('invite')
 })
 $('shareContactButton').addEventListener('click', () => {
   closeComposerMenu()
-  contactAction = 'share'
-  $('contactAddressLabel').textContent = 'Profile addresses to share, one per line'
-  $('inviteForm').querySelector('button[type="submit"]').textContent = 'Share contact'
-  $('chooseInviteContact').classList.add('hidden')
-  $('inviteForm').classList.remove('hidden')
-  $('contactAddress').focus()
+  openContactTask('share')
 })
 $('chooseInviteContact').addEventListener('click', () => void openContactsPicker('invite'))
 function chooseAttachments(accept = '') {
@@ -4437,7 +4454,7 @@ $('composer').addEventListener('paste', event => {
   event.preventDefault()
   addAttachments(files)
 })
-$('cancelInvite').addEventListener('click', () => $('inviteForm').classList.add('hidden'))
+$('cancelInvite').addEventListener('click', cancelContactTask)
 $('cancelReply').addEventListener('click', clearReplyTarget)
 $('createPollButton').addEventListener('click', () => {
   closeComposerMenu()
@@ -4475,16 +4492,17 @@ $('inviteForm').addEventListener('submit', async event => {
       address => decodeContactNpub(address), connection.pubkey)
     if (contactAction === 'share') {
       await connection.operations.shareContacts(activeGroup, pubkeys)
-      $('inviteForm').classList.add('hidden')
       $('contactAddress').value = ''
+      $('contactAddress').placeholder = 'Paste one or more profile addresses'
+      closeConversationSubview()
       await showMessages()
       message(`${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'} shared.`)
       return
     }
     message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
-    $('inviteForm').classList.add('hidden')
     $('contactAddress').value = ''
     $('contactAddress').placeholder = 'Paste one or more profile addresses'
+    closeConversationSubview()
     outcome = await connection.operations.inviteMembers(activeGroup, pubkeys)
     if (isMarmotAppGroup(activeGroup)) {
       const summary = summarizeMemberInvites(outcome, pubkey => formatPubkey(pubkey))
