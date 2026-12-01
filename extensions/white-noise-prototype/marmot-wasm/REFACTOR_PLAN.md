@@ -1554,6 +1554,34 @@ fields; no metadata was published. The renderer log had no errors. This
 confirms the retry action runs, but it is not evidence for the missing-kind-0
 or publish-then-retry scenarios; those remain open.
 
+**Installed package import regression and onboarding follow-up (2026-12-01):**
+the packaged companion omitted `invite-input.js` and `invite-outcome.js`, even
+though `panel.js` imports them directly. The packaged module therefore failed
+before it registered panel action handlers, leaving the installed sidebar
+inert. The package manifest now includes both helpers, and the package test
+checks every direct local JavaScript import from `panel.js` is present in the
+archive. The rebuilt package was installed into the isolated Dev profile; the
+installed `panel.js` hash matched the workspace build and both modules were
+present. In that profile, MarmotApp then advanced Profile and Follow list to
+Passed, and the reviewed EU relay proposal advanced both Read/write relays and
+Inbox relays to Passed. Device discovery reported no other installation and
+offered single-device continuation; the continuation prompt was accepted, but
+the subsequent sidecar operation did not produce a stable readable snapshot.
+This is not evidence that device setup or Encryption keys completed. The
+automation endpoint became unresponsive while the native dialog was open, so
+Dev verification must be resumed after restarting the disposable profile.
+
+**Automation and relay-settling regression checks (2026-12-01):** extension
+panel automation now activates a fresh inspected ref through its DOM target,
+avoiding stale screen coordinates when the panel moves or resizes; snapshots
+also include disabled state and bounds. A focused automation test covers this
+path. Relay fanout's early result now preserves unanswered relays as pending
+with unknown acceptance rather than reporting them as rejected; its test
+asserts the eventual response updates that pending result. The full root suite
+passes (121 files, 1,148 tests; 5 skipped), and typecheck and companion package
+build pass. Relay outage/recovery, and the post-single-device onboarding state,
+remain live Dev verification items.
+
 **Rust-only active account session (2026-12-01):** when MarmotApp account setup
 returns an account reference, the sidebar now selects a lightweight
 `marmot-app` session with no MarmotTS/wasm client. The compatibility engine is

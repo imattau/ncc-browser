@@ -234,6 +234,29 @@ describe('McpHandler', () => {
     expect(calls).toContain('click 24,90')
   })
 
+  it('activates extension panel refs through their DOM target instead of stale screen coordinates', async () => {
+    const { host, calls } = fakeHost()
+    host.chromeContents = () => fakeHost().contents
+    host.extensionPanelContents = () => ({
+      ...fakeHost().contents,
+      evaluate: async (code) => {
+        calls.push(`panel eval ${code}`)
+        return code === 'location.href' ? 'ncc-ext://white-noise/panel.html' : true
+      }
+    })
+    const handler = new McpHandler(host, allowAll, info)
+    const reply = await handler.handle(
+      rpc('tools/call', {
+        name: 'extension_panel_click',
+        arguments: { ref: 'e4' }
+      })
+    )
+    const result = reply?.result as { isError?: boolean; content: Array<{ text: string }> }
+    expect(result.isError).not.toBe(true)
+    expect(calls.some((call) => call.includes("refs.get(\"e4\")") && call.includes('el.click()'))).toBe(true)
+    expect(calls.some((call) => call.startsWith('click '))).toBe(false)
+  })
+
   it('types into a fresh extension-panel ref and can clear its previous value', async () => {
     const { host, calls, contents } = fakeHost()
     host.chromeContents = () => contents

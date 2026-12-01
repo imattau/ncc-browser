@@ -60,6 +60,8 @@ export const SNAPSHOT_SCRIPT = `(() => {
         name,
         value: el.matches('input,textarea,select') && el.type !== 'password' ? String(el.value).slice(0, 100) : undefined,
         href: el.href ? String(el.href).slice(0, 200) : undefined,
+        disabled: 'disabled' in el ? Boolean(el.disabled) : undefined,
+        bounds: { x: Math.round(top.left), y: Math.round(top.top), width: Math.round(top.width), height: Math.round(top.height) },
         inViewport: top.top + top.height > 0 && top.left + top.width > 0 && top.top < innerHeight && top.left < innerWidth
       });
     }
@@ -86,6 +88,18 @@ export function resolveRefScript(ref: string): string {
     el.scrollIntoView({ block: 'center', inline: 'center' });
     const r = __nccTopRect(el);
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  })()`
+}
+
+/** Dispatch the target's normal click handler without relying on a panel's screen rect. */
+export function clickRefScript(ref: string): string {
+  return `(() => {
+    const entry = window.__nccAuto && window.__nccAuto.refs.get(${JSON.stringify(ref)});
+    const el = entry && entry.deref();
+    if (!el || !el.isConnected || el.matches(':disabled,[aria-disabled="true"]')) return false;
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    el.click();
+    return true;
   })()`
 }
 

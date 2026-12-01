@@ -57,8 +57,8 @@ export function gatherFromRelays(relays, ask, { settleEarly = false, grace = LOO
 }
 
 // Sends to every relay and reports each one's reply. With `settleEarly`, returns a short
-// grace period after the first acceptance. The other relays keep being tried; they are
-// reported as not accepted because that is all that is known so far.
+// grace period after the first acceptance. The other relays keep being tried and are
+// reported as pending with unknown acceptance until their replies arrive.
 export function publishToRelays(relays, publishOne, { settleEarly = false, grace = PUBLISH_GRACE } = {}) {
   return new Promise(resolve => {
     const replies = new Map()

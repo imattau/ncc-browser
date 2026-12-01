@@ -355,6 +355,8 @@ describe('the White Noise package included with the app', () => {
       'account-discovery-relays.js',
       'clipboard-files.js',
       'icon.svg',
+      'invite-input.js',
+      'invite-outcome.js',
       'manifest.json',
       'marmot-app-session.js',
       'marmot-wasm/marmot_wasm.js',
@@ -367,5 +369,14 @@ describe('the White Noise package included with the app', () => {
       'profile-cache.js',
       'timeline-presentation.js'
     ])
+  })
+
+  it('ships every local module imported directly by the panel', () => {
+    const entries = new Set(readZip(readFileSync(packagePath)).map((entry) => entry.name))
+    const source = readFileSync(join(process.cwd(), 'extensions/white-noise-prototype/panel.js'), 'utf8')
+    const imports = [...source.matchAll(/(?:from\s*|import\s*)['"]\.\/([^'"]+\.js)['"]/g)]
+      .map((match) => match[1]!)
+    expect(imports.length).toBeGreaterThan(0)
+    for (const file of imports) expect(entries.has(file), `${file} is required by panel.js`).toBe(true)
   })
 })
