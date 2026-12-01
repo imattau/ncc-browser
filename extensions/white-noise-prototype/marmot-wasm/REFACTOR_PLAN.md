@@ -1178,6 +1178,11 @@ attachment parser, source jumps page older messages, and previews select the
 corresponding compatibility download result. Focused tests cover tied
 timestamps and per-attachment preview selection. Live populated compatibility
 gallery behavior remains part of the Dev verification gate.
+Shared-media paging now projects image, video, audio, file, and link items in
+the session facade for both normalized timeline sources. The panel consumes
+the same gallery item shape and owns only pagination state and rendering.
+Focused tests compare Rust and compatibility item projections; populated
+gallery parity remains part of live Dev verification.
 Gallery cards now use a separate preview control and source-message action
 instead of nesting media controls inside a whole-card button. The Audio tab
 downloads/decrypts through the selected backend facade and renders a native

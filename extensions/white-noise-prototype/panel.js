@@ -2314,45 +2314,20 @@ async function loadSharedMediaPage(reset = false) {
   status.textContent = 'Loading…'
   if (reset) list.append(status)
   try {
-    const page = await state.operations.timelinePage(state.group, {
+    const page = await state.operations.sharedMediaPage(state.group, {
       limit: 50,
       before: pageState.cursor?.timeline_at,
-      before_message_id: pageState.cursor?.message_id_hex,
-      attachment_type: category.toLowerCase()
-    })
+      before_message_id: pageState.cursor?.message_id_hex
+    }, category)
     if (sharedMediaViewState !== state || connection?.pubkey !== state.accountRef) return
     const seen = new Set(pageState.items.map(item => `${item.rumor.id}:${item.index}`))
-    for (const row of page.messages) {
-      const rumor = row
-      if (rumor.deleted || rumor.invalidated) continue
-      if (category === 'Any') {
-        for (const tag of rumor.tags) if (tag[0] === 'r' && /^https?:\/\//i.test(tag[1] || '')) {
-          const key = `${rumor.id}:link:${tag[1]}`
-          if (!seen.has(key)) pageState.items.push({ rumor, index: key, label: tag[1], category: 'Links' })
-          seen.add(key)
-        }
-        continue
-      }
-      for (const outcome of getMediaAttachmentOutcomes(rumor.tags || [])) {
-        if (outcome.kind !== 'accepted') continue
-        const attachment = outcome.attachment
-        const mime = String(attachment.mediaType || '').toLowerCase()
-        const matchesCategory = category === 'Image' ? mime.startsWith('image/')
-          : category === 'Video' ? mime.startsWith('video/')
-            : category === 'Audio' ? mime.startsWith('audio/')
-              : category === 'File' ? !/^(image|video|audio)\//.test(mime)
-                : false
-        if (!matchesCategory) continue
-        const key = `${rumor.id}:${outcome.attachmentIndex}`
-        if (!seen.has(key)) pageState.items.push({ rumor, index: outcome.attachmentIndex, attachment, label: attachment.filename || 'Attachment', mime })
-        seen.add(key)
-      }
+    for (const item of page.items) {
+      const key = `${item.rumor.id}:${item.index}`
+      if (!seen.has(key)) pageState.items.push(item)
+      seen.add(key)
     }
-    pageState.cursor = page.messages[0] ? {
-      timeline_at: page.messages[0].timeline_at,
-      message_id_hex: page.messages[0].message_id_hex
-    } : pageState.cursor
-    pageState.hasMore = page.has_more_before
+    pageState.cursor = page.cursor || pageState.cursor
+    pageState.hasMore = page.hasMoreBefore
     state.pages.set(category, pageState)
     if (state.category === category) renderSharedMediaItems(pageState.items)
   } catch (error) {

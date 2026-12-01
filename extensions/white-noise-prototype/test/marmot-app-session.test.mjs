@@ -2,6 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyMarmotAppRelayChange, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
 
+const validImageTag = [
+  'imeta', 'v encrypted-media-v2', 'locator blossom-v1 https://blossom.example/image',
+  `ciphertext_sha256 ${'a'.repeat(64)}`, `plaintext_sha256 ${'b'.repeat(64)}`,
+  `nonce ${'c'.repeat(24)}`, 'm image/png', 'filename photo.png'
+]
+
 test('Marmot account onboarding operations stay bound to the selected account', async () => {
   const calls = []
   const marmot = Object.fromEntries([
@@ -1086,6 +1092,55 @@ test('timeline and attachment reads preserve the compatibility client contract',
   })
   assert.equal(await operations.downloadAttachments(group, rumor, outcomes), expected)
   assert.deepEqual(received, [client, group.id, rumor, mediaTransport])
+})
+
+test('shared-media paging projects the same gallery records for Rust and compatibility rows', async () => {
+  const rust = createMarmotAppSession('pubkey', 'account-ref')
+  const rustRow = {
+    message_id_hex: 'rust-event', sender: 'sender', kind: 9, plaintext: 'caption', tags: [validImageTag, ['r', 'https://example.com']],
+    timeline_at: 123, source_epoch: 2
+  }
+  const rustOperations = createMarmotUiOperations(rust, {
+    marmot: {
+      timelineMessages: async (...args) => {
+        assert.deepEqual(args, ['account-ref', 'rust-group', { limit: 50, attachment_type: 'image' }])
+        return { messages: [rustRow], has_more_before: true }
+      }
+    },
+    compatibility: {}
+  })
+  const rustPage = await rustOperations.sharedMediaPage({ marmotApp: true, idStr: 'rust-group' }, { limit: 50 }, 'Image')
+  assert.equal(rustPage.items.length, 1)
+  assert.equal(rustPage.items[0].rumor.id, 'rust-event')
+  assert.equal(rustPage.items[0].index, 0)
+  assert.equal(rustPage.items[0].label, 'photo.png')
+  assert.deepEqual(rustPage.cursor, { timeline_at: 123, message_id_hex: 'rust-event' })
+  assert.equal(rustPage.hasMoreBefore, true)
+
+  const client = { backend: 'marmot-ts' }
+  const compatGroup = {
+    id: new Uint8Array([1]),
+    instance: { snapshot: { groupData: { messageRetention: 0n } } }
+  }
+  const compatOperations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      history: async () => [{
+        id: 'compat-event', pubkey: 'sender', kind: 9, content: 'caption', tags: [validImageTag, ['r', 'https://example.com/article']], created_at: 456
+      }]
+    }
+  })
+  const compatPage = await compatOperations.sharedMediaPage(compatGroup, { limit: 50 }, 'Image')
+  assert.equal(compatPage.items.length, 1)
+  assert.equal(compatPage.items[0].rumor.id, 'compat-event')
+  assert.equal(compatPage.items[0].attachment.mediaType, 'image/png')
+  assert.deepEqual(compatPage.cursor, { timeline_at: 456, message_id_hex: 'compat-event' })
+  assert.equal(compatPage.hasMoreBefore, false)
+  const links = await compatOperations.sharedMediaPage(compatGroup, { limit: 50 }, 'Any')
+  assert.deepEqual(links.items.map(item => ({ index: item.index, label: item.label, category: item.category })), [{
+    index: 'compat-event:link:https://example.com/article', label: 'https://example.com/article', category: 'Links'
+  }])
+  await assert.rejects(compatOperations.sharedMediaPage(compatGroup, {}, 'Unknown'), /supported shared-media category/)
 })
 
 test('compatibility timeline cursor pages preserve events sharing a timestamp', async () => {

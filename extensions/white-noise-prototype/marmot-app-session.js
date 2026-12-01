@@ -1,9 +1,37 @@
 import { summarizeMarmotReactions } from './marmot-reactions.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
+import { getMediaAttachmentOutcomes } from './media-attachments.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
   : [...value].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+
+function projectSharedMediaItems(messages, category) {
+  const items = []
+  for (const rumor of messages || []) {
+    if (rumor.deleted || rumor.invalidated) continue
+    if (category === 'Any') {
+      for (const tag of rumor.tags || []) {
+        if (tag[0] !== 'r' || !/^https?:\/\//i.test(tag[1] || '')) continue
+        items.push({ rumor, index: `${rumor.id}:link:${tag[1]}`, label: tag[1], category: 'Links' })
+      }
+      continue
+    }
+    for (const outcome of getMediaAttachmentOutcomes(rumor.tags || [])) {
+      if (outcome.kind !== 'accepted') continue
+      const attachment = outcome.attachment
+      const mime = String(attachment.mediaType || '').toLowerCase()
+      const matchesCategory = category === 'Image' ? mime.startsWith('image/')
+        : category === 'Video' ? mime.startsWith('video/')
+          : category === 'Audio' ? mime.startsWith('audio/')
+            : category === 'File' ? !/^(image|video|audio)\//.test(mime)
+              : false
+      if (!matchesCategory) continue
+      items.push({ rumor, index: outcome.attachmentIndex, attachment, label: attachment.filename || 'Attachment', mime })
+    }
+  }
+  return items
+}
 
 export function createMarmotAppSession(publicKey, accountRef, marmotIdentity = accountRef) {
   if (typeof accountRef !== 'string' || !accountRef.trim()) return null
@@ -838,6 +866,16 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
           has_more_before: selected.length > limit,
           retention_seconds: retentionSeconds
         }
+    },
+    async sharedMediaPage(group, request = {}, category = 'Image') {
+      if (!['Image', 'Video', 'Audio', 'File', 'Any'].includes(category)) throw new Error('Choose a supported shared-media category.')
+      const page = await this.timelinePage(group, { ...request, attachment_type: category.toLowerCase() })
+      const first = page.messages[0]
+      return {
+        items: projectSharedMediaItems(page.messages, category),
+        cursor: first ? { timeline_at: first.timeline_at, message_id_hex: first.message_id_hex } : request.cursor || null,
+        hasMoreBefore: Boolean(page.has_more_before)
+      }
     },
     pollVotes(group, pollId, cursor, limit) {
       if (!group?.marmotApp) throw new Error('Paginated poll votes require an account-backed group.')
