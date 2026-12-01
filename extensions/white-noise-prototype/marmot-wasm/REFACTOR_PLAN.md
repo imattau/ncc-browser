@@ -1444,12 +1444,15 @@ Superseded lookups cannot repopulate the cache when they finish late, and the
 post-retry lookup therefore queries again after MarmotApp retries discovery.
 The retry/invalidate/requery sequence is encapsulated in the profile adapter;
 focused tests exercise a delayed old success, a delayed old failure,
-account-scoped cache behavior, and retry ordering. Four focused cache tests and
-the full companion suite pass (47 tests total), as does `node --check panel.js`.
+account-scoped cache behavior, retry ordering, and the no-kind-0-then-published
+kind-0 sequence. Five focused cache tests and the full companion suite pass (48
+tests total), as does `node --check panel.js`.
 The package build now completes with the wasm-bindgen and Binaryen tools
 available: it regenerated the WASM assets, passed codec parity, and produced
 the current `.nccx`. The missing-kind-0 then published-kind-0 browser scenario
-remains a verification gate.
+remains a live verification gate; the no-kind-0-then-published sequence is
+covered at the retry-adapter boundary but has not yet been exercised in the
+real browser with relay-published metadata.
 
 **Malformed-profile retry diagnostic (2026-12-01):** in the isolated
 `/tmp/ncc-marmot-agent-account` dev profile, MarmotApp reported

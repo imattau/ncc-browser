@@ -69,6 +69,35 @@ test('profile retry completes Rust discovery before starting a fresh metadata lo
   assert.deepEqual(cache.getCached('account'), { name: 'published later' })
 })
 
+test('a missing kind-0 profile can appear before retry and be imported on the fresh lookup', async () => {
+  let published = false
+  let requestCount = 0
+  const connection = { relays: ['wss://relay.example'] }
+  const cache = createProfileLookupCache({
+    getConnection: () => connection,
+    requestProfile: async () => {
+      requestCount += 1
+      return published ? { name: 'New profile' } : null
+    }
+  })
+
+  assert.equal(await cache.get('account'), null)
+  assert.equal(cache.has('account'), true, 'an empty lookup is cached until an explicit retry')
+  published = true
+  const result = await retryProfileDiscovery({
+    lookupCache: cache,
+    pubkey: 'account',
+    retry: async () => ({ ready: false, step: 'Profile' })
+  })
+
+  assert.equal(requestCount, 2)
+  assert.deepEqual(result, {
+    onboarding: { ready: false, step: 'Profile' },
+    profile: { name: 'New profile' }
+  })
+  assert.deepEqual(cache.getCached('account'), { name: 'New profile' })
+})
+
 test('profile lookup errors from a superseded request are ignored', async () => {
   let rejectLookup
   const reported = []
