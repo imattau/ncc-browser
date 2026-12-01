@@ -770,10 +770,14 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.sendText(session.accountRef, group.idStr, text, tags, replyId)
     },
-    inviteMembers(group, pubkeys) {
+    inviteMembers(group, pubkeys, initialAdminPubkeys = []) {
+      if (!Array.isArray(initialAdminPubkeys) || initialAdminPubkeys.some(pubkey => !pubkeys.includes(pubkey))) {
+        throw new Error('Initial admins must be selected from the invitation list.')
+      }
       return forGroup(group,
-        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys),
+        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys, initialAdminPubkeys),
         async () => {
+          if (initialAdminPubkeys.length) throw new Error('Initial admin selection is unavailable for this group runtime.')
           const outcomes = []
           for (const pubkey of pubkeys) {
             try {

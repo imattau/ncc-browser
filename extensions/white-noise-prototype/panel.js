@@ -444,6 +444,7 @@ function selectReplyTarget(rumor) {
 
 function openContactTask(action) {
   contactAction = action
+  inviteInitialAdminPubkeys.clear()
   const sharing = action === 'share'
   $('inviteTitle').textContent = sharing ? 'Share user' : 'Invite member'
   $('contactAddressLabel').textContent = sharing
@@ -454,8 +455,11 @@ function openContactTask(action) {
   $('inviteOutcomeResults').replaceChildren()
   $('inviteOutcomeResults').classList.add('hidden')
   openConversationSubview('inviteForm', 'plusButton')
+  renderInitialAdminChoices()
   $('contactAddress').focus()
 }
+
+$('contactAddress').addEventListener('input', renderInitialAdminChoices)
 
 function cancelContactTask() {
   $('contactAddress').value = ''
@@ -4572,6 +4576,40 @@ let contactPickerPurpose = 'chat'
 let contactsPickerReturnFocus = null
 let contactAvatarObserver = null
 let inviteGroupMemberIds = []
+const inviteInitialAdminPubkeys = new Set()
+function renderInitialAdminChoices() {
+  const target = $('inviteInitialAdmins')
+  target.replaceChildren()
+  const enabled = contactAction === 'invite' && isMarmotAppGroup(activeGroup)
+  target.classList.toggle('hidden', !enabled)
+  if (!enabled) return
+  let pubkeys
+  try {
+    pubkeys = parseInviteAddresses($('contactAddress').value, decodeContactNpub, connection?.pubkey)
+  } catch { return }
+  if (!pubkeys.length) return
+  const heading = document.createElement('h2')
+  heading.textContent = 'Review members and initial admins'
+  const hint = document.createElement('p')
+  hint.textContent = 'Choose invitees who should have the admin role when they join.'
+  target.append(heading, hint)
+  for (const pubkey of pubkeys) {
+    const label = document.createElement('label')
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.value = pubkey
+    checkbox.checked = inviteInitialAdminPubkeys.has(pubkey)
+    checkbox.setAttribute('aria-label', `Make ${formatPubkey(pubkey)} an initial admin`)
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) inviteInitialAdminPubkeys.add(pubkey)
+      else inviteInitialAdminPubkeys.delete(pubkey)
+    })
+    const name = document.createElement('span')
+    name.textContent = `${formatPubkey(pubkey)} · initial admin`
+    label.append(checkbox, name)
+    target.append(label)
+  }
+}
 async function openContactsPicker(purpose = 'chat') {
   contactPickerPurpose = purpose
   if (purpose === 'invite') selectedInviteContacts.clear()
@@ -4718,6 +4756,7 @@ $('useSelectedInviteContacts').addEventListener('click', () => {
   $('contactAddress').placeholder = `${selected.length} member${selected.length === 1 ? '' : 's'} selected · review before inviting`
   closeContactsPicker()
   $('contactAddress').focus()
+  renderInitialAdminChoices()
   message(`${selected.length} member${selected.length === 1 ? '' : 's'} added. Review the addresses before inviting.`)
 })
 async function startDirectChat(address, name, button = null) {
@@ -4966,10 +5005,13 @@ $('inviteForm').addEventListener('submit', async event => {
         return
       }
     }
+    const initialAdmins = isMarmotAppGroup(submissionGroup)
+      ? pubkeys.filter(pubkey => inviteInitialAdminPubkeys.has(pubkey))
+      : []
     message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
     const inviteSession = submissionSession
     const inviteGroup = submissionGroup
-    outcome = await inviteSession.operations.inviteMembers(inviteGroup, pubkeys)
+    outcome = await inviteSession.operations.inviteMembers(inviteGroup, pubkeys, initialAdmins)
     if (connection !== inviteSession || activeGroup !== inviteGroup) return
     const isRustInvite = isMarmotAppGroup(inviteGroup)
     const rows = isRustInvite

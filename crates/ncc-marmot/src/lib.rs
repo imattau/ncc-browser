@@ -787,11 +787,18 @@ impl MarmotHost {
         account_ref: &str,
         group_id_hex: &str,
         member_ids_hex: Vec<String>,
+        initial_admin_ids_hex: Vec<String>,
     ) -> Result<serde_json::Value, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
         let result = self
             .runtime
-            .invite_members(account_ref, &group_id, &member_ids_hex)
+            .invite_members_with_initial_admins(
+                account_ref,
+                &group_id,
+                &member_ids_hex,
+                &initial_admin_ids_hex,
+                marmot_app::MemberResolutionPolicy::Partial,
+            )
             .await?;
         Ok(serde_json::json!({
             "operation": result.operation,

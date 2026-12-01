@@ -280,7 +280,7 @@ test('member invitations dispatch through the shared facade for Rust and compati
     marmot: { inviteGroupMembers: async (...args) => { calls.push(['rust', ...args]); return { operation: 'committed' } } },
     compatibility: {}
   })
-  assert.deepEqual(await rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys), { operation: 'committed' })
+  assert.deepEqual(await rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, [pubkeys[1]]), { operation: 'committed' })
 
   const client = { backend: 'marmot-wasm', relays: ['wss://relay.example'] }
   const outcomes = [
@@ -299,10 +299,11 @@ test('member invitations dispatch through the shared facade for Rust and compati
     ]
   })
   assert.deepEqual(calls, [
-    ['rust', 'account-ref', 'group-hex', pubkeys],
+    ['rust', 'account-ref', 'group-hex', pubkeys, [pubkeys[1]]],
     ['compat', client, group.id, pubkeys[0], client.relays],
     ['compat', client, group.id, pubkeys[1], client.relays]
   ])
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, ['not-in-list']), /selected from the invitation list/)
 })
 
 test('contact sharing dispatches through Rust text or compatibility contact operations', async () => {
@@ -1491,7 +1492,7 @@ test('shared group and messaging operations bind every Rust call to the session 
     ['startDirectConversation', 'account-ref', 'peer'],
     ['createGroup', 'account-ref', 'name', 'description', 0, null],
     ['sendText', 'account-ref', 'group-id', 'text', [['p', 'peer']], 'reply'],
-    ['inviteGroupMembers', 'account-ref', 'group-id', ['peer', 'second-peer']],
+    ['inviteGroupMembers', 'account-ref', 'group-id', ['peer', 'second-peer'], []],
     ['uploadMedia', 'account-ref', 'group-id', [{ file_name: 'a.txt' }], 'caption', []]
   ])
 })

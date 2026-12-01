@@ -832,7 +832,18 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                         .collect()
                 })
                 .unwrap_or_default();
-            host.invite_group_members(&account_ref, &group_id_hex, member_ids_hex)
+            let initial_admin_ids_hex = params
+                .get("initial_admin_ids_hex")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            host.invite_group_members(&account_ref, &group_id_hex, member_ids_hex, initial_admin_ids_hex)
                 .await
                 .map_err(display)
         }

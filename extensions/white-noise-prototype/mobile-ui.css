@@ -771,6 +771,20 @@ textarea:focus {
   color: var(--wn-on-surface);
 }
 
+.invite-initial-admins:not(.hidden) {
+  display: grid;
+  gap: var(--wn-space-2);
+  margin-top: var(--wn-space-3);
+  padding: var(--wn-space-3);
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: var(--wn-corner-medium);
+  background: var(--wn-surface-container);
+}
+
+.invite-initial-admins h2 { margin: 0; font-size: 14px; }
+.invite-initial-admins p { margin: 0; color: var(--wn-on-surface-variant); }
+.invite-initial-admins label { display: flex; align-items: center; gap: var(--wn-space-2); min-height: 40px; }
+
 .invite-form-body .invite-actions {
   position: sticky;
   bottom: 0;

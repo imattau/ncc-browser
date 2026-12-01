@@ -2308,7 +2308,7 @@ the invitation form for review before submission. The single-contact direct
 chat path is unchanged. Selection merging preserves typed addresses and
 deduplicates keys case-insensitively; focused tests cover that handoff. The
 sidebar does not yet provide Android's candidate search beyond followed
-contacts or its initial-admin selection and explicit batch review screen.
+contacts. Initial-admin selection was added separately below.
 
 **Invitation outcome review progress (2026-12-01):** the group invite route now
 stays open after submission and renders one result row per Rust recipient or
@@ -2318,6 +2318,17 @@ receipt, or joining. Compatibility relay acceptance and failure detail is also
 shown per contact. Focused projection tests cover selected, skipped, and
 failed outcomes. This is partial outcome review, not the full Android picker
 and initial-admin selection flow.
+
+**Initial admin invitation review (2026-12-01):** the invite form now shows a
+review list for valid invitees in MarmotApp groups and lets the sender select
+which should receive admin status in the same group epoch as joining. The
+selection is intersected with the final invite list after existing-member and
+self filtering. The sidecar now calls the pinned runtime's
+`invite_members_with_initial_admins` API and forwards the selected IDs through
+the preload bridge; the UI facade rejects admin IDs outside the invite list.
+Focused session coverage verifies the Rust arguments and invalid selection
+guard. Searchable relay-directory candidate discovery remains open; typed
+npubs and followed contacts are still the current candidate sources.
 
 **Shared attachment budget progress (2026-12-01):** attachment selection and
 the session send operation now enforce the same limits for Rust and
@@ -2340,8 +2351,8 @@ and the connected account before selection. Typed addresses receive the same
 filter immediately before invite dispatch, with duplicate keys removed. A
 session/group identity check fences roster reads and contact-sharing operations
 across account or conversation changes. Focused tests cover self, existing,
-and duplicate candidates. The NCC bridge still does not expose the mobile
-picker's pending-invite projection or initial-admin selection.
+and duplicate candidates. The NCC bridge still does not expose a pending-invite
+projection for excluding outstanding invitations before submission.
 
 **Forwarded attachment budget (2026-12-01):** forwarding now imports the
 shared attachment count and per-file/message byte limits rather than duplicating
