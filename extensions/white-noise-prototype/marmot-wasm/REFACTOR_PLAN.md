@@ -954,6 +954,9 @@ surfaces. The source implementation is Jetpack Compose, not a browser library;
 the sidebar translates its visual hierarchy and interaction contracts into
 browser-native components. MDK remains authoritative for shared product
 logic and state. The archived Flutter app is not the reference.
+The pinned revision's `docs/android-ui-patterns.md` specifies that a changed
+editor asks before discard and that the originating page remains available
+when the task is dismissed.
 
 **Progress:** the browser translation is in `mobile-ui.css`: semantic
 monochrome light/dark tokens matching the pinned Android theme roles,
@@ -1390,6 +1393,12 @@ updates through the selected session backend. This removes the separate
 MarmotApp settings screen setup and avoids depending on a compatibility group
 instance to populate Rust-backed forms. The common form still needs a live
 380-pixel sidebar review in Dev.
+Changed group settings now prompt before leaving the editor, with a named
+discard dialog and focus-safe Keep editing action on Back or Escape. Photo
+removal is staged in the form and dispatched with the other settings on Save;
+Rust and compatibility facade tests cover both clear-image routes. The full
+companion suite, panel syntax check, and optimized package build pass. Live
+discard/focus behavior remains part of the 380-pixel Dev review.
 
 Member removal from that shared details screen now uses one handler for both
 backends. It captures the active session, submits through `removeMember`,

@@ -599,6 +599,37 @@ test('group settings save through Rust components or compatibility metadata APIs
   ])
 })
 
+test('group photo clearing is staged with the shared settings save operation', async () => {
+  const calls = []
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOperations = createMarmotUiOperations(rust, {
+    marmot: Object.fromEntries(['updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
+      .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'complete' } }])),
+    compatibility: {}
+  })
+  await rustOperations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
+    name: 'Group', description: '', retentionSeconds: 0, clearPhoto: true
+  })
+  assert.deepEqual(calls.slice(0, 1), [['updateGroupImage', 'account-ref', 'rust-group', '', '']])
+
+  const client = { backend: 'marmot-wasm' }
+  const legacyGroup = { id: new Uint8Array([1]) }
+  const legacyOperations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      clearGroupImage: async (...args) => calls.push(['clear-legacy', ...args]),
+      updateGroupMetadata: async (...args) => calls.push(['metadata', ...args])
+    }
+  })
+  await legacyOperations.saveGroupSettings(legacyGroup, {
+    name: 'Group', description: '', retentionSeconds: 0, clearPhoto: true
+  })
+  assert.deepEqual(calls.slice(-2), [
+    ['clear-legacy', client, legacyGroup.id],
+    ['metadata', client, legacyGroup.id, { name: 'Group', description: '', messageRetention: 0 }]
+  ])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

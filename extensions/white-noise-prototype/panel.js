@@ -41,6 +41,7 @@ function base64ToBytes(value) {
   return bytes
 }
 const modalReturnFocus = new WeakMap()
+let groupSettingsDiscardResolve = null
 const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
 function modalFocusables(modal) {
@@ -327,13 +328,50 @@ function closeConversationSubview() {
 }
 
 function closeGroupSettings() {
+  const form = $('groupSettingsForm')
+  if (groupSettingsDraftChanged(form)) {
+    openModal('groupSettingsDiscardDialog')
+    return new Promise(resolve => { groupSettingsDiscardResolve = resolve })
+      .then(discard => {
+        if (!discard) return false
+        return closeGroupSettingsPage()
+      })
+  }
+  return closeGroupSettingsPage()
+}
+
+function closeGroupSettingsPage() {
   const returnView = $('groupSettingsView').dataset.returnView
   delete $('groupSettingsView').dataset.returnView
   if (returnView && $(returnView)) {
     openConversationSubview(returnView)
-    return
+    return true
   }
   closeConversationSubview()
+  return true
+}
+
+function finishGroupSettingsDiscard(discard) {
+  closeModal('groupSettingsDiscardDialog')
+  const resolve = groupSettingsDiscardResolve
+  groupSettingsDiscardResolve = null
+  resolve?.(discard)
+}
+
+function groupSettingsDraft(form) {
+  const photo = form.querySelector('#editGroupPhoto').files?.[0]
+  return JSON.stringify({
+    name: $('editGroupName').value,
+    description: $('editGroupDescription').value,
+    relays: $('editGroupRelays').value,
+    retention: $('editGroupRetention').value,
+    clearPhoto: form.dataset.clearPhoto === 'true',
+    photo: photo ? [photo.name, photo.size, photo.type, photo.lastModified] : null
+  })
+}
+
+function groupSettingsDraftChanged(form) {
+  return Boolean(form.dataset.initialDraft && groupSettingsDraft(form) !== form.dataset.initialDraft)
 }
 
 function clearReplyTarget() {
@@ -3026,7 +3064,9 @@ async function renderGroupSettings(group) {
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
   $('editGroupPhoto').value = ''
+  $('groupSettingsForm').dataset.clearPhoto = 'false'
   $('editGroupPhotoPreview').classList.add('hidden')
+  $('clearGroupPhoto').textContent = 'Remove photo'
   $('clearGroupPhoto').disabled = isMarmotAppGroup(group) && !details.image_present
   const retention = String(details.retention_seconds ?? 0)
   const select = $('editGroupRetention')
@@ -3038,6 +3078,7 @@ async function renderGroupSettings(group) {
   }
   select.value = retention
   $('groupSettingsForm').dataset.groupId = group.idStr
+  $('groupSettingsForm').dataset.initialDraft = groupSettingsDraft($('groupSettingsForm'))
   openConversationSubview('groupSettingsView')
   await loadGroupPhoto(group, $('editGroupPhotoPreview'))
 }
@@ -3051,6 +3092,7 @@ async function loadGroupPhoto(group, image) {
     const result = await connection.operations.readGroupImage(group, connection.blossomServers)
     if (result.kind !== 'available' && result.reason !== 'no-image') photoFailures.set(attempt, Date.now())
     if (result.kind !== 'available' || !image.isConnected) return false
+    if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
     let url
     try { url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType })) }
     finally { result.bytes.fill(0) }
@@ -3088,6 +3130,7 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
     const downloaded = await connection.operations.downloadGroupImage(group)
     const bytes = base64ToBytes(downloaded.plaintext_base64)
     try {
+      if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
       const url = URL.createObjectURL(new Blob([bytes], { type: details.image_media_type || 'image/png' }))
       if (cached?.url) URL.revokeObjectURL(cached.url)
       marmotGroupPhotoCache.set(group.idStr.toLowerCase(), { hash: details.image_hash_hex, url })
@@ -3439,19 +3482,26 @@ function selectSharedMediaCategory(tab) {
   } else void loadSharedMediaPage(true)
 }
 $('cancelGroupSettings').addEventListener('click', closeGroupSettings)
+$('keepGroupSettings').addEventListener('click', () => finishGroupSettingsDiscard(false))
+$('discardGroupSettings').addEventListener('click', () => finishGroupSettingsDiscard(true))
 $('clearGroupPhoto').addEventListener('click', async () => {
-  const group = groups.find(item => item.idStr === $('groupSettingsForm').dataset.groupId)
-  if (!group || !connection) return
+  const form = $('groupSettingsForm')
+  const preview = $('editGroupPhotoPreview')
   const button = $('clearGroupPhoto')
-  button.disabled = true
-  try {
-    await connection.operations.clearGroupImage(group)
-    invalidateMarmotGroupPhoto(group.idStr)
-    $('editGroupPhotoPreview').classList.add('hidden')
-    await refreshGroups()
-    message('Group photo removed.')
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  const clearing = form.dataset.clearPhoto !== 'true'
+  form.dataset.clearPhoto = String(clearing)
+  button.textContent = clearing ? 'Undo remove' : 'Remove photo'
+  if (clearing) preview.classList.add('hidden')
+  else if (preview.dataset.imageUrl) preview.classList.remove('hidden')
+  else {
+    const group = groups.find(item => item.idStr === form.dataset.groupId)
+    if (group) void loadGroupPhoto(group, preview)
+  }
+})
+$('editGroupPhoto').addEventListener('change', () => {
+  const form = $('groupSettingsForm')
+  form.dataset.clearPhoto = 'false'
+  $('clearGroupPhoto').textContent = 'Remove photo'
 })
 $('groupSettingsForm').addEventListener('submit', async event => {
   event.preventDefault()
@@ -3468,6 +3518,7 @@ $('groupSettingsForm').addEventListener('submit', async event => {
     const retention = Number($('editGroupRetention').value)
     if (!Number.isSafeInteger(retention) || retention < 0) throw new Error('Choose a valid disappearing-message duration.')
     const photo = $('editGroupPhoto').files?.[0]
+    const clearPhoto = form.dataset.clearPhoto === 'true' && !photo
     let photoData = null
     if (photo) {
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
@@ -3481,10 +3532,11 @@ $('groupSettingsForm').addEventListener('submit', async event => {
       retentionSeconds: retention,
       relays: relayListChanged ? requestedRelays : null,
       photo: photoData,
+      clearPhoto,
       blossomReady: connection.blossomReady,
       blossomServers: connection.blossomServers
     })
-    if (photo) {
+    if (photo || clearPhoto) {
       if (isMarmotAppGroup(group)) invalidateMarmotGroupPhoto(group.idStr)
       else photoFailures.clear()
     }
@@ -3525,7 +3577,8 @@ document.addEventListener('keydown', event => {
   const modal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
   if (event.key === 'Escape' && modal) {
     event.preventDefault()
-    closeModal(modal.id)
+    if (modal.id === 'groupSettingsDiscardDialog') finishGroupSettingsDiscard(false)
+    else closeModal(modal.id)
     return
   }
   if (event.key === 'Tab' && modal) {

@@ -548,6 +548,17 @@ textarea:focus {
   box-shadow: 0 16px 48px rgb(0 0 0 / 24%);
 }
 
+.danger-action {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in srgb, var(--wn-error) 45%, var(--wn-outline-variant));
+  border-radius: var(--wn-corner-small);
+  background: color-mix(in srgb, var(--wn-error) 12%, var(--wn-surface));
+  color: var(--wn-error);
+  font: inherit;
+  font-weight: 650;
+}
+
 .notice,
 .attachment-warning {
   border-color: color-mix(in srgb, var(--wn-warning) 55%, var(--wn-outline-variant));
