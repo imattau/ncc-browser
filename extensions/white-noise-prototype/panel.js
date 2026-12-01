@@ -12,7 +12,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
-import { projectPollView } from './poll-projection.js'
+import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -1781,18 +1781,18 @@ async function renderMessages(group) {
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
   retentionRefreshTimeout = null
   const retention = fromMarmotApp ? 0 : Number(group.instance.snapshot.groupData?.messageRetention ?? 0n)
-  if ((fromMarmotApp || (Number.isSafeInteger(retention) && retention > 0))) {
-    const nextExpiry = fromMarmotApp
+  const nextRetentionExpiry = fromMarmotApp
       ? nextTimelineExpiry(allHistory, now)
-      : allHistory
+      : (Number.isSafeInteger(retention) && retention > 0 ? allHistory
         .map(rumor => Number.isSafeInteger(rumor.created_at) ? rumor.created_at + retention : Infinity)
-      .filter(expiration => expiration > now)
-      .sort((left, right) => left - right)[0]
-    if (Number.isFinite(nextExpiry)) {
-      retentionRefreshTimeout = setTimeout(() => {
-        if (activeGroup?.idStr === group.idStr) void showMessages()
-      }, Math.min(2147483647, Math.max(100, (nextExpiry - now) * 1000 + 50)))
-    }
+        .filter(expiration => expiration > now)
+        .sort((left, right) => left - right)[0] : Infinity)
+  const nextPollClose = nextPollClosingTime(allHistory, now)
+  const nextExpiry = Math.min(nextRetentionExpiry, nextPollClose)
+  if (Number.isFinite(nextExpiry)) {
+    retentionRefreshTimeout = setTimeout(() => {
+      if (activeGroup?.idStr === group.idStr) void showMessages()
+    }, Math.min(2147483647, Math.max(100, (nextExpiry - now) * 1000 + 50)))
   }
   const visibleHistory = history.filter(rumor => rumor.kind === 9 || rumor.kind === 1068)
   const list = $('messageList')

@@ -1292,6 +1292,9 @@ compatibility timelines. It normalizes options, vote totals, local selection,
 participant count, open/closed state, and whether voter details need cursor
 pagination. The panel renderer no longer branches on backend for poll content;
 focused tests cover latest-vote compatibility behavior and MarmotApp summaries.
+The next NIP-88 `endsAt` timestamp also schedules a transcript refresh even
+when group message retention is disabled, so voting controls close without
+waiting for an unrelated render. The timestamp boundary has focused coverage.
 
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot

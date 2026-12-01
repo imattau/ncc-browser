@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { projectPollView } from '../poll-projection.js'
+import { nextPollClosingTime, projectPollView } from '../poll-projection.js'
 
 test('compatibility polls project latest votes, totals, local selection, and end time', () => {
   const poll = {
@@ -43,4 +43,14 @@ test('unsupported Rust polls fall back to canonical compatibility tags', () => {
   assert.equal(view.paginatedVotes, false)
   assert.deepEqual(view.options, [{ id: 'x', label: 'X', votes: 0 }])
   assert.equal(view.participants, 0)
+})
+
+test('finds the next future poll close independently of message retention', () => {
+  assert.equal(nextPollClosingTime([
+    { kind: 1068, tags: [['endsAt', '99']] },
+    { kind: 1068, tags: [['endsAt', '105']] },
+    { kind: 9, tags: [['endsAt', '101']] },
+    { kind: 1068, tags: [['endsAt', '110']] }
+  ], 100), 105)
+  assert.equal(nextPollClosingTime([{ kind: 1068, tags: [['endsAt', '100']] }], 100), Infinity)
 })

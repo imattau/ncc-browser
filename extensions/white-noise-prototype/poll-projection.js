@@ -48,3 +48,13 @@ export function projectPollView(poll, history, currentPubkey, now = Math.floor(D
     signature: JSON.stringify([options, type, myVote, [...totals], participants, ended])
   }
 }
+
+export function nextPollClosingTime(history, now = Math.floor(Date.now() / 1000)) {
+  let next = Infinity
+  for (const rumor of history || []) {
+    if (rumor.kind !== 1068) continue
+    const value = Number((rumor.tags || []).find(tag => tag[0] === 'endsAt')?.[1])
+    if (Number.isSafeInteger(value) && value > now && value < next) next = value
+  }
+  return next
+}
