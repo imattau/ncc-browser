@@ -108,3 +108,26 @@ test('Rust wasm group creation keeps optional image state out of required compon
   sameBytes(group.group_image_data, image, 'optional group image state')
   assert.ok(!group.required_components.includes(0x8002), 'image is not a required capability')
 })
+
+test('Rust wasm exposes the durable app-message outbox with strict intent bounds', async () => {
+  const engine = new wasm.MarmotStorageHandle().into_ephemeral_engine_for_smoke()
+  await assert.rejects(engine.queue_app_message_json('{}'), /invalid app-message intent/i)
+  await assert.rejects(engine.queue_app_message_json(JSON.stringify({ Invite: {
+    group_id: [1], key_packages: [], initial_admins: []
+  } })), /only application-message intents/i)
+
+  const created = JSON.parse(await engine.create_group_json(JSON.stringify({ name: 'Offline queue' })))
+  const groupId = created.group_id.match(/.{2}/g).map(byte => Number.parseInt(byte, 16))
+  const queued = JSON.parse(await engine.queue_app_message_json(JSON.stringify({ AppMessage: {
+    group_id: groupId,
+    payload: [1, 2, 3],
+    expected_epoch: null,
+    only_to_members: null
+  } })))
+  assert.ok(Object.hasOwn(queued, 'Queued'))
+  assert.deepEqual(queued.Queued.group_id, groupId)
+
+  await assert.rejects(engine.queue_app_message_json(JSON.stringify({ AppMessage: {
+    group_id: groupId, payload: [1], expected_epoch: null, only_to_members: [[1]]
+  } })), /does not support epoch or recipient restrictions/i)
+})

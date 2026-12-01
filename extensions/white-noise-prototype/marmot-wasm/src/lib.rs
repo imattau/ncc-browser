@@ -3293,6 +3293,43 @@ impl MarmotEngineHandle {
         })
     }
 
+    /// Durably queue a plain application-message intent for later transport.
+    /// The pinned engine deliberately limits this API to unrestricted app
+    /// messages, so reject qualifiers that its queue method cannot preserve.
+    pub async fn queue_app_message_json(
+        &mut self,
+        intent_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::{CgkaEngine, SendIntent};
+
+        let intent: SendIntent = serde_json::from_str(&intent_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid app-message intent: {error}"))
+        })?;
+        let SendIntent::AppMessage {
+            group_id,
+            payload,
+            expected_epoch,
+            only_to_members,
+        } = intent else {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "only application-message intents can use the durable queue",
+            ));
+        };
+        if expected_epoch.is_some() || only_to_members.is_some() {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "the durable app-message queue does not support epoch or recipient restrictions",
+            ));
+        }
+        let result = self
+            .0
+            .queue_app_message(group_id, payload)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&result).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode queued app-message result: {error}"))
+        })
+    }
+
     /// Advance convergence for the group id encoded as JSON (the serde form
     /// of `GroupId` is a byte array), returning publishable send results.
     pub async fn advance_convergence_json(

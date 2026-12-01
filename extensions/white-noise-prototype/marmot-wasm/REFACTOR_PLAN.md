@@ -67,6 +67,14 @@ Generated-WASM checks cover malformed component lists, missing groups, and
 fixed-width member/hash validation. The broader trait audit and live recovery
 flows remain open.
 
+The WASM handle now also exposes MDK's durable app-message outbox operation
+for unrestricted application messages. Its boundary rejects non-message
+intents and epoch/recipient qualifiers that the Rust queue cannot preserve;
+the companion adapter exposes the operation for the compatibility runtime.
+Generated-WASM coverage verifies a created group returns a durable `Queued`
+result and rejects unsupported intent shapes. Offline send/retry behavior in
+the sidebar remains to be wired and verified before claiming transport parity.
+
 **WASM group-creation optional-state update (2026-12-02):**
 `create_group_json` now routes `optional_app_components` through MDK's
 `create_group_with_optional_app_components`. The compatibility sidebar seeds

@@ -814,6 +814,13 @@ const api = {
           const result = await engine.send_json(json)
           return publishWasmSendResult(engine, targetRelays, result, signer)
         },
+        queueAppMessage: async (targetRelays, groupId, payload) => {
+          const intent = JSON.stringify({ AppMessage: {
+            group_id: [...groupId], payload: [...payload], expected_epoch: null, only_to_members: null
+          } })
+          const result = await engine.queue_app_message_json(intent)
+          return publishWasmSendResult(engine, targetRelays, result, signer)
+        },
         createGroup: async (targetRelays, request) => {
           const json = await engine.create_group_json(JSON.stringify(request))
           const created = JSON.parse(json)
