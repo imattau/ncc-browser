@@ -1424,9 +1424,11 @@ preview, and last-message delivery state; the previous claim that these were
 missing from Rust was incorrect. `account_overview` now explicitly projects
 those as small derived fields, and the sidebar evaluates the matching rules.
 Pending-send membership includes Rust's last-message `Pending` delivery state
-and this browser's local retry outbox, but not MarmotApp's in-memory optimistic
-send reservations; that needs an account-level subscribed signal to match
-Android's `awaitingSendPreview`. Participant filtering now uses MarmotApp's
+and this browser's local outbox. The list renderer now recomputes that local
+signal when returning from a conversation, so an in-flight send is included
+without waiting for a full account refresh. This sidebar outbox is the browser
+equivalent of Android's local `awaitingSendPreview`; it does not claim to
+observe another process's in-memory send reservation. Participant filtering now uses MarmotApp's
 bounded `group_member_ids_page` operation. The sidebar requests identifier-only
 roster pages only when a saved rule references participant keys; failed pages
 stay unknown/unmatched and are retried on the next chat refresh. This avoids
@@ -1434,6 +1436,26 @@ the heavier profile-enriched details call. Focused chat/folder projection tests 
 `ODIN=/tmp/odin-dev-2026-10/odin cargo check -p ncc-marmot` pass. Live 380 px
 Dev review of filter editing, restored defaults, persistence, and participant
 matching remains open.
+
+**Participant-filter editor and pending-send projection (2026-12-02):** the
+380 px bundled sidebar smoke found that participant rosters were fetched and
+matched by the projection, but the editor had no participant-key field. The
+mobile folder editor now accepts up to 64 unique public keys or npubs and
+restores/saves them with the rule. Folder summaries handle manual folders
+without rules and label a single participant correctly. Focused component,
+input-parser, folder, and chat-projection checks pass. Package version 0.1.14
+was reviewed and installed through the normal Dev update flow. The first live
+participant-folder save showed its count was still based on the roster loaded
+before the filter was saved; saving a participant rule now refreshes groups so
+its count and matching are current. Version 0.1.15 contains that follow-up;
+saved-filter persistence and live matching remain open.
+
+**Pending-send folder refresh correction (2026-12-02):** focused chat projection
+and folder tests cover combining the live outbox with Rust's pending-delivery
+state. The Dev profile's bundled package had already been updated to version
+0.1.12, so the prototype package version was advanced to 0.1.13 to exercise the
+next normal update review. Live account-backed folder verification remains open
+because this launch reports no browser identity.
 
 **Paired-profile Dev restart (2026-12-02):** launched the actual Dev build with
 `NCC_AUTOMATION=1`, the registered throwaway automation bearer, and the existing

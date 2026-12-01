@@ -10,7 +10,8 @@ import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
-import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
+import { pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
+import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
@@ -764,6 +765,9 @@ function renderGroups(filter = '') {
   const list = $('chatList')
   for (const image of list.querySelectorAll('[data-image-url]')) URL.revokeObjectURL(image.dataset.imageUrl)
   list.replaceChildren()
+  for (const group of groups) {
+    group.pendingSend = pendingSendForChat(group, outbox.pending(group.idStr).length)
+  }
   const query = filter.trim().toLowerCase()
   renderFolderBar()
   const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
@@ -893,6 +897,7 @@ function openFolderEditor(folderId = null) {
   $('folderPinnedOnly').checked = Boolean(rule.pinnedOnly)
   $('folderArchivedOnly').checked = Boolean(rule.archivedOnly)
   $('folderIncludeMuted').checked = Boolean(rule.includeMuted)
+  $('folderParticipants').value = Array.isArray(rule.participantPubkeys) ? rule.participantPubkeys.join('\n') : ''
   $('folderName').focus()
 }
 
@@ -3637,6 +3642,13 @@ $('folderEditorForm').addEventListener('submit', async event => {
     $('folderName').focus()
     return
   }
+  let participantPubkeys
+  try { participantPubkeys = parseFolderParticipantInput($('folderParticipants').value, decodeContactNpub) }
+  catch (error) {
+    message(error?.message || String(error), true)
+    $('folderParticipants').focus()
+    return
+  }
   const description = $('folderDescription').value.trim().slice(0, 180)
   const sort = ['recent', 'name', 'unread'].includes($('folderSort').value) ? $('folderSort').value : 'recent'
   const rule = normalizeFolderRule({
@@ -3650,6 +3662,7 @@ $('folderEditorForm').addEventListener('submit', async event => {
     directChatsOnly: $('folderDirectChatsOnly').checked,
     pinnedOnly: $('folderPinnedOnly').checked,
     archivedOnly: $('folderArchivedOnly').checked,
+    participantPubkeys,
     includeMuted: $('folderIncludeMuted').checked
   })
   const updatedFolder = {
@@ -3674,6 +3687,10 @@ $('folderEditorForm').addEventListener('submit', async event => {
   $('folderManagerTitle').textContent = 'Chat folders'
   $('folderManagerSubtitle').textContent = 'Organize your chats'
   submit.disabled = false
+  if (rule.participantPubkeys.length) {
+    await refreshGroups()
+    if (connection !== session) return
+  }
   renderFolderManager()
   renderGroups($('search').value)
   $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(updatedFolder.id)}"]`)?.focus()

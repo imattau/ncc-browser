@@ -65,7 +65,15 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
     muted: Boolean(row.muted),
     unreadMentions: Boolean(row.unread_mention || row.unread_mention_count > 0),
     hasDraft: preview.kind === 'draft' || chat.derived?.has_draft === true,
+    runtimePendingSend: chat.derived?.pending_send === true || last?.delivery_state === 'Pending' || last?.delivery_state === 'pending',
     pendingSend: chat.derived?.pending_send === true || last?.delivery_state === 'Pending' || last?.delivery_state === 'pending',
     order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder
   }
+}
+
+export function pendingSendForChat(chat, inFlightCount = 0) {
+  const runtimePending = typeof chat?.runtimePendingSend === 'boolean'
+    ? chat.runtimePendingSend
+    : Boolean(chat?.pendingSend)
+  return runtimePending || (Number.isSafeInteger(inFlightCount) && inFlightCount > 0)
 }

@@ -62,7 +62,7 @@ export function restoreDefaultFolders(folders, { makeId = () => crypto.randomUUI
 }
 
 export function folderRuleSummary(folder) {
-  const rule = normalizeFolderRule(folder?.rule) || {}
+  const rule = normalizeFolderRule(folder?.rule) || { participantPubkeys: [] }
   const labels = []
   if (rule.includeAll) labels.push('all chats')
   if (rule.keyword?.trim()) labels.push(`title contains “${rule.keyword.trim()}”`)
@@ -74,7 +74,7 @@ export function folderRuleSummary(folder) {
   if (rule.mentionsOnly) labels.push('unread mentions')
   if (rule.draftOnly) labels.push('drafts')
   if (rule.pendingSendOnly) labels.push('pending sends')
-  if (rule.participantPubkeys.length) labels.push(`${rule.participantPubkeys.length} participants`)
+  if (rule.participantPubkeys.length) labels.push(`${rule.participantPubkeys.length} ${rule.participantPubkeys.length === 1 ? 'participant' : 'participants'}`)
   if (labels.length && !rule.includeMuted) labels.push('muted excluded')
   return labels.join(', ')
 }

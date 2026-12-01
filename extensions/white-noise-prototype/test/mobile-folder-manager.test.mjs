@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mountMobileFolderAssignmentDialog, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
+import { parseFolderParticipantInput } from '../folder-participant-input.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -70,6 +71,15 @@ test('folder manager counts automatic matches and exposes Restore defaults only 
   assert.deepEqual(calls, [restore])
 })
 
+test('folder manager summarizes participant rules with a singular label', () => {
+  const parent = new ElementStub('div')
+  const participant = 'a'.repeat(64)
+  renderMobileFolderManagerList(parent, [{ id: 'team', name: 'Team', rule: { participantPubkeys: [participant] } }], [
+    { conversationKind: 'group', memberPubkeys: [participant] }
+  ], { documentRef })
+  assert.equal(parent.children[0].children[0].children[1].textContent, '1 chat · Filters: 1 participant, muted excluded')
+})
+
 test('empty folder manager renders its empty state', () => {
   const parent = new ElementStub('div')
   renderMobileFolderManagerList(parent, [], [], { documentRef })
@@ -97,4 +107,13 @@ test('folder assignment dialog mounts accessible mobile dialog semantics', () =>
   assert.equal(cancel.id, 'cancelFolderAssignment')
   assert.equal(cancel.type, 'button')
   assert.equal(save.type, 'submit')
+})
+
+test('folder participant input accepts hex and decoded npub keys, removes duplicates, and enforces bounds', () => {
+  const first = 'a'.repeat(64)
+  const second = 'b'.repeat(64)
+  const parse = value => parseFolderParticipantInput(value, input => input === 'npub-test' ? second : /^[0-9a-f]{64}$/i.test(input) ? input : null)
+  assert.deepEqual(parse(`${first}, npub-test\n${first}`), [first, second])
+  assert.throws(() => parse('not-a-key'), /valid npub or 64-character public key/)
+  assert.throws(() => parse(Array.from({ length: 65 }, (_, index) => index.toString(16).padStart(64, '0')).join(' ')), /at most 64/)
 })

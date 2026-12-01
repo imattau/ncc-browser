@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { marmotPresentationTitle, projectCompatibilityChat, projectMarmotAppChat } from '../chat-list-projection.js'
+import { marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from '../chat-list-projection.js'
 
 test('compatibility chat projection presents latest message, member count, and local state', () => {
   const group = {
@@ -46,9 +46,17 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
   assert.equal(projection.unreadMentions, true)
   assert.equal(projection.hasDraft, true)
   assert.equal(projection.pendingSend, true)
+  assert.equal(projection.runtimePendingSend, true)
   assert.equal(projection.order, 2)
   assert.equal(projection.instance, null)
   assert.equal(projectMarmotAppChat({ row: {} }, {}, 0), null)
+})
+
+test('pending-send folder state includes the live outbox without losing Rust delivery state', () => {
+  const chat = { runtimePendingSend: false, pendingSend: false }
+  assert.equal(pendingSendForChat(chat, 1), true)
+  assert.equal(pendingSendForChat(chat, 0), false)
+  assert.equal(pendingSendForChat({ runtimePendingSend: true }, 0), true)
 })
 
 test('MarmotApp titles accept known structured Rust variants and safe fallbacks', () => {
