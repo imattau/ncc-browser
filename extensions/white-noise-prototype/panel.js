@@ -46,6 +46,7 @@ import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
+import { mountMobileFolderManagerView } from './mobile-folder-manager.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -73,6 +74,7 @@ const forwardMessagesUi = mountMobileForwardMessages(forwardMessagesView)
 mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
 mountMobileChatHomeScreens($('chatHomeScreensMount'))
+mountMobileFolderManagerView($('mainView'))
 mountMobileConversationHeader($('conversationHeaderMount'))
 mountMobileSharedMediaView($('sharedMediaViewMount'))
 mountMobileChatSettings($('chatSettingsMount'))
@@ -834,10 +836,11 @@ function renderFolderBar() {
   addFilter('all', 'All')
   for (const folder of folders) addFilter(folder.id, folder.name)
   const manage = document.createElement('button')
+  manage.id = 'manageFolders'
   manage.type = 'button'
   manage.className = 'folder-manage text-button'
   manage.textContent = 'Manage'
-  manage.addEventListener('click', () => { renderFolderManager(); openModal('folderManagerDialog') })
+  manage.addEventListener('click', () => { renderFolderManager(); openMainSubview('folderManagerView', 'manageFolders') })
   bar.append(manage)
 }
 
@@ -3605,6 +3608,13 @@ $('groupMenu').addEventListener('click', event => {
     void manageGroup(activeGroup, action)
   }
 })
+$('createFolderButton').addEventListener('click', () => {
+  const form = $('createFolderForm')
+  const opening = form.classList.contains('hidden')
+  form.classList.toggle('hidden', !opening)
+  $('createFolderButton').setAttribute('aria-expanded', String(opening))
+  if (opening) $('newFolderName').focus()
+})
 $('createFolderForm').addEventListener('submit', async event => {
   event.preventDefault()
   const session = connection
@@ -3621,7 +3631,7 @@ $('createFolderForm').addEventListener('submit', async event => {
   renderFolderManager()
   renderGroups($('search').value)
 })
-$('closeFolderManager').addEventListener('click', () => closeModal('folderManagerDialog'))
+$('closeFolderManager').addEventListener('click', () => closeMainSubview())
 $('cancelFolderAssignment').addEventListener('click', () => closeModal('folderAssignmentDialog'))
 $('folderAssignmentForm').addEventListener('submit', async event => {
   event.preventDefault()

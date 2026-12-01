@@ -86,6 +86,16 @@ footer {
 
 #mainView.main-subview-open > :not(.main-subview) { display: none !important; }
 .create-group-view { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; background: var(--wn-background); }
+.folder-manager-view { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; background: var(--wn-background); }
+.folder-manager-view > .view-heading { flex: 0 0 auto; min-height: 56px; margin: 0; padding: 0 var(--wn-space-4); border-bottom: 1px solid var(--wn-outline-variant); }
+.folder-manager-view > .view-heading > div { min-width: 0; flex: 1; }
+.folder-manager-view > .view-heading h1 { margin: 0; font-size: 18px; }
+.folder-manager-view > .view-heading p { margin: 1px 0 0; color: var(--wn-on-surface-variant); font-size: 11px; }
+.folder-manager-view > .folder-create-form { max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); }
+.folder-manager-view > .folder-manager-list { flex: 1; min-height: 0; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }
+.folder-manager-view .folder-manager-row { min-height: 56px; padding: var(--wn-space-3); border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); background: var(--wn-surface); }
+.folder-manager-view .folder-manager-row strong { font-size: 14px; }
+.folder-manager-view .folder-manager-row button { min-height: 40px; font-size: 12px; }
 .create-group-view > .view-heading { flex: 0 0 auto; margin: 0; padding: 0 var(--wn-space-4); border-bottom: 1px solid var(--wn-outline-variant); }
 .create-group-view > .create-group { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--wn-space-2); max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }
 .create-group-view .create-group > label { margin-top: var(--wn-space-2); font-weight: 600; }

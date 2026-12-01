@@ -1328,6 +1328,14 @@ settings entry now resets destinations to hidden and clears the subview state.
 group task entry points, folder bar, empty chat list, and footer now mount
 through `mobile-chat-home-screens.js`. The existing invite-review, group
 creation, and contact-picker modules mount into its stable screen slots.
+**Folder management page update (2026-12-02):** the sidebar's folder manager
+now opens as a full mobile-style destination with a back header, create action,
+and scrollable folder rows, matching Android's page hierarchy instead of using
+a browser modal. Existing account-scoped folder writes, rename/delete
+confirmation, and chat assignment behavior remain in the sidebar shell. The
+Android folder editor's descriptions, sorting, rule filters, and restore
+defaults are still not ported; this is a presentation/navigation slice, not
+folder feature parity.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
