@@ -2,7 +2,7 @@ import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { connectCompatibilitySession, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
+import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
@@ -1236,14 +1236,26 @@ async function connect() {
     }))]
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
-    setStatus('Configuring MarmotApp relays…')
-    await ncc.marmot.configureRelays(relays)
-    setStatus('Setting up MarmotApp account…')
-    marmotAccountRef = await ensureMarmotAppAccount(publicKey, relays)
-    const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
-    marmotDeviceState = await accountOperations.accountOverview()
-    try { marmotDeviceLinkState = await accountOperations.deviceLinkSnapshot() }
-    catch (error) { console.warn('[white-noise] MarmotApp device-link snapshot failed', error?.message || error) }
+    const account = await connectMarmotAppAccount({
+      marmot: ncc.marmot,
+      publicKey,
+      relays,
+      resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
+      onStatus: setStatus,
+      onSnapshot: (accountRef, snapshot) => {
+        marmotAccountRef = accountRef
+        marmotOnboardingSnapshot = snapshot
+        marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
+        renderMarmotDeviceStatus()
+      },
+      onDeviceLinkError: error => console.warn('[white-noise] MarmotApp device-link snapshot failed', error?.message || error)
+    })
+    marmotAccountRef = account.accountRef
+    marmotOnboardingSnapshot = account.snapshot
+    marmotOnboardingPending = false
+    marmotAccountError = null
+    marmotDeviceState = account.accountState
+    marmotDeviceLinkState = account.deviceLinkState
     renderMarmotDeviceStatus()
     renderDeviceLinkState()
     let runtime = createMarmotAppSession(
@@ -1326,25 +1338,6 @@ async function watchMarmotAppUpdates(session) {
       await new Promise(resolve => setTimeout(resolve, 1000))
     }
   }
-}
-
-async function ensureMarmotAppAccount(publicKey, relays) {
-  const result = await ensureMarmotAppAccountSession({
-    marmot: ncc.marmot,
-    publicKey,
-    relays,
-    resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
-    onStatus: setStatus,
-    onSnapshot: (accountRef, snapshot) => {
-      marmotAccountRef = accountRef
-      marmotOnboardingSnapshot = snapshot
-      marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
-      renderMarmotDeviceStatus()
-    }
-  })
-  marmotOnboardingPending = false
-  marmotAccountError = null
-  return result.accountRef
 }
 
 function renderMarmotDeviceStatus() {

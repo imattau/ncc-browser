@@ -1574,8 +1574,11 @@ expiry scheduling, search, sender grouping, and message-row rendering.
 Saving Chat relays on an active MarmotApp session now also dispatches through
 the session facade. It retains the sidecar restart, signer reattachment,
 account-identity check, and rollback to the previous relay set; panel code no
-longer coordinates those runtime calls. Initial relay configuration still
-belongs to browser connection setup before an account session exists.
+longer coordinates those runtime calls. Initial connection now uses one
+`connectMarmotAppAccount` session helper to configure relays, restore or onboard
+the selected signer, and read account/device-link state before constructing the
+UI session. Panel callbacks only publish progress/snapshots for rendering.
+Focused tests cover ordering, account binding, onboarding, and returned state.
 
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot

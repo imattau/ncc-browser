@@ -139,6 +139,37 @@ export function createMarmotAccountOperations(marmot, accountRef) {
   })
 }
 
+/** Configure, onboard, and restore the Rust account before the sidebar builds its UI session. */
+export async function connectMarmotAppAccount({
+  marmot,
+  publicKey,
+  relays,
+  resolveDiscoveryRelays,
+  onStatus = () => {},
+  onSnapshot = () => {},
+  onDeviceLinkError = () => {}
+}) {
+  if (!marmot || typeof marmot.configureRelays !== 'function') throw new Error('The MarmotApp account runtime is unavailable.')
+  if (!Array.isArray(relays) || !relays.length) throw new Error('At least one messaging relay is required.')
+  onStatus('Configuring MarmotApp relays…')
+  await marmot.configureRelays(relays)
+  onStatus('Setting up MarmotApp account…')
+  const { accountRef, snapshot } = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays,
+    resolveDiscoveryRelays,
+    onStatus,
+    onSnapshot
+  })
+  const accountOperations = createMarmotAccountOperations(marmot, accountRef)
+  const accountState = await accountOperations.accountOverview()
+  let deviceLinkState = null
+  try { deviceLinkState = await accountOperations.deviceLinkSnapshot() }
+  catch (error) { onDeviceLinkError(error) }
+  return { accountRef, snapshot, accountState, deviceLinkState }
+}
+
 /** Restart the sidecar on a new relay set and restore its external signer. */
 export async function applyMarmotAppRelayChange({
   configureRelays,
