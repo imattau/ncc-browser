@@ -1645,10 +1645,10 @@ async function refreshDeviceLinkState() {
   // repeatedly invoking APIs that the sidecar must reject.
   if (!marmotAccountRef || marmotOnboardingPending || (marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)) return
   const accountRef = marmotAccountRef
-  const [linkState, accountState] = await Promise.all([
-    ncc.marmot.deviceLinkSnapshot(accountRef),
-    ncc.marmot.accountOverview(accountRef)
-  ])
+  const session = connection
+  if (!session?.operations) return
+  const { linkState, accountState } = await session.operations.deviceLinkState()
+  if (connection !== session) return
   if (marmotAccountRef !== accountRef) return
   marmotDeviceLinkState = linkState
   marmotDeviceState = accountState
@@ -3740,7 +3740,7 @@ $('startDeviceLink').addEventListener('click', async event => {
   if (!marmotAccountRef) return
   button.disabled = true
   try {
-    await ncc.marmot.startDeviceLink(marmotAccountRef)
+    await connection.operations.startDeviceLink()
     await refreshDeviceLinkState()
     message('Device link request started. Confirm the matching code on both devices before linking.')
   } catch (error) { message(error?.message || String(error), true) }
@@ -3753,16 +3753,12 @@ $('deviceLinkState').addEventListener('click', async event => {
   try {
     const action = button.dataset.deviceAction
     const promptId = button.dataset.promptId
-    if (action === 'confirm') await ncc.marmot.confirmDeviceLinkMatch(marmotAccountRef)
-    else if (action === 'cancel') await ncc.marmot.cancelDeviceLink(marmotAccountRef)
-    else if (action === 'link') await ncc.marmot.linkDevice(
-      marmotAccountRef,
+    await connection.operations.deviceLinkAction(action, {
       promptId,
-      $('deviceLinkLabel').value.trim() || 'NCC Browser',
-      $('deviceLinkAddAll').checked,
-      $('deviceLinkBringHistory').checked
-    )
-    else if (action === 'decline') await ncc.marmot.declineDeviceLink(marmotAccountRef, promptId)
+      label: $('deviceLinkLabel').value.trim() || 'NCC Browser',
+      addAllChats: $('deviceLinkAddAll').checked,
+      bringHistory: $('deviceLinkBringHistory').checked
+    })
     await refreshDeviceLinkState()
     await refreshGroups()
   } catch (error) { message(error?.message || String(error), true) }
@@ -3776,21 +3772,21 @@ $('linkedDeviceList').addEventListener('click', async event => {
   button.disabled = true
   try {
     if (button.dataset.deviceAction === 'rename') {
-      await ncc.marmot.renameLinkedDevice(marmotAccountRef, slotIdHex, card.querySelector('[data-device-label]').value.trim())
+      await connection.operations.updateLinkedDevice('rename', slotIdHex, card.querySelector('[data-device-label]').value.trim())
       message('Device name updated.')
     } else if (button.dataset.deviceAction === 'settings') {
       const settings = Object.fromEntries([...card.querySelectorAll('[data-device-setting]')]
         .map(input => [input.dataset.deviceSetting, input.checked]))
-      await ncc.marmot.updateLinkedDeviceSettings(marmotAccountRef, slotIdHex, settings)
+      await connection.operations.updateLinkedDevice('settings', slotIdHex, settings)
       message('Device settings updated.')
     } else if (button.dataset.deviceAction === 'remove') {
       const device = (marmotDeviceState?.devices || []).find(item => item.slot_id_hex === slotIdHex)
       const name = device?.label || device?.client || device?.platform || 'this device'
       if (!window.confirm(`Remove ${name} from this account? MarmotApp will request removal from the device group and chats. The change may remain pending until the device group processes it.`)) return
-      await ncc.marmot.removeLinkedDevice(marmotAccountRef, slotIdHex)
+      await connection.operations.updateLinkedDevice('remove', slotIdHex)
       message('Device removal requested. MarmotApp will show when it is still pending.')
     }
-    marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
+    marmotDeviceState = await connection.operations.accountOverview()
     renderMarmotDeviceStatus()
     await refreshDeviceLinkState()
   } catch (error) { message(error?.message || String(error), true) }

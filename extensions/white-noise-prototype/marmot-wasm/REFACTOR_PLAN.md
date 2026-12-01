@@ -1296,6 +1296,13 @@ The next NIP-88 `endsAt` timestamp also schedules a transcript refresh even
 when group message retention is disabled, so voting controls close without
 waiting for an unrelated render. The timestamp boundary has focused coverage.
 
+Linked-device snapshots and actions now pass through account-bound session
+operations: start/cancel/confirm/link/decline, rename, device settings, and
+removal. The panel retains confirmation, device label, and checkbox UI, while
+the facade validates supported actions and supplies the active account
+reference. Focused tests cover every operation and reject unknown actions;
+the live paired-device flow remains an explicit verification gate.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

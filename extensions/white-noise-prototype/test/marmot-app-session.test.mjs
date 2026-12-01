@@ -354,6 +354,46 @@ test('recovery backup and restore stay bound to the session account', async () =
   assert.throws(() => operations.restoreRecoveryBackup('b'.repeat(64)), /currently connected account/)
 })
 
+test('device-link snapshots and mutations stay bound to the active MarmotApp account', async () => {
+  const calls = []
+  const session = createMarmotAppSession('pubkey', 'account-ref')
+  const overview = { devices: [{ slot_id_hex: 'slot' }] }
+  const linkSnapshot = { pending: [] }
+  const methods = [
+    'startDeviceLink', 'confirmDeviceLinkMatch', 'cancelDeviceLink', 'linkDevice',
+    'declineDeviceLink', 'renameLinkedDevice', 'updateLinkedDeviceSettings', 'removeLinkedDevice'
+  ]
+  const marmot = Object.fromEntries(methods.map(method => [method, async (...args) => { calls.push([method, ...args]); return method }]))
+  marmot.accountOverview = async (...args) => { calls.push(['accountOverview', ...args]); return overview }
+  marmot.deviceLinkSnapshot = async (...args) => { calls.push(['deviceLinkSnapshot', ...args]); return linkSnapshot }
+  const operations = createMarmotUiOperations(session, { marmot, compatibility: {} })
+  assert.deepEqual(await operations.deviceLinkState(), { linkState: linkSnapshot, accountState: overview })
+  await operations.startDeviceLink()
+  await operations.deviceLinkAction('confirm')
+  await operations.deviceLinkAction('cancel')
+  await operations.deviceLinkAction('link', { promptId: 'prompt', label: 'Desktop', addAllChats: true, bringHistory: false })
+  await operations.deviceLinkAction('decline', { promptId: 'other-prompt' })
+  await operations.updateLinkedDevice('rename', 'slot', 'Phone')
+  await operations.updateLinkedDevice('settings', 'slot', { bringHistory: true })
+  await operations.updateLinkedDevice('remove', 'slot')
+  assert.deepEqual(await operations.accountOverview(), overview)
+  assert.throws(() => operations.deviceLinkAction('unknown'), /Unsupported device-link action/)
+  assert.throws(() => operations.updateLinkedDevice('unknown', 'slot'), /Unsupported linked-device action/)
+  assert.deepEqual(calls, [
+    ['deviceLinkSnapshot', 'account-ref'],
+    ['accountOverview', 'account-ref'],
+    ['startDeviceLink', 'account-ref'],
+    ['confirmDeviceLinkMatch', 'account-ref'],
+    ['cancelDeviceLink', 'account-ref'],
+    ['linkDevice', 'account-ref', 'prompt', 'Desktop', true, false],
+    ['declineDeviceLink', 'account-ref', 'other-prompt'],
+    ['renameLinkedDevice', 'account-ref', 'slot', 'Phone'],
+    ['updateLinkedDeviceSettings', 'account-ref', 'slot', { bringHistory: true }],
+    ['removeLinkedDevice', 'account-ref', 'slot'],
+    ['accountOverview', 'account-ref']
+  ])
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }

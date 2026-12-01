@@ -72,6 +72,37 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         () => summarizeMarmotReactions(target?.marmotReactions, session.pubkey),
         () => compatibility.summarizeReactions(history, target.id, session.pubkey))
     },
+    accountOverview() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.accountOverview(session.accountRef)
+    },
+    async deviceLinkState() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      const [linkState, accountState] = await Promise.all([
+        marmot.deviceLinkSnapshot(session.accountRef),
+        marmot.accountOverview(session.accountRef)
+      ])
+      return { linkState, accountState }
+    },
+    startDeviceLink() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.startDeviceLink(session.accountRef)
+    },
+    deviceLinkAction(action, { promptId, label, addAllChats, bringHistory } = {}) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (action === 'confirm') return marmot.confirmDeviceLinkMatch(session.accountRef)
+      if (action === 'cancel') return marmot.cancelDeviceLink(session.accountRef)
+      if (action === 'link') return marmot.linkDevice(session.accountRef, promptId, label, addAllChats, bringHistory)
+      if (action === 'decline') return marmot.declineDeviceLink(session.accountRef, promptId)
+      throw new Error('Unsupported device-link action.')
+    },
+    updateLinkedDevice(action, slotIdHex, value) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (action === 'rename') return marmot.renameLinkedDevice(session.accountRef, slotIdHex, value)
+      if (action === 'settings') return marmot.updateLinkedDeviceSettings(session.accountRef, slotIdHex, value)
+      if (action === 'remove') return marmot.removeLinkedDevice(session.accountRef, slotIdHex)
+      throw new Error('Unsupported linked-device action.')
+    },
     compatibilityGroups() {
       if (!session.client || !compatibility) return []
       return compatibility.listGroups(session.client)
