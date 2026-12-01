@@ -137,9 +137,18 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.updateMessageRetention(session.accountRef, group.idStr, seconds)
     },
-    startDirectConversation(pubkey) {
-      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.startDirectConversation(session.accountRef, pubkey)
+    startDirectConversation(pubkey, name, relays) {
+      return forGroup({ marmotApp: session.backend === 'marmot-app' },
+        () => marmot.startDirectConversation(session.accountRef, pubkey),
+        async () => {
+          const created = await compatibility.createDirectChat(session.client, relays, pubkey, name)
+          const groupId = created?.snapshot?.id
+          if (!groupId) throw new Error('The compatibility runtime did not return the new conversation id.')
+          const groupIdHex = typeof groupId === 'string'
+            ? groupId
+            : [...groupId].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+          return { group_id_hex: groupIdHex }
+        })
     },
     createGroup(name, description, retention, initialImage) {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

@@ -4151,9 +4151,7 @@ async function startDirectChat(address, name, button = null) {
   $('contactsList').setAttribute('aria-busy', 'true')
   try {
     message(`Starting an encrypted chat with ${name}.`)
-    const groupId = marmotAccountRef
-      ? (await connection.operations.startDirectConversation(pubkey)).group_id_hex
-      : (await window.MarmotCompanion.createDirectChat(connection.client, connection.relays, pubkey, name)).snapshot.id
+    const groupId = (await connection.operations.startDirectConversation(pubkey, name, connection.relays)).group_id_hex
     $('contactsPicker').classList.add('hidden')
     await refreshGroups()
     const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())

@@ -68,6 +68,32 @@ test('an absent MarmotApp account leaves the compatibility runtime available', (
   assert.equal(createMarmotAppSession('nostr-pubkey', '   '), null)
 })
 
+test('direct conversations dispatch through the account runtime or compatibility client', async () => {
+  const calls = []
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOps = createMarmotUiOperations(rust, {
+    marmot: { startDirectConversation: async (...args) => { calls.push(['rust', ...args]); return { group_id_hex: 'aabb' } } },
+    compatibility: {}
+  })
+  assert.deepEqual(await rustOps.startDirectConversation('peer', 'Peer', ['wss://relay.example']), { group_id_hex: 'aabb' })
+
+  const client = { backend: 'marmot-wasm' }
+  const legacyOps = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      createDirectChat: async (...args) => {
+        calls.push(['compatibility', ...args])
+        return { snapshot: { id: new Uint8Array([0, 171, 255]) } }
+      }
+    }
+  })
+  assert.deepEqual(await legacyOps.startDirectConversation('peer', 'Peer', ['wss://relay.example']), { group_id_hex: '00abff' })
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref', 'peer'],
+    ['compatibility', client, ['wss://relay.example'], 'peer', 'Peer']
+  ])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
