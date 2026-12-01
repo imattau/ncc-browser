@@ -11,7 +11,7 @@ import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './th
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
-import { createMobileChatRow } from './mobile-chat-row.js'
+import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -746,23 +746,11 @@ function renderGroups(filter = '') {
   $('toggleArchived').textContent = showArchived ? 'Chats' : 'Archived'
   $('chatSectionTitle').textContent = showArchived ? 'Archived chats' : 'Chats'
   if (!matching.length) {
-    const empty = document.createElement('div')
-    empty.className = 'empty'
     const title = query ? 'No chats match your search' : !showArchived && selectedFolderId !== 'all' ? 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
     const description = query ? 'Try a different name.' : !showArchived && selectedFolderId !== 'all' ? 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
-    empty.innerHTML = `<div class="empty-icon">◌</div><strong>${title}</strong><p>${description}</p>`
-    if (!query) {
-      const button = document.createElement('button')
-      button.className = 'primary'
-      if (connection) {
-        button.textContent = 'Set up invitations'
-        button.addEventListener('click', () => void publishKeyPackage())
-      } else {
-        button.textContent = 'Connect account'
-        button.addEventListener('click', () => void connect())
-      }
-      empty.append(button)
-    }
+    const actionLabel = query ? undefined : connection ? 'Set up invitations' : 'Connect account'
+    const onAction = connection ? () => void publishKeyPackage() : () => void connect()
+    const empty = createMobileChatEmptyState({ title, description, actionLabel, onAction })
     list.append(empty)
     return
   }

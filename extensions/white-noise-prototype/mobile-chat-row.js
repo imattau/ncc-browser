@@ -98,3 +98,29 @@ export function createMobileChatRow(group, {
 
   return row
 }
+
+/** Render the mobile chat-list empty state with any account action supplied by the sidebar shell. */
+export function createMobileChatEmptyState({
+  documentRef = globalThis.document,
+  title,
+  description,
+  actionLabel,
+  onAction
+} = {}) {
+  if (!documentRef || typeof title !== 'string' || typeof description !== 'string') {
+    throw new TypeError('A document, title, and description are required for the empty state.')
+  }
+  const empty = createElement(documentRef, 'div', 'empty')
+  empty.append(
+    createElement(documentRef, 'div', 'empty-icon', '◌'),
+    createElement(documentRef, 'strong', '', title),
+    createElement(documentRef, 'p', '', description)
+  )
+  if (actionLabel && typeof onAction === 'function') {
+    const button = createElement(documentRef, 'button', 'primary', actionLabel)
+    button.type = 'button'
+    button.addEventListener('click', onAction)
+    empty.append(button)
+  }
+  return empty
+}

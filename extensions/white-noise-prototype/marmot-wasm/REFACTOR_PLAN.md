@@ -1128,7 +1128,9 @@ its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks
 from the sidebar shell. This separates row presentation from account-specific
 navigation and media loading; it is one screen slice of the broader Phase 8
-port, not completion of the shared UI cutover.
+port, not completion of the shared UI cutover. The chat-list empty state now
+uses the same component module and receives its connect/invitation action from
+the shell; the package builder follows local imports when staging panel modules.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
