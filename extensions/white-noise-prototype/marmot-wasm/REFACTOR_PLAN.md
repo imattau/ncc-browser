@@ -1201,6 +1201,10 @@ timeline navigation stay in the host layer.
 surface is now mounted and populated by `mobile-invite-review.js`. The shell
 continues to choose backend-specific copy and owns accept/decline operations,
 session fencing, focus restoration, and navigation.
+**Poll creation update (2026-12-02):** the poll question, voting mode, option
+rows, participant notice, and option add/remove limits now mount from
+`mobile-poll-create.js`. The sidebar keeps the group/account validation and
+Rust-backed poll publishing operation.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

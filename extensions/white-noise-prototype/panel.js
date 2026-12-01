@@ -26,6 +26,7 @@ import { renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsForm } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, renderMobileSharedMediaItems } from './mobile-shared-media.js'
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
+import { mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -46,6 +47,7 @@ const previousDefaults = [
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
 const inviteReviewElements = mountMobileInviteReview($('inviteReviewView'))
+const pollCreateUi = mountMobilePollCreateForm($('pollFormMount'))
 mountMobileGroupSettingsForm($('groupSettingsFormMount'))
 mountMobileComposerMenu($('composerMenu'))
 const composerField = mountMobileComposerField($('composerFieldMount'))
@@ -564,37 +566,6 @@ function cancelContactTask() {
   $('contactAddress').value = ''
   $('contactAddress').placeholder = 'Paste one or more profile addresses'
   closeConversationSubview()
-}
-
-function addPollOption(value = '') {
-  const options = $('pollOptions')
-  if (options.children.length >= 10) return
-  const row = document.createElement('div')
-  row.className = 'poll-option-row'
-  const input = document.createElement('input')
-  input.type = 'text'
-  input.required = true
-  input.maxLength = 100
-  input.placeholder = `Option ${options.children.length + 1}`
-  input.value = value
-  input.setAttribute('aria-label', `Poll option ${options.children.length + 1}`)
-  const remove = document.createElement('button')
-  remove.type = 'button'
-  remove.className = 'icon-button poll-remove-option'
-  remove.setAttribute('aria-label', 'Remove poll option')
-  remove.textContent = '×'
-  remove.addEventListener('click', () => {
-    if (options.children.length <= 2) return
-    row.remove()
-    for (const [index, field] of [...options.querySelectorAll('input')].entries()) {
-      field.placeholder = `Option ${index + 1}`
-      field.setAttribute('aria-label', `Poll option ${index + 1}`)
-    }
-    $('addPollOption').disabled = options.children.length >= 10
-  })
-  row.append(input, remove)
-  options.append(row)
-  $('addPollOption').disabled = options.children.length >= 10
 }
 
 async function load() {
@@ -4840,13 +4811,12 @@ $('cancelInvite').addEventListener('click', cancelContactTask)
 $('createPollButton').addEventListener('click', () => {
   closeComposerMenu()
   $('pollForm').reset()
-  $('pollOptions').replaceChildren()
-  addPollOption('Option 1')
-  addPollOption('Option 2')
+  pollCreateUi.resetOptions()
+  pollCreateUi.addOption('Option 1')
+  pollCreateUi.addOption('Option 2')
   openConversationSubview('pollCreateView', 'plusButton')
   $('pollQuestion').focus()
 })
-$('addPollOption').addEventListener('click', () => addPollOption())
 $('cancelPoll').addEventListener('click', closeConversationSubview)
 $('pollForm').addEventListener('submit', async event => {
   event.preventDefault()

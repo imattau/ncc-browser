@@ -114,14 +114,7 @@
       </form>
       <section id="pollCreateView" class="poll-create-view conversation-subview hidden" role="region" aria-labelledby="pollDialogTitle" tabindex="-1">
         <header class="view-heading"><button id="cancelPoll" type="button" class="icon-button" aria-label="Back to conversation">←</button><h1 id="pollDialogTitle">Create poll</h1></header>
-        <form id="pollForm" class="poll-form poll-create-form">
-          <label for="pollQuestion">Question</label><input id="pollQuestion" required maxlength="500" autocomplete="off">
-          <label for="pollType">Voting</label><select id="pollType"><option value="singlechoice">Single choice</option><option value="multiplechoice">Multiple choice</option></select>
-          <div id="pollOptions" class="poll-options"></div>
-          <button id="addPollOption" type="button" class="secondary">＋ Add option</button>
-          <p class="field-hint">Polls are visible to group members. Votes are not anonymous.</p>
-          <div class="invite-actions"><button class="primary" type="submit">Post poll</button></div>
-        </form>
+        <div id="pollFormMount"></div>
       </section>
       <section id="forwardSelectedMessagesView" class="forward-message-view conversation-subview hidden" role="region" aria-labelledby="forwardSelectedMessagesTitle" tabindex="-1">
         <header class="view-heading"><button id="cancelForwardSelectedMessages" type="button" class="icon-button" aria-label="Close forwarding">×</button><h1 id="forwardSelectedMessagesTitle">Forward messages</h1></header>
