@@ -1303,6 +1303,13 @@ the facade validates supported actions and supplies the active account
 reference. Focused tests cover every operation and reject unknown actions;
 the live paired-device flow remains an explicit verification gate.
 
+The active MarmotApp session facade also owns account-overview refreshes, the
+long-poll update stream, and inbox-relay health checks. Connected sidebar
+handlers no longer call those sidecar APIs directly, and the inbox check
+captures the initiating session so a late response cannot update a switched
+account's UI. Onboarding and relay configuration remain connection setup
+operations and are still wired at the panel boundary.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

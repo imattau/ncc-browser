@@ -76,6 +76,14 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.accountOverview(session.accountRef)
     },
+    waitForUpdate() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.waitForUpdate()
+    },
+    checkAccountRelays() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.checkAccountRelays(session.accountRef)
+    },
     async deviceLinkState() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       const [linkState, accountState] = await Promise.all([

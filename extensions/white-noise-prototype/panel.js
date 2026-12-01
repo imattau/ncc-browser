@@ -804,7 +804,7 @@ async function loadGroups() {
     : []
   if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
   if (marmotAccountRef) {
-    try { marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef) }
+    try { marmotDeviceState = await current.operations.accountOverview() }
     catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
   }
   const loaded = await current.operations.compatibilityGroups()
@@ -869,7 +869,7 @@ async function loadInvites() {
     pendingInvites = invites
     if (marmotAccountRef) {
       try {
-        marmotDeviceState = await ncc.marmot.accountOverview(marmotAccountRef)
+        marmotDeviceState = await current.operations.accountOverview()
         if (connection !== current) return
         pendingMarmotInvites = (marmotDeviceState.chats || []).filter(chat => chat.row?.pending_confirmation)
       } catch (error) {
@@ -1155,7 +1155,7 @@ async function watchMarmotAppUpdates(session) {
   const generation = ++marmotUpdateGeneration
   while (connection === session && marmotAccountRef === accountRef && generation === marmotUpdateGeneration) {
     try {
-      const result = await ncc.marmot.waitForUpdate()
+      const result = await session.operations.waitForUpdate()
       if (connection !== session || marmotAccountRef !== accountRef || generation !== marmotUpdateGeneration) return
       if (!result.updated) continue
       if (result.account_id_hex?.toLowerCase() === accountRef.toLowerCase() &&
@@ -3421,14 +3421,15 @@ $('desktopNotifications').addEventListener('change', async event => {
 })
 $('checkInboxRelaysButton').addEventListener('click', async () => {
   const accountRef = marmotAccountRef
+  const session = connection
   const button = $('checkInboxRelaysButton')
   const status = $('inboxRelayHealth')
-  if (!accountRef || !connection || button.disabled) return
+  if (!accountRef || !session || button.disabled) return
   button.disabled = true
   status.textContent = 'Checking this account’s invitation inbox relays…'
   try {
-    const health = await ncc.marmot.checkAccountRelays(accountRef)
-    if (marmotAccountRef !== accountRef) return
+    const health = await session.operations.checkAccountRelays()
+    if (connection !== session || marmotAccountRef !== accountRef) return
     const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
     const relayName = value => {
       try { return new URL(value).hostname || String(value) }
@@ -3440,7 +3441,7 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
       ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}. A healthy reply confirms the relay answered, not that it stored this invitation.`
       : 'No inbox relays are configured for this account.'
   } catch (error) {
-    if (marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
   } finally {
     button.disabled = !marmotAccountRef || connectionAttempt
   }
