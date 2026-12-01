@@ -45,7 +45,7 @@ export async function applyMarmotAppRelayChange({
   }
 }
 
-export function createMarmotUiOperations(session, { marmot, compatibility, decodeBase64 = value => value, encodeBase64 = value => value }) {
+export function createMarmotUiOperations(session, { marmot, compatibility, encodeNpub = value => value, decodeBase64 = value => value, encodeBase64 = value => value }) {
   if (!session) throw new TypeError('A connected Marmot session is required.')
   const forGroup = (group, rust, fallback) => {
     if (group?.marmotApp) {
@@ -232,9 +232,40 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       return marmot.sendText(session.accountRef, group.idStr, text, tags, replyId)
     },
     inviteMembers(group, pubkeys) {
-      if (!group?.marmotApp) throw new Error('Inviting members requires an account-backed group.')
-      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys)
+      return forGroup(group,
+        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys),
+        async () => {
+          const outcomes = []
+          for (const pubkey of pubkeys) {
+            try {
+              const invite = await compatibility.inviteContact(session.client, group.id, pubkey, session.relays || [])
+              if (invite?.kind === 'attempted') {
+                if (invite.outcomes.length) outcomes.push(...invite.outcomes.map(item => ({ ...item, account: pubkey })))
+                else outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation outcome was empty.' })
+              } else if (invite && typeof invite === 'object') {
+                outcomes.push({ kind: 'delivery', account: pubkey, delivery: invite })
+              } else {
+                outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation delivery status is not available.' })
+              }
+            } catch (error) {
+              outcomes.push({ kind: 'failed', account: pubkey, error: error?.message || String(error) })
+            }
+          }
+          return { outcomes }
+        })
+    },
+    shareContacts(group, pubkeys) {
+      return forGroup(group,
+        async () => {
+          for (const pubkey of pubkeys) {
+            await marmot.sendText(session.accountRef, group.idStr, `nostr:${encodeNpub(pubkey)}`, [['p', pubkey]])
+          }
+        },
+        async () => {
+          for (const pubkey of pubkeys) {
+            await compatibility.shareContact(session.client, group.id, encodeNpub(pubkey))
+          }
+        })
     },
     inviteDeliveries(group) {
       if (!group?.marmotApp) throw new Error('Invitation delivery status requires an account-backed group.')

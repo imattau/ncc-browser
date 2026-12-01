@@ -527,6 +527,14 @@ delivery, and per-recipient errors, and explicitly avoids claiming receipt or
 joining. Focused tests cover delivery-state and failure summaries; live
 multi-member Welcome publication and acceptance remain open.
 
+The panel now routes invite submission and contact sharing through the shared
+session operations facade for both MarmotApp and compatibility groups. The
+facade owns backend dispatch, sequential compatibility invitations, and
+per-recipient outcome normalization; panel code only presents the appropriate
+summary. Focused tests cover Rust and compatibility dispatch for both actions.
+This reduces panel-specific Marmot branching but does not complete the Phase 8
+cutover or its live invitation checks.
+
 **Runtime relay selection (2026-12-01):** the MarmotApp sidecar now accepts a
 permission-gated relay configuration request from the companion. It validates
 the selected relay allowlist, restarts the sidecar with the new set, and rolls

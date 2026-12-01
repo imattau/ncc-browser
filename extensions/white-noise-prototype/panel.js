@@ -1140,6 +1140,7 @@ async function connect() {
       operations: createMarmotUiOperations(runtime, {
         marmot: ncc.marmot,
         compatibility: window.MarmotCompanion,
+        encodeNpub: encodeContactNpub,
         decodeBase64: base64ToBytes,
         encodeBase64: bytesToBase64
       })
@@ -4389,63 +4390,31 @@ $('inviteForm').addEventListener('submit', async event => {
     let outcome
     const pubkeys = parseInviteAddresses($('contactAddress').value,
       address => decodeContactNpub(address), connection.pubkey)
-    if (isMarmotAppGroup(activeGroup)) {
-      if (contactAction === 'share') {
-        for (const pubkey of pubkeys) {
-          const npub = encodeContactNpub(pubkey)
-          await connection.operations.sendText(activeGroup, `nostr:${npub}`, [['p', pubkey]])
-        }
-        $('inviteForm').classList.add('hidden')
-        $('contactAddress').value = ''
-        await showMessages()
-        message(`${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'} shared.`)
-        return
-      }
-      message('Checking their White Noise devices and invitation route…')
-      outcome = await connection.operations.inviteMembers(activeGroup, pubkeys)
+    if (contactAction === 'share') {
+      await connection.operations.shareContacts(activeGroup, pubkeys)
       $('inviteForm').classList.add('hidden')
       $('contactAddress').value = ''
+      await showMessages()
+      message(`${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'} shared.`)
+      return
+    }
+    message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
+    $('inviteForm').classList.add('hidden')
+    $('contactAddress').value = ''
+    $('contactAddress').placeholder = 'Paste one or more profile addresses'
+    outcome = await connection.operations.inviteMembers(activeGroup, pubkeys)
+    if (isMarmotAppGroup(activeGroup)) {
       const summary = summarizeMemberInvites(outcome, pubkey => formatPubkey(pubkey))
       message(summary.text, summary.error, summary.warning)
       await refreshGroups()
       try { await refreshInviteDeliveryStatus(activeGroup) } catch (error) {
         console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
       }
-      return
+    } else {
+      const summary = summarizeCompatibilityInvites(outcome?.outcomes || [], formatPubkey)
+      message(summary.text || 'Invite delivery could not be confirmed.', summary.error, summary.warning)
+      await refreshGroups()
     }
-    if (contactAction === 'share') {
-      message(`Sharing ${pubkeys.length} contact card${pubkeys.length === 1 ? '' : 's'}…`)
-      for (const pubkey of pubkeys) {
-        await window.MarmotCompanion.shareContact(connection.client, activeGroup.id, encodeContactNpub(pubkey))
-      }
-    } else message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
-    $('inviteForm').classList.add('hidden')
-    $('contactAddress').value = ''
-    $('contactAddress').placeholder = 'Paste one or more profile addresses'
-    if (contactAction === 'share') {
-      await showMessages()
-      message(`${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'} shared.`)
-      return
-    }
-    const outcomes = []
-    for (const pubkey of pubkeys) {
-      try {
-        const invite = await window.MarmotCompanion.inviteContact(connection.client, activeGroup.id, pubkey, connection.relays)
-        if (invite?.kind === 'attempted') {
-          if (invite.outcomes.length) outcomes.push(...invite.outcomes.map(item => ({ ...item, account: pubkey })))
-          else outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation outcome was empty.' })
-        } else if (invite && typeof invite === 'object') {
-          outcomes.push({ kind: 'delivery', account: pubkey, delivery: invite })
-        } else {
-          outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation delivery status is not available.' })
-        }
-      } catch (error) {
-        outcomes.push({ kind: 'failed', account: pubkey, error: error?.message || String(error) })
-      }
-    }
-    const summary = summarizeCompatibilityInvites(outcomes, formatPubkey)
-    message(summary.text || 'Invite delivery could not be confirmed.', summary.error, summary.warning)
-    await refreshGroups()
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
 })

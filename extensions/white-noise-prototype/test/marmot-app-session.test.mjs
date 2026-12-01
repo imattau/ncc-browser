@@ -94,6 +94,65 @@ test('direct conversations dispatch through the account runtime or compatibility
   ])
 })
 
+test('member invitations dispatch through the shared facade for Rust and compatibility groups', async () => {
+  const calls = []
+  const pubkeys = ['a'.repeat(64), 'b'.repeat(64)]
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOps = createMarmotUiOperations(rust, {
+    marmot: { inviteGroupMembers: async (...args) => { calls.push(['rust', ...args]); return { operation: 'committed' } } },
+    compatibility: {}
+  })
+  assert.deepEqual(await rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys), { operation: 'committed' })
+
+  const client = { backend: 'marmot-wasm', relays: ['wss://relay.example'] }
+  const outcomes = [
+    { kind: 'attempted', outcomes: [{ kind: 'succeeded' }] },
+    { state: 'waiting', device_count: 1 }
+  ]
+  const compatOps = createMarmotUiOperations({ client, relays: client.relays }, {
+    marmot: {},
+    compatibility: { inviteContact: async (...args) => { calls.push(['compat', ...args]); return outcomes.shift() } }
+  })
+  const group = { id: new Uint8Array([1]) }
+  assert.deepEqual(await compatOps.inviteMembers(group, pubkeys), {
+    outcomes: [
+      { kind: 'succeeded', account: pubkeys[0] },
+      { kind: 'delivery', account: pubkeys[1], delivery: { state: 'waiting', device_count: 1 } }
+    ]
+  })
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref', 'group-hex', pubkeys],
+    ['compat', client, group.id, pubkeys[0], client.relays],
+    ['compat', client, group.id, pubkeys[1], client.relays]
+  ])
+})
+
+test('contact sharing dispatches through Rust text or compatibility contact operations', async () => {
+  const calls = []
+  const pubkey = 'a'.repeat(64)
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOps = createMarmotUiOperations(rust, {
+    marmot: { sendText: async (...args) => calls.push(['rust', ...args]) },
+    compatibility: {},
+    encodeNpub: key => `npub:${key}`
+  })
+  const rustGroup = { marmotApp: true, idStr: 'group-hex' }
+  await rustOps.shareContacts(rustGroup, [pubkey])
+
+  const client = { backend: 'marmot-wasm' }
+  const legacyGroup = { id: new Uint8Array([1]) }
+  const compatOps = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: { shareContact: async (...args) => calls.push(['compat', ...args]) },
+    encodeNpub: key => `npub:${key}`
+  })
+  await compatOps.shareContacts(legacyGroup, [pubkey])
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref', 'group-hex', `nostr:npub:${pubkey}`, [['p', pubkey]]],
+    ['compat', client, legacyGroup.id, `npub:${pubkey}`]
+  ])
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }
