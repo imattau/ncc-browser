@@ -1182,6 +1182,16 @@ re-rendering the member list.
 buttons now render through `mobile-group-details.js`; member search/list state,
 group settings navigation, and Rust-backed media-policy actions remain supplied
 by the sidebar shell.
+**Group settings form update (2026-12-02):** the sidebar now mounts the
+mobile-style group editor from `mobile-group-settings.js` rather than keeping a
+second static form definition in `panel.html`. Stable field IDs preserve the
+shell's validation, photo lifecycle, relay editing, retention, and Rust-backed
+save behavior; form state and operation orchestration remain in the shell.
+The packaged `.nccx` build and wasm codec check passed with the locally cached
+`wasm-bindgen`/Binaryen tools, and package inspection confirms both the mounted
+settings form module and group details module are included. The active Dev
+browser MCP endpoint still returns HTTP 401, so this change has not yet been
+visually exercised in the live sidebar.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

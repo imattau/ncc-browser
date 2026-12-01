@@ -23,6 +23,7 @@ import { renderMobileReactionControls } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { renderMobileGroupDetails } from './mobile-group-details.js'
+import { mountMobileGroupSettingsForm } from './mobile-group-settings.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -42,6 +43,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+mountMobileGroupSettingsForm($('groupSettingsFormMount'))
 mountMobileComposerMenu($('composerMenu'))
 const composerField = mountMobileComposerField($('composerFieldMount'))
 const composerShelf = mountMobileComposerShelf({
