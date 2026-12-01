@@ -307,6 +307,46 @@ test('legacy groups, history, and invitations are loaded through session operati
   assert.deepEqual(await rustOnly.compatibilityInvites(), [])
 })
 
+test('compatibility watchers and invitation events are owned and cleaned up by the session facade', () => {
+  const calls = []
+  const events = new Map()
+  const client = {
+    backend: 'marmot-ts',
+    invites: {
+      on(event, listener) { events.set(event, listener); calls.push(['on', event]) },
+      off(event, listener) {
+        assert.equal(events.get(event), listener)
+        events.delete(event)
+        calls.push(['off', event])
+      }
+    }
+  }
+  const update = () => calls.push(['update'])
+  const failure = () => calls.push(['failure'])
+  const invitesChanged = event => calls.push(['invite', event])
+  const operations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      watchGroups: (actualClient, onChange, onError) => {
+        assert.equal(actualClient, client)
+        onChange({ type: 'changed' })
+        onError(new Error('watch failed'))
+        return () => calls.push(['stop-groups'])
+      }
+    }
+  })
+  const stop = operations.watchCompatibility(update, failure, invitesChanged)
+  assert.deepEqual(calls, [['update'], ['failure'], ['on', 'decrypted'], ['on', 'read']])
+  events.get('read')()
+  stop()
+  stop()
+  assert.deepEqual(calls, [
+    ['update'], ['failure'], ['on', 'decrypted'], ['on', 'read'],
+    ['invite', 'read'], ['stop-groups'], ['off', 'decrypted'], ['off', 'read']
+  ])
+  assert.equal(events.size, 0)
+})
+
 test('compatibility relay changes plan admin access and report per-group outcomes', async () => {
   const calls = []
   const group = { id: new Uint8Array([4]), name: 'Editable' }

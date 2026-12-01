@@ -930,15 +930,14 @@ async function timed(label, task) {
 function watchClient(client) {
   groupWatchStop?.()
   if (!client) return
-  groupWatchStop = window.MarmotCompanion.watchGroups(client, update => {
-    if (connection?.client !== client) return
+  const owner = connection
+  groupWatchStop = owner?.operations.watchCompatibility(update => {
+    if (connection !== owner) return
     void refreshGroups().then(updateComposerAvailability)
     if (update?.type === 'invite-received') void refreshInvites()
-  }, error => console.warn('[white-noise] group watcher failed', error))
-  if (client.backend !== 'marmot-wasm') {
-    client.invites.on('decrypted', () => void refreshInvites())
-    client.invites.on('read', () => void refreshInvites())
-  }
+  }, error => console.warn('[white-noise] group watcher failed', error), () => {
+    if (connection === owner) void refreshInvites()
+  })
 }
 
 async function loadGroups() {

@@ -229,6 +229,31 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.client || !compatibility) return []
       return compatibility.getInvites(session.client)
     },
+    watchCompatibility(onChange, onError, onInvitesChanged = () => {}) {
+      if (!session.client || !compatibility) return () => {}
+      if (typeof onChange !== 'function' || typeof onError !== 'function' || typeof onInvitesChanged !== 'function') {
+        throw new TypeError('Compatibility watch callbacks must be functions.')
+      }
+      const stopGroups = compatibility.watchGroups(session.client, onChange, onError)
+      const listeners = []
+      if (session.client.backend !== 'marmot-wasm' && session.client.invites?.on) {
+        for (const event of ['decrypted', 'read']) {
+          const listener = () => onInvitesChanged(event)
+          session.client.invites.on(event, listener)
+          listeners.push([event, listener])
+        }
+      }
+      let stopped = false
+      return () => {
+        if (stopped) return
+        stopped = true
+        if (typeof stopGroups === 'function') stopGroups()
+        for (const [event, listener] of listeners) {
+          if (typeof session.client.invites.off === 'function') session.client.invites.off(event, listener)
+          else if (typeof session.client.invites.removeListener === 'function') session.client.invites.removeListener(event, listener)
+        }
+      }
+    },
     publishKeyPackage(relays) {
       if (session.accountRef) {
         if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')

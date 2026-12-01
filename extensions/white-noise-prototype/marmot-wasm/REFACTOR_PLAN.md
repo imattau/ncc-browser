@@ -1400,6 +1400,13 @@ combines those compatibility results with the MarmotApp chat projection, while
 backend-specific reads stay inside the adapter. Focused coverage verifies the
 legacy dispatch and empty results for a Rust-only session.
 
+Compatibility group-change watching and invitation refresh subscriptions now
+also belong to the session facade. The panel receives one cleanup function and
+guards refresh callbacks against a replaced connection; changing accounts
+removes both the group watcher and compatibility invitation listeners. Focused
+coverage verifies event forwarding and idempotent cleanup. Live relay and
+invitation refresh behavior remains part of the Dev verification gate.
+
 The compatibility relay-settings path now delegates group enumeration,
 admin-eligibility planning, and per-group relay updates to the session facade.
 The panel retains only connection/subscription refresh and user-facing summary
