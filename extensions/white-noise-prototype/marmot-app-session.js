@@ -269,9 +269,33 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       return { updated, failed, adminRequired: plan.adminRequired }
     },
     groupDetails(group) {
-      if (!group?.marmotApp) throw new Error('Group details require an account-backed group.')
-      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.groupDetails(session.accountRef, group.idStr)
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.groupDetails(session.accountRef, group.idStr).then(details => ({
+          ...details,
+          supports_admin_changes: true
+        }))
+      }
+      const snapshot = group?.instance?.snapshot
+      if (!snapshot) throw new Error('The compatibility group details are unavailable.')
+      const members = snapshot.members || []
+      const admins = new Set(snapshot.groupData?.adminPubkeys || [])
+      return {
+        name: snapshot.groupData?.name || group.name,
+        description: snapshot.groupData?.description || '',
+        member_count: members.length,
+        relays: snapshot.groupData?.relays || [],
+        retention_seconds: snapshot.groupData?.messageRetention ?? 0,
+        media_enabled: Boolean(snapshot.groupData?.encryptedMedia),
+        media_locator_kinds: snapshot.groupData?.encryptedMedia?.allowedLocatorKinds || [],
+        self_is_admin: admins.has(session.pubkey),
+        supports_admin_changes: false,
+        members: members.map(memberId => ({
+          member_id_hex: memberId,
+          is_self: memberId === session.pubkey,
+          is_admin: admins.has(memberId)
+        }))
+      }
     },
     updateGroupRelays(group, relays) {
       return forGroup(group,

@@ -1330,6 +1330,14 @@ account-identity check, and rollback to the previous relay set; panel code no
 longer coordinates those runtime calls. Initial relay configuration still
 belongs to browser connection setup before an account session exists.
 
+Group details now use one sidebar renderer for MarmotApp and compatibility
+groups. The operation facade projects compatibility snapshots into the same
+group/member data shape returned by Rust, so member roles, media policy,
+retention, relay summary, and admin controls share the mobile-style screen.
+Backend-specific member mutations remain behind facade operations. Focused
+projection coverage verifies both backend shapes; live rendered parity remains
+part of the Dev-browser UI gate.
+
 Saving Chat relays on an active MarmotApp session now also dispatches through
 the session facade. It retains the sidecar restart, signer reattachment,
 account-identity check, and rollback to the previous relay set; panel code no

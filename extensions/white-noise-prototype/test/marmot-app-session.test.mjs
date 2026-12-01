@@ -907,12 +907,55 @@ test('MarmotApp group details and chat actions bind to the active account', asyn
     compatibility: {}
   })
 
-  assert.equal(await operations.groupDetails(group), details)
+  assert.deepEqual(await operations.groupDetails(group), { ...details, supports_admin_changes: true })
   assert.deepEqual(await operations.chatAction(group.idStr, 'mark_read', false, 'message-id'), { deleted: true })
   assert.deepEqual(calls, [
     ['details', 'account-ref', 'group-hex'],
     ['action', 'account-ref', 'group-hex', 'mark_read', false, 'message-id']
   ])
+})
+
+test('group details normalize both backends for the shared sidebar view', async () => {
+  const session = createMarmotAppSession('self-key', 'account-ref')
+  const legacyGroup = {
+    name: 'Legacy group',
+    instance: {
+      snapshot: {
+        members: ['self-key', 'other-key'],
+        groupData: {
+          description: 'Shared description',
+          relays: ['wss://relay.example'],
+          messageRetention: 3600n,
+          adminPubkeys: ['self-key'],
+          encryptedMedia: { allowedLocatorKinds: ['blossom-v1'] }
+        }
+      }
+    }
+  }
+  const rustDetails = { name: 'Rust group', members: [], self_is_admin: true }
+  const operations = createMarmotUiOperations(session, {
+    marmot: { groupDetails: async () => rustDetails },
+    compatibility: {}
+  })
+  assert.deepEqual(await operations.groupDetails(legacyGroup), {
+    name: 'Legacy group',
+    description: 'Shared description',
+    member_count: 2,
+    relays: ['wss://relay.example'],
+    retention_seconds: 3600n,
+    media_enabled: true,
+    media_locator_kinds: ['blossom-v1'],
+    self_is_admin: true,
+    supports_admin_changes: false,
+    members: [
+      { member_id_hex: 'self-key', is_self: true, is_admin: true },
+      { member_id_hex: 'other-key', is_self: false, is_admin: false }
+    ]
+  })
+  assert.deepEqual(await operations.groupDetails({ marmotApp: true, idStr: 'group-id' }), {
+    ...rustDetails,
+    supports_admin_changes: true
+  })
 })
 
 test('shared group and messaging operations bind every Rust call to the session account', async () => {

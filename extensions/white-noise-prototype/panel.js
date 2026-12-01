@@ -2610,7 +2610,7 @@ async function manageGroup(group, action) {
     try {
       if (action === 'details') {
         if ($('conversationView').classList.contains('hidden')) await openGroup(group)
-        await showMarmotAppGroupDetails(group)
+        await showGroupDetails(group)
         return
       } else if (action === 'rename') {
         await openMarmotAppGroupSettings(group)
@@ -2855,92 +2855,14 @@ async function setChatUiState(groupId, patch) {
 }
 
 function showGroupDetails(group) {
-  if (isMarmotAppGroup(group)) {
-    void showMarmotAppGroupDetails(group).catch(error => message(error?.message || String(error), true))
-    return
-  }
-  const snapshot = group.instance.snapshot
-  const admins = new Set(snapshot.groupData?.adminPubkeys || [])
-  const content = $('groupDetailsContent')
-  content.replaceChildren()
-  const addDetail = (label, value) => {
-    const row = document.createElement('div')
-    row.className = 'detail-row'
-    const heading = document.createElement('strong')
-    heading.textContent = label
-    const text = document.createElement('span')
-    text.textContent = value
-    row.append(heading, text)
-    content.append(row)
-  }
-  addDetail('Group', group.name)
-  addDetail('Description', snapshot.groupData?.description || 'No description')
-  addDetail('Members', String(snapshot.members.length))
-  addDetail('Relays', (snapshot.groupData?.relays || []).join(', ') || 'No group relays')
-  addDetail('Disappearing messages', retentionLabel(snapshot.groupData?.messageRetention))
-  const mediaPolicy = snapshot.groupData?.encryptedMedia
-  addDetail('Encrypted media', mediaPolicy
-    ? `Enabled · ${(mediaPolicy.allowedLocatorKinds || []).join(', ') || 'configured group policy'}`
-    : 'Not enabled for this group')
-  if (admins.has(connection.pubkey)) {
-    const edit = document.createElement('button')
-    edit.type = 'button'
-    edit.className = 'secondary full'
-    edit.textContent = 'Edit group details'
-    edit.addEventListener('click', () => openGroupSettings(group))
-    content.append(edit)
-  }
-  if (!mediaPolicy && admins.has(connection.pubkey)) {
-    const enable = document.createElement('button')
-    enable.type = 'button'
-    enable.className = 'secondary full'
-    enable.textContent = 'Enable encrypted photos and files'
-    enable.addEventListener('click', () => void enableGroupMedia(group))
-    content.append(enable)
-  }
-  const memberHeading = document.createElement('h3')
-  memberHeading.textContent = 'Members'
-  content.append(memberHeading)
-  for (const pubkey of snapshot.members) {
-    const row = document.createElement('div')
-    row.className = 'member-row'
-    const avatar = document.createElement('span')
-    avatar.className = 'chat-avatar member-avatar'
-    const profile = knownProfile(pubkey)
-    setAvatar(avatar, profile, profile?.name?.slice(0, 1).toUpperCase() || '•')
-    const identity = document.createElement('span')
-    identity.className = 'member-identity'
-    const label = document.createElement('strong')
-    label.textContent = pubkey === connection.pubkey ? `${profile?.name || 'You'} (you)` : profile?.name || formatPubkey(pubkey)
-    const key = document.createElement('code')
-    key.textContent = pubkey
-    identity.append(label, key)
-    const updateIdentity = resolved => {
-      if (!row.isConnected || !resolved) return
-      label.textContent = pubkey === connection.pubkey ? `${resolved.name || 'You'} (you)` : resolved.name || formatPubkey(pubkey)
-      setAvatar(avatar, resolved, (resolved.name || '•').slice(0, 1).toUpperCase())
-    }
-    void profileFor(pubkey).then(updateIdentity)
-    const role = document.createElement('span')
-    role.textContent = admins.has(pubkey) ? 'Admin' : 'Member'
-    row.append(avatar, identity, role)
-    if (pubkey !== connection.pubkey && admins.has(connection.pubkey)) {
-      const remove = document.createElement('button')
-      remove.className = 'text-button member-remove'
-      remove.type = 'button'
-      remove.textContent = 'Remove'
-      remove.setAttribute('aria-label', `Remove member ${pubkey}`)
-      remove.addEventListener('click', () => void removeGroupMember(group, pubkey))
-      row.append(remove)
-    }
-    content.append(row)
-  }
-  openConversationSubview('groupDetailsView')
+  return renderGroupDetails(group).catch(error => message(error?.message || String(error), true))
 }
 
-async function showMarmotAppGroupDetails(group) {
-  const details = await connection.operations.groupDetails(group)
-  if (!isMarmotAppGroup(group)) return
+async function renderGroupDetails(group) {
+  const session = connection
+  if (!session) return
+  const details = await session.operations.groupDetails(group)
+  if (connection !== session) return
   const content = $('groupDetailsContent')
   content.replaceChildren()
   const addDetail = (label, value) => {
@@ -2956,10 +2878,10 @@ async function showMarmotAppGroupDetails(group) {
   addDetail('Group', details.name || group.name)
   addDetail('Description', details.description || 'No description')
   addDetail('Members', String(details.member_count))
-  addDetail('Relays', details.relays.join(', ') || 'No group relays')
+  addDetail('Relays', (details.relays || []).join(', ') || 'No group relays')
   addDetail('Disappearing messages', retentionLabel(details.retention_seconds))
   addDetail('Encrypted media', details.media_enabled
-    ? `Enabled · ${details.media_locator_kinds.join(', ') || 'configured group policy'}`
+    ? `Enabled · ${(details.media_locator_kinds || []).join(', ') || 'configured group policy'}`
     : 'Not enabled for this group')
   if (details.self_is_admin) {
     const edit = document.createElement('button')
@@ -2969,7 +2891,7 @@ async function showMarmotAppGroupDetails(group) {
     edit.addEventListener('click', () => openGroupSettings(group))
     content.append(edit)
   }
-  if (details.self_is_admin && !details.media_enabled) {
+  if (!details.media_enabled && details.self_is_admin) {
     const enable = document.createElement('button')
     enable.type = 'button'
     enable.className = 'secondary full'
@@ -2980,48 +2902,62 @@ async function showMarmotAppGroupDetails(group) {
   const memberHeading = document.createElement('h3')
   memberHeading.textContent = 'Members'
   content.append(memberHeading)
-  for (const member of details.members) {
+  for (const member of details.members || []) {
+    const pubkey = member.member_id_hex
     const row = document.createElement('div')
     row.className = 'member-row'
     const avatar = document.createElement('span')
     avatar.className = 'chat-avatar member-avatar'
-    const name = member.display_name || formatPubkey(member.member_id_hex)
-    setAvatar(avatar, null, name.slice(0, 1).toUpperCase() || '•')
-    const profile = document.createElement('span')
-    profile.className = 'member-identity'
+    const cachedProfile = knownProfile(pubkey)
+    const memberName = member.display_name || cachedProfile?.name || formatPubkey(pubkey)
+    setAvatar(avatar, cachedProfile, memberName.slice(0, 1).toUpperCase() || '•')
+    const identity = document.createElement('span')
+    identity.className = 'member-identity'
     const label = document.createElement('strong')
-    label.textContent = member.is_self ? `${name} (you)` : name
+    label.textContent = member.is_self ? `${memberName} (you)` : memberName
     const key = document.createElement('code')
-    key.textContent = member.member_id_hex
-    profile.append(label, key)
+    key.textContent = pubkey
+    identity.append(label, key)
+    const updateIdentity = resolved => {
+      if (!row.isConnected || !resolved || isMarmotAppGroup(group)) return
+      label.textContent = member.is_self ? `${resolved.name || 'You'} (you)` : resolved.name || formatPubkey(pubkey)
+      setAvatar(avatar, resolved, (resolved.name || '•').slice(0, 1).toUpperCase())
+    }
+    if (!isMarmotAppGroup(group)) void profileFor(pubkey).then(updateIdentity)
     const role = document.createElement('span')
     role.textContent = `${member.is_admin ? 'Admin' : 'Member'}${member.device_count > 1 ? ` · ${member.device_count} devices` : ''}`
-    row.append(avatar, profile, role)
-    if (details.self_is_admin && !member.is_self) {
+    row.append(avatar, identity, role)
+    if (details.self_is_admin && details.supports_admin_changes && !member.is_self) {
       const admin = document.createElement('button')
       admin.type = 'button'
       admin.className = 'text-button'
       admin.textContent = member.is_admin ? 'Remove admin' : 'Make admin'
-      admin.setAttribute('aria-label', `${member.is_admin ? 'Remove admin access from' : 'Make'} ${name}${member.is_admin ? '' : ' an admin'}`)
+      admin.setAttribute('aria-label', `${member.is_admin ? 'Remove admin access from' : 'Make'} ${memberName}${member.is_admin ? '' : ' an admin'}`)
       admin.addEventListener('click', () => void setMarmotAppMemberAdmin(group, member, !member.is_admin))
       row.append(admin)
+    }
+    if (details.self_is_admin && !member.is_self) {
       const remove = document.createElement('button')
       remove.className = 'text-button member-remove'
       remove.type = 'button'
       remove.textContent = 'Remove'
-      remove.setAttribute('aria-label', `Remove member ${member.display_name || member.member_id_hex}`)
-      remove.addEventListener('click', () => void removeMarmotAppGroupMember(group, member))
+      remove.setAttribute('aria-label', `Remove member ${memberName}`)
+      remove.addEventListener('click', () => isMarmotAppGroup(group)
+        ? void removeMarmotAppGroupMember(group, member)
+        : void removeGroupMember(group, pubkey))
       row.append(remove)
     }
     content.append(row)
   }
-  const deliveryStatus = document.createElement('section')
-  deliveryStatus.className = 'invite-delivery-status hidden'
-  deliveryStatus.setAttribute('aria-live', 'polite')
-  deliveryStatus.setAttribute('aria-label', 'Invitation delivery status')
-  content.append(deliveryStatus)
-  try { await refreshInviteDeliveryStatus(group, deliveryStatus) } catch (error) {
-    console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
+  if (isMarmotAppGroup(group)) {
+    const deliveryStatus = document.createElement('section')
+    deliveryStatus.className = 'invite-delivery-status hidden'
+    deliveryStatus.setAttribute('aria-live', 'polite')
+    deliveryStatus.setAttribute('aria-label', 'Invitation delivery status')
+    content.append(deliveryStatus)
+    try { await refreshInviteDeliveryStatus(group, deliveryStatus) } catch (error) {
+      console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
+    }
   }
   openConversationSubview('groupDetailsView')
 }
@@ -3036,7 +2972,7 @@ async function setMarmotAppMemberAdmin(group, member, isAdmin) {
     const result = await connection.operations.setMemberAdmin(group, member.member_id_hex, isAdmin)
     await refreshGroups()
     const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
-    await showMarmotAppGroupDetails(current)
+    await showGroupDetails(current)
     message(result?.accept_disposition === 'completion_unknown'
       ? 'MarmotApp could not confirm the admin update. Check the group before retrying.'
       : result?.accept_disposition === 'accepted_pending'
@@ -3053,7 +2989,7 @@ async function removeMarmotAppGroupMember(group, member) {
     const result = await connection.operations.removeMember(group, member.member_id_hex)
     await refreshGroups()
     const current = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
-    await showMarmotAppGroupDetails(current)
+    await showGroupDetails(current)
     message(result?.accept_disposition === 'completion_unknown'
       ? 'MarmotApp could not confirm member removal. Check the group before retrying.'
       : result?.accept_disposition === 'accepted_pending'
