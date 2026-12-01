@@ -429,6 +429,12 @@ last live timestamp, and NIP-42 challenge signing. These checks protect the
 host adapter's local behavior; they do not replace live NCC relay interruption
 and publication-outcome verification.
 
+The one-shot relay query is now an injectable `relay-request.js` adapter.
+An already-aborted request exits before opening a socket; the tests also cover
+NIP-42 query resumption, relay closure, event observation, and result
+deduplication. This closes a local cancellation/cleanup gap while leaving live
+relay recovery and per-relay publication behavior open.
+
 **MarmotApp sidebar integration (2026-12-01):** NCC now builds the pinned
 `marmot-app` Rust sidecar and exposes its account, onboarding, conversation,
 timeline, invitation, and group-administration operations through the

@@ -12,6 +12,7 @@ import { createHistoryCache } from './history-cache.js'
 import { createOutbox } from './outbox.js'
 import { createKeyedList } from './keyed-list.js'
 import { createLiveRelays } from './relay-live.js'
+import { createRelayRequester } from './relay-request.js'
 import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
 import { planGroupRelayUpdates } from './group-relay-updates.js'
@@ -77,6 +78,7 @@ async function signRelayAuth(relay, challenge) {
 }
 
 const liveRelays = createLiveRelays({ signAuth: signRelayAuth })
+const relayRequest = createRelayRequester({ signAuth: signRelayAuth })
 globalThis.addEventListener?.('online', () => liveRelays.reconnect())
 
 const groupImageTransport = async request => {
@@ -526,61 +528,6 @@ async function publishWithNip42(relay, event) {
         if (frame[2]) finish(null, { from: relay, ok: true, message: frame[3] || 'accepted' })
         else finish(new Error(`Relay rejected the event: ${frame[3] || relay}`))
       } else if (frame[0] === 'NOTICE') finish(new Error(`Relay notice: ${frame[1]}`))
-    }
-  })
-}
-
-function relayRequest(url, filters, onEvent = () => {}, signal = null) {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url)
-    const events = new Map()
-    const subId = crypto.randomUUID().replaceAll('-', '')
-    let requestSent = false
-    let authEventId = null
-    let done = false
-    const timer = setTimeout(() => finish(new Error(`Relay request timed out: ${url}`)), 12000)
-    // The caller already has its answer from other relays.
-    signal?.addEventListener('abort', () => finish(new Error(`Relay request cancelled: ${url}`)), { once: true })
-    const finish = (error, value) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      try { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(['CLOSE', subId])); socket.close() } catch {}
-      error ? reject(error) : resolve(value)
-    }
-    const sendRequest = () => {
-      if (requestSent || socket.readyState !== WebSocket.OPEN) return
-      requestSent = true
-      socket.send(JSON.stringify(['REQ', subId, ...filters]))
-    }
-    socket.onopen = sendRequest
-    socket.onerror = () => finish(new Error(`Relay connection failed: ${url}`))
-    socket.onmessage = event => {
-      try {
-        const message = JSON.parse(event.data)
-        if (message[0] === 'AUTH') {
-          void (async () => {
-            try {
-              const signed = await signRelayAuth(url, message[1])
-              authEventId = signed.id
-              requestSent = false
-              socket.send(JSON.stringify(['AUTH', signed]))
-            } catch (error) { finish(error instanceof Error ? error : new Error(String(error))) }
-          })()
-          return
-        }
-        if (message[0] === 'OK' && message[1] === authEventId) {
-          if (message[2]) sendRequest()
-          else finish(new Error(`Relay AUTH rejected: ${message[3] || url}`))
-          return
-        }
-        if (message[0] === 'EVENT' && message[1] === subId) {
-          events.set(message[2].id, message[2])
-          onEvent(message[2])
-        }
-        if (message[0] === 'EOSE' && message[1] === subId) finish(null, [...events.values()])
-        if (message[0] === 'CLOSED' && message[1] === subId) finish(new Error(`Relay refused request: ${message[2] || url}`))
-      } catch (error) { finish(error) }
     }
   })
 }
