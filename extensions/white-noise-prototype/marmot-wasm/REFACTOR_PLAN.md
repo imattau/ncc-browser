@@ -1428,8 +1428,10 @@ account to obtain one.
 invalidates both the cached metadata result and any in-flight profile request.
 Superseded lookups cannot repopulate the cache when they finish late, and the
 post-retry lookup therefore queries again after MarmotApp retries discovery.
-Two focused cache tests and the full companion suite pass (45 tests total), as
-does `node --check panel.js`. The companion package file list includes the new
+The retry/invalidate/requery sequence is encapsulated in the profile adapter;
+focused tests assert callback ordering and stale-request invalidation. Three
+focused cache tests and the full companion suite pass (46 tests total), as does
+`node --check panel.js`. The companion package file list includes the new
 helper. The full package script's wasm rebuild did not complete here: the first
 attempt could not write Cargo's read-only home; moving Cargo state under `/tmp`
 then exhausted the task's temporary-disk quota before wasm-bindgen finished.

@@ -1,7 +1,7 @@
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
-import { invalidateProfileLookup, isCurrentProfileLookup } from './profile-cache.js'
+import { invalidateProfileLookup, isCurrentProfileLookup, retryProfileDiscovery } from './profile-cache.js'
 import { createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
@@ -3820,15 +3820,21 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   renderMarmotDeviceStatus()
   try {
     if (retryingProfileDiscovery && connection) {
-      invalidateProfileLookup(profileCache, profileRequests, connection.pubkey)
-    }
-    marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
-      marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
-    )
-    if (retryingProfileDiscovery && connection) {
-      invalidateProfileLookup(profileCache, profileRequests, connection.pubkey)
-      const profile = await profileFor(connection.pubkey)
-      if (profile) renderAccountProfile(profile)
+      const result = await retryProfileDiscovery({
+        cache: profileCache,
+        requests: profileRequests,
+        pubkey: connection.pubkey,
+        retry: () => ncc.marmot.onboardingAction(
+          marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
+        ),
+        lookup: () => profileFor(connection.pubkey)
+      })
+      marmotOnboardingSnapshot = result.onboarding
+      if (result.profile) renderAccountProfile(result.profile)
+    } else {
+      marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
+        marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
+      )
     }
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     if (marmotOnboardingPending) {
