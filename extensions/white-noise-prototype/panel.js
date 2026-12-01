@@ -3065,9 +3065,10 @@ async function renderGroupSettings(group) {
   $('editGroupDescription').value = details.description || ''
   $('editGroupPhoto').value = ''
   $('groupSettingsForm').dataset.clearPhoto = 'false'
+  $('groupSettingsForm').dataset.hasPhoto = String(isMarmotAppGroup(group) ? Boolean(details.image_present) : true)
   $('editGroupPhotoPreview').classList.add('hidden')
   $('clearGroupPhoto').textContent = 'Remove photo'
-  $('clearGroupPhoto').disabled = isMarmotAppGroup(group) && !details.image_present
+  $('clearGroupPhoto').disabled = $('groupSettingsForm').dataset.hasPhoto !== 'true'
   const retention = String(details.retention_seconds ?? 0)
   const select = $('editGroupRetention')
   if (![...select.options].some(option => option.value === retention)) {
@@ -3488,6 +3489,13 @@ $('clearGroupPhoto').addEventListener('click', async () => {
   const form = $('groupSettingsForm')
   const preview = $('editGroupPhotoPreview')
   const button = $('clearGroupPhoto')
+  if ($('editGroupPhoto').files?.length && form.dataset.hasPhoto !== 'true') {
+    $('editGroupPhoto').value = ''
+    button.disabled = true
+    button.textContent = 'Remove photo'
+    return
+  }
+  if ($('editGroupPhoto').files?.length) $('editGroupPhoto').value = ''
   const clearing = form.dataset.clearPhoto !== 'true'
   form.dataset.clearPhoto = String(clearing)
   button.textContent = clearing ? 'Undo remove' : 'Remove photo'
@@ -3501,7 +3509,9 @@ $('clearGroupPhoto').addEventListener('click', async () => {
 $('editGroupPhoto').addEventListener('change', () => {
   const form = $('groupSettingsForm')
   form.dataset.clearPhoto = 'false'
-  $('clearGroupPhoto').textContent = 'Remove photo'
+  const hasSelectedPhoto = $('editGroupPhoto').files?.length > 0
+  $('clearGroupPhoto').disabled = !hasSelectedPhoto && form.dataset.hasPhoto !== 'true'
+  $('clearGroupPhoto').textContent = hasSelectedPhoto && form.dataset.hasPhoto !== 'true' ? 'Remove selected photo' : 'Remove photo'
 })
 $('groupSettingsForm').addEventListener('submit', async event => {
   event.preventDefault()

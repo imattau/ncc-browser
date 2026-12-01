@@ -1398,7 +1398,9 @@ discard dialog and focus-safe Keep editing action on Back or Escape. Photo
 removal is staged in the form and dispatched with the other settings on Save;
 Rust and compatibility facade tests cover both clear-image routes. The full
 companion suite, panel syntax check, and optimized package build pass. Live
-discard/focus behavior remains part of the 380-pixel Dev review.
+discard/focus behavior remains part of the 380-pixel Dev review. When a group
+has no current photo, the same control clears a newly selected file without
+submitting a group mutation.
 
 Member removal from that shared details screen now uses one handler for both
 backends. It captures the active session, submits through `removeMember`,
