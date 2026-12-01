@@ -42,6 +42,7 @@ function base64ToBytes(value) {
 }
 const modalReturnFocus = new WeakMap()
 let groupSettingsDiscardResolve = null
+let memberActionConfirmResolve = null
 let reactionDetailsState = null
 let messageSelectionMode = false
 const selectedMessageIds = new Set()
@@ -76,6 +77,20 @@ function closeModal(id) {
   }
   const returnFocus = modalReturnFocus.get(modal)
   if (returnFocus instanceof HTMLElement && returnFocus.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
+}
+
+function confirmMemberAction(question, destructive = false) {
+  $('memberActionConfirmMessage').textContent = question
+  $('confirmMemberAction').classList.toggle('danger-action', destructive)
+  openModal('memberActionConfirmDialog')
+  return new Promise(resolve => { memberActionConfirmResolve = resolve })
+}
+
+function finishMemberActionConfirmation(confirmed) {
+  const resolve = memberActionConfirmResolve
+  memberActionConfirmResolve = null
+  closeModal('memberActionConfirmDialog')
+  resolve?.(confirmed)
 }
 
 const mainView = $('mainView')
@@ -3644,9 +3659,13 @@ async function updateGroupMember(group, member, action, isAdmin) {
       ? `Give ${name} admin access to “${group.name}”?`
       : `Remove ${name}'s admin access from “${group.name}”?`
     : `Remove ${name} from “${group.name}”? They will lose access to future group messages.`
-  if (!confirm(question)) return
   const session = connection
   if (!session) return
+  if (!await confirmMemberAction(question, action === 'remove' || !isAdmin)) return
+  if (connection !== session) {
+    message('The active account changed. Reopen group details before changing members.', true)
+    return
+  }
   try {
     const result = await session.operations.updateGroupMember(group, memberId, action, isAdmin)
     if (connection !== session) return
@@ -4014,6 +4033,10 @@ document.addEventListener('keydown', event => {
     event.preventDefault()
     if (modal.id === 'forwardSelectedMessagesDialog' && forwardSelectionSending) return
     if (modal.id === 'forwardSelectedMessagesDialog') forwardSelectionSnapshot = null
+    if (modal.id === 'memberActionConfirmDialog') {
+      finishMemberActionConfirmation(false)
+      return
+    }
     if (modal.id === 'groupSettingsDiscardDialog') finishGroupSettingsDiscard(false)
     else closeModal(modal.id)
     return
@@ -4595,6 +4618,8 @@ $('confirmForwardSelectedMessages').addEventListener('click', () => void sendFor
 $('infoSelectedMessage').addEventListener('click', showSelectedMessageInfo)
 $('copySelectedMessageId').addEventListener('click', () => void copySelectedMessageId())
 $('closeSelectedMessageInfo').addEventListener('click', () => closeModal('selectedMessageInfoDialog'))
+$('cancelMemberActionConfirm').addEventListener('click', () => finishMemberActionConfirmation(false))
+$('confirmMemberAction').addEventListener('click', () => finishMemberActionConfirmation(true))
 $('saveSelectedAttachments').addEventListener('click', () => void saveSelectedAttachments())
 $('replyToSelectedMessage').addEventListener('click', replyToSelectedMessage)
 $('inviteContactButton').addEventListener('click', () => {
