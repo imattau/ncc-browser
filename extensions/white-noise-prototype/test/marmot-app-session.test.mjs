@@ -116,6 +116,25 @@ test('relay change restores old relays and signer if new runtime attachment fail
   ])
 })
 
+test('active MarmotApp relay changes stay behind the account session facade', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      configureRelays: async relays => calls.push(['configure', relays]),
+      attachExternalSigner: async pubkey => { calls.push(['attach', pubkey]); return 'ACCOUNT-REF' }
+    },
+    compatibility: {}
+  })
+  const previous = ['wss://relay.eu.whitenoise.chat']
+  const next = ['wss://relay.primal.net']
+  assert.equal(await operations.updateRuntimeRelays(previous, next), 'ACCOUNT-REF')
+  assert.deepEqual(calls, [
+    ['configure', next],
+    ['attach', 'nostr-pubkey']
+  ])
+})
+
 test('an active MarmotApp account selects the Rust runtime without a compatibility client', () => {
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref', 'marmot-identity')
   assert.equal(session.backend, 'marmot-app')

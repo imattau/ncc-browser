@@ -1324,6 +1324,18 @@ calls are limited to relay-runtime setup and signer attachment during relay
 changes. Focused tests verify account binding and the revision/recovery-epoch
 arguments.
 
+Saving Chat relays on an active MarmotApp session also dispatches through the
+session facade. It retains the sidecar restart, signer reattachment,
+account-identity check, and rollback to the previous relay set; panel code no
+longer coordinates those runtime calls. Initial relay configuration still
+belongs to browser connection setup before an account session exists.
+
+Saving Chat relays on an active MarmotApp session now also dispatches through
+the session facade. It retains the sidecar restart, signer reattachment,
+account-identity check, and rollback to the previous relay set; panel code no
+longer coordinates those runtime calls. Initial relay configuration still
+belongs to browser connection setup before an account session exists.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

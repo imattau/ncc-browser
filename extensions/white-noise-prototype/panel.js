@@ -2,7 +2,7 @@ import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { applyMarmotAppRelayChange, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
+import { createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
@@ -4374,14 +4374,7 @@ $('saveButton').addEventListener('click', async () => {
   if (connection?.backend === 'marmot-app' && !sameRelays(connection.relays, normalizedRelays)) {
     marmotUpdateGeneration += 1
     try {
-      await applyMarmotAppRelayChange({
-        configureRelays: relays => ncc.marmot.configureRelays(relays),
-        attachExternalSigner: pubkey => ncc.marmot.attachExternalSigner(pubkey),
-        previousRelays: connection.relays,
-        nextRelays: normalizedRelays,
-        publicKey: connection.pubkey,
-        accountRef: connection.accountRef
-      })
+      await connection.operations.updateRuntimeRelays(connection.relays, normalizedRelays)
     }
     catch (error) {
       void watchMarmotAppUpdates(connection)

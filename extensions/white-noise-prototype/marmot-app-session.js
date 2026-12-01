@@ -166,6 +166,17 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.checkAccountRelays(session.accountRef)
     },
+    updateRuntimeRelays(previousRelays, nextRelays) {
+      if (!session.accountRef || !session.pubkey || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return applyMarmotAppRelayChange({
+        configureRelays: relays => marmot.configureRelays(relays),
+        attachExternalSigner: pubkey => marmot.attachExternalSigner(pubkey),
+        previousRelays,
+        nextRelays,
+        publicKey: session.pubkey,
+        accountRef: session.accountRef
+      })
+    },
     async deviceLinkState() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       const [linkState, accountState] = await Promise.all([
