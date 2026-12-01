@@ -551,7 +551,12 @@ available MarmotApp account. The Phase 6 identity gate and selected populated
 Rust flows have passed; remaining verification is listed at the top and in §6.
 The direct-conversation fallback is now dispatched through the same session
 operation facade, so the sidebar no longer selects the Rust or compatibility
-client for this action; focused tests verify account and client binding.
+client for this action; focused tests verify account and client binding. Group
+creation now uses that same facade: Rust creates with an optional founding
+image, while the compatibility fallback normalizes the id and uploads its
+image through the existing Blossom path, returning a warning if the separate
+photo step fails. Focused tests cover the compatibility arguments and ensure
+the temporary image bytes are cleared after the upload attempt.
 
 NIP-88 poll creation and voting in MarmotApp-backed chats now call
 `MarmotAppRuntime::create_poll` and `cast_poll_vote` through the Rust sidecar.

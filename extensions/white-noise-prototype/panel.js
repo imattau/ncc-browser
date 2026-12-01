@@ -4194,30 +4194,25 @@ $('createGroupButton').addEventListener('click', async () => {
   let photoWarning = ''
   try {
     message(`Creating “${name}”.`)
-    let groupId
-    if (marmotAccountRef) {
-      let initialImage = null
-      if (initialPhoto) {
-        const bytes = new Uint8Array(await initialPhoto.arrayBuffer())
-        try { initialImage = { plaintext_base64: bytesToBase64(bytes), media_type: initialPhoto.type } }
-        finally { bytes.fill(0) }
-      }
-      groupId = (await connection.operations.createGroup(name, $('groupDescription').value, Number($('groupRetention').value), initialImage)).group_id_hex
-    } else {
-      const created = await window.MarmotCompanion.createGroup(connection.client, connection.relays, name, $('groupDescription').value, Number($('groupRetention').value), { seedNote: false })
-      groupId = created.snapshot.id
-      if (initialPhoto) {
-        try {
-          await connection.blossomReady
-          const bytes = new Uint8Array(await initialPhoto.arrayBuffer())
-          try {
-            await window.MarmotCompanion.replaceGroupImage(connection.client, groupId, bytes, initialPhoto.type, connection.blossomServers)
-          } finally { bytes.fill(0) }
-        } catch (error) {
-          photoWarning = error?.message || String(error)
-        }
-      }
+    let initialImage = null
+    if (initialPhoto) {
+      const bytes = new Uint8Array(await initialPhoto.arrayBuffer())
+      try { initialImage = { plaintext_base64: bytesToBase64(bytes), media_type: initialPhoto.type } }
+      finally { bytes.fill(0) }
     }
+    const created = await connection.operations.createGroup(
+      name,
+      $('groupDescription').value,
+      Number($('groupRetention').value),
+      initialImage,
+      {
+        relays: connection.relays,
+        blossomReady: connection.blossomReady,
+        blossomServers: connection.blossomServers
+      }
+    )
+    const groupId = created.group_id_hex
+    photoWarning = created.photo_warning || ''
     if (!groupId) throw new Error('MarmotApp did not create the group. Check member readiness and try again.')
     $('createGroupForm').classList.add('hidden')
     $('groupDescription').value = ''

@@ -94,6 +94,35 @@ test('direct conversations dispatch through the account runtime or compatibility
   ])
 })
 
+test('group creation and optional photo fallback stay behind the session facade', async () => {
+  const calls = []
+  const client = { backend: 'marmot-wasm' }
+  const operations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    decodeBase64: () => new Uint8Array([1, 2, 3]),
+    compatibility: {
+      createGroup: async (...args) => {
+        calls.push(['create', ...args])
+        return { snapshot: { id: new Uint8Array([10, 11]) } }
+      },
+      replaceGroupImage: async (...args) => {
+        calls.push(['photo', ...args])
+        throw new Error('Blossom upload failed')
+      }
+    }
+  })
+  const result = await operations.createGroup('Name', 'Description', 3600,
+    { plaintext_base64: 'AQID', media_type: 'image/png' },
+    { relays: ['wss://relay.example'], blossomReady: Promise.resolve([]), blossomServers: ['https://blossom.example'] })
+
+  assert.deepEqual(result, { group_id_hex: '0a0b', photo_warning: 'Blossom upload failed' })
+  assert.deepEqual(calls[0], ['create', client, ['wss://relay.example'], 'Name', 'Description', 3600, { seedNote: false }])
+  assert.deepEqual(calls[1].slice(0, 2), ['photo', client])
+  assert.deepEqual([...calls[1][3]], [0, 0, 0])
+  assert.equal(calls[1][4], 'image/png')
+  assert.deepEqual(calls[1][5], ['https://blossom.example'])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

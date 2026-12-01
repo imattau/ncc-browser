@@ -1,3 +1,7 @@
+const bytesToHex = value => typeof value === 'string'
+  ? value
+  : [...value].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+
 export function createMarmotAppSession(publicKey, accountRef, marmotIdentity = accountRef) {
   if (typeof accountRef !== 'string' || !accountRef.trim()) return null
   return {
@@ -150,9 +154,40 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
           return { group_id_hex: groupIdHex }
         })
     },
-    createGroup(name, description, retention, initialImage) {
-      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.createGroup(session.accountRef, name, description, retention, initialImage)
+    async createGroup(name, description, retention, initialImage, compatibilityOptions = {}) {
+      return forGroup({ marmotApp: session.backend === 'marmot-app' },
+        () => marmot.createGroup(session.accountRef, name, description, retention, initialImage),
+        async () => {
+          const created = await compatibility.createGroup(
+            session.client,
+            compatibilityOptions.relays,
+            name,
+            description,
+            retention,
+            { seedNote: false }
+          )
+          const groupId = created?.snapshot?.id
+          if (!groupId) throw new Error('The compatibility runtime did not return the new group id.')
+          let photoWarning = ''
+          if (initialImage) {
+            const bytes = decodeBase64(initialImage.plaintext_base64)
+            try {
+              await compatibilityOptions.blossomReady
+              await compatibility.replaceGroupImage(
+                session.client,
+                groupId,
+                bytes,
+                initialImage.media_type,
+                compatibilityOptions.blossomServers
+              )
+            } catch (error) {
+              photoWarning = error?.message || String(error)
+            } finally {
+              bytes.fill(0)
+            }
+          }
+          return { group_id_hex: bytesToHex(groupId), photo_warning: photoWarning }
+        })
     },
     sendText(group, text, tags = [], replyId = null) {
       if (!group?.marmotApp) throw new Error('Text sending requires an account-backed group.')
