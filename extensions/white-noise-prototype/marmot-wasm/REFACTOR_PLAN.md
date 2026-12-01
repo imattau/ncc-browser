@@ -1225,8 +1225,9 @@ missing account-header mount on reload. The screen template was mounted into
 account header and existing subviews/slots. The fix mounts the mobile home
 screens into `mainView` with append semantics and removes the obsolete nested
 mount slot. It is committed as `477d1b0` and pushed to the working branch;
-the focused Rust WASM codec suite passes (5/5). The 0.1.17 package was
-installed through the Dev browser's normal update flow and checked after a
+the focused Rust WASM codec suite passes (5/5), and the complete companion
+regression suite passes. The 0.1.17 package was installed through the Dev
+browser's normal update flow and checked after a
 full profile restart at 380 px. With the disposable Dev signer approval
 enabled, the sidebar reconnected the existing account, showed its npub and
 active relay session, and restored both existing group rows. New opened the
