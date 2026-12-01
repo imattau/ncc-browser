@@ -926,10 +926,9 @@ async function timed(label, task) {
   }
 }
 
-function watchClient(client) {
+function watchClient(owner = connection) {
   groupWatchStop?.()
-  if (!client) return
-  const owner = connection
+  if (!owner?.client) return
   groupWatchStop = owner?.operations.watchCompatibility(update => {
     if (connection !== owner) return
     void refreshGroups().then(updateComposerAvailability)
@@ -1270,7 +1269,7 @@ async function connect() {
     document.body.dataset.backend = runtime.backend
     updateComposerAvailability()
     liveConnection = runtime.live
-    watchClient(runtime.client)
+    watchClient(connection)
     useBlossomServers(connection)
     setStatus('Loading your chats…')
     if (connection.client) await loadUnconfirmed(connection)
@@ -4960,13 +4959,21 @@ $('saveButton').addEventListener('click', async () => {
     return url.toString().replace(/\/$/, '')
   }))]
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
-  if (connection?.backend === 'marmot-app' && !sameRelays(connection.relays, normalizedRelays)) {
-    marmotUpdateGeneration += 1
+  const fallbackRelays = withWhiteNoiseFallbacks(normalizedRelays)
+  let relayOutcome = null
+  if (connection) {
+    if (connection.accountRef && !sameRelays(connection.relays, normalizedRelays)) marmotUpdateGeneration += 1
     try {
-      await connection.operations.updateRuntimeRelays(connection.relays, normalizedRelays)
+      relayOutcome = await connection.operations.applyRelaySettings({
+        previousRelays: connection.relays,
+        relays: normalizedRelays,
+        fallbackRelays,
+        live: liveConnection,
+        inviteListener: connection.inviteListener
+      })
     }
     catch (error) {
-      void watchMarmotAppUpdates(connection)
+      if (connection.accountRef) void watchMarmotAppUpdates(connection)
       message(error?.message || String(error), true)
       return
     }
@@ -4974,42 +4981,24 @@ $('saveButton').addEventListener('click', async () => {
   await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, keyPackageEncoding })
   window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
   selectedRelays = normalizedRelays
-  if (connection) {
-    if (connection.backend === 'marmot-app') {
-      connection = { ...connection, relays: selectedRelays, fallbackRelays: withWhiteNoiseFallbacks(selectedRelays) }
-      void watchMarmotAppUpdates(connection)
-      if (activeGroup) await refreshGroups()
-      await refreshInvites()
-      await refreshDeviceLinkState()
-      message('Settings saved and the MarmotApp runtime reconnected to the selected relays.')
-      return
-    }
-    const fallbackRelays = withWhiteNoiseFallbacks(selectedRelays)
-    const subscriptions = await connection.operations.updateCompatibilitySubscriptions({
+  if (connection && relayOutcome) {
+    liveConnection = relayOutcome.live
+    connection = {
+      ...connection,
       relays: selectedRelays,
       fallbackRelays,
-      live: liveConnection,
-      inviteListener: connection.inviteListener
-    })
-    liveConnection = subscriptions.live
-    connection = { ...connection, relays: selectedRelays, fallbackRelays, inviteListener: subscriptions.inviteListener }
-    if (subscriptions.refreshGroupWatcher) {
+      live: relayOutcome.live,
+      inviteListener: relayOutcome.inviteListener
+    }
+    if (relayOutcome.refreshGroupWatcher) {
       groupWatchStop?.()
-      watchClient(connection.client)
+      watchClient(connection)
     }
     await refreshGroups()
     await refreshInvites()
-    if (!subscriptions.relayUpdate) {
-      message('Relay list saved and wasm chat subscriptions refreshed.')
-      return
-    }
-    const relayUpdate = subscriptions.relayUpdate
-    const summary = [`Relay list saved and active group subscriptions refreshed. ${relayUpdate.updated.length} group(s) updated.`]
-    if (relayUpdate.adminRequired.length) {
-      summary.push(`${relayUpdate.adminRequired.length} group(s) kept their shared relay list because only a group admin can change it.`)
-    }
-    if (relayUpdate.failed.length) summary.push(`Failed: ${relayUpdate.failed.join('; ')}`)
-    message(summary.join(' '), relayUpdate.failed.length > 0)
+    if (relayOutcome.refreshAccountWatcher) void watchMarmotAppUpdates(connection)
+    if (relayOutcome.refreshDeviceLinkState) await refreshDeviceLinkState()
+    message(relayOutcome.summary, relayOutcome.error)
   } else message('Relay list saved. It will be used when you connect your browser account.')
 })
 $('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White Noise EU/US are selected by default.')

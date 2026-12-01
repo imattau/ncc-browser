@@ -217,6 +217,46 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         accountRef: session.accountRef
       })
     },
+    async applyRelaySettings({ previousRelays, relays, fallbackRelays, live, inviteListener }) {
+      if (!Array.isArray(previousRelays) || !Array.isArray(relays) || !Array.isArray(fallbackRelays)) {
+        throw new Error('The relay settings are invalid.')
+      }
+      if (session.backend === 'marmot-app') {
+        const changed = JSON.stringify(previousRelays) !== JSON.stringify(relays)
+        if (changed) await this.updateRuntimeRelays(previousRelays, relays)
+        return {
+          live,
+          inviteListener,
+          refreshGroupWatcher: false,
+          refreshAccountWatcher: changed,
+          refreshDeviceLinkState: true,
+          summary: changed ? 'MarmotApp runtime reconnected to the selected relays.' : 'Relay settings saved.'
+        }
+      }
+      const subscriptions = await this.updateCompatibilitySubscriptions({ relays, fallbackRelays, live, inviteListener })
+      if (subscriptions.relayUpdate) {
+        const relayUpdate = subscriptions.relayUpdate
+        const summary = [`Active group subscriptions refreshed. ${relayUpdate.updated.length} group(s) updated.`]
+        if (relayUpdate.adminRequired.length) {
+          summary.push(`${relayUpdate.adminRequired.length} group(s) kept their shared relay list because only a group admin can change it.`)
+        }
+        if (relayUpdate.failed.length) summary.push(`Failed: ${relayUpdate.failed.join('; ')}`)
+        return {
+          ...subscriptions,
+          refreshAccountWatcher: false,
+          refreshDeviceLinkState: false,
+          summary: summary.join(' '),
+          error: relayUpdate.failed.length > 0
+        }
+      }
+      return {
+        ...subscriptions,
+        refreshAccountWatcher: false,
+        refreshDeviceLinkState: false,
+        summary: 'WASM chat subscriptions refreshed.',
+        error: false
+      }
+    },
     async deviceLinkState() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       const [linkState, accountState] = await Promise.all([

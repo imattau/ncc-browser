@@ -474,6 +474,54 @@ test('WASM relay subscription changes update the account-bound client and reques
   assert.equal(result.relayUpdate, null)
 })
 
+test('relay settings apply through one normalized session operation', async () => {
+  const calls = []
+  const previousRelays = ['wss://relay.old']
+  const relays = ['wss://relay.new']
+  const fallbackRelays = ['wss://relay.new', 'wss://relay.fallback']
+  const live = { unsubscribe() {} }
+  const inviteListener = { unsubscribe() {} }
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOperations = createMarmotUiOperations(rust, {
+    marmot: {
+      configureRelays: async values => calls.push(['configure', values]),
+      attachExternalSigner: async pubkey => { calls.push(['attach', pubkey]); return 'account-ref' }
+    },
+    compatibility: {}
+  })
+  const rustResult = await rustOperations.applyRelaySettings({ previousRelays, relays, fallbackRelays, live, inviteListener })
+  assert.equal(rustResult.live, live)
+  assert.equal(rustResult.inviteListener, inviteListener)
+  assert.equal(rustResult.refreshAccountWatcher, true)
+  assert.equal(rustResult.refreshDeviceLinkState, true)
+  assert.match(rustResult.summary, /MarmotApp runtime reconnected/)
+  assert.deepEqual(calls, [['configure', relays], ['attach', 'nostr-pubkey']])
+
+  const sameRelaysResult = await rustOperations.applyRelaySettings({ previousRelays: relays, relays, fallbackRelays, live, inviteListener })
+  assert.equal(sameRelaysResult.refreshAccountWatcher, false)
+  assert.equal(calls.length, 2)
+
+  const nextLive = { unsubscribe() {} }
+  const nextInviteListener = { unsubscribe() {} }
+  const client = {
+    backend: 'marmot-ts',
+    groups: { loadAll: async () => [], connectAll: () => nextLive },
+    invites: { listen: async () => nextInviteListener }
+  }
+  const compatOperations = createMarmotUiOperations({ client, pubkey: 'pubkey' }, {
+    marmot: {},
+    compatibility: {
+      planGroupRelayUpdates: () => ({ update: [], adminRequired: [] })
+    }
+  })
+  const compatResult = await compatOperations.applyRelaySettings({ previousRelays, relays, fallbackRelays, live, inviteListener })
+  assert.equal(compatResult.live, nextLive)
+  assert.equal(compatResult.inviteListener, nextInviteListener)
+  assert.equal(compatResult.refreshGroupWatcher, false)
+  assert.equal(compatResult.refreshAccountWatcher, false)
+  assert.equal(compatResult.summary, 'Active group subscriptions refreshed. 0 group(s) updated.')
+})
+
 test('local chat lifecycle stays behind session operations', async () => {
   const calls = []
   const client = {

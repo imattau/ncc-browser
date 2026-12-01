@@ -1433,8 +1433,10 @@ panel access to client relays, group subscriptions, and invitation listeners.
 WASM refreshes its account-bound group watcher; MarmotTS refreshes group and
 invitation subscriptions and reports per-group relay outcomes. Focused tests
 verify the account key, group selection, relay payload, subscription cleanup,
-and both backend routes. Live relay recovery remains an independent
-verification gate.
+and both backend routes. The panel now calls one `applyRelaySettings`
+operation for MarmotApp, WASM, and MarmotTS and uses its normalized refresh
+result, with no runtime-kind relay branch. Live relay recovery remains an
+independent verification gate.
 
 Local chat deletion, compatibility history clearing, and compatibility group
 refresh after member removal now also live behind session operations. Rust
