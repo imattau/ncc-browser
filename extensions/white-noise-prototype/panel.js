@@ -2069,22 +2069,17 @@ async function sendForwardedMessages() {
   button.textContent = 'Forwarding…'
   forwardSelectionSending = true
   $('cancelForwardSelectedMessages').disabled = true
-  let sentTargets = 0
-  let submittedMessages = 0
-  const failures = []
+  let outcomes = []
   try {
-    for (const target of selectedTargets) {
-      if (connection !== snapshot.session || activeGroup !== snapshot.group) break
-      try {
-        for (const item of snapshot.messages) {
-          if (connection !== snapshot.session || activeGroup !== snapshot.group) throw new Error('The account or source chat changed.')
-          const result = await snapshot.session.operations.sendMessage(target, item.text, null, [])
-          if (!result?.saved) throw new Error('The runtime could not confirm that a forwarded message was saved.')
-          submittedMessages += 1
-        }
-        sentTargets += 1
-      } catch (error) { failures.push(`${target.name || 'Chat'}: ${error?.message || String(error)}`) }
-    }
+    if (connection !== snapshot.session || activeGroup !== snapshot.group) throw new Error('The account or source chat changed.')
+    outcomes = await snapshot.session.operations.forwardTextMessages(
+      snapshot.group,
+      selectedTargets,
+      snapshot.messages.map(item => item.text),
+      () => connection === snapshot.session && activeGroup === snapshot.group
+    )
+  } catch (error) {
+    outcomes = selectedTargets.map(target => ({ groupId: target.idStr, saved: 0, complete: false, error: error?.message || String(error) }))
   } finally {
     forwardSelectionSending = false
     $('cancelForwardSelectedMessages').disabled = false
@@ -2094,18 +2089,26 @@ async function sendForwardedMessages() {
     forwardSelectionSnapshot = null
   }
   if (connection !== snapshot.session || activeGroup !== snapshot.group) return
+  const submittedMessages = outcomes.reduce((total, outcome) => total + outcome.saved, 0)
+  const completed = outcomes.filter(outcome => outcome.complete)
   if (submittedMessages) {
     try {
       await refreshGroups()
       if (connection === snapshot.session && activeGroup === snapshot.group) await showMessages()
     } catch (error) { console.warn('[white-noise] forwarded messages saved but the chat list could not refresh', error?.message || error) }
   }
-  if (sentTargets === selectedTargets.length) {
+  if (completed.length === selectedTargets.length) {
     exitMessageSelection()
-    message(`${submittedMessages} forwarded message${submittedMessages === 1 ? '' : 's'} saved to ${sentTargets} chat${sentTargets === 1 ? '' : 's'}.`)
-  } else if (sentTargets) {
-    message(`${submittedMessages} forwarded message${submittedMessages === 1 ? '' : 's'} saved; ${failures.join(' ')}`, true)
-  } else message(failures.join(' ') || 'Forwarding was stopped because the account or source chat changed.', true)
+    message(`${submittedMessages} forwarded message${submittedMessages === 1 ? '' : 's'} saved to ${completed.length} chat${completed.length === 1 ? '' : 's'}.`)
+  } else {
+    const failures = outcomes.filter(outcome => !outcome.complete).map(outcome => {
+      const target = groups.find(group => group.idStr === outcome.groupId)
+      return `${target?.name || 'Chat'}: ${outcome.error || 'Forwarding was incomplete.'}`
+    })
+    message(submittedMessages
+      ? `${submittedMessages} forwarded message${submittedMessages === 1 ? '' : 's'} saved; ${failures.join(' ')}`
+      : failures.join(' ') || 'Forwarding did not complete.', true)
+  }
 }
 
 async function loadOlderTimeline(group) {

@@ -1222,6 +1222,12 @@ offered to this text-only forward path; full media forwarding still requires
 the MarmotApp attachment-materialization and retry operation. Live sidebar
 interaction remains part of the Dev gate.
 
+Destination validation, active-session checks, backend dispatch, ordered
+submission, and per-chat outcomes now live in `forwardTextMessages` on the
+shared operations facade; the panel only gathers the selection and presents
+results. Both the Rust-backed and compatibility send implementations are
+reached through the facade's existing `sendMessage` operation.
+
 The selection toolbar wraps at narrow widths to keep its actions reachable.
 The companion Vite bundle stage succeeded for this change, and the full
 companion unit suite plus `node --check panel.js` passed. Packaging then stopped
