@@ -5,6 +5,7 @@ import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache
 import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
+import { summarizeMemberInvites } from './invite-outcome.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -4286,17 +4287,8 @@ $('inviteForm').addEventListener('submit', async event => {
       outcome = await connection.operations.inviteMembers(activeGroup, pubkeys)
       $('inviteForm').classList.add('hidden')
       $('contactAddress').value = ''
-      const memberOutcomes = outcome.member_outcomes || []
-      const selectedMembers = memberOutcomes.filter(item => item.status === 'selected')
-      const selectedDevices = selectedMembers.reduce((total, item) => total + Number(item.selected_device_count || 0), 0)
-      const skipped = memberOutcomes.filter(item => item.status !== 'selected')
-      const skippedSummary = skipped.map(item => `${window.MarmotCompanion.formatPubkey(item.account_id_hex)}: ${item.status.replaceAll('_', ' ')}`).join('; ')
-      if (!outcome.operation) {
-        const result = skippedSummary || 'No compatible White Noise devices were found for these contacts.'
-        message(result, true)
-      } else {
-        message(`Invitation update submitted to MarmotApp for ${selectedMembers.length} member${selectedMembers.length === 1 ? '' : 's'} across ${selectedDevices} device${selectedDevices === 1 ? '' : 's'}.${skippedSummary ? ` Not included: ${skippedSummary}` : ''}`, false, skipped.length > 0)
-      }
+      const summary = summarizeMemberInvites(outcome, pubkey => window.MarmotCompanion.formatPubkey(pubkey))
+      message(summary.text, summary.error, summary.warning)
       await refreshGroups()
       return
     }
