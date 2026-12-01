@@ -1368,6 +1368,13 @@ actions. Focused component tests cover the populated and empty states and both
 callbacks. The full companion suite passes, and the generated `.nccx` contains
 the component and panel modules. This remains a component-level UI port; the
 live Dev re-check is still pending as noted above.
+
+**Folder assignment dialog extraction (2026-12-02):** the mobile folder module
+now mounts the accessible assignment dialog markup and controls; `panel.js`
+continues to populate account folders and handle the session-fenced save. The
+static duplicate was removed from `panel.html`, and focused component coverage
+checks dialog semantics, labels, and submit/cancel controls. Live assignment
+verification in the sidebar remains part of the pending Dev UI pass.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

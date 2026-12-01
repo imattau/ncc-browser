@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { renderMobileFolderManagerList } from '../mobile-folder-manager.js'
+import { mountMobileFolderAssignmentDialog, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -59,4 +59,24 @@ test('empty folder manager renders its empty state', () => {
   assert.equal(parent.children.length, 1)
   assert.equal(parent.children[0].tagName, 'p')
   assert.equal(parent.children[0].textContent, 'Create folders to organize your chats.')
+})
+
+test('folder assignment dialog mounts accessible mobile dialog semantics', () => {
+  const parent = new ElementStub('div')
+  const backdrop = mountMobileFolderAssignmentDialog(parent, documentRef)
+  const [form] = backdrop.children
+  const [title, label, select, actions] = form.children
+  const [cancel, save] = actions.children
+
+  assert.equal(parent.children[0], backdrop)
+  assert.equal(backdrop.id, 'folderAssignmentDialog')
+  assert.equal(form.attributes.role, 'dialog')
+  assert.equal(form.attributes['aria-modal'], 'true')
+  assert.equal(form.attributes['aria-labelledby'], 'folderAssignmentTitle')
+  assert.equal(title.textContent, 'Move chat to folder')
+  assert.equal(label.attributes.for, 'folderAssignmentSelect')
+  assert.equal(select.id, 'folderAssignmentSelect')
+  assert.equal(cancel.id, 'cancelFolderAssignment')
+  assert.equal(cancel.type, 'button')
+  assert.equal(save.type, 'submit')
 })

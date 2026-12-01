@@ -46,7 +46,7 @@ import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
-import { mountMobileFolderManagerView, renderMobileFolderManagerList } from './mobile-folder-manager.js'
+import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { removeDeletedFolderAssignment, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
@@ -76,6 +76,7 @@ mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
 mountMobileChatHomeScreens($('chatHomeScreensMount'))
 mountMobileFolderManagerView($('mainView'))
+mountMobileFolderAssignmentDialog($('folderAssignmentDialogMount'))
 mountMobileConversationHeader($('conversationHeaderMount'))
 mountMobileSharedMediaView($('sharedMediaViewMount'))
 mountMobileChatSettings($('chatSettingsMount'))
