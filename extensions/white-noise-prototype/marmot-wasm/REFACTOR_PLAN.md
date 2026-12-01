@@ -1310,6 +1310,15 @@ captures the initiating session so a late response cannot update a switched
 account's UI. Onboarding and relay configuration remain connection setup
 operations and are still wired at the panel boundary.
 
+Account restore and first-run onboarding now run through a tested session
+operation that selects the matching account, reattaches the active signer,
+resumes onboarding, retries discovery-relay setup when that action is offered,
+and reports snapshots back to the browser shell for rendering. The panel no
+longer owns that onboarding protocol sequence. Focused tests cover new-account
+discovery retry, staged snapshot updates, and rejection of a device-unlinked
+account; the remaining onboarding buttons and proposal-editor actions are
+still being moved behind the account boundary.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

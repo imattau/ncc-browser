@@ -1,6 +1,48 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from '../marmot-app-session.js'
+import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
+
+test('account setup restores the matching signer and resumes onboarding through the session boundary', async () => {
+  const calls = []
+  const publicKey = 'A'.repeat(64)
+  const relays = ['wss://relay.example']
+  const staged = { ready: false, proposal: null, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }] }
+  const ready = { ready: true, steps: [] }
+  const observed = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return { account_id_hex: publicKey, ...staged } },
+    runOnboarding: async (...args) => { calls.push(['run', ...args]); return staged },
+    onboardingAction: async (...args) => { calls.push(['action', ...args]); return ready }
+  }
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey: publicKey.toLowerCase(),
+    relays,
+    resolveDiscoveryRelays: async (...args) => { calls.push(['discovery', ...args]); return ['wss://directory.example'] },
+    onStatus: value => calls.push(['status', value]),
+    onSnapshot: (...args) => observed.push(args)
+  })
+
+  assert.deepEqual(result, { accountRef: publicKey, snapshot: ready })
+  assert.deepEqual(calls.map(call => call[0]), ['status', 'discovery', 'begin', 'status', 'run', 'action'])
+  assert.deepEqual(calls.find(call => call[0] === 'action'), [
+    'action', publicKey, 'EditDiscoveryRelays', 'Discovery', 4, 2, { discovery_relays: ['wss://directory.example'] }
+  ])
+  assert.equal(observed.length, 2)
+  assert.equal(observed[0][0], publicKey)
+  assert.equal(observed[0][1].ready, false)
+  assert.equal(observed[1][1], ready)
+})
+
+test('account setup rejects an account already unlinked from this device', async () => {
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot: { listAccounts: async () => [{ account_id_hex: 'account', unlinked: true }] },
+    publicKey: 'account',
+    relays: [],
+    resolveDiscoveryRelays: async () => []
+  }), /device was removed/)
+})
 
 test('relay changes restart MarmotApp and reattach the same account signer', async () => {
   const calls = []

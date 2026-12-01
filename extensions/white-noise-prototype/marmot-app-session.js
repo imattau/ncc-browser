@@ -17,6 +17,69 @@ export function createMarmotAppSession(publicKey, accountRef, marmotIdentity = a
   }
 }
 
+/** Restore or onboard the active signer, keeping the staged onboarding state observable to the shell. */
+export async function ensureMarmotAppAccount({
+  marmot,
+  publicKey,
+  relays,
+  resolveDiscoveryRelays,
+  onStatus = () => {},
+  onSnapshot = () => {}
+}) {
+  if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+  if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('The active account public key is unavailable.')
+  const accounts = await marmot.listAccounts()
+  const account = accounts.find(item => String(item.account_id_hex || '').toLowerCase() === publicKey.toLowerCase())
+  let accountRef
+  let snapshot
+  let discoveryRelays
+  if (account) {
+    accountRef = account.account_id_hex
+    if (account.unlinked) throw new Error('This device was removed from the Marmot account. Start a fresh device link from an already linked device.')
+    onStatus('Restoring MarmotApp account…')
+    await marmot.attachExternalSigner(publicKey)
+    snapshot = await marmot.onboardingSnapshot(accountRef)
+  } else {
+    onStatus('Starting MarmotApp onboarding…')
+    discoveryRelays = await resolveDiscoveryRelays(publicKey, relays)
+    snapshot = await marmot.beginExternalSignerOnboarding(publicKey, {
+      default_relays: relays,
+      inbox_relays: relays,
+      discovery_relays: discoveryRelays
+    })
+    accountRef = snapshot.account_id_hex
+  }
+  onSnapshot(accountRef, snapshot)
+  if (snapshot && !snapshot.ready) {
+    onStatus('Resuming MarmotApp onboarding…')
+    snapshot = await marmot.runOnboarding(accountRef)
+    if (!snapshot.ready && !snapshot.proposal) {
+      discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
+      const discoveryActionStep = (snapshot.steps || [])
+        .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
+      if (discoveryActionStep) {
+        snapshot = await marmot.onboardingAction(
+          accountRef,
+          'EditDiscoveryRelays',
+          discoveryActionStep,
+          snapshot.revision,
+          snapshot.recovery_epoch,
+          { discovery_relays: discoveryRelays }
+        )
+      }
+    }
+    onSnapshot(accountRef, snapshot)
+  }
+  if (snapshot && !snapshot.ready) {
+    const pending = (snapshot.steps || [])
+      .filter(step => !['Passed', 'Skipped'].includes(step.status))
+      .map(step => `${step.step}: ${step.status}`)
+    const detail = pending.length ? pending.join(' · ') : 'More setup is required.'
+    throw new Error(`MarmotApp account setup needs attention. ${detail}. Open Settings to review the available actions.`)
+  }
+  return { accountRef, snapshot }
+}
+
 /** Restart the sidecar on a new relay set and restore its external signer. */
 export async function applyMarmotAppRelayChange({
   configureRelays,

@@ -2,7 +2,7 @@ import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
+import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount as ensureMarmotAppAccountSession } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
@@ -1174,63 +1174,22 @@ async function watchMarmotAppUpdates(session) {
 }
 
 async function ensureMarmotAppAccount(publicKey, relays) {
-  const accounts = await ncc.marmot.listAccounts()
-  const account = accounts.find(item => String(item.account_id_hex || '').toLowerCase() === publicKey.toLowerCase())
-  let accountRef
-  let snapshot
-  let discoveryRelays
-  if (account) {
-    accountRef = account.account_id_hex
-    if (account.unlinked) throw new Error('This device was removed from the Marmot account. Start a fresh device link from an already linked device.')
-    setStatus('Restoring MarmotApp account…')
-    await ncc.marmot.attachExternalSigner(publicKey)
-    snapshot = await ncc.marmot.onboardingSnapshot(accountRef)
-  } else {
-    setStatus('Starting MarmotApp onboarding…')
-    discoveryRelays = await resolveAccountDiscoveryRelays(ncc.nostr, publicKey, relays)
-    snapshot = await ncc.marmot.beginExternalSignerOnboarding(publicKey, {
-      default_relays: relays,
-      inbox_relays: relays,
-      discovery_relays: discoveryRelays
-    })
-    accountRef = snapshot.account_id_hex
-  }
-  marmotAccountRef = accountRef
-  marmotOnboardingSnapshot = snapshot
-  marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
-  renderMarmotDeviceStatus()
-  if (snapshot && !snapshot.ready) {
-    setStatus('Resuming MarmotApp onboarding…')
-    snapshot = await ncc.marmot.runOnboarding(accountRef)
-    if (!snapshot.ready && !snapshot.proposal) {
-      discoveryRelays ||= await resolveAccountDiscoveryRelays(ncc.nostr, publicKey, relays)
-      const discoveryActionStep = (snapshot.steps || [])
-        .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
-      if (discoveryActionStep) {
-        snapshot = await ncc.marmot.onboardingAction(
-          accountRef,
-          'EditDiscoveryRelays',
-          discoveryActionStep,
-          snapshot.revision,
-          snapshot.recovery_epoch,
-          { discovery_relays: discoveryRelays }
-        )
-      }
+  const result = await ensureMarmotAppAccountSession({
+    marmot: ncc.marmot,
+    publicKey,
+    relays,
+    resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
+    onStatus: setStatus,
+    onSnapshot: (accountRef, snapshot) => {
+      marmotAccountRef = accountRef
+      marmotOnboardingSnapshot = snapshot
+      marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
+      renderMarmotDeviceStatus()
     }
-    marmotOnboardingSnapshot = snapshot
-    marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
-    renderMarmotDeviceStatus()
-  }
-  if (snapshot && !snapshot.ready) {
-    const pending = (snapshot.steps || [])
-      .filter(step => !['Passed', 'Skipped'].includes(step.status))
-      .map(step => `${step.step}: ${step.status}`)
-    const detail = pending.length ? pending.join(' · ') : 'More setup is required.'
-    throw new Error(`MarmotApp account setup needs attention. ${detail}. Open Settings to review the available actions.`)
-  }
+  })
   marmotOnboardingPending = false
   marmotAccountError = null
-  return accountRef
+  return result.accountRef
 }
 
 function renderMarmotDeviceStatus() {
