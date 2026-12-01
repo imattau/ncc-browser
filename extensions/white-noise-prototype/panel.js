@@ -7,7 +7,7 @@ import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDi
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outcome.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
-const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
+const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -22,6 +22,13 @@ function bytesToBase64(bytes) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
   }
   return btoa(binary)
+}
+const themeModes = new Set(['system', 'light', 'dark', 'amoled'])
+function applyThemeMode(mode) {
+  const normalized = themeModes.has(mode) ? mode : 'system'
+  document.documentElement.dataset.theme = normalized
+  const selector = $('themeMode')
+  if (selector && selector.value !== normalized) selector.value = normalized
 }
 function base64ToBytes(value) {
   const binary = atob(value)
@@ -376,6 +383,7 @@ function addPollOption(value = '') {
 
 async function load() {
   const saved = await chrome.storage.local.get({ ...defaults, relaysConfigured: false })
+  applyThemeMode(saved.themeMode)
   $('keyPackageEncoding').value = saved.keyPackageEncoding
   window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = saved.keyPackageEncoding
   const savedRelays = saved.relays || defaults.relays
@@ -3463,6 +3471,11 @@ $('confirmRestoreChats').addEventListener('click', () => {
   void restoreChats()
 })
 $('settingsButton').addEventListener('click', showSettings)
+$('themeMode').addEventListener('change', async event => {
+  const mode = themeModes.has(event.currentTarget.value) ? event.currentTarget.value : 'system'
+  applyThemeMode(mode)
+  await chrome.storage.local.set({ themeMode: mode })
+})
 $('checkInboxRelaysButton').addEventListener('click', async () => {
   const accountRef = marmotAccountRef
   const button = $('checkInboxRelaysButton')

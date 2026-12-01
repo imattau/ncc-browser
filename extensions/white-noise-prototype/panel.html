@@ -137,6 +137,19 @@
     <section id="settingsView" class="hidden">
       <div class="view-heading"><button id="backButton" class="icon-button" aria-label="Back">←</button><div><h1>Settings</h1><p>Manage your account and chats</p></div></div>
       <div class="settings-notice"><strong>Experimental messaging client</strong><p>Your browser account signs messages. Encrypted chat data is stored on this device.</p></div>
+      <section class="settings-group" aria-labelledby="appearanceSettingsTitle">
+        <h2 id="appearanceSettingsTitle">Appearance</h2>
+        <div class="settings-card settings-card-form">
+          <label for="themeMode">Theme</label>
+          <select id="themeMode" class="settings-select" aria-describedby="themeModeHint">
+            <option value="system">Use system setting</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="amoled">AMOLED black</option>
+          </select>
+          <div id="themeModeHint" class="field-hint">Changes apply immediately and are saved on this device.</div>
+        </div>
+      </section>
       <section class="settings-group" aria-labelledby="accountSettingsTitle">
         <h2 id="accountSettingsTitle">Account</h2>
         <div class="settings-card">

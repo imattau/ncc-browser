@@ -1003,6 +1003,11 @@ encodes the HTTPS Blossom v2 policy with MDK's codec before the component
 update; compatibility and Rust actions now share the same UI operation. The
 codec test and backend-dispatch tests pass; live Rust policy mutation remains
 unverified while Dev's per-session browser-development grant is pending.
+Appearance now follows the pinned Android theme choices: System, Light, Dark,
+and AMOLED black. The selected mode is saved locally and applies immediately;
+theme variables cover both the prototype shell and the mobile UI layer. Live
+theme selection and contrast review at the supported sidebar width remain to
+be checked in Dev.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,
