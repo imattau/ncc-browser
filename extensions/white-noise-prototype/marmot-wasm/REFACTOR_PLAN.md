@@ -62,7 +62,14 @@ partial-answer and early-settlement behavior. The diagnostics bridge now uses
 the same active-signer AUTH callback. Adapter, host-auth, typecheck, companion
 suite, and package-build checks pass. Dev-browser verification of the inbox
 report and live event queries remains open; long-lived subscriptions still use
-the sidebar WebSocket adapter.
+the sidebar WebSocket adapter. On 2026-12-02, the exact addressed kind-1059
+query against `relay.eu.whitenoise.chat` passed in the opt-in live
+`RelayPool.queryAuthReport` test (2/2 tests), while the same recipient's Dev
+sidebar still returned 0/1 and the process log showed `ETIMEDOUT` plus
+`ENETUNREACH` during socket connect. This narrows the discrepancy to the
+running Electron host context or its relay configuration/pins; the pool query
+itself succeeds from the test runner. Resolve that runtime-path difference
+before treating a sidebar timeout as relay unavailability.
 
 **WASM capability surface update (2026-12-02):** the generated Rust engine
 handle now exposes MDK-backed feature status, constructable capability
