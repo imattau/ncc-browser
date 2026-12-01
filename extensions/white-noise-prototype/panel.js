@@ -2,7 +2,7 @@ const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.wh
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
+import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -63,6 +63,7 @@ const settingsView = $('settingsView')
 let connection = null
 let connectionAttempt = false
 let marmotAccountRef = null
+let marmotUpdateGeneration = 0
 let marmotDeviceState = null
 let marmotDeviceLinkState = null
 let marmotDeviceLinkRefreshTimer = null
@@ -1125,16 +1126,17 @@ async function connect() {
 async function watchMarmotAppUpdates(session) {
   const accountRef = marmotAccountRef
   if (!accountRef) return
-  while (connection === session && marmotAccountRef === accountRef) {
+  const generation = ++marmotUpdateGeneration
+  while (connection === session && marmotAccountRef === accountRef && generation === marmotUpdateGeneration) {
     try {
       const result = await ncc.marmot.waitForUpdate()
-      if (connection !== session || marmotAccountRef !== accountRef) return
+      if (connection !== session || marmotAccountRef !== accountRef || generation !== marmotUpdateGeneration) return
       if (!result.updated) continue
       void refreshGroups()
       void refreshInvites()
       if (activeGroup && isMarmotAppGroup(activeGroup)) void showMessages()
     } catch (error) {
-      if (connection !== session || marmotAccountRef !== accountRef) return
+      if (connection !== session || marmotAccountRef !== accountRef || generation !== marmotUpdateGeneration) return
       console.warn('[white-noise] MarmotApp update stream failed:', error?.message || error)
       await new Promise(resolve => setTimeout(resolve, 1000))
     }
@@ -4423,8 +4425,22 @@ $('saveButton').addEventListener('click', async () => {
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
   const nextDesktopNotifications = $('desktopNotifications').checked
   if (connection?.backend === 'marmot-app' && !sameRelays(connection.relays, normalizedRelays)) {
-    try { await ncc.marmot.configureRelays(normalizedRelays) }
-    catch (error) { message(error?.message || String(error), true); return }
+    marmotUpdateGeneration += 1
+    try {
+      await applyMarmotAppRelayChange({
+        configureRelays: relays => ncc.marmot.configureRelays(relays),
+        attachExternalSigner: pubkey => ncc.marmot.attachExternalSigner(pubkey),
+        previousRelays: connection.relays,
+        nextRelays: normalizedRelays,
+        publicKey: connection.pubkey,
+        accountRef: connection.accountRef
+      })
+    }
+    catch (error) {
+      void watchMarmotAppUpdates(connection)
+      message(error?.message || String(error), true)
+      return
+    }
   }
   await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, desktopNotifications: nextDesktopNotifications, keyPackageEncoding })
   window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
@@ -4433,6 +4449,7 @@ $('saveButton').addEventListener('click', async () => {
   if (connection) {
     if (connection.backend === 'marmot-app') {
       connection = { ...connection, relays: selectedRelays, fallbackRelays: withWhiteNoiseFallbacks(selectedRelays) }
+      void watchMarmotAppUpdates(connection)
       if (activeGroup) await refreshGroups()
       await refreshInvites()
       await refreshDeviceLinkState()

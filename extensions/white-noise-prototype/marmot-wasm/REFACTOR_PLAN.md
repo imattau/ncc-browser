@@ -452,8 +452,11 @@ the selected relay allowlist, restarts the sidecar with the new set, and rolls
 back to the previous set if startup fails. Connect applies the saved chat
 relays before account bootstrap; saving changed relays on an active MarmotApp
 session reconnects and refreshes chats, invitations, and device-link state.
-This removes the NCC Browser restart requirement, but live relay recovery and
-publication behavior still need verification in the dev build.
+This removes the NCC Browser restart requirement. A live dev-profile change
+from the paired EU/US relays to EU-only, followed by restoring the original
+pair, reattached the account signer each time and reloaded the populated Rust
+group and timeline. Actual relay interruption/recovery and per-relay
+publication behavior remain separate verification gates.
 
 The composer menu remains available in MarmotApp chats for the Rust-backed
 invite and contact-sharing actions. Media/file choices appear only when the
@@ -1541,6 +1544,20 @@ count and selection. The renderer log was empty. This verifies restart and
 non-empty MarmotApp timeline hydration for this populated profile; it does not
 cover relay interruption/recovery or the compatibility/wasm encrypted-state
 vault.
+
+### MarmotApp relay-set restart and account recovery (2026-12-01)
+
+In the updated installed companion, changed Chat relays from
+`wss://relay.eu.whitenoise.chat` plus `wss://relay.us.whitenoise.chat` to the
+EU relay alone. Settings reported that MarmotApp reconnected. Restored the
+original pair, which also reconnected successfully, then reopened the Rust
+group and verified its prior message, encrypted text attachment entry, and
+poll vote projection. In the final installed build, the old update-stream
+completion was suppressed by the generation fence; logs contained only slow
+invitation/chat refresh warnings. The successful change/restore verifies
+sidecar relay-set reconfiguration and account/group recovery across a runtime
+restart. It does not simulate an unreachable relay or prove per-relay
+publication outcomes, so relay interruption/recovery remains open.
 
 ### MDK pins: compatibility engine is close; production runtime differs
 

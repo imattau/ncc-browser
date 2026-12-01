@@ -11,6 +11,36 @@ export function createMarmotAppSession(publicKey, accountRef, marmotIdentity = a
   }
 }
 
+/** Restart the sidecar on a new relay set and restore its external signer. */
+export async function applyMarmotAppRelayChange({
+  configureRelays,
+  attachExternalSigner,
+  previousRelays,
+  nextRelays,
+  publicKey,
+  accountRef
+}) {
+  try {
+    await configureRelays(nextRelays)
+    const attachedAccountRef = await attachExternalSigner(publicKey)
+    if (typeof attachedAccountRef !== 'string' || attachedAccountRef.toLowerCase() !== String(accountRef).toLowerCase()) {
+      throw new Error('The Marmot runtime reconnected to a different account. Reconnect the browser account before saving relay changes.')
+    }
+    return attachedAccountRef
+  } catch (error) {
+    try {
+      await configureRelays(previousRelays)
+      const restoredAccountRef = await attachExternalSigner(publicKey)
+      if (typeof restoredAccountRef !== 'string' || restoredAccountRef.toLowerCase() !== String(accountRef).toLowerCase()) {
+        throw new Error('The previous Marmot account could not be restored after the relay change.')
+      }
+    } catch (restoreError) {
+      throw new AggregateError([error, restoreError], 'Relay change failed and the previous Marmot runtime could not be restored.')
+    }
+    throw error
+  }
+}
+
 export function createMarmotUiOperations(session, { marmot, compatibility, decodeBase64 = value => value }) {
   if (!session) throw new TypeError('A connected Marmot session is required.')
   const forGroup = (group, rust, fallback) => {

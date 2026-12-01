@@ -1,6 +1,57 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMarmotAppSession, createMarmotUiOperations } from '../marmot-app-session.js'
+import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from '../marmot-app-session.js'
+
+test('relay changes restart MarmotApp and reattach the same account signer', async () => {
+  const calls = []
+  const previousRelays = ['wss://relay.eu.whitenoise.chat']
+  const nextRelays = ['wss://relay.primal.net']
+  const result = await applyMarmotAppRelayChange({
+    configureRelays: async relays => calls.push(['configure', relays]),
+    attachExternalSigner: async pubkey => {
+      calls.push(['attach', pubkey])
+      return 'account-ref'
+    },
+    previousRelays,
+    nextRelays,
+    publicKey: 'nostr-pubkey',
+    accountRef: 'ACCOUNT-REF'
+  })
+
+  assert.equal(result, 'account-ref')
+  assert.deepEqual(calls, [
+    ['configure', nextRelays],
+    ['attach', 'nostr-pubkey']
+  ])
+})
+
+test('relay change restores old relays and signer if new runtime attachment fails', async () => {
+  const calls = []
+  let attachCount = 0
+  const previousRelays = ['wss://relay.eu.whitenoise.chat']
+  const nextRelays = ['wss://relay.primal.net']
+
+  await assert.rejects(applyMarmotAppRelayChange({
+    configureRelays: async relays => calls.push(['configure', relays]),
+    attachExternalSigner: async pubkey => {
+      attachCount += 1
+      calls.push(['attach', pubkey])
+      if (attachCount === 1) throw new Error('worker unavailable')
+      return 'account-ref'
+    },
+    previousRelays,
+    nextRelays,
+    publicKey: 'nostr-pubkey',
+    accountRef: 'account-ref'
+  }), /worker unavailable/)
+
+  assert.deepEqual(calls, [
+    ['configure', nextRelays],
+    ['attach', 'nostr-pubkey'],
+    ['configure', previousRelays],
+    ['attach', 'nostr-pubkey']
+  ])
+})
 
 test('an active MarmotApp account selects the Rust runtime without a compatibility client', () => {
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref', 'marmot-identity')
