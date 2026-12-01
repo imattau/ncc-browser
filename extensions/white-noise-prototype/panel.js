@@ -11,6 +11,7 @@ import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './th
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
+import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -1768,20 +1769,7 @@ async function renderMessages(group) {
     })
     : null
   const allHistory = runtimeRows
-    ? runtimeRows.map(row => ({
-      id: row.message_id_hex,
-      pubkey: row.sender,
-      kind: row.kind,
-      content: row.plaintext,
-      tags: row.tags || [],
-      created_at: row.timeline_at,
-      source_epoch: row.source_epoch,
-      retention_expires_at: row.retention_expires_at,
-      deleted: row.deleted,
-      invalidated: Boolean(row.invalidation_status),
-      marmotReactions: row.reactions || null,
-      marmotPoll: row.poll || null
-    }))
+    ? runtimeRows.map(projectMarmotTimelineRow)
     : await session.operations.compatibilityHistory(group.instance)
   // The chat or account may have changed while the history was loading.
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
@@ -1934,7 +1922,7 @@ async function loadSharedMediaPage(reset = false) {
     if (sharedMediaViewState !== state || connection?.pubkey == null || marmotAccountRef !== state.accountRef) return
     const seen = new Set(pageState.items.map(item => `${item.rumor.id}:${item.index}`))
     for (const row of page.messages) {
-      const rumor = { id: row.message_id_hex, pubkey: row.sender, kind: row.kind, content: row.plaintext, tags: row.tags || [], created_at: row.timeline_at, source_epoch: row.source_epoch, deleted: row.deleted, invalidated: Boolean(row.invalidation_status) }
+      const rumor = projectMarmotTimelineRow(row)
       if (rumor.deleted || rumor.invalidated) continue
       if (category === 'Any') {
         for (const tag of rumor.tags) if (tag[0] === 'r' && /^https?:\/\//i.test(tag[1] || '')) {

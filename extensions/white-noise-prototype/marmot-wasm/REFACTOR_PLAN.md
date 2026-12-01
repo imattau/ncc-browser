@@ -1281,6 +1281,12 @@ Focused tests cover both source shapes and structured Rust titles. This is a
 data-shape step toward the mobile UI cutover, not evidence of full screen or
 interaction parity.
 
+Conversation history and Shared media now consume one MarmotApp timeline-row
+projection for message identity, content/tags, source epoch, expiry, deletion,
+reaction, and poll state. Focused tests cover complete and optional row fields.
+This prevents the two surfaces from silently losing different parts of the
+Rust timeline record as their UIs evolve.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
