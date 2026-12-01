@@ -298,6 +298,15 @@ async function publishWasmSendResult(engine, relays, resultJson, signer) {
     const event = transportMessageEvent(value?.msg)
     const responses = await network.publish(relays, event)
     const accepted = Object.values(responses).some(response => response.ok)
+    if (variant === 'ApplicationMessage' && value?.msg?.id) {
+      const queued = JSON.parse(await engine.regenerated_queued_intent_for_message_json(JSON.stringify(value.msg.id)))
+      if (queued) {
+        const [groupId, intentId] = queued
+        if (accepted) await engine.confirm_queued_outbound_intent_json(JSON.stringify(intentId))
+        else await engine.retry_queued_outbound_intent_json(JSON.stringify(groupId), JSON.stringify(intentId))
+        return { variant, eventId: event.id, responses, accepted, queuedDelivery: { appEventId: value.app_event_id, accepted } }
+      }
+    }
     if (variant === 'GroupEvolution') {
       if (accepted) await engine.confirm_published_json(BigInt(value.pending))
       else await engine.publish_failed(BigInt(value.pending))
@@ -452,7 +461,10 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
   const drainPublishWork = async () => {
     try {
       for (const publish of JSON.parse(await engine.drain_auto_publish_json())) {
-        try { await publishWasmSendResult(engine, targets, JSON.stringify({ GroupEvolution: publish }), signer) }
+        try {
+          const result = await publishWasmSendResult(engine, targets, JSON.stringify({ GroupEvolution: publish }), signer)
+          if (result.queuedDelivery) await observer.next?.({ type: 'queued-outbound-delivery', ...result.queuedDelivery })
+        }
         catch (error) { observer.error?.(error instanceof Error ? error : new Error(String(error))) }
       }
       for (const proposal of JSON.parse(await engine.drain_auto_proposals_json())) {
@@ -477,7 +489,10 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
       enqueue(async () => {
         const results = JSON.parse(await engine.advance_convergence_json(json))
         for (const result of results) {
-          try { await publishWasmSendResult(engine, targets, result, signer) }
+          try {
+            const published = await publishWasmSendResult(engine, targets, result, signer)
+            if (published.queuedDelivery) await observer.next?.({ type: 'queued-outbound-delivery', ...published.queuedDelivery })
+          }
           catch (error) { observer.error?.(error instanceof Error ? error : new Error(String(error))) }
         }
         await drainPublishWork()
@@ -532,6 +547,10 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
     await armPendingConvergence()
   })
   return {
+    kick: () => enqueue(async () => {
+      await drainPublishWork()
+      await armPendingConvergence()
+    }),
     unsubscribe() {
       if (!active) return
       active = false
@@ -698,13 +717,21 @@ async function sendWasmRumor(client, relays, groupId, rumor) {
       only_to_members: null
     }
   }
-  const delivery = await client.wasm.sendIntent(relays, intent)
-  if (delivery.variant === 'ApplicationMessage' && !delivery.accepted) {
+  let delivery = await client.wasm.sendIntent(relays, intent)
+  let queued = delivery.variant === 'Queued' || (delivery.variant === 'ApplicationMessage' && !delivery.accepted)
+  // Encrypted media carries secrets bound to the source epoch and cannot be
+  // safely regenerated from an unrestricted durable app-message intent.
+  const queueable = rumor.kind === 9 && getMediaAttachments(rumor.tags || []).length === 0
+  if (queued && queueable) {
+    delivery = await client.wasm.queueAppMessage(relays, groupId, payload)
+  } else if (delivery.variant === 'ApplicationMessage' && !delivery.accepted) {
     throw new Error('No relay acknowledged this message. It was not added to local chat history.')
+  } else if (delivery.variant === 'Queued' && !queueable) {
+    throw new Error('This message is queued while the group converges. Retry it after convergence completes.')
   }
   const group = await client.groups.get(groupId)
   await group.history.saveRumor(rumor)
-  return rumor
+  return queued && queueable ? { ...rumor, queuedDelivery: true } : rumor
 }
 
 async function updateWasmGroupComponents(client, groupId, updates, relays = client.relays) {
@@ -804,6 +831,7 @@ const api = {
       relays,
       network,
       signer,
+      kickConvergence: null,
       keyPackageStore,
       pendingWelcomeStore,
       wasm: {
@@ -819,7 +847,9 @@ const api = {
             group_id: [...groupId], payload: [...payload], expected_epoch: null, only_to_members: null
           } })
           const result = await engine.queue_app_message_json(intent)
-          return publishWasmSendResult(engine, targetRelays, result, signer)
+          const delivery = await publishWasmSendResult(engine, targetRelays, result, signer)
+          client.kickConvergence?.()
+          return delivery
         },
         createGroup: async (targetRelays, request) => {
           const json = await engine.create_group_json(JSON.stringify(request))
@@ -845,7 +875,7 @@ const api = {
         async listen() { return { unsubscribe() {} } }
       },
       watch(observer) {
-        return watchWasmEngine(engine, signer, pubkey, client.relays, {
+        const watcher = watchWasmEngine(engine, signer, pubkey, client.relays, {
           next: async update => {
             if (update.type === 'engine-events') {
               for (const item of update.events) {
@@ -876,6 +906,8 @@ const api = {
           await pendingWelcomeStore.setItem(`pending:${welcome.rumorId}`, welcome)
           observer.next?.({ type: 'invite-received', inviteId: welcome.rumorId })
         })
+        client.kickConvergence = watcher.kick
+        return watcher
       }
     }
     return {
@@ -1425,8 +1457,7 @@ const api = {
       const tags = replyTo?.id && replyTo?.pubkey ? [['q', replyTo.id, '', replyTo.pubkey]] : []
       const rumor = createWasmRumor(pubkey, 9, text, tags)
       onPrepared(rumor.id)
-      await sendWasmRumor(client, client.relays, groupId, rumor)
-      return rumor
+      return sendWasmRumor(client, client.relays, groupId, rumor)
     }
     let rumor
     if (replyTo?.id && replyTo?.pubkey) {

@@ -126,6 +126,8 @@ test('Rust wasm exposes the durable app-message outbox with strict intent bounds
   } })))
   assert.ok(Object.hasOwn(queued, 'Queued'))
   assert.deepEqual(queued.Queued.group_id, groupId)
+  assert.equal(JSON.parse(await engine.regenerated_queued_intent_for_message_json(JSON.stringify(Array(32).fill(0)))), null)
+  assert.throws(() => engine.regenerated_queued_intent_for_message_json('"not-an-id"'), /invalid message id/i)
 
   await assert.rejects(engine.queue_app_message_json(JSON.stringify({ AppMessage: {
     group_id: groupId, payload: [1], expected_epoch: null, only_to_members: [[1]]

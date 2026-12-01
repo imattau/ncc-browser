@@ -1015,6 +1015,9 @@ function watchClient(owner = connection) {
   if (!owner?.client) return
   groupWatchStop = owner?.operations.watchCompatibility(update => {
     if (connection !== owner) return
+    if (update?.type === 'queued-outbound-delivery' && update.appEventId) {
+      void setUnconfirmed(owner, update.appEventId, !update.accepted)
+    }
     void refreshGroups().then(updateComposerAvailability)
     if (update?.type === 'invite-received') void refreshInvites()
   }, error => console.warn('[white-noise] group watcher failed', error), () => {
@@ -4714,7 +4717,11 @@ async function deliverMessage(entry) {
 }
 
 function messageSent(entry, result) {
-  if (!result.saved && entry.attachments.length) message('MarmotApp did not return a message id. Check the chat before retrying.', true)
+  if (result?.queuedDelivery && result.id) {
+    void setUnconfirmed(entry.session, result.id, true)
+    message('Message saved and queued until the group is ready to publish.')
+  }
+  else if (!result.saved && entry.attachments.length) message('MarmotApp did not return a message id. Check the chat before retrying.', true)
   else if (!result.saved) message(`Message sent to ${entry.group.name}, but it could not be saved on this device.`, true)
   else if (entry.attachments.length && result.acceptDisposition === 'accepted_pending') message('Attachment queued in MarmotApp; relay delivery is pending.')
   else if (entry.attachments.length && result.acceptDisposition === 'completion_unknown') message('MarmotApp could not confirm attachment delivery. Check the chat before retrying.', true)

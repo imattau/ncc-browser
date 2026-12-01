@@ -75,6 +75,17 @@ Generated-WASM coverage verifies a created group returns a durable `Queued`
 result and rejects unsupported intent shapes. Offline send/retry behavior in
 the sidebar remains to be wired and verified before claiming transport parity.
 
+**Durable sidebar text-send update (2026-12-02):** plain chat messages now
+fall back to the Rust durable outbox when the engine queues the send during
+convergence or no relay accepts the first publication. The local rumor is
+saved and marked delivery-unconfirmed; encrypted media is explicitly excluded
+because its secrets are tied to the source epoch. The WASM handle exposes the
+MDK regenerated-message-to-queued-intent mapping, and publication confirms the
+intent after relay acceptance or re-arms it when all relays refuse it. Focused
+adapter and generated-WASM coverage pass, and the release WASM package builds.
+Live Dev verification of queue, convergence, reload, and eventual delivery
+remains open.
+
 **WASM group-creation optional-state update (2026-12-02):**
 `create_group_json` now routes `optional_app_components` through MDK's
 `create_group_with_optional_app_components`. The compatibility sidebar seeds

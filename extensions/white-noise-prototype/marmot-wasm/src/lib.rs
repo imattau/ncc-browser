@@ -3420,6 +3420,25 @@ impl MarmotEngineHandle {
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
     }
 
+    /// Return the durable queued intent regenerated as a given outbound
+    /// message, if any. The result is serialized as `[group_id, intent_id]`.
+    pub fn regenerated_queued_intent_for_message_json(
+        &self,
+        message_id_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::types::MessageId;
+
+        let message_id: MessageId = serde_json::from_str(&message_id_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid message id: {error}"))
+        })?;
+        let result = self.0.regenerated_queued_intent_for_message(&message_id);
+        serde_json::to_string(&result).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode queued intent mapping: {error}"
+            ))
+        })
+    }
+
     /// Re-arm a durable queued intent after it reached no transport endpoint.
     /// Both ids use their JSON serde forms (byte arrays).
     pub fn retry_queued_outbound_intent_json(
