@@ -1593,6 +1593,14 @@ read and answered without a page evaluation; all 44 automation tests and
 typecheck pass. Resume live onboarding using the new panel dialog tools; this
 implementation does not itself verify the Rust device-setup result.
 
+**Post-fix Dev retry (2026-12-01):** restarted the isolated Dev build after
+the dialog tooling change. Restart cleared the pending confirmation and the
+extension panel reopened normally. Reconnecting the disposable account remains
+at `Resuming MarmotApp onboarding…` across repeated reads; there is no pending
+browser dialog and the panel diagnostics are empty. Do not repeat the
+single-device action or count Device setup/Encryption keys as passed until the
+sidecar operation is diagnosed and a stable onboarding snapshot is visible.
+
 **Rust-only active account session (2026-12-01):** when MarmotApp account setup
 returns an account reference, the sidebar now selects a lightweight
 `marmot-app` session with no MarmotTS/wasm client. The compatibility engine is
