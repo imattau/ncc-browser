@@ -91,9 +91,18 @@ footer {
 .folder-manager-view > .view-heading > div { min-width: 0; flex: 1; }
 .folder-manager-view > .view-heading h1 { margin: 0; font-size: 18px; }
 .folder-manager-view > .view-heading p { margin: 1px 0 0; color: var(--wn-on-surface-variant); font-size: 11px; }
-.folder-manager-view > .folder-create-form { max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); }
+.folder-manager-view > .folder-editor { flex: 1; min-height: 0; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }
+.folder-editor > label:not(.folder-show-empty) { display: block; margin: var(--wn-space-3) 0 var(--wn-space-1); font-weight: 600; }
+.folder-editor > input, .folder-editor > textarea, .folder-editor > select { width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); background: var(--wn-surface); color: var(--wn-on-surface); font: inherit; }
+.folder-editor > textarea { min-height: 84px; resize: vertical; }
+.folder-editor .folder-show-empty { display: flex; align-items: center; gap: var(--wn-space-2); margin: var(--wn-space-4) 0; font-weight: 500; }
+.folder-editor .folder-show-empty input { width: 18px; height: 18px; accent-color: var(--wn-on-surface); }
+.folder-editor > .invite-actions { position: sticky; bottom: calc(-1 * var(--wn-space-4)); margin-top: auto; padding: var(--wn-space-3) 0 var(--wn-space-4); background: var(--wn-background); }
+.folder-editor > .invite-actions > button { flex: 1; }
 .folder-manager-view > .folder-manager-list { flex: 1; min-height: 0; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }
 .folder-manager-view .folder-manager-row { min-height: 56px; padding: var(--wn-space-3); border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); background: var(--wn-surface); }
+.folder-manager-view .folder-manager-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+.folder-manager-view .folder-manager-copy small { color: var(--wn-on-surface-variant); overflow-wrap: anywhere; }
 .folder-manager-view .folder-manager-row strong { font-size: 14px; }
 .folder-manager-view .folder-manager-row button { min-height: 40px; font-size: 12px; }
 .create-group-view > .view-heading { flex: 0 0 auto; margin: 0; padding: 0 var(--wn-space-4); border-bottom: 1px solid var(--wn-outline-variant); }

@@ -1331,17 +1331,24 @@ creation, and contact-picker modules mount into its stable screen slots.
 **Folder management page update (2026-12-02):** the sidebar's folder manager
 now opens as a full mobile-style destination with a back header, create action,
 and scrollable folder rows, matching Android's page hierarchy instead of using
-a browser modal. Existing account-scoped folder writes, rename/delete
-confirmation, and chat assignment behavior remain in the sidebar shell. The
-Android folder editor's descriptions, sorting, rule filters, and restore
-defaults are still not ported; this is a presentation/navigation slice, not
-folder feature parity.
+a browser modal. Folder rows show assigned-chat counts and descriptions, and
+both create and edit use one account-fenced editor. It persists folder name,
+description, sort mode (most recent, name, unread first), and whether an empty
+folder remains in the quick-filter bar. Chat projection applies the chosen
+sort and hides empty folders unless configured visible. The editor does not
+yet port Android's rule filters or restore-defaults action; those remain open
+for folder feature parity.
+
 The branch package was installed through NCC Browser's normal update review in
 the isolated paired-account Dev profile. At 380 px, Manage opened the full-page
-folder destination, the create action exposed its labeled form, a temporary
-folder could be created and removed, and the renderer log remained empty. This
-checks navigation and create/delete wiring only; it does not validate rename,
-assignment, ordering, or Android rule semantics.
+destination, and create/edit/save restored the saved name and description. A
+configured empty folder appeared in the quick-filter projection and was then
+deleted through the confirmation flow; the final manager showed its empty
+state. Renderer logs contained only an earlier slow-refresh warning, with no
+folder-editor error. Unit coverage verifies empty-folder visibility and all
+three sort modes without mutating the input list. This still does not validate
+Android rule filters, restoring defaults, populated-folder assignment and sort
+behavior in the Dev UI, or the rest of Phase 8.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

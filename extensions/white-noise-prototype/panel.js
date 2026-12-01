@@ -47,6 +47,7 @@ import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
 import { mountMobileFolderManagerView } from './mobile-folder-manager.js'
+import { sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -216,6 +217,7 @@ let replyTarget = null
 let retentionRefreshTimeout = null
 let folders = []
 let selectedFolderId = 'all'
+let folderEditor = null
 const profiles = createProfileLookupCache({
   getConnection: () => connection,
   requestProfile: (pubkey, current) => ncc.nostr.getProfile(pubkey, current.relays),
@@ -760,9 +762,9 @@ function renderGroups(filter = '') {
   list.replaceChildren()
   const query = filter.trim().toLowerCase()
   renderFolderBar()
-  const matching = groups
-    .filter(group => Boolean(group.archived) === showArchived && (showArchived || selectedFolderId === 'all' || group.folderId === selectedFolderId) && (group.name || 'Untitled group').toLowerCase().includes(query))
-    .sort((left, right) => Number(right.pinned) - Number(left.pinned) || left.order - right.order)
+  const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
+  const matching = sortChatsForFolder(groups
+    .filter(group => Boolean(group.archived) === showArchived && (showArchived || selectedFolderId === 'all' || group.folderId === selectedFolderId) && (group.name || 'Untitled group').toLowerCase().includes(query)), selectedFolder)
   $('toggleArchived').textContent = showArchived ? 'Chats' : 'Archived'
   $('chatSectionTitle').textContent = showArchived ? 'Archived chats' : 'Chats'
   if (!matching.length) {
@@ -834,7 +836,9 @@ function renderFolderBar() {
     bar.append(button)
   }
   addFilter('all', 'All')
-  for (const folder of folders) addFilter(folder.id, folder.name)
+  const visibleFolders = visibleChatFolders(folders, groups)
+  if (selectedFolderId !== 'all' && !visibleFolders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
+  for (const folder of visibleFolders) addFilter(folder.id, folder.name)
   const manage = document.createElement('button')
   manage.id = 'manageFolders'
   manage.type = 'button'
@@ -848,10 +852,44 @@ function folderStorageKey(session = connection) {
   return session ? `marmot:folders:${session.pubkey}` : null
 }
 
-async function saveFolders(session = connection) {
+async function saveFolders(session = connection, folderRows = folders) {
   const key = folderStorageKey(session)
   if (!key) return
-  await chrome.storage.local.set({ [key]: folders })
+  await chrome.storage.local.set({ [key]: folderRows })
+}
+
+function openFolderEditor(folderId = null) {
+  const folder = folderId ? folders.find(item => item.id === folderId) : null
+  if (folderId && !folder) return
+  folderEditor = { folderId, session: connection, returnFocus: folderId ? $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(folderId)}"]`) : $('createFolderButton') }
+  $('folderManagerTitle').textContent = folder ? 'Edit folder' : 'New folder'
+  $('folderManagerSubtitle').textContent = folder ? (folder.name || 'Chat folder') : 'Choose a name and how chats appear'
+  $('folderManagerList').classList.add('hidden')
+  $('createFolderButton').classList.add('hidden')
+  $('folderEditorForm').classList.remove('hidden')
+  $('folderName').value = folder?.name || ''
+  $('folderDescription').value = folder?.description || ''
+  $('folderSort').value = ['recent', 'name', 'unread'].includes(folder?.sort) ? folder.sort : 'recent'
+  $('folderShowWhenEmpty').checked = Boolean(folder?.showWhenEmpty)
+  $('folderName').focus()
+}
+
+function closeFolderEditor() {
+  if (!folderEditor) return
+  const { folderId, returnFocus } = folderEditor
+  folderEditor = null
+  $('folderEditorForm').classList.add('hidden')
+  $('folderManagerList').classList.remove('hidden')
+  $('createFolderButton').classList.remove('hidden')
+  $('folderManagerTitle').textContent = 'Chat folders'
+  $('folderManagerSubtitle').textContent = 'Organize your chats'
+  renderFolderManager()
+  const target = returnFocus?.isConnected
+    ? returnFocus
+    : folderId
+      ? $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(folderId)}"]`)
+      : $('createFolderButton')
+  target?.focus()
 }
 
 function renderFolderManager() {
@@ -865,69 +903,23 @@ function renderFolderManager() {
     return
   }
   for (const folder of folders) {
-    const row = document.createElement('div')
+    const row = document.createElement('article')
     row.className = 'folder-manager-row'
+    const copy = document.createElement('div')
+    copy.className = 'folder-manager-copy'
     const name = document.createElement('strong')
     name.textContent = folder.name
-    const rename = document.createElement('button')
-    rename.type = 'button'
-    rename.className = 'secondary'
-    rename.textContent = 'Rename'
-    rename.dataset.folderRename = folder.id
-    rename.addEventListener('click', async () => {
-      const form = document.createElement('form')
-      form.className = 'folder-rename-form'
-      const input = document.createElement('input')
-      input.type = 'text'
-      input.maxLength = 40
-      input.value = folder.name
-      input.setAttribute('aria-label', `Rename ${folder.name}`)
-      input.required = true
-      const save = document.createElement('button')
-      save.type = 'submit'
-      save.className = 'primary'
-      save.textContent = 'Save'
-      const cancel = document.createElement('button')
-      cancel.type = 'button'
-      cancel.className = 'secondary'
-      cancel.textContent = 'Cancel'
-      form.append(input, save, cancel)
-      name.replaceWith(form)
-      rename.disabled = true
-      input.focus()
-      form.addEventListener('submit', async event => {
-        event.preventDefault()
-        const next = input.value.trim().slice(0, 40)
-        if (!next) { input.focus(); return }
-        if (folders.some(item => item.id !== folder.id && item.name.toLowerCase() === next.toLowerCase())) {
-          message('A folder with that name already exists.', true)
-          input.focus()
-          return
-        }
-        const session = connection
-        if (!session) return
-        save.disabled = true
-        cancel.disabled = true
-        const previous = folder.name
-        folder.name = next
-        try {
-          await saveFolders(session)
-          if (connection !== session) return
-          renderFolderManager()
-          renderGroups($('search').value)
-          $('folderManagerList').querySelector(`[data-folder-rename="${CSS.escape(folder.id)}"]`)?.focus()
-        } catch (error) {
-          folder.name = previous
-          save.disabled = false
-          cancel.disabled = false
-          message(error?.message || String(error), true)
-        }
-      })
-      cancel.addEventListener('click', () => {
-        renderFolderManager()
-        $('folderManagerList').querySelector(`[data-folder-rename="${CSS.escape(folder.id)}"]`)?.focus()
-      })
-    })
+    const count = groups.filter(group => group.folderId === folder.id).length
+    const summary = document.createElement('small')
+    summary.textContent = `${count} ${count === 1 ? 'chat' : 'chats'}${folder.description ? ` · ${folder.description}` : ''}`
+    copy.append(name, summary)
+    const edit = document.createElement('button')
+    edit.type = 'button'
+    edit.className = 'secondary'
+    edit.textContent = 'Edit'
+    edit.setAttribute('aria-label', `Edit ${folder.name}`)
+    edit.dataset.folderEdit = folder.id
+    edit.addEventListener('click', () => openFolderEditor(folder.id))
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.className = 'secondary'
@@ -963,7 +955,7 @@ function renderFolderManager() {
         message(error?.message || String(error), true)
       }
     })
-    row.append(name, rename, remove)
+    row.append(copy, edit, remove)
     list.append(row)
   }
 }
@@ -3608,30 +3600,53 @@ $('groupMenu').addEventListener('click', event => {
     void manageGroup(activeGroup, action)
   }
 })
-$('createFolderButton').addEventListener('click', () => {
-  const form = $('createFolderForm')
-  const opening = form.classList.contains('hidden')
-  form.classList.toggle('hidden', !opening)
-  $('createFolderButton').setAttribute('aria-expanded', String(opening))
-  if (opening) $('newFolderName').focus()
-})
-$('createFolderForm').addEventListener('submit', async event => {
+$('createFolderButton').addEventListener('click', () => openFolderEditor())
+$('cancelFolderEdit').addEventListener('click', () => closeFolderEditor())
+$('folderEditorForm').addEventListener('submit', async event => {
   event.preventDefault()
-  const session = connection
+  const editing = folderEditor
+  const session = editing?.session
   if (!session) return
-  const name = $('newFolderName').value.trim().slice(0, 40)
+  if (connection !== session) {
+    closeFolderEditor()
+    message('The active account changed. Reopen folder management before saving.', true)
+    return
+  }
+  const name = $('folderName').value.trim().slice(0, 40)
   if (!name) return
-  if (folders.some(folder => folder.name.toLowerCase() === name.toLowerCase())) { message('A folder with that name already exists.', true); return }
-  const created = { id: crypto.randomUUID(), name }
-  folders.push(created)
-  try { await saveFolders(session) }
-  catch (error) { folders = folders.filter(folder => folder.id !== created.id); message(error?.message || String(error), true); return }
+  if (folders.some(folder => folder.id !== editing.folderId && folder.name.toLowerCase() === name.toLowerCase())) {
+    message('A folder with that name already exists.', true)
+    $('folderName').focus()
+    return
+  }
+  const description = $('folderDescription').value.trim().slice(0, 180)
+  const sort = ['recent', 'name', 'unread'].includes($('folderSort').value) ? $('folderSort').value : 'recent'
+  const updatedFolder = {
+    ...(folders.find(folder => folder.id === editing.folderId) || {}),
+    id: editing.folderId || crypto.randomUUID(), name, description, sort,
+    showWhenEmpty: $('folderShowWhenEmpty').checked
+  }
+  const updatedFolders = editing.folderId
+    ? folders.map(folder => folder.id === editing.folderId ? updatedFolder : folder)
+    : [...folders, updatedFolder]
+  const submit = $('saveFolderEdit')
+  submit.disabled = true
+  try { await saveFolders(session, updatedFolders) }
+  catch (error) { submit.disabled = false; message(error?.message || String(error), true); return }
   if (connection !== session) return
-  $('newFolderName').value = ''
+  folders = updatedFolders
+  folderEditor = null
+  $('folderEditorForm').classList.add('hidden')
+  $('folderManagerList').classList.remove('hidden')
+  $('createFolderButton').classList.remove('hidden')
+  $('folderManagerTitle').textContent = 'Chat folders'
+  $('folderManagerSubtitle').textContent = 'Organize your chats'
+  submit.disabled = false
   renderFolderManager()
   renderGroups($('search').value)
+  $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(updatedFolder.id)}"]`)?.focus()
 })
-$('closeFolderManager').addEventListener('click', () => closeMainSubview())
+$('closeFolderManager').addEventListener('click', () => folderEditor ? closeFolderEditor() : closeMainSubview())
 $('cancelFolderAssignment').addEventListener('click', () => closeModal('folderAssignmentDialog'))
 $('folderAssignmentForm').addEventListener('submit', async event => {
   event.preventDefault()
