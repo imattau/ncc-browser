@@ -141,6 +141,38 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.updateMessageRetention(session.accountRef, group.idStr, seconds)
     },
+    async saveGroupSettings(group, { name, description, retentionSeconds, relays, photo, blossomReady, blossomServers }) {
+      return forGroup(group,
+        async () => {
+          const summaries = []
+          if (relays) summaries.push(await marmot.updateGroupRelays(session.accountRef, group.idStr, relays))
+          if (photo) summaries.push(await marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type))
+          summaries.push(await marmot.updateGroupProfile(session.accountRef, group.idStr, name, description))
+          summaries.push(await marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds))
+          const acceptDisposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
+            ? 'completion_unknown'
+            : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
+              ? 'accepted_pending'
+              : 'complete'
+          return { acceptDisposition }
+        },
+        async () => {
+          if (photo) {
+            const bytes = decodeBase64(photo.plaintext_base64)
+            try {
+              await blossomReady
+              await compatibility.replaceGroupImage(session.client, group.id, bytes, photo.media_type, blossomServers)
+            } finally { bytes.fill(0) }
+          }
+          await compatibility.updateGroupMetadata(session.client, group.id, {
+            name,
+            description,
+            messageRetention: retentionSeconds
+          })
+          if (relays) await compatibility.updateGroupRelays(session.client, group.id, relays)
+          return { acceptDisposition: 'complete' }
+        })
+    },
     startDirectConversation(pubkey, name, relays) {
       return forGroup({ marmotApp: session.backend === 'marmot-app' },
         () => marmot.startDirectConversation(session.accountRef, pubkey),

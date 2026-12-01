@@ -172,6 +172,51 @@ test('message sends and failed-send lookup use the active backend behind one fac
   assert.deepEqual(history, [{ id: 'legacy-text-id' }])
 })
 
+test('group settings save through Rust components or compatibility metadata APIs', async () => {
+  const calls = []
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOperations = createMarmotUiOperations(rust, {
+    marmot: Object.fromEntries(['updateGroupRelays', 'updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
+      .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'accepted_pending' } }])),
+    compatibility: {}
+  })
+  const rustGroup = { marmotApp: true, idStr: 'rust-group' }
+  assert.deepEqual(await rustOperations.saveGroupSettings(rustGroup, {
+    name: 'New name', description: 'New description', retentionSeconds: 3600,
+    relays: ['wss://relay.example'], photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
+  }), { acceptDisposition: 'accepted_pending' })
+  assert.deepEqual(calls, [
+    ['updateGroupRelays', 'account-ref', 'rust-group', ['wss://relay.example']],
+    ['updateGroupImage', 'account-ref', 'rust-group', 'AQID', 'image/png'],
+    ['updateGroupProfile', 'account-ref', 'rust-group', 'New name', 'New description'],
+    ['updateMessageRetention', 'account-ref', 'rust-group', 3600]
+  ])
+
+  const client = { backend: 'marmot-wasm' }
+  const photoBytes = new Uint8Array([1, 2, 3])
+  const legacyOperations = createMarmotUiOperations({ client }, {
+    decodeBase64: () => photoBytes,
+    marmot: {},
+    compatibility: {
+      replaceGroupImage: async (...args) => { calls.push(['replace', ...args]) },
+      updateGroupMetadata: async (...args) => { calls.push(['metadata', ...args]) },
+      updateGroupRelays: async (...args) => { calls.push(['relays', ...args]) }
+    }
+  })
+  const legacyGroup = { id: new Uint8Array([1]) }
+  assert.deepEqual(await legacyOperations.saveGroupSettings(legacyGroup, {
+    name: 'Legacy name', description: 'Legacy description', retentionSeconds: 0,
+    relays: ['wss://relay.example'], photo: { plaintext_base64: 'AQID', media_type: 'image/png' },
+    blossomReady: Promise.resolve([]), blossomServers: ['https://blossom.example']
+  }), { acceptDisposition: 'complete' })
+  assert.deepEqual([...photoBytes], [0, 0, 0])
+  assert.deepEqual(calls.slice(-3), [
+    ['replace', client, legacyGroup.id, photoBytes, 'image/png', ['https://blossom.example']],
+    ['metadata', client, legacyGroup.id, { name: 'Legacy name', description: 'Legacy description', messageRetention: 0 }],
+    ['relays', client, legacyGroup.id, ['wss://relay.example']]
+  ])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

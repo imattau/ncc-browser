@@ -993,6 +993,10 @@ focused tests. The optimized WASM build and validated `.nccx` package pass
 with the locally cached `wasm-bindgen` and `wasm-opt` binaries. Live Rust
 group-relay mutation is still unverified in Dev: the isolated browser currently
 has a pending per-session `browser://development` grant for panel inspection.
+The group editor now saves relay changes, photos, profile fields, and retention
+through one session operation for either backend. The panel validates the form
+once; the compatibility photo bytes are cleared after upload, and Rust send
+dispositions remain visible to the UI. Focused facade tests cover both routes.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,

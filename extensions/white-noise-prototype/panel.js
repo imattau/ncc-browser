@@ -3614,69 +3614,45 @@ $('groupSettingsForm').addEventListener('submit', async event => {
     const requestedRelays = groupRelaysVisible ? groupRelayListFromInput($('editGroupRelays').value) : null
     const originalRelays = JSON.parse(form.dataset.originalRelays || '[]')
     const relayListChanged = groupRelaysVisible && !sameRelaySet(requestedRelays, originalRelays)
-    if (isMarmotAppGroup(group)) {
-      const summaries = []
-      if (relayListChanged) summaries.push(await connection.operations.updateGroupRelays(group, requestedRelays))
-      const photo = $('editGroupPhoto').files?.[0]
-      if (photo) {
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
-        const bytes = new Uint8Array(await photo.arrayBuffer())
-        try {
-          summaries.push(await connection.operations.updateGroupImage(group, bytesToBase64(bytes), photo.type))
-        } finally { bytes.fill(0) }
-        invalidateMarmotGroupPhoto(group.idStr)
-      }
-      summaries.push(await connection.operations.updateGroupProfile(
-        group,
-        $('editGroupName').value.trim(),
-        $('editGroupDescription').value.trim()
-      ))
-      const retention = Number($('editGroupRetention').value)
-      if (!Number.isSafeInteger(retention) || retention < 0) throw new Error('Choose a valid disappearing-message duration.')
-      summaries.push(await connection.operations.updateMessageRetention(group, retention))
-      const disposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
-        ? 'completion_unknown'
-        : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
-          ? 'accepted_pending'
-          : 'complete'
-      closeConversationSubview()
-      await refreshGroups()
-      const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
-      if (activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase()) activeGroup = refreshed
-      $('conversationTitle').textContent = refreshed.name
-      showGroupDetails(refreshed)
-      message(disposition === 'completion_unknown'
-        ? 'MarmotApp could not confirm the group update. Check the group before retrying.'
-        : disposition === 'accepted_pending'
-          ? 'Group update queued in MarmotApp; relay delivery is pending.'
-          : 'Group update submitted through MarmotApp.', disposition === 'completion_unknown')
-      return
-    }
+    const retention = Number($('editGroupRetention').value)
+    if (!Number.isSafeInteger(retention) || retention < 0) throw new Error('Choose a valid disappearing-message duration.')
     const photo = $('editGroupPhoto').files?.[0]
+    let photoData = null
     if (photo) {
-      await connection.blossomReady
-      photoFailures.clear()
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
-      await window.MarmotCompanion.replaceGroupImage(connection.client, group.id, new Uint8Array(await photo.arrayBuffer()), photo.type, connection.blossomServers)
+      const bytes = new Uint8Array(await photo.arrayBuffer())
+      try { photoData = { plaintext_base64: bytesToBase64(bytes), media_type: photo.type } }
+      finally { bytes.fill(0) }
     }
-    await window.MarmotCompanion.updateGroupMetadata(connection.client, group.id, {
-      name: $('editGroupName').value,
-      description: $('editGroupDescription').value,
-      messageRetention: Number($('editGroupRetention').value)
+    const result = await connection.operations.saveGroupSettings(group, {
+      name: $('editGroupName').value.trim(),
+      description: $('editGroupDescription').value.trim(),
+      retentionSeconds: retention,
+      relays: relayListChanged ? requestedRelays : null,
+      photo: photoData,
+      blossomReady: connection.blossomReady,
+      blossomServers: connection.blossomServers
     })
-    if (relayListChanged) await connection.operations.updateGroupRelays(group, requestedRelays)
+    if (photo) {
+      if (isMarmotAppGroup(group)) invalidateMarmotGroupPhoto(group.idStr)
+      else photoFailures.clear()
+    }
     closeConversationSubview()
     await refreshGroups()
-    const refreshed = groups.find(item => item.idStr === group.idStr)
+    const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
     if (refreshed) {
-      if (activeGroup?.idStr === group.idStr) {
+      if (activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase()) {
         activeGroup = refreshed
         $('conversationTitle').textContent = refreshed.name
         await showMessages()
       }
       showGroupDetails(refreshed)
     }
-    message('Group details updated for members.')
+    message(result.acceptDisposition === 'completion_unknown'
+      ? 'The group update may not have propagated. Check the group before retrying.'
+      : result.acceptDisposition === 'accepted_pending'
+        ? 'Group update queued; relay delivery is pending.'
+        : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
   } catch (error) {
     message(error?.message || String(error), true)
   } finally {
