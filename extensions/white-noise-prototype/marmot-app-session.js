@@ -1,6 +1,7 @@
 import { summarizeMarmotReactions } from './marmot-reactions.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 import { getMediaAttachmentOutcomes } from './media-attachments.js'
+import { attachmentLimitError } from './attachment-limits.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
@@ -824,15 +825,13 @@ export function createMarmotUiOperations(session, { marmot, compatibility, stora
       return marmot.uploadMedia(session.accountRef, group.idStr, attachments, text, tags)
     },
     async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}) {
+      const attachmentError = attachmentLimitError(attachments)
+      if (attachmentError) throw new Error(attachmentError)
       return forGroup(group,
         async () => {
           if (attachments.length) {
-            if (attachments.length > 10 || attachments.reduce((total, file) => total + file.size, 0) > 25 * 1024 * 1024) {
-              throw new Error('Choose up to 10 attachments with no more than 25 MB total.')
-            }
             const encodedAttachments = []
             for (const file of attachments) {
-              if (file.size > 25 * 1024 * 1024) throw new Error('An attachment is larger than 25 MB.')
               const bytes = new Uint8Array(await file.arrayBuffer())
               try {
                 encodedAttachments.push({

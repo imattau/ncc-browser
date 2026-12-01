@@ -13,6 +13,7 @@ import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { mergeInviteSelections } from './invite-selection.js'
+import { selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
@@ -3768,17 +3769,11 @@ function renderPendingAttachments() {
 }
 
 function addAttachments(files) {
-  let remaining = [...files]
-  const rejected = []
-  while (remaining.length && pendingAttachments.length < 10) {
-    const file = remaining.shift()
-    const total = pendingAttachments.reduce((sum, item) => sum + item.size, 0)
-    if (file.size > 0 && file.size <= 25 * 1024 * 1024 && total + file.size <= 100 * 1024 * 1024) pendingAttachments.push(file)
-    else rejected.push(file)
-  }
-  rejected.push(...remaining)
+  const selection = selectAttachmentsWithinBudget(pendingAttachments, [...files])
+  pendingAttachments = selection.accepted
+  const rejected = selection.rejected
   renderPendingAttachments()
-  if (rejected.length) message('Choose up to 10 files, 25 MB each and 100 MB total.', true)
+  if (rejected.length) message('Choose up to 10 non-empty files, 25 MB each and 25 MB total per message.', true)
 }
 
 function formatBytes(size) {

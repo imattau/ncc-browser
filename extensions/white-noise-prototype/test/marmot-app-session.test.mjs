@@ -829,6 +829,9 @@ test('message sends and failed-send lookup use the active backend behind one fac
     compatibility: {}
   })
   const file = { name: 'a.txt', type: 'text/plain', size: 3, arrayBuffer: async () => sourceBytes.buffer }
+  await assert.rejects(rustOperations.sendMessage(rustGroup, 'too big', null, [
+    { ...file, size: 13 * 1024 * 1024 }, { ...file, size: 13 * 1024 * 1024 }
+  ]), /25 MB or less per message/)
   const prepared = []
   assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'hello', { id: 'parent', pubkey: 'peer' }, [], id => prepared.push(id)), { saved: true, rumorId: 'rust-text-id' })
   assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'caption', { id: 'parent', pubkey: 'peer' }, [file], id => prepared.push(id)), {
@@ -856,6 +859,9 @@ test('message sends and failed-send lookup use the active backend behind one fac
     }
   })
   const legacyPrepared = []
+  await assert.rejects(legacyOperations.sendMessage(legacyGroup, 'too big', null, [
+    { ...file, size: 13 * 1024 * 1024 }, { ...file, size: 13 * 1024 * 1024 }
+  ]), /25 MB or less per message/)
   assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'hello', null, [], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-text-id' })
   assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'caption', null, [file], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-media-id' })
   assert.equal(await legacyOperations.containsMessage(legacyGroup, 'legacy-text-id'), true)

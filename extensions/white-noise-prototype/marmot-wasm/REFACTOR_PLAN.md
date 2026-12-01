@@ -2319,6 +2319,14 @@ shown per contact. Focused projection tests cover selected, skipped, and
 failed outcomes. This is partial outcome review, not the full Android picker
 and initial-admin selection flow.
 
+**Shared attachment budget progress (2026-12-01):** attachment selection and
+the session send operation now enforce the same limits for Rust and
+compatibility chats: at most ten non-empty files, 25 MB per file, and 25 MB
+total per message. The panel rejects overflow as files are selected, and the
+facade validates again before dispatch so alternate callers cannot trigger the
+Rust-only late rejection or send larger batches through WASM. Focused tests
+cover selection budgeting and both backend send boundaries.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as
