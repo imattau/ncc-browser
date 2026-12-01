@@ -817,7 +817,7 @@ rows with a latest-message preview and localized date, accessible control
 sizes, persistent-field treatment, a bottom composer, and consistent
 menu/dialog surfaces. Conversation messages now render sender
 runs, keeping the author at the start of each run and breaking runs on author,
-day, or five-minute boundaries. The timeline now has stable localized day
+day, or after 180 seconds. The timeline now has stable localized day
 separators (Today, Yesterday, or a calendar date). `panel.html` loads this layer after the
 prototype stylesheet, and package staging includes it. Existing event
 handlers remain the shell integration boundary; active browser accounts now
