@@ -15,6 +15,7 @@ import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-r
 import { createMobileDaySeparatorItem, createMobilePendingMessageItem } from './mobile-timeline-ui.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
+import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -34,6 +35,11 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+const composerShelf = mountMobileComposerShelf({
+  parent: $('composerWrap'),
+  before: $('composerWrap').querySelector('.composer'),
+  onCancelReply: () => clearReplyTarget()
+})
 function bytesToBase64(bytes) {
   let binary = ''
   for (let offset = 0; offset < bytes.length; offset += 0x8000) {
@@ -500,7 +506,7 @@ function groupSettingsDraftChanged(form) {
 
 function clearReplyTarget() {
   replyTarget = null
-  $('replyPreview').classList.add('hidden')
+  composerShelf.setReply(null)
   $('composer').placeholder = 'Message'
 }
 
@@ -509,9 +515,10 @@ function selectReplyTarget(rumor) {
   const author = rumor.pubkey === connection.pubkey ? 'your message' : `message from ${formatPubkey(rumor.pubkey)}`
   const attachments = getMediaAttachments(rumor.tags || [])
   const preview = rumor.content.replace(/^nostr:nevent1[^\s\r\n]*(?:\r?\n|$)/, '').trim()
-  $('replyTitle').textContent = `Replying to ${author}`
-  $('replyText').textContent = preview || (attachments.length ? attachments.map(item => item.filename).join(', ') : 'Message')
-  $('replyPreview').classList.remove('hidden')
+  composerShelf.setReply({
+    title: `Replying to ${author}`,
+    text: preview || (attachments.length ? attachments.map(item => item.filename).join(', ') : 'Message')
+  })
   $('composer').placeholder = 'Reply'
   $('composer').focus()
 }
@@ -3673,22 +3680,13 @@ async function enableGroupMedia(group) {
 }
 
 function renderPendingAttachments() {
-  const tray = $('attachmentTray')
-  tray.replaceChildren()
-  tray.classList.toggle('hidden', pendingAttachments.length === 0)
-  for (const [index, file] of pendingAttachments.entries()) {
-    const chip = document.createElement('div')
-    chip.className = 'attachment-chip'
-    const label = document.createElement('span')
-    label.textContent = `${file.name} · ${formatBytes(file.size)}`
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.setAttribute('aria-label', `Remove ${file.name}`)
-    remove.textContent = '×'
-    remove.addEventListener('click', () => { pendingAttachments.splice(index, 1); renderPendingAttachments() })
-    chip.append(label, remove)
-    tray.append(chip)
-  }
+  composerShelf.setAttachments(pendingAttachments, {
+    formatSize: formatBytes,
+    onRemove: index => {
+      pendingAttachments.splice(index, 1)
+      renderPendingAttachments()
+    }
+  })
 }
 
 function addAttachments(files) {
@@ -5082,7 +5080,6 @@ $('composer').addEventListener('paste', event => {
   addAttachments(files)
 })
 $('cancelInvite').addEventListener('click', cancelContactTask)
-$('cancelReply').addEventListener('click', clearReplyTarget)
 $('createPollButton').addEventListener('click', () => {
   closeComposerMenu()
   $('pollForm').reset()

@@ -1150,6 +1150,11 @@ Incoming compatibility and MarmotApp invitations now share a browser-native
 mobile card and section-header component; each backend supplies its own title,
 detail, and review callback, while compatibility inviter profile discovery can
 still update the card detail asynchronously.
+**Composer shelf update (2026-12-02):** reply preview and staged-file chips
+are now mounted by a shared browser composer component directly above the
+message field. Draft text, reply target, and attachment objects remain in the
+sidebar session; the component receives display data and per-file remove and
+cancel callbacks.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
