@@ -20,6 +20,7 @@ import { mountMobileComposerMenu } from './mobile-composer-menu.js'
 import { mountMobileComposerField } from './mobile-composer-field.js'
 import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { renderMobileReactionControls } from './mobile-reaction-controls.js'
+import { renderMobilePollCard } from './mobile-poll-card.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -2867,105 +2868,17 @@ function renderContactCard(row, rumor) {
 }
 
 function renderPoll(row, poll, group, view) {
-  const { options, type, myVote, totals, participants, ended, paginatedVotes, latestVotes } = view
-  const heading = document.createElement('p')
-  heading.className = 'poll-question'
-  heading.textContent = poll.content
-  row.append(heading)
-  if (options.length < 2 || options.length > 10) {
-    const invalid = document.createElement('p')
-    invalid.className = 'field-hint'
-    invalid.textContent = 'This poll has an unsupported option list.'
-    row.append(invalid)
-    return
-  }
-  const choices = document.createElement('div')
-  choices.className = 'poll-choices'
-  for (const option of options) {
-    const choice = document.createElement('button')
-    choice.type = 'button'
-    choice.className = `poll-choice${myVote.includes(option.id) ? ' selected' : ''}`
-    choice.textContent = `${myVote.includes(option.id) ? '✓ ' : ''}${option.label} · ${totals.get(option.id) || 0}`
-    choice.disabled = ended
-    choice.addEventListener('click', async () => {
-      let next = myVote
-      if (type === 'multiplechoice') {
-        next = myVote.includes(option.id) ? myVote.filter(id => id !== option.id) : [...myVote, option.id]
-        if (!next.length) { message('Keep at least one option selected.', true); return }
-      } else if (myVote.length === 1 && myVote[0] === option.id) {
-        return
-      } else {
-        next = [option.id]
-      }
-      choice.disabled = true
-      try {
-        await connection.operations.castPollVote(group, poll.id, next)
-        await showMessages()
-        message('Vote sent.')
-      } catch (error) { message(error?.message || String(error), true) }
-      finally { choice.disabled = false }
-    })
-    choices.append(choice)
-  }
-  const summary = document.createElement('small')
-  summary.className = 'poll-summary'
-  summary.textContent = `${participants} ${participants === 1 ? 'participant' : 'participants'} · ${type === 'singlechoice' ? 'Single choice' : 'Multiple choice'} · Votes are visible to group members`
-  const viewVotes = document.createElement('details')
-  viewVotes.className = 'poll-voters'
-  const viewTitle = document.createElement('summary')
-  viewTitle.textContent = 'View votes'
-  viewVotes.append(viewTitle)
-  if (paginatedVotes) {
-    const results = document.createElement('div')
-    results.className = 'poll-voter-results'
-    const state = { votes: [], cursor: null, loading: false, hasMore: true }
-    const loadMore = document.createElement('button')
-    loadMore.type = 'button'
-    loadMore.className = 'text-button'
-    loadMore.textContent = 'Load votes'
-    const loadPage = async () => {
-      if (state.loading || !state.hasMore) return
-      state.loading = true
-      loadMore.disabled = true
-      loadMore.textContent = state.cursor ? 'Loading…' : 'Loading votes…'
-      try {
-        const page = await connection.operations.pollVotes(group, poll.id, state.cursor, 100)
-        state.votes.push(...page.votes)
-        state.hasMore = Boolean(page.has_more_after)
-        const lastVote = page.votes.at(-1)
-        if (lastVote) state.cursor = { voted_at: lastVote.voted_at, voter: lastVote.voter }
-        results.replaceChildren()
-        for (const option of options) {
-          const voters = state.votes.filter(vote => vote.option_ids.includes(option.id))
-            .map(vote => vote.voter.toLowerCase() === connection.pubkey.toLowerCase() ? 'You' : formatPubkey(vote.voter))
-          const line = document.createElement('p')
-          line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : (state.hasMore ? 'No votes on this page' : 'No votes')}`
-          results.append(line)
-        }
-        loadMore.textContent = state.hasMore ? 'Load more votes' : 'All votes loaded'
-        loadMore.hidden = !state.hasMore
-      } catch (error) {
-        loadMore.textContent = state.cursor ? 'Retry loading votes' : 'Retry loading votes'
-        message(error?.message || String(error), true)
-      } finally {
-        state.loading = false
-        loadMore.disabled = false
-      }
-    }
-    loadMore.addEventListener('click', () => void loadPage())
-    viewVotes.addEventListener('toggle', () => {
-      if (viewVotes.open && !state.votes.length) void loadPage()
-    })
-    viewVotes.append(results, loadMore)
-  } else {
-    for (const option of options) {
-      const voters = [...latestVotes.entries()].filter(([, entry]) => entry.responses.includes(option.id)).map(([pubkey]) => pubkey === connection.pubkey ? 'You' : formatPubkey(pubkey))
-      const line = document.createElement('p')
-      line.textContent = `${option.label}: ${voters.length ? voters.join(', ') : 'No votes'}`
-      viewVotes.append(line)
-    }
-  }
-  row.append(choices, summary, viewVotes)
+  renderMobilePollCard(row, poll, view, {
+    onVote: async next => {
+      await connection.operations.castPollVote(group, poll.id, next)
+      await showMessages()
+      message('Vote sent.')
+    },
+    loadVotes: cursor => connection.operations.pollVotes(group, poll.id, cursor, 100),
+    pubkey: connection.pubkey,
+    formatPubkey,
+    onError: error => message(error, true)
+  })
 }
 
 function debounce(run, delay = 150) {

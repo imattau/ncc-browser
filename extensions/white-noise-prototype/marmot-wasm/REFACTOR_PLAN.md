@@ -1166,6 +1166,12 @@ reaction picker now render through `mobile-reaction-controls.js`. The module
 owns the accessible pill/picker markup and expanded state; the sidebar supplies
 the Rust-backed reaction summary, reactor-details action, and send/remove
 callback. This extracts presentation while retaining the account action boundary.
+**Poll card update (2026-12-02):** poll question, choices, selection state,
+participant summary, and paginated voter disclosure now render in
+`mobile-poll-card.js`. Vote submission and paginated vote reads remain injected
+from the account operations facade; the component owns the choice/voter UI and
+retry presentation. This covers the in-message poll surface, while poll
+creation and broader real-browser poll parity remain separate work.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
