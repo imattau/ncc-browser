@@ -565,7 +565,7 @@ creation and projected state have coverage in the populated paired group (§8).
 MarmotApp poll cards now use MDK's projected tally, participant count, local
 selection, and open/closed state instead of recomputing them from raw event
 history. Expanding “View votes” reads MDK's cursor-paginated voter records in
-pages of 200. Focused adapter tests cover the projection mapping; a live poll
+pages of 100, matching the sidecar limit. Focused adapter tests cover the projection mapping; a live poll
 was created and displayed in the populated paired group (§8), while expanding
 the voter list and multi-voter pagination remain unverified.
 
@@ -637,6 +637,13 @@ The invitation setup control now republishes or repairs the active account's
 KeyPackage through Rust `publish_key_package`, using the legacy wasm path only
 when there is no MarmotApp account. Setup status no longer implies relay
 fanout counts that this Rust API does not return.
+
+Invitation accept and decline now dispatch through the connection's shared
+operation facade. The sidebar keeps the same review page and account-switch
+guard, while Rust `chat_action` and the compatibility Welcome handlers remain
+behind that boundary. Single and bulk dismissal use the same dispatch path;
+focused tests cover Rust account binding, compatibility client binding, and
+invalid decisions. Live Welcome receipt and acceptance remain open.
 
 Group profile changes, member removal, and admin changes now preserve MDK
 `SendSummary` dispositions through the sidecar. The sidebar reports queued and

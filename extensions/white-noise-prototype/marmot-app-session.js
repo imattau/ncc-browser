@@ -88,6 +88,20 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.chatAction(session.accountRef, groupId, action, value, lastMessageId)
     },
+    respondToInvite(kind, item, decision) {
+      if (decision !== 'accept' && decision !== 'decline') throw new Error('Choose whether to accept or decline the invitation.')
+      if (kind === 'marmot-app') {
+        const groupId = item?.row?.group_id_hex
+        if (!groupId) throw new Error('The MarmotApp invitation has no group id.')
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.chatAction(session.accountRef, groupId, decision === 'accept' ? 'accept_invite' : 'decline_invite')
+      }
+      if (kind !== 'compatibility' || !session.client || !compatibility) throw new Error('The invitation runtime is unavailable.')
+      if (!item?.rumor) throw new Error('The compatibility invitation is unavailable.')
+      return decision === 'accept'
+        ? compatibility.joinInvite(session.client, item.rumor)
+        : compatibility.dismissInvite(session.client, item.rumor)
+    },
     setMemberAdmin(group, memberId, isAdmin) {
       if (!group?.marmotApp) throw new Error('Member administration requires an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

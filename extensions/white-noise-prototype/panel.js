@@ -1019,12 +1019,12 @@ $('acceptInviteReview').addEventListener('click', async () => {
   $('declineInviteReview').disabled = true
   try {
     if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
-    if (review.kind === 'marmot-app') {
-      await review.connection.operations.chatAction(review.item.row.group_id_hex, 'accept_invite')
-      await refreshGroups()
-      await refreshInvites()
-      message('Joined the encrypted group.')
-    } else if (!await acceptInvite(review.item)) return
+    await review.connection.operations.respondToInvite(review.kind, review.item, 'accept')
+    pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== review.item.rumor?.id)
+    pendingMarmotInvites = pendingMarmotInvites.filter(invite => String(invite.row?.group_id_hex || '').toLowerCase() !== String(review.item.row?.group_id_hex || '').toLowerCase())
+    await refreshGroups()
+    await refreshInvites()
+    message('Joined the encrypted group.')
     closeInviteReview()
   } catch (error) {
     message(error?.message || String(error), true)
@@ -1042,12 +1042,12 @@ $('declineInviteReview').addEventListener('click', async () => {
   $('declineInviteReview').disabled = true
   try {
     if (connection !== review.connection || marmotAccountRef !== review.accountRef) throw new Error('The active account changed. Close this invitation and refresh the invitation list.')
-    if (review.kind === 'marmot-app') {
-      await review.connection.operations.chatAction(review.item.row.group_id_hex, 'decline_invite')
-      await refreshGroups()
-      await refreshInvites()
-      message('Invitation dismissed.')
-    } else if (!await dismissInvite(review.item)) return
+    await review.connection.operations.respondToInvite(review.kind, review.item, 'decline')
+    pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== review.item.rumor?.id)
+    pendingMarmotInvites = pendingMarmotInvites.filter(invite => String(invite.row?.group_id_hex || '').toLowerCase() !== String(review.item.row?.group_id_hex || '').toLowerCase())
+    await refreshGroups()
+    await refreshInvites()
+    message('Invitation dismissed.')
     closeInviteReview()
   } catch (error) {
     message(error?.message || String(error), true)
@@ -1070,11 +1070,11 @@ async function dismissAllInvites(button) {
   button.disabled = true
   try {
     for (const item of compatibilityInvites) {
-      await window.MarmotCompanion.dismissInvite(current.client, item.rumor)
+      await current.operations.respondToInvite('compatibility', item, 'decline')
       if (connection !== current || marmotAccountRef !== accountRef) return
     }
     for (const item of marmotAppInvites) {
-      await current.operations.chatAction(item.row.group_id_hex, 'decline_invite')
+      await current.operations.respondToInvite('marmot-app', item, 'decline')
       if (connection !== current || marmotAccountRef !== accountRef) return
     }
     const dismissedIds = new Set(compatibilityInvites.map(item => item.rumor.id))
@@ -1089,28 +1089,6 @@ async function dismissAllInvites(button) {
   } finally {
     if (button.isConnected) button.disabled = false
   }
-}
-
-async function acceptInvite(item) {
-  try {
-    message('Joining the encrypted group…')
-    await window.MarmotCompanion.joinInvite(connection.client, item.rumor)
-    pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== item.rumor.id)
-    renderInvites()
-    await refreshGroups()
-    message('Joined the encrypted group.')
-    return true
-  } catch (error) { message(error?.message || String(error), true); return false }
-}
-
-async function dismissInvite(item) {
-  try {
-    await window.MarmotCompanion.dismissInvite(connection.client, item.rumor)
-    pendingInvites = pendingInvites.filter(invite => invite.rumor.id !== item.rumor.id)
-    renderInvites()
-    message('Invitation dismissed.')
-    return true
-  } catch (error) { message(error?.message || String(error), true); return false }
 }
 
 async function connect() {

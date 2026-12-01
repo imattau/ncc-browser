@@ -92,6 +92,39 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   ])
 })
 
+test('invitation decisions use the active Rust account or compatibility client behind one operation', async () => {
+  const calls = []
+  const rustSession = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOperations = createMarmotUiOperations(rustSession, {
+    marmot: { chatAction: async (...args) => { calls.push(['rust', ...args]); return 'rust-result' } },
+    compatibility: {}
+  })
+  const rustInvite = { row: { group_id_hex: 'group-hex' } }
+  assert.equal(await rustOperations.respondToInvite('marmot-app', rustInvite, 'accept'), 'rust-result')
+  assert.equal(await rustOperations.respondToInvite('marmot-app', rustInvite, 'decline'), 'rust-result')
+
+  const client = { backend: 'marmot-wasm' }
+  const compatibilitySession = { client }
+  const compatibilityOperations = createMarmotUiOperations(compatibilitySession, {
+    marmot: {},
+    compatibility: {
+      joinInvite: async (...args) => { calls.push(['join', ...args]); return 'joined' },
+      dismissInvite: async (...args) => { calls.push(['dismiss', ...args]); return 'dismissed' }
+    }
+  })
+  const compatibilityInvite = { rumor: { id: 'welcome-id' } }
+  assert.equal(await compatibilityOperations.respondToInvite('compatibility', compatibilityInvite, 'accept'), 'joined')
+  assert.equal(await compatibilityOperations.respondToInvite('compatibility', compatibilityInvite, 'decline'), 'dismissed')
+  assert.throws(() => compatibilityOperations.respondToInvite('compatibility', compatibilityInvite, 'retry'), /accept or decline/)
+
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref', 'group-hex', 'accept_invite'],
+    ['rust', 'account-ref', 'group-hex', 'decline_invite'],
+    ['join', client, compatibilityInvite.rumor],
+    ['dismiss', client, compatibilityInvite.rumor]
+  ])
+})
+
 test('shared group rename preserves the Rust group description and delegates compatibility groups', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
