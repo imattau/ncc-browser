@@ -1114,6 +1114,13 @@ and Escape returning to the conversation. Its category tabs support arrow,
 Home, and End keyboard navigation, and selecting a media item returns to its
 source message. This matches the mobile page-navigation contract while keeping
 MarmotApp's Rust timeline and encrypted download operations as the data layer.
+The gallery remains MarmotApp-only: compatibility history has no stable cursor
+or source-message paging contract, so enabling it there would break source
+navigation for older media. Compatibility gallery parity remains open until
+that history adapter can page and navigate to source messages. New-chat,
+group-options, and composer menus now share one keyboard-navigation handler
+for arrow, Home, End, Escape, focus restoration, and Tab traversal; full
+companion tests and the packaged build pass for this UI refactor.
 
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore
