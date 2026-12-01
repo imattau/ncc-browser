@@ -102,7 +102,7 @@ transport id), encrypted-media policy, and optional message retention in its
   transport id. Media policy projection and v2 payload upload/download now use
   the engine's current or retained epoch exporter, the policy-approved Blossom
   transport, and an account-partitioned source-secret cache. Group-image
-  operations and other group administration remain outstanding. General
+  operations remain outstanding on the compatibility/wasm path. General
   IndexedDB mirror values now use account-bound encryption,
 and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
 cutover as Phase 7 complete until Phase 6 verification and the required
@@ -437,10 +437,12 @@ renamed, have their chat/history/inactivity preferences changed, and be
 requested for removal through the MarmotApp runtime; pending removals remain
 visible in its roster. Attachments in MarmotApp-backed chats now use its Rust
 encrypted-media upload and download operations, with a 25 MB batch bound and
-the extension's `blossom:media` permission. These paths still need verification
-against a populated group in the NCC Browser dev build, including
-paired-device onboarding, media, and relay interruption/recovery, before
-compatibility paths are removed.
+the extension's `blossom:media` permission. These paths required live
+verification against a populated group in the NCC Browser dev build.
+Paired-device onboarding, selected history sync, and Rust group-photo
+update/read/clear are now verified in §6 and §8; other encrypted attachment
+types and relay interruption/recovery remain open before compatibility paths
+can be removed.
 
 **Runtime relay selection (2026-12-01):** the MarmotApp sidecar now accepts a
 permission-gated relay configuration request from the companion. It validates
@@ -466,39 +468,42 @@ MarmotApp runtime. Direct starts use MDK's canonical/idempotent
 including the selected initial retention duration. These creation flows no
 longer create a parallel `cgka-engine` group when an NCC MarmotApp account is
 active. Existing compatibility creation remains only for sessions without an
-available MarmotApp account, pending the Phase 6 populated-flow and identity
-gates.
+available MarmotApp account. The Phase 6 identity gate and selected populated
+Rust flows have passed; remaining verification is listed at the top and in §6.
 
 NIP-88 poll creation and voting in MarmotApp-backed chats now call
 `MarmotAppRuntime::create_poll` and `cast_poll_vote` through the Rust sidecar.
 The extension keeps the same poll controls and results view, while MDK
-validates and projects the poll events into the timeline. Live populated-chat
-verification remains outstanding.
+validates and projects the poll events into the timeline. Creation, voting,
+and projected results have live coverage in the populated paired group (§8).
 
 Reaction counts and viewer state in MarmotApp timelines now use MDK's reaction
 projection. The sidebar sends add/remove actions through
 `react_to_message`/`unreact_from_message_matching`; a focused adapter test
-covers Rust projection-to-sidebar counts and viewer state. These actions still
-need live verification in a populated conversation.
+covers Rust projection-to-sidebar counts and viewer state. Live reaction
+creation and projected state have coverage in the populated paired group (§8).
 
 MarmotApp poll cards now use MDK's projected tally, participant count, local
 selection, and open/closed state instead of recomputing them from raw event
 history. Expanding “View votes” reads MDK's cursor-paginated voter records in
-pages of 200. Focused adapter tests cover the projection mapping; the live
-sidebar flow remains unverified.
+pages of 200. Focused adapter tests cover the projection mapping; a live poll
+was created and displayed in the populated paired group (§8), while expanding
+the voter list and multi-voter pagination remain unverified.
 
 MarmotApp-backed group photos now use Rust's encrypted `update_group_image`
 and `download_group_blossom_image` operations for replace, read, and clear.
 Only presence, hash, and media type leave Rust in group details; image keys
 remain inside the MDK component. The sidecar bounds image bytes to 5 MB and
 the extension bridge requires `blossom:media` for photo transfer. Populated
-group photo behavior still needs live browser verification.
+group photo behavior on the compatibility/wasm path still needs live browser
+verification. The MarmotApp path is verified in §8.
 
 MarmotApp-backed chats now expose group leave through the Rust runtime as
 well. The sidebar asks for confirmation, closes the active conversation, and
 reports whether MarmotApp queued the request or could not confirm completion;
 the runtime remains responsible for membership rules such as the last-active-
-admin guard. Live populated-group verification remains outstanding.
+admin guard. Rust leave behavior and last-admin rejection remain open live
+verification gates.
 
 MarmotApp-backed group settings now edit the message-retention component via
 Rust `update_message_retention`, alongside profile and image changes. Admin
@@ -1291,7 +1296,8 @@ regression test comparing its set with this explicit contract.
 
 This closes the identified local capability mismatch. The focused native
 create-group test and wasm32 target check pass. Real-browser group creation
-and populated-group flows remain in Phase 6 and are still unverified.
+and selected populated-group flows are recorded in Phase 6 and §8; remaining
+flows there are still unverified.
 
 **Current code-side verification (2026-12-01):** `npm run build` completed,
 including the companion package and generated-WASM codec parity checks. The
