@@ -1209,6 +1209,10 @@ Rust-backed poll publishing operation.
 mounts from `mobile-create-group.js`, including its initial encrypted photo
 and retention controls. The sidebar keeps account readiness, Blossom
 permission, validation, and Rust-backed group creation.
+**Selected invite review update (2026-12-02):** selected invitee identity,
+address, optional initial-admin checkbox, and remove controls now render through
+`mobile-selected-invite-review.js`. Selection and initial-admin state remain
+owned by the contact/invitation shell.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

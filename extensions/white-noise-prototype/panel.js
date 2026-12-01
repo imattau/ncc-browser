@@ -28,6 +28,7 @@ import { createMobileSharedMediaCard, renderMobileSharedMediaItems } from './mob
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
+import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -4416,62 +4417,30 @@ function renderContactPickerStep() {
 }
 function renderSelectedInviteReview() {
   const target = $('selectedInviteReview')
-  target.replaceChildren()
-  const heading = document.createElement('h2')
-  heading.textContent = 'Selected members'
-  const hint = document.createElement('p')
-  hint.textContent = isMarmotAppGroup(activeGroup)
-    ? 'Remove anyone you do not want to invite. Choose initial admins for the group.'
-    : 'Remove anyone you do not want to invite.'
-  target.append(heading, hint)
   const contacts = [...contactEntries, ...relayProfileEntries]
-  for (const pubkey of selectedInviteContacts.values()) {
+  const canChooseAdmins = isMarmotAppGroup(activeGroup)
+  const members = [...selectedInviteContacts.values()].map(pubkey => {
     const key = pubkey.toLowerCase()
     const contact = contacts.find(item => String(item.pubkey || '').toLowerCase() === key)
     const profile = knownProfile(pubkey)
     const name = contact?.displayName?.trim() || contact?.name?.trim() || profile?.name || shortPubkey(pubkey)
-    const row = document.createElement('div')
-    row.className = 'selected-invite-row'
-    const avatar = document.createElement('span')
-    avatar.className = 'chat-avatar'
-    setAvatar(avatar, profile, name.slice(0, 1).toUpperCase() || '•')
-    const copy = document.createElement('span')
-    copy.className = 'selected-invite-copy'
-    const label = document.createElement('strong')
-    label.textContent = name
-    const address = document.createElement('code')
-    address.textContent = formatPubkey(pubkey)
-    copy.append(label, address)
-    row.append(avatar, copy)
-    if (isMarmotAppGroup(activeGroup)) {
-      const adminLabel = document.createElement('label')
-      adminLabel.className = 'selected-invite-admin'
-      const admin = document.createElement('input')
-      admin.type = 'checkbox'
-      admin.checked = inviteInitialAdminPubkeys.has(key)
-      admin.setAttribute('aria-label', `Make ${name} an initial admin`)
-      admin.addEventListener('change', () => {
-        if (admin.checked) inviteInitialAdminPubkeys.add(key)
-        else inviteInitialAdminPubkeys.delete(key)
-      })
-      const adminText = document.createElement('span')
-      adminText.textContent = 'Admin'
-      adminLabel.append(admin, adminText)
-      row.append(adminLabel)
-    }
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'text-button'
-    remove.textContent = 'Remove'
-    remove.setAttribute('aria-label', `Remove ${name} from selected members`)
-    remove.addEventListener('click', () => {
+    return { pubkey, name, profile, address: formatPubkey(pubkey), isAdmin: inviteInitialAdminPubkeys.has(key) }
+  })
+  renderMobileSelectedInviteReview(target, members, {
+    canChooseAdmins,
+    onAvatar: setAvatar,
+    onToggleAdmin: (pubkey, enabled) => {
+      const key = pubkey.toLowerCase()
+      if (enabled) inviteInitialAdminPubkeys.add(key)
+      else inviteInitialAdminPubkeys.delete(key)
+    },
+    onRemove: pubkey => {
+      const key = pubkey.toLowerCase()
       selectedInviteContacts.delete(key)
       inviteInitialAdminPubkeys.delete(key)
       renderContactPickerStep()
-    })
-    row.append(remove)
-    target.append(row)
-  }
+    }
+  })
 }
 let contactEntries = []
 let relayProfileEntries = []
