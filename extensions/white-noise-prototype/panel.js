@@ -1,6 +1,7 @@
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
+import { invalidateProfileLookup, isCurrentProfileLookup } from './profile-cache.js'
 import { createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 const previousDefaults = [
@@ -361,13 +362,13 @@ async function profileFor(pubkey) {
   const request = Promise.resolve().then(async () => {
     try {
       const result = await ncc.nostr.getProfile(pubkey, current.relays)
-      if (connection !== current) return null
+      if (connection !== current || !isCurrentProfileLookup(profileRequests, pubkey, request)) return null
       profileCache.set(pubkey, result)
       if (pubkey === current.pubkey) renderAccountProfile(result)
       return result
     } catch (error) {
       console.debug('[white-noise] profile lookup unavailable:', error?.message || error)
-      if (connection === current) profileCache.set(pubkey, null)
+      if (connection === current && isCurrentProfileLookup(profileRequests, pubkey, request)) profileCache.set(pubkey, null)
       return null
     } finally {
       if (profileRequests.get(pubkey) === request) profileRequests.delete(pubkey)
@@ -3818,12 +3819,14 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   marmotAccountError = null
   renderMarmotDeviceStatus()
   try {
-    if (retryingProfileDiscovery && connection) profileCache.delete(connection.pubkey)
+    if (retryingProfileDiscovery && connection) {
+      invalidateProfileLookup(profileCache, profileRequests, connection.pubkey)
+    }
     marmotOnboardingSnapshot = await ncc.marmot.onboardingAction(
       marmotAccountRef, action, step, revision, marmotOnboardingSnapshot.recovery_epoch
     )
     if (retryingProfileDiscovery && connection) {
-      profileCache.delete(connection.pubkey)
+      invalidateProfileLookup(profileCache, profileRequests, connection.pubkey)
       const profile = await profileFor(connection.pubkey)
       if (profile) renderAccountProfile(profile)
     }

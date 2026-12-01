@@ -1424,6 +1424,21 @@ prove the missing-kind-0 or subsequent kind-3 import cases. Those still need a
 fresh disposable Marmot account/profile; do not reset the paired-device test
 account to obtain one.
 
+**Profile retry race fix (2026-12-01):** a deliberate Profile retry now
+invalidates both the cached metadata result and any in-flight profile request.
+Superseded lookups cannot repopulate the cache when they finish late, and the
+post-retry lookup therefore queries again after MarmotApp retries discovery.
+Two focused cache tests and the full companion suite pass (45 tests total), as
+does `node --check panel.js`. The companion package file list includes the new
+helper. The full package script's wasm rebuild did not complete here: the first
+attempt could not write Cargo's read-only home; moving Cargo state under `/tmp`
+then exhausted the task's temporary-disk quota before wasm-bindgen finished.
+The temporary cache/target created for that attempt were removed. A staged
+package using the repository's previously built wasm assets passed `ncc-ext
+validate` and `ncc-ext pack` with the new helper included. Rebuilding wasm in
+this constrained environment and the missing-kind-0 then published-kind-0
+browser scenario remain verification gates.
+
 **Rust-only active account session (2026-12-01):** when MarmotApp account setup
 returns an account reference, the sidebar now selects a lightweight
 `marmot-app` session with no MarmotTS/wasm client. The compatibility engine is
