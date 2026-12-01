@@ -1177,6 +1177,15 @@ Rust-backed poll, cast a vote, and showed the resulting `1 participant` tally
 and selected option; no renderer errors were recorded. Other media types and
 relay recovery still need live flows.
 
+Reaction pills now open a filtered details dialog listing the people who
+reacted, following the pinned Android reaction-details interaction; the
+separate quick-reaction control still performs add/remove actions. Both the
+MarmotApp and compatibility projections retain sorted, unique reactor keys,
+and the current account can remove its reaction from the details view. Focused
+projection tests cover reactor identity. The full companion suite, panel
+syntax check, and optimized package build pass; live rendered detail behavior
+remains part of the Dev UI review.
+
 MarmotApp attachment downloads now keep per-item outcomes: if one Rust media
 read fails, successfully downloaded siblings remain available and the UI can
 report the unavailable item without discarding the rest of the batch. Audio

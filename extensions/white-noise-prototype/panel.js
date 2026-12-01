@@ -42,6 +42,7 @@ function base64ToBytes(value) {
 }
 const modalReturnFocus = new WeakMap()
 let groupSettingsDiscardResolve = null
+let reactionDetailsState = null
 const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
 function modalFocusables(modal) {
@@ -2360,9 +2361,9 @@ function renderReactions(row, target, history, group) {
       chip.type = 'button'
       chip.className = `reaction-chip${reaction.reacted ? ' reacted' : ''}`
       chip.textContent = `${reaction.emoji} ${reaction.count}`
-      chip.title = reaction.reacted ? `Remove your ${reactionLabel(reaction.emoji)} reaction` : `React with ${reactionLabel(reaction.emoji)}`
-      chip.setAttribute('aria-label', `${reactionLabel(reaction.emoji)}, ${reaction.count}${reaction.reacted ? ', including you' : ''}`)
-      chip.addEventListener('click', () => sendReaction(target, reaction.emoji, group, chip))
+      chip.title = `View ${reaction.count} ${reactionLabel(reaction.emoji)} reactions`
+      chip.setAttribute('aria-label', `${reactionLabel(reaction.emoji)}, ${reaction.count}${reaction.reacted ? ', including you' : ''}; view reactors`)
+      chip.addEventListener('click', () => showReactionDetails(target, group, history, reactions, reaction.emoji))
       summary.append(chip)
     }
     area.append(summary)
@@ -2401,6 +2402,88 @@ function renderReactions(row, target, history, group) {
   controls.append(open, picker)
   area.append(controls)
   row.append(area)
+}
+
+function showReactionDetails(target, group, history, reactions, selectedEmoji) {
+  reactionDetailsState = { target, group, history, reactions, selectedEmoji }
+  renderReactionDetails()
+  openModal('reactionDetailsDialog')
+}
+
+function renderReactionDetails() {
+  const state = reactionDetailsState
+  if (!state) return
+  const filters = $('reactionDetailFilters')
+  filters.replaceChildren()
+  for (const reaction of state.reactions) {
+    const filter = document.createElement('button')
+    filter.type = 'button'
+    filter.className = 'reaction-detail-filter'
+    filter.textContent = `${reaction.emoji} ${reaction.count}`
+    filter.setAttribute('aria-pressed', String(reaction.emoji === state.selectedEmoji))
+    filter.addEventListener('click', () => {
+      state.selectedEmoji = reaction.emoji
+      for (const candidate of filters.querySelectorAll('.reaction-detail-filter')) {
+        candidate.setAttribute('aria-pressed', String(candidate === filter))
+      }
+      renderReactionDetailPeople()
+    })
+    filters.append(filter)
+  }
+  renderReactionDetailPeople()
+}
+
+function renderReactionDetailPeople() {
+  const state = reactionDetailsState
+  if (!state) return
+  const selected = state.reactions.find(reaction => reaction.emoji === state.selectedEmoji)
+  const people = $('reactionDetailPeople')
+  people.replaceChildren()
+  if (!selected) return
+  for (const pubkey of selected.reactors || []) {
+    const person = document.createElement('div')
+    person.className = 'reaction-detail-person'
+    const name = document.createElement('strong')
+    name.textContent = knownProfile(pubkey)?.name || formatPubkey(pubkey)
+    const key = document.createElement('code')
+    key.textContent = formatPubkey(pubkey)
+    person.append(name, key)
+    people.append(person)
+    if (!knownProfile(pubkey)?.name) {
+      const stateAtLookup = state
+      void profiles.get(pubkey).then(profile => {
+        if (reactionDetailsState === stateAtLookup && name.isConnected && profile?.name) name.textContent = profile.name
+      })
+    }
+  }
+  if (selected.reacted) {
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.className = 'secondary reaction-detail-remove'
+    remove.textContent = `Remove your ${reactionLabel(selected.emoji)} reaction`
+    remove.addEventListener('click', async () => {
+      const session = connection
+      if (!session) return
+      remove.disabled = true
+      try {
+        await session.operations.toggleReaction(state.group, state.target, selected.emoji, true)
+        if (connection !== session) return
+        reactionDetailsState = null
+        closeModal('reactionDetailsDialog')
+        await showMessages()
+        message('Reaction removed.')
+      } catch (error) {
+        remove.disabled = false
+        message(error?.message || String(error), true)
+      }
+    })
+    people.append(remove)
+  }
+}
+
+function closeReactionDetails() {
+  reactionDetailsState = null
+  closeModal('reactionDetailsDialog')
 }
 
 async function sendReaction(target, emoji, group, control) {
@@ -3485,6 +3568,7 @@ function selectSharedMediaCategory(tab) {
 $('cancelGroupSettings').addEventListener('click', closeGroupSettings)
 $('keepGroupSettings').addEventListener('click', () => finishGroupSettingsDiscard(false))
 $('discardGroupSettings').addEventListener('click', () => finishGroupSettingsDiscard(true))
+$('closeReactionDetails').addEventListener('click', closeReactionDetails)
 $('clearGroupPhoto').addEventListener('click', async () => {
   const form = $('groupSettingsForm')
   const preview = $('editGroupPhotoPreview')

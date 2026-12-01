@@ -392,8 +392,8 @@ test('reaction summaries project Rust state or compatibility history through one
   assert.deepEqual(rustOperations.summarizeReactions({ marmotApp: true }, {
     marmotReactions: { by_emoji: { '❤️': ['a'.repeat(64), 'b'.repeat(64)], '👍': ['b'.repeat(64)] } }
   }, []), [
-    { emoji: '❤️', count: 2, reacted: true },
-    { emoji: '👍', count: 1, reacted: false }
+    { emoji: '❤️', count: 2, reacted: true, reactors: ['a'.repeat(64), 'b'.repeat(64)] },
+    { emoji: '👍', count: 1, reacted: false, reactors: ['b'.repeat(64)] }
   ])
 
   const client = { backend: 'marmot-wasm' }
@@ -402,10 +402,10 @@ test('reaction summaries project Rust state or compatibility history through one
   let received
   const compatibilityOperations = createMarmotUiOperations({ client, pubkey: 'compat-pubkey' }, {
     marmot: {},
-    compatibility: { summarizeReactions: (...args) => { received = args; return [{ emoji: '🔥', count: 1, reacted: true }] } }
+    compatibility: { summarizeReactions: (...args) => { received = args; return [{ emoji: '🔥', count: 1, reacted: true, reactors: ['compat-pubkey'] }] } }
   })
   assert.deepEqual(compatibilityOperations.summarizeReactions({ id: new Uint8Array([1]) }, target, history), [
-    { emoji: '🔥', count: 1, reacted: true }
+    { emoji: '🔥', count: 1, reacted: true, reactors: ['compat-pubkey'] }
   ])
   assert.deepEqual(received, [history, 'target', 'compat-pubkey'])
 })

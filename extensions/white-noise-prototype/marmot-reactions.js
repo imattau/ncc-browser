@@ -1,12 +1,12 @@
 export function summarizeMarmotReactions(summary, currentPubkey) {
   const pubkey = String(currentPubkey || '').toLowerCase()
   return Object.entries(summary?.by_emoji || {})
-    .map(([emoji, reactors]) => ({
-      emoji,
-      count: Array.isArray(reactors) ? reactors.length : 0,
-      reacted: Boolean(pubkey) && Array.isArray(reactors) &&
-        reactors.some(id => String(id).toLowerCase() === pubkey)
-    }))
+    .map(([emoji, values]) => {
+      const reactors = Array.isArray(values)
+        ? [...new Set(values.map(id => String(id).toLowerCase()).filter(id => /^[0-9a-f]{64}$/.test(id)))].sort()
+        : []
+      return { emoji, count: reactors.length, reacted: Boolean(pubkey) && reactors.includes(pubkey), reactors }
+    })
     .filter(reaction => reaction.count > 0)
     .sort((left, right) => left.emoji.localeCompare(right.emoji))
 }

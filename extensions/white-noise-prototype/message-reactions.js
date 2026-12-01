@@ -27,7 +27,10 @@ export function summarizeReactions(history, targetId, currentPubkey) {
     if (rumor.pubkey === currentPubkey) summary.reacted = true
   }
   return [...byEmoji.values()]
-    .map(({ emoji, authors, reacted }) => ({ emoji, count: authors.size, reacted }))
+    .map(({ emoji, authors, reacted }) => {
+      const reactors = [...authors].sort()
+      return { emoji, count: reactors.length, reacted, reactors }
+    })
     .sort((left, right) => left.emoji.localeCompare(right.emoji))
 }
 

@@ -559,6 +559,61 @@ textarea:focus {
   font-weight: 650;
 }
 
+.reaction-details-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.reaction-detail-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reaction-detail-filter {
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--wn-outline-variant);
+  border-radius: 999px;
+  background: var(--wn-surface-container);
+  color: var(--wn-on-surface);
+  font: inherit;
+}
+
+.reaction-detail-filter[aria-pressed="true"] {
+  border-color: var(--wn-primary);
+  background: color-mix(in srgb, var(--wn-primary) 12%, var(--wn-surface));
+  color: var(--wn-on-surface);
+}
+
+.reaction-detail-people {
+  display: grid;
+  gap: 8px;
+  max-height: min(45vh, 360px);
+  overflow: auto;
+}
+
+.reaction-detail-person {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--wn-outline-variant);
+}
+
+.reaction-detail-person code {
+  overflow: hidden;
+  color: var(--wn-on-surface-variant);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.reaction-detail-remove {
+  justify-self: start;
+}
+
 .notice,
 .attachment-warning {
   border-color: color-mix(in srgb, var(--wn-warning) 55%, var(--wn-outline-variant));
