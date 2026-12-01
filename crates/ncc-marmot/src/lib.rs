@@ -5,6 +5,9 @@
 
 use std::{fmt, future::Future, path::Path, pin::Pin};
 
+use cgka_traits::app_components::{
+    encode_nostr_routing_v1, NostrRoutingV1, NOSTR_ROUTING_COMPONENT_ID,
+};
 use cgka_traits::GroupId;
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
@@ -36,6 +39,20 @@ fn parse_timeline_attachment_type(value: Option<&str>) -> Result<TimelineAttachm
             ),
         )),
     }
+}
+
+fn group_routing_component_data(
+    nostr_group_id_hex: &str,
+    relays: Vec<String>,
+) -> Result<Vec<u8>, AppError> {
+    let transport_id: [u8; 32] = hex::decode(nostr_group_id_hex)
+        .map_err(|error| AppError::InvalidNostrRouting(error.to_string()))?
+        .try_into()
+        .map_err(|_| {
+            AppError::InvalidNostrRouting("the current group transport id must be 32 bytes".into())
+        })?;
+    let routing = NostrRoutingV1::new(transport_id, relays).map_err(AppError::InvalidNostrRouting)?;
+    encode_nostr_routing_v1(&routing).map_err(AppError::InvalidNostrRouting)
 }
 
 pub type HostFuture<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
@@ -602,6 +619,37 @@ impl MarmotHost {
             "member_count": roster.member_count,
             "members": members
         }))
+    }
+
+    pub async fn update_group_relays(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        relays: Vec<String>,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let roster = self.runtime.group_roster(account_ref, &group_id).await?;
+        if !roster.members.iter().any(|member| member.is_self && member.is_admin) {
+            return Err(AppError::InvalidNostrRouting(
+                "only an active group admin can change the shared relay list".into(),
+            ));
+        }
+        let snapshot = self
+            .runtime
+            .group_conversation_snapshot(account_ref, &group_id)
+            .await?;
+        let component = group_routing_component_data(
+            &snapshot.group.nostr_routing.nostr_group_id_hex,
+            relays,
+        )?;
+        self.runtime
+            .update_app_component(
+                account_ref,
+                &group_id,
+                NOSTR_ROUTING_COMPONENT_ID,
+                component,
+            )
+            .await
     }
 
     pub async fn update_group_image(
@@ -1335,6 +1383,32 @@ fn onboarding_action_matches_snapshot(
             .steps
             .iter()
             .any(|state| state.step == step && state.actions.contains(&requested_action))
+}
+
+#[cfg(test)]
+mod group_relay_tests {
+    use super::group_routing_component_data;
+    use cgka_traits::app_components::{decode_nostr_routing_v1, NostrRoutingV1};
+
+    #[test]
+    fn relay_update_preserves_the_existing_transport_id_and_validates_relays() {
+        let id: [u8; 32] = std::array::from_fn(|index| index as u8);
+        let encoded = group_routing_component_data(
+            &hex::encode(id),
+            vec!["wss://relay.example".into(), "wss://relay2.example".into()],
+        )
+        .unwrap();
+        assert_eq!(
+            decode_nostr_routing_v1(&encoded).unwrap(),
+            NostrRoutingV1::new(
+                id,
+                vec!["wss://relay.example".into(), "wss://relay2.example".into()]
+            )
+            .unwrap()
+        );
+        assert!(group_routing_component_data(&hex::encode(id), vec!["https://relay.example".into()]).is_err());
+        assert!(group_routing_component_data("abcd", vec!["wss://relay.example".into()]).is_err());
+    }
 }
 
 #[cfg(test)]

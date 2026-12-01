@@ -969,6 +969,12 @@ actions. Member removal and the compatibility admin handoff now use that same
 facade; tests cover those compatibility dispatches as well. This narrows
 backend-specific behavior in the panel shell but does not complete the Phase 8
 UI cutover.
+The group editor now includes shared relay routing for admins. The MarmotApp
+sidecar reuses the group's current Nostr transport id, validates the relay
+component, and rejects the change unless the connected account is an active
+group admin; the compatibility session delegates through the same UI facade.
+Relay-input normalization, Rust component encoding, and backend dispatch have
+focused tests. Live Rust group-relay mutation is still unverified in Dev.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,

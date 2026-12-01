@@ -66,6 +66,11 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.groupDetails(session.accountRef, group.idStr)
     },
+    updateGroupRelays(group, relays) {
+      return forGroup(group,
+        () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays),
+        () => compatibility.updateGroupRelays(session.client, group.id, relays))
+    },
     renameGroup(group, name) {
       return forGroup(group,
         async () => {

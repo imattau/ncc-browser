@@ -6,6 +6,7 @@ import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperat
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outcome.js'
+import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -3189,6 +3190,11 @@ function openGroupSettings(group) {
     return
   }
   $('groupSettingsForm').dataset.backend = 'legacy'
+  const currentRelays = group.instance.snapshot.groupData?.relays || []
+  const isAdmin = (group.instance.snapshot.groupData?.adminPubkeys || []).includes(connection.pubkey)
+  $('groupSettingsForm').dataset.originalRelays = JSON.stringify(currentRelays)
+  $('editGroupRelays').value = currentRelays.join('\n')
+  $('groupRelayEditor').classList.toggle('hidden', !isAdmin)
   document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
   $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = group.instance.snapshot.groupData?.name || group.name
@@ -3214,6 +3220,9 @@ async function openMarmotAppGroupSettings(group) {
   const details = await connection.operations.groupDetails(group)
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
   $('groupSettingsForm').dataset.backend = 'marmot-app'
+  $('groupSettingsForm').dataset.originalRelays = JSON.stringify(details.relays || [])
+  $('editGroupRelays').value = (details.relays || []).join('\n')
+  $('groupRelayEditor').classList.remove('hidden')
   document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
   $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = details.name || group.name
@@ -3622,8 +3631,13 @@ $('groupSettingsForm').addEventListener('submit', async event => {
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
+    const groupRelaysVisible = !$('groupRelayEditor').classList.contains('hidden')
+    const requestedRelays = groupRelaysVisible ? groupRelayListFromInput($('editGroupRelays').value) : null
+    const originalRelays = JSON.parse(form.dataset.originalRelays || '[]')
+    const relayListChanged = groupRelaysVisible && !sameRelaySet(requestedRelays, originalRelays)
     if (isMarmotAppGroup(group)) {
       const summaries = []
+      if (relayListChanged) summaries.push(await connection.operations.updateGroupRelays(group, requestedRelays))
       const photo = $('editGroupPhoto').files?.[0]
       if (photo) {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 5 * 1024 * 1024) throw new Error('Choose a JPEG, PNG or WebP image smaller than 5 MB.')
@@ -3671,6 +3685,7 @@ $('groupSettingsForm').addEventListener('submit', async event => {
       description: $('editGroupDescription').value,
       messageRetention: Number($('editGroupRetention').value)
     })
+    if (relayListChanged) await connection.operations.updateGroupRelays(group, requestedRelays)
     closeConversationSubview()
     await refreshGroups()
     const refreshed = groups.find(item => item.idStr === group.idStr)

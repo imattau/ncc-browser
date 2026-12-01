@@ -716,6 +716,28 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "update_group_relays" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let relays = params
+                .get("relays")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "relays must be an array of wss:// URLs".to_owned())?
+                .iter()
+                .map(|relay| {
+                    relay
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "relays must be an array of wss:// URLs".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            serde_json::to_value(
+                host.update_group_relays(&account_ref, &group_id_hex, relays)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "update_group_profile" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

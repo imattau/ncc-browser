@@ -116,6 +116,30 @@ test('shared group rename preserves the Rust group description and delegates com
   ])
 })
 
+test('shared group relay updates dispatch through Rust or compatibility operations', async () => {
+  const calls = []
+  const relays = ['wss://relay.example', 'wss://relay2.example']
+  const rustSession = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const rustOperations = createMarmotUiOperations(rustSession, {
+    marmot: { updateGroupRelays: async (...args) => { calls.push(['rust', ...args]); return 'rust-result' } },
+    compatibility: {}
+  })
+  const rustGroup = { marmotApp: true, idStr: 'rust-group' }
+  assert.equal(await rustOperations.updateGroupRelays(rustGroup, relays), 'rust-result')
+
+  const client = { backend: 'marmot-wasm' }
+  const legacyGroup = { id: new Uint8Array([7, 8]), idStr: 'legacy-group' }
+  const compatibilityOperations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: { updateGroupRelays: async (...args) => { calls.push(['compatibility', ...args]); return 'compat-result' } }
+  })
+  assert.equal(await compatibilityOperations.updateGroupRelays(legacyGroup, relays), 'compat-result')
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref', 'rust-group', relays],
+    ['compatibility', client, legacyGroup.id, relays]
+  ])
+})
+
 test('shared leave action dispatches through the account-bound runtime for either backend', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
