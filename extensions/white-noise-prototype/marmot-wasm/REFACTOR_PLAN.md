@@ -1281,6 +1281,11 @@ operations, and timeline positioning stay with the sidebar shell.
 progress, and chat-search controls now mount through
 `mobile-chat-home-header.js`. The shell continues to update the identity,
 status, and search results through their stable element IDs.
+**Settings screen update (2026-12-02):** the settings hub and its appearance,
+notification, muted-chat, and linked-device destinations now mount through
+`mobile-settings-view.js`. Account, chat-network, and recovery forms continue
+to mount through their focused mobile modules, while host access and account
+operations remain in the sidebar shell.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

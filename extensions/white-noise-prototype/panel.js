@@ -44,6 +44,7 @@ import { mountMobileInviteForm } from './mobile-invite-form.js'
 import { mountMobileContactPicker } from './mobile-contact-picker.js'
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
+import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -65,6 +66,7 @@ const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://re
 const $ = (id) => document.getElementById(id)
 const forwardMessagesUi = mountMobileForwardMessages($('forwardSelectedMessagesMount'))
 mountMobileChatHomeHeader($('chatHomeHeaderMount'))
+mountMobileSettingsView($('settingsView'))
 mountMobileConversationHeader($('conversationHeaderMount'))
 mountMobileChatSettings($('chatSettingsMount'))
 mountMobileAccountSettings($('accountSettingsMount'))
