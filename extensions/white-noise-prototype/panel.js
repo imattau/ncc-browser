@@ -2833,13 +2833,13 @@ async function manageGroup(group, action) {
       message(shouldArchive ? 'Chat archived.' : 'Chat restored.')
     } else if (action === 'clear') {
       if (!confirm(`Clear local message history for "${group.name}"? This cannot be undone.`)) return
-      await group.instance.history.purgeMessages()
+      await connection.operations.clearLocalHistory(group)
       await refreshGroups()
       if (activeGroup?.idStr === group.idStr) await showMessages()
       message('Local message history cleared.')
     } else if (action === 'delete') {
       if (!confirm(`Delete "${group.name}" from this device? This only removes local chat data.`)) return
-      await connection.client.groups.destroy(group.id)
+      await connection.operations.deleteLocalChat(group)
       drafts.delete(group.idStr)
       if (composerChatId === group.idStr) composerChatId = null
       activeGroup = null
@@ -3363,7 +3363,7 @@ async function removeGroupMember(group, pubkey) {
   if (!confirm(`Remove ${formatPubkey(pubkey)} from “${group.name}”? They will lose access to future group messages.`)) return
   try {
     await connection.operations.removeMember(group, pubkey)
-    const current = await connection.client.groups.get(group.id)
+    const current = await connection.operations.refreshCompatibilityGroup(group)
     const updated = { ...group, instance: current, name: current.snapshot.groupData?.name || group.name }
     groups = groups.map(item => item.idStr === group.idStr ? updated : item)
     await refreshGroups()

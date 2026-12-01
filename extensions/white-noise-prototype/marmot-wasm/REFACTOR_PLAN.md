@@ -1249,6 +1249,12 @@ rendering. Focused tests verify the account key, group selection, relay payload,
 and returned per-group outcomes; live relay recovery remains an independent
 verification gate.
 
+Local chat deletion, compatibility history clearing, and compatibility group
+refresh after member removal now also live behind session operations. Rust
+chat deletion routes through the account-scoped `delete_local` action. Focused
+tests verify the local history and compatibility paths plus Rust account
+binding; the panel no longer reaches into those group storage APIs directly.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run

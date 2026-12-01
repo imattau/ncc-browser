@@ -79,6 +79,19 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!session.client || !compatibility) return []
       return compatibility.getInvites(session.client)
     },
+    clearLocalHistory(group) {
+      if (group?.marmotApp || !group?.instance?.history) throw new Error('Local history clearing is unavailable for this chat.')
+      return group.instance.history.purgeMessages()
+    },
+    deleteLocalChat(group) {
+      return forGroup(group,
+        () => marmot.chatAction(session.accountRef, group.idStr, 'delete_local'),
+        () => session.client.groups.destroy(group.id))
+    },
+    refreshCompatibilityGroup(group) {
+      if (group?.marmotApp || !session.client) throw new Error('The compatibility group runtime is unavailable.')
+      return session.client.groups.get(group.id)
+    },
     async updateCompatibilityGroupRelays(relays) {
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
       const groups = await session.client.groups.loadAll()

@@ -253,6 +253,36 @@ test('compatibility relay changes plan admin access and report per-group outcome
   ])
 })
 
+test('local chat lifecycle and compatibility group refresh stay behind session operations', async () => {
+  const calls = []
+  const client = {
+    groups: {
+      destroy: async (...args) => { calls.push(['destroy', ...args]); return true },
+      get: async (...args) => { calls.push(['get', ...args]); return { snapshot: { groupData: { name: 'Updated' } } } }
+    }
+  }
+  const history = { purgeMessages: async () => calls.push(['purge']) }
+  const legacyGroup = { id: new Uint8Array([6]), instance: { history } }
+  const compatibilityOperations = createMarmotUiOperations({ client }, { marmot: {}, compatibility: {} })
+  await compatibilityOperations.clearLocalHistory(legacyGroup)
+  await compatibilityOperations.deleteLocalChat(legacyGroup)
+  assert.deepEqual(await compatibilityOperations.refreshCompatibilityGroup(legacyGroup), { snapshot: { groupData: { name: 'Updated' } } })
+
+  const rust = createMarmotAppSession('pubkey', 'account-ref')
+  const rustOperations = createMarmotUiOperations(rust, {
+    marmot: { chatAction: async (...args) => { calls.push(['delete-rust', ...args]); return { deleted: true } } },
+    compatibility: {}
+  })
+  assert.deepEqual(await rustOperations.deleteLocalChat({ marmotApp: true, idStr: 'group-hex' }), { deleted: true })
+  assert.deepEqual(calls, [
+    ['purge'],
+    ['destroy', legacyGroup.id],
+    ['get', legacyGroup.id],
+    ['delete-rust', 'account-ref', 'group-hex', 'delete_local']
+  ])
+  assert.throws(() => rustOperations.clearLocalHistory({ marmotApp: true }), /unavailable/)
+})
+
 test('group creation and optional photo fallback stay behind the session facade', async () => {
   const calls = []
   const client = { backend: 'marmot-wasm' }
