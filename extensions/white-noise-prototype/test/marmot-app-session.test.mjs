@@ -349,3 +349,23 @@ test('shared group and messaging operations bind every Rust call to the session 
     ['uploadMedia', 'account-ref', 'group-id', [{ file_name: 'a.txt' }], 'caption', []]
   ])
 })
+
+test('compatibility member removal and admin handoff stay inside the session facade', async () => {
+  const calls = []
+  const client = { backend: 'marmot-wasm' }
+  const group = { id: new Uint8Array([5, 6]), idStr: 'legacy-group' }
+  const operations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      removeGroupMember: async (...args) => { calls.push(['remove', ...args]); return 'removed' },
+      transferAdminAndLeave: async (...args) => { calls.push(['handoff', ...args]); return 'left' }
+    }
+  })
+
+  assert.equal(await operations.removeMember(group, 'member-pubkey'), 'removed')
+  assert.equal(await operations.transferAdminAndLeave(group, 'successor-pubkey'), 'left')
+  assert.deepEqual(calls, [
+    ['remove', client, group.id, 'member-pubkey'],
+    ['handoff', client, group.id, 'successor-pubkey']
+  ])
+})

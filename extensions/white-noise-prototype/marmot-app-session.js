@@ -89,9 +89,14 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       return marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
     },
     removeMember(group, memberId) {
-      if (!group?.marmotApp) throw new Error('Member administration requires an account-backed group.')
-      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.removeGroupMember(session.accountRef, group.idStr, memberId)
+      return forGroup(group,
+        () => marmot.removeGroupMember(session.accountRef, group.idStr, memberId),
+        () => compatibility.removeGroupMember(session.client, group.id, memberId))
+    },
+    transferAdminAndLeave(group, successorId) {
+      if (group?.marmotApp) throw new Error('Admin handoff is not available for this group runtime.')
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      return compatibility.transferAdminAndLeave(session.client, group.id, successorId)
     },
     updateGroupImage(group, plaintextBase64, mediaType) {
       if (!group?.marmotApp) throw new Error('Group images require an account-backed group.')

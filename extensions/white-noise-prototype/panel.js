@@ -3354,7 +3354,7 @@ function formatBytes(size) {
 async function removeGroupMember(group, pubkey) {
   if (!confirm(`Remove ${formatPubkey(pubkey)} from “${group.name}”? They will lose access to future group messages.`)) return
   try {
-    await window.MarmotCompanion.removeGroupMember(connection.client, group.id, pubkey)
+    await connection.operations.removeMember(group, pubkey)
     const current = await connection.client.groups.get(group.id)
     const updated = { ...group, instance: current, name: current.snapshot.groupData?.name || group.name }
     groups = groups.map(item => item.idStr === group.idStr ? updated : item)
@@ -3397,7 +3397,7 @@ $('adminHandoffForm').addEventListener('submit', async event => {
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
-    await window.MarmotCompanion.transferAdminAndLeave(connection.client, group.id, $('adminSuccessor').value)
+    await connection.operations.transferAdminAndLeave(group, $('adminSuccessor').value)
     closeModal('adminHandoffDialog')
     activeGroup = null
     $('conversationView').classList.add('hidden')
