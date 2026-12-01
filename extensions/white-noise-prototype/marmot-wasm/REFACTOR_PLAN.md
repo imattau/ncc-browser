@@ -491,7 +491,13 @@ alongside successfully selected accounts. The compatibility fallback still
 processes invitations sequentially because each invite is a separate group
 operation. Input normalization has focused tests and the companion suite
 passes; multi-member Welcome publication and acceptance still require live
-verification.
+verification. The per-member result text and selected-member/device counts
+now live in a focused adapter with coverage for partial success, fully
+unresolved requests, and missing outcomes. A rebuilt package was installed in
+the isolated Dev profile and its `panel.js` matches the branch source. The
+latest attempt could read the extension panel, but Dev automation clicks did
+not change its state even for the panel's Close control, so account reconnect
+and live invite verification could not proceed in that run.
 
 **Runtime relay selection (2026-12-01):** the MarmotApp sidecar now accepts a
 permission-gated relay configuration request from the companion. It validates
