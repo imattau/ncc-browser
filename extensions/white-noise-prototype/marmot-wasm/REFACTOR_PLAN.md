@@ -1123,6 +1123,12 @@ switch between the identity read and engine startup. Focused tests cover the
 bound key, relays, progress callback, and rejected invalid inputs.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
+**Chat-row component update (2026-12-02):** the mobile-style list row now has
+its own browser UI component. It builds semantic controls with DOM APIs rather
+than interpolated HTML, and accepts open/options and profile/photo callbacks
+from the sidebar shell. This separates row presentation from account-specific
+navigation and media loading; it is one screen slice of the broader Phase 8
+port, not completion of the shared UI cutover.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

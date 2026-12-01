@@ -11,6 +11,7 @@ import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './th
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
+import { createMobileChatRow } from './mobile-chat-row.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -766,44 +767,16 @@ function renderGroups(filter = '') {
     return
   }
   for (const group of matching) {
-    const row = document.createElement('div')
-    row.className = `chat-row${group.unread ? ' unread' : ''}`
-    row.innerHTML = `<button type="button" class="chat-row-open"><span class="chat-avatar">${escapeHtml((group.name || 'W').slice(0, 1).toUpperCase())}</span><span class="chat-copy"><span class="chat-heading"><strong>${escapeHtml(group.name || 'Untitled group')}<span class="chat-flags">${group.pinned ? '<span title="Pinned" aria-label="Pinned">◆</span>' : ''}${group.muted ? '<span title="Muted" aria-label="Muted">🔕</span>' : ''}</span></strong><time class="chat-row-time"></time></span><span class="last-message"></span></span>${group.unread ? '<span class="unread-indicator" aria-hidden="true"></span>' : ''}</button><button type="button" class="row-menu icon-button" aria-label="Chat options" aria-haspopup="menu" aria-expanded="false">⋯</button>`
-    const avatar = row.querySelector('.chat-avatar')
-    const openButton = row.querySelector('.chat-row-open')
-    openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
-    const otherMembers = (group.instance?.snapshot.members || []).filter(pubkey => pubkey !== connection?.pubkey).slice(0, 2)
-    const photo = group.instance
-      ? loadGroupPhoto(group, avatar)
-      : isMarmotAppGroup(group) ? loadMarmotAppGroupPhoto(group, avatar) : Promise.resolve(false)
-    void Promise.all([photo, Promise.all(otherMembers.map(profileFor))]).then(([hasGroupPhoto, profiles]) => {
-      if (!row.isConnected) return
-      const unnamed = !group.name || group.name === 'Encrypted group'
-      const names = profiles.filter(profile => profile?.name).map(profile => profile.name)
-      if (unnamed && names.length) row.querySelector('.chat-copy strong').prepend(document.createTextNode(`${names.join(', ')} · `))
-      if (!hasGroupPhoto && otherMembers.length === 1) setAvatar(avatar, profiles[0], (group.name || profiles[0]?.name || 'W').slice(0, 1).toUpperCase())
-    })
-    const preview = row.querySelector('.last-message')
-    if (group.last) {
-      preview.textContent = group.last.content.slice(0, 72)
-      const sentAt = Number(group.last.created_at)
-      if (Number.isFinite(sentAt) && sentAt > 0) {
-        const time = row.querySelector('.chat-row-time')
-        const date = new Date(sentAt * 1000)
-        time.dateTime = date.toISOString()
-        time.textContent = chatListTimestamp(date)
-      }
-    } else preview.textContent = group.status === 'active' ? 'No messages yet' : group.status
-    openButton.addEventListener('click', () => openGroup(group))
-    const rowMenu = row.querySelector('.row-menu')
-    rowMenu.classList.toggle('hidden', false)
-    rowMenu.addEventListener('click', event => {
-      event.stopPropagation()
-      openGroupMenu(group, rowMenu)
-    })
-    row.addEventListener('contextmenu', event => {
-      event.preventDefault()
-      openGroupMenu(group, rowMenu)
+    const row = createMobileChatRow(group, {
+      currentPubkey: connection?.pubkey,
+      isAccountGroup: isMarmotAppGroup,
+      formatTimestamp: chatListTimestamp,
+      loadCompatibilityPhoto: loadGroupPhoto,
+      loadAccountPhoto: loadMarmotAppGroupPhoto,
+      loadProfile: profileFor,
+      setAvatar,
+      onOpen: openGroup,
+      onMenu: openGroupMenu
     })
     list.append(row)
   }
