@@ -1493,10 +1493,10 @@ kind-0 sequence. Five focused cache tests and the full companion suite pass (48
 tests total), as does `node --check panel.js`.
 The package build now completes with the wasm-bindgen and Binaryen tools
 available: it regenerated the WASM assets, passed codec parity, and produced
-the current `.nccx`. The missing-kind-0 then published-kind-0 browser scenario
-remains a live verification gate; the no-kind-0-then-published sequence is
-covered at the retry-adapter boundary but has not yet been exercised in the
-real browser with relay-published metadata.
+the current `.nccx`. The no-kind-0, publish-kind-0, then retry scenario has
+since been exercised in the isolated Dev browser against relay-published
+metadata; kind-3 import is also recorded below. The separate linked-device
+onboarding parity gate remains distinct.
 
 **Dev-browser missing-profile recovery (2026-12-01):** on the isolated
 `/tmp/ncc-marmot-agent-account` profile, the account initially had no readable
@@ -1505,14 +1505,18 @@ account-owned profile editor was used to review and publish disposable
 metadata. A read-only relay query confirmed the resulting kind-0 event on
 `wss://relay.ditto.pub`; retrying profile discovery then changed Profile to
 Passed in the live onboarding snapshot. Follow list remains
-`Needs Input · Missing` because this disposable account has not published a
-kind-3 event, so successful follow-list import is still unverified. The normal
-Profile/Follows proposal already displays the fields being approved; the
-sidebar now avoids a redundant second browser confirmation after its explicit
-review-and-approve button. Inconclusive relay proposals retain their additional
-risk confirmation, as do other proposal types. This run verifies actual
-publish-then-retry profile discovery in the NCC Browser Dev build, not kind-3
-import or cross-device onboarding parity.
+`Needs Input · Missing` until the follow-list editor proposed the automation
+agent's public key and the displayed change was explicitly approved. A
+read-only query then found the resulting kind-3 event on
+`wss://relay.ditto.pub` with exactly that `p` tag, and the live MarmotApp
+snapshot advanced Follow list to Passed. This exercises actual profile and
+follow metadata publication/discovery in the NCC Browser Dev build. It does
+not verify importing pre-existing metadata from another Nostr client or
+cross-device onboarding parity. The normal Profile/Follows proposal already
+displays the fields being approved; the sidebar now avoids a redundant second
+browser confirmation after its explicit review-and-approve button. Inconclusive
+relay proposals retain their additional risk confirmation, as do other
+proposal types.
 
 **Malformed-profile retry diagnostic (2026-12-01):** in the isolated
 `/tmp/ncc-marmot-agent-account` dev profile, MarmotApp reported
