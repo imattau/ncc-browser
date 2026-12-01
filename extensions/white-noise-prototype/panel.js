@@ -249,13 +249,14 @@ function message(text, error = false, warning = false) {
 async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStatus')) {
   target.replaceChildren()
   target.classList.add('hidden')
+  const usesActiveStatusTarget = target === $('inviteDeliveryStatus')
   const session = connection
   if (!session || !group?.marmotApp || !session.operations.inviteDeliveries) return
   const [deliveriesResult, pendingResult] = await Promise.allSettled([
     session.operations.inviteDeliveries(group),
     session.operations.pendingWelcomeDeliveries()
   ])
-  if (connection !== session) return
+  if (connection !== session || (usesActiveStatusTarget && activeGroup !== group)) return
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
   const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
@@ -5341,7 +5342,8 @@ $('inviteForm').addEventListener('submit', async event => {
       const summary = summarizeMemberInvites(outcome, pubkey => formatPubkey(pubkey))
       message(summary.text, summary.error, summary.warning)
       await refreshGroups()
-      try { await refreshInviteDeliveryStatus(activeGroup) } catch (error) {
+      if (connection !== inviteSession || activeGroup !== inviteGroup) return
+      try { await refreshInviteDeliveryStatus(inviteGroup) } catch (error) {
         console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
       }
     } else {
