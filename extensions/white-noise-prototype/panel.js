@@ -18,6 +18,7 @@ import { selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapSummary } from './inbox-welcome-diagnostic.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
+import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -376,6 +377,7 @@ function openConversationSubview(id, returnFocusId = 'groupActions') {
 function closeConversationSubview() {
   if (!$('conversationView').classList.contains('conversation-subview-open')) return
   const activePage = document.querySelector('#conversationView > .conversation-subview:not(.hidden)')
+  if (activePage?.id === 'sharedMediaView') stopSharedMediaPlayback(activePage)
   const returnFocusId = activePage?.dataset.returnFocusId || 'groupActions'
   for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
   $('conversationView').classList.remove('conversation-subview-open')
@@ -4215,6 +4217,7 @@ $('sharedMediaFilters').addEventListener('keydown', event => {
 
 function selectSharedMediaCategory(tab) {
   if (!tab || !sharedMediaViewState) return
+  stopSharedMediaPlayback($('sharedMediaList'))
   sharedMediaViewState.category = tab.dataset.mediaFilter
   for (const candidate of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
     const selected = candidate === tab

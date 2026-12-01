@@ -1308,6 +1308,13 @@ The optimized extension package also builds successfully with this gallery
 and session-race handling in place. The remaining gallery gate is live
 populated compatibility browsing and playback in the Dev profile.
 
+**Gallery playback lifecycle progress (2026-12-02):** audio and video previews
+now pause and rewind when the gallery task closes or its category changes, so
+hidden gallery content cannot continue playing behind the conversation or a
+different category. Focused lifecycle tests cover both players and a missing
+gallery root. This is an interaction parity improvement; live populated gallery
+and playback verification remains required.
+
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore
 focus to the composer action button; submissions still route to MarmotApp's
