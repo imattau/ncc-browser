@@ -2301,6 +2301,15 @@ remain attached to the filtered rows. The filter predicate has focused tests.
 This is a browser translation of the Android roster search interaction, not yet
 the Android multi-member picker and selection-review flow.
 
+**Multi-member invitation selection progress (2026-12-01):** the existing
+followed-contact picker now supports selecting multiple recipients for a group
+invitation, shows selected state accessibly, and transfers the chosen keys into
+the invitation form for review before submission. The single-contact direct
+chat path is unchanged. Selection merging preserves typed addresses and
+deduplicates keys case-insensitively; focused tests cover that handoff. The
+sidebar does not yet provide Android's candidate search beyond followed
+contacts or its initial-admin selection and explicit batch review screen.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

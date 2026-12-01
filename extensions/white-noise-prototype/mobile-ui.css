@@ -964,6 +964,12 @@ textarea:focus {
   color: var(--wn-on-surface);
 }
 
+.contact-choice-selected {
+  background: var(--wn-surface-container);
+  outline: 2px solid var(--wn-outline);
+  outline-offset: -2px;
+}
+
 .member-row > span:not(.member-avatar):not(.member-identity) {
   flex: 0 0 auto;
   font-size: 10px;

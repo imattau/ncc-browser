@@ -12,6 +12,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
+import { mergeInviteSelections } from './invite-selection.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
@@ -135,6 +136,7 @@ let pendingMarmotInvites = []
 let activeInviteReview = null
 let inviteReviewReturnFocus = null
 let contactAction = 'invite'
+const selectedInviteContacts = new Map()
 let replyTarget = null
 let retentionRefreshTimeout = null
 let folders = []
@@ -4573,6 +4575,7 @@ let contactsPickerReturnFocus = null
 let contactAvatarObserver = null
 async function openContactsPicker(purpose = 'chat') {
   contactPickerPurpose = purpose
+  if (purpose === 'invite') selectedInviteContacts.clear()
   contactsPickerReturnFocus = document.activeElement
   $('contactsPickerTitle').textContent = purpose === 'invite' ? 'Choose a member to invite' : 'New chat'
   $('createGroupForm').classList.add('hidden')
@@ -4583,6 +4586,10 @@ async function openContactsPicker(purpose = 'chat') {
     mainView.classList.remove('hidden')
   }
   $('contactsPicker').classList.remove('hidden')
+  $('useSelectedInviteContacts').classList.toggle('hidden', purpose !== 'invite')
+  $('useSelectedInviteContacts').disabled = true
+  $('directAddressForm').classList.toggle('hidden', purpose === 'invite')
+  $('useSelectedInviteContacts').textContent = 'Use selected members'
   $('contactSearch').focus()
   await loadContacts(false)
 }
@@ -4637,7 +4644,9 @@ function renderContactChoices(query = '') {
   if (!matches.length) {
     const empty = document.createElement('div')
     empty.className = 'contacts-empty'
-    empty.textContent = contactEntries.length ? 'No matching contacts.' : 'No contacts found. Follow someone or enter their npub below.'
+    empty.textContent = contactEntries.length ? 'No matching contacts.' : contactPickerPurpose === 'invite'
+      ? 'No contacts found. Follow someone to add them from contacts.'
+      : 'No contacts found. Follow someone or enter their npub below.'
     list.append(empty)
     return
   }
@@ -4659,13 +4668,20 @@ function renderContactChoices(query = '') {
     button.append(avatar, copy)
     button.dataset.pubkey = contact.pubkey
     button.dataset.fallback = name.slice(0, 1).toUpperCase()
+    if (contactPickerPurpose === 'invite') {
+      const selected = selectedInviteContacts.has(contact.pubkey.toLowerCase())
+      button.setAttribute('aria-pressed', String(selected))
+      button.classList.toggle('contact-choice-selected', selected)
+    }
     contactAvatarObserver.observe(button)
     button.addEventListener('click', () => {
       if (contactPickerPurpose === 'invite') {
-        $('contactAddress').value = contact.pubkey
-        $('contactAddress').placeholder = `Selected: ${name}`
-        closeContactsPicker()
-        message(`${name} selected. Choose Invite to continue.`)
+        const key = contact.pubkey.toLowerCase()
+        if (selectedInviteContacts.has(key)) selectedInviteContacts.delete(key)
+        else selectedInviteContacts.set(key, contact.pubkey)
+        $('useSelectedInviteContacts').disabled = selectedInviteContacts.size === 0
+        $('useSelectedInviteContacts').textContent = `Use ${selectedInviteContacts.size} selected member${selectedInviteContacts.size === 1 ? '' : 's'}`
+        renderContactChoices($('contactSearch').value)
       } else {
         void startDirectChat(contact.pubkey, name, button)
       }
@@ -4673,6 +4689,15 @@ function renderContactChoices(query = '') {
     list.append(button)
   }
 }
+$('useSelectedInviteContacts').addEventListener('click', () => {
+  const selected = [...selectedInviteContacts.values()]
+  if (!selected.length) return
+  $('contactAddress').value = mergeInviteSelections($('contactAddress').value, selected)
+  $('contactAddress').placeholder = `${selected.length} member${selected.length === 1 ? '' : 's'} selected · review before inviting`
+  closeContactsPicker()
+  $('contactAddress').focus()
+  message(`${selected.length} member${selected.length === 1 ? '' : 's'} added. Review the addresses before inviting.`)
+})
 async function startDirectChat(address, name, button = null) {
   if (!connection) { message('Connect your browser account first.', true); return }
   let pubkey
