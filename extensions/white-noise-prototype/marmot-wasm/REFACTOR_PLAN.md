@@ -1221,6 +1221,10 @@ profiles, and route selection to direct-chat or invite operations.
 state-dependent labels/visibility now render through `mobile-group-menu.js`.
 The sidebar still fetches MarmotApp admin capability and dispatches each
 selected group operation.
+**Message selection toolbar update (2026-12-02):** selection count, action
+visibility/disabled state, and the conversation-header switch now render
+through `mobile-message-selection-toolbar.js`. The shell continues to own the
+selected messages and decides which account actions are available.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

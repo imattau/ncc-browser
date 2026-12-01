@@ -31,6 +31,7 @@ import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
 import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-contact-choice.js'
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
+import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -50,6 +51,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+const messageSelectionUi = mountMobileMessageSelectionToolbar($('messageSelectionToolbar'))
 mountMobileGroupMenu($('groupMenu'))
 const inviteReviewElements = mountMobileInviteReview($('inviteReviewView'))
 const pollCreateUi = mountMobilePollCreateForm($('pollFormMount'))
@@ -2012,21 +2014,18 @@ function updateMessageSelectionToolbar() {
   const selectedCount = selected.length
   const pendingIds = new Set(outbox.pending(activeGroup?.idStr || '').map(entry => entry.rumorId).filter(Boolean))
   const singleCommittedSelection = selectedCount === 1 && !pendingIds.has(selected[0]?.id)
-  $('selectedMessageCount').textContent = `${selectedCount} selected`
-  $('copySelectedMessages').disabled = selectedCount === 0 || selected.some(rumor => !visibleChatContent(rumor.content).trim())
   const canForward = selectedCount > 0 && selected.every(rumor => forwardableMessage(rumor))
-  $('forwardSelectedMessages').classList.toggle('hidden', !canForward)
-  $('forwardSelectedMessages').disabled = !canForward
-  $('infoSelectedMessage').classList.toggle('hidden', !singleCommittedSelection)
-  $('infoSelectedMessage').disabled = !singleCommittedSelection
   const canSaveAttachments = selectedCount > 0 && selected.every(rumor => !pendingIds.has(rumor.id) &&
     getMediaAttachmentOutcomes(rumor.tags || []).some(outcome => outcome.kind === 'accepted'))
-  $('saveSelectedAttachments').classList.toggle('hidden', !canSaveAttachments)
-  $('saveSelectedAttachments').disabled = !canSaveAttachments
-  $('replyToSelectedMessage').classList.toggle('hidden', !singleCommittedSelection)
-  $('replyToSelectedMessage').disabled = !singleCommittedSelection
-  $('messageSelectionToolbar').classList.toggle('hidden', !messageSelectionMode)
-  $('conversationHeader').classList.toggle('hidden', messageSelectionMode)
+  renderMobileMessageSelectionToolbar(messageSelectionUi, {
+    count: selectedCount,
+    active: messageSelectionMode,
+    canCopy: selectedCount > 0 && !selected.some(rumor => !visibleChatContent(rumor.content).trim()),
+    canForward,
+    canInspect: singleCommittedSelection,
+    canSaveAttachments,
+    canReply: singleCommittedSelection
+  })
   updateLatestMessagesButton()
 }
 
