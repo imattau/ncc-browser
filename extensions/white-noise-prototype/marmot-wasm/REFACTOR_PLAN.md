@@ -974,7 +974,10 @@ sidecar reuses the group's current Nostr transport id, validates the relay
 component, and rejects the change unless the connected account is an active
 group admin; the compatibility session delegates through the same UI facade.
 Relay-input normalization, Rust component encoding, and backend dispatch have
-focused tests. Live Rust group-relay mutation is still unverified in Dev.
+focused tests. The optimized WASM build and validated `.nccx` package pass
+with the locally cached `wasm-bindgen` and `wasm-opt` binaries. Live Rust
+group-relay mutation is still unverified in Dev: the isolated browser currently
+has a pending per-session `browser://development` grant for panel inspection.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,
