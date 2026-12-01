@@ -16,10 +16,11 @@ build, but remains a compatibility fallback rather than a complete replacement.
 device-link, identity, roster, and one-group history gate has passed. Live Rust
 sidebar coverage now includes populated group details, reactions, polls, a text
 attachment, and group-photo write/read/clear synchronized to the linked Android
-device. Relay recovery, multi-member invitations/Welcome, member-administration
-mutations, other attachment types, and restart with non-empty encrypted state
-remain open. Everything below is organized as phases with explicit go/no-go
-decision points, not a schedule with dates.
+device. A restart of the populated disposable profile also restored its account,
+group, timeline messages, attachment entry, and poll projection. Relay recovery,
+multi-member invitations/Welcome, member-administration mutations, and other
+attachment types remain open. Everything below is organized as phases with
+explicit go/no-go decision points, not a schedule with dates.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -329,9 +330,10 @@ reference points for the native sidecar route.
 - The account mirror encryption/hydration path now runs against real
   `indexedDB` in headless Chrome. The same-account cross-device identity, roster,
   and one-group history gate passed (§8). Populated Rust group details,
-  reactions, polls, one text attachment, and group-photo write/read/clear have
-  live coverage; relay recovery, multi-member invite/Welcome, member
-  administration, other attachment types, and non-empty restart remain open.
+  reactions, polls, one text attachment, group-photo write/read/clear, and
+  populated-profile restart have live coverage; relay recovery, multi-member
+  invite/Welcome, member administration, and other attachment types remain
+  open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter still uses its KeyPackage event
   codec and account-proof validator at bootstrap; profile, routing, image,
@@ -1527,6 +1529,18 @@ group initial. This verifies MarmotApp image upload, readback/decryption, clear,
 and update propagation to the linked device. Renderer logs contained no errors;
 only slow chat/invitation refresh warnings. It does not verify the separate
 compatibility/wasm image path or other attachment types.
+
+### Populated MarmotApp state after NCC Browser restart (2026-12-01)
+
+Restarted the NCC Browser dev app against the same isolated profile after
+rebuilding the current companion and sidecar. The account reconnected, the
+Rust group `NCC Rust refactor test 2026-12` appeared in the chat list, and
+opening it restored prior timeline content: the test message, the encrypted
+text attachment entry, and the single-choice poll with its projected vote
+count and selection. The renderer log was empty. This verifies restart and
+non-empty MarmotApp timeline hydration for this populated profile; it does not
+cover relay interruption/recovery or the compatibility/wasm encrypted-state
+vault.
 
 ### MDK pins: compatibility engine is close; production runtime differs
 
