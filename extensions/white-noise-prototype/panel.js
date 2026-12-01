@@ -1862,21 +1862,23 @@ async function renderMessages(group) {
 function updateMessageSelectionToolbar() {
   const selected = selectedMessages()
   const selectedCount = selected.length
+  const pendingIds = new Set(outbox.pending(activeGroup?.idStr || '').map(entry => entry.rumorId).filter(Boolean))
+  const singleCommittedSelection = selectedCount === 1 && !pendingIds.has(selected[0]?.id)
   $('selectedMessageCount').textContent = `${selectedCount} selected`
   $('copySelectedMessages').disabled = selectedCount === 0 || selected.some(rumor => !visibleChatContent(rumor.content).trim())
   const canForwardText = selectedCount > 0 && selected.every(rumor =>
-    rumor.kind === 9 && !(rumor.tags || []).some(tag => tag[0] === 'imeta') &&
+    rumor.kind === 9 && !rumor.sticker && !(rumor.tags || []).some(tag => ['imeta', '_media_pending'].includes(tag[0])) &&
     visibleChatContent(rumor.content).trim())
   $('forwardSelectedMessages').classList.toggle('hidden', !canForwardText)
   $('forwardSelectedMessages').disabled = !canForwardText
-  $('infoSelectedMessage').classList.toggle('hidden', selectedCount !== 1)
-  $('infoSelectedMessage').disabled = selectedCount !== 1
-  const canSaveAttachments = selectedCount > 0 && selected.every(rumor =>
+  $('infoSelectedMessage').classList.toggle('hidden', !singleCommittedSelection)
+  $('infoSelectedMessage').disabled = !singleCommittedSelection
+  const canSaveAttachments = selectedCount > 0 && selected.every(rumor => !pendingIds.has(rumor.id) &&
     getMediaAttachmentOutcomes(rumor.tags || []).some(outcome => outcome.kind === 'accepted'))
   $('saveSelectedAttachments').classList.toggle('hidden', !canSaveAttachments)
   $('saveSelectedAttachments').disabled = !canSaveAttachments
-  $('replyToSelectedMessage').classList.toggle('hidden', selectedCount !== 1)
-  $('replyToSelectedMessage').disabled = selectedCount !== 1
+  $('replyToSelectedMessage').classList.toggle('hidden', !singleCommittedSelection)
+  $('replyToSelectedMessage').disabled = !singleCommittedSelection
   $('messageSelectionToolbar').classList.toggle('hidden', !messageSelectionMode)
   $('conversationHeader').classList.toggle('hidden', messageSelectionMode)
   updateLatestMessagesButton()
@@ -2026,8 +2028,8 @@ async function copySelectedMessageId() {
 
 function openForwardSelectedMessages() {
   const selected = selectedMessages()
-  if (!selected.length || selected.some(rumor => rumor.kind !== 9 ||
-      (rumor.tags || []).some(tag => tag[0] === 'imeta') || !visibleChatContent(rumor.content).trim())) return
+  if (!selected.length || selected.some(rumor => rumor.kind !== 9 || rumor.sticker ||
+      (rumor.tags || []).some(tag => ['imeta', '_media_pending'].includes(tag[0])) || !visibleChatContent(rumor.content).trim())) return
   const sourceSession = connection
   const sourceGroup = activeGroup
   const targets = groups.filter(group => group.idStr !== sourceGroup?.idStr && !group.archived)

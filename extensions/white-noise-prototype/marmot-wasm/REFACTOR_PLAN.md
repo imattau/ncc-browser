@@ -1221,6 +1221,10 @@ after any saved sends. Media, pending sends, and non-message records are not
 offered to this text-only forward path; full media forwarding still requires
 the MarmotApp attachment-materialization and retry operation. Live sidebar
 interaction remains part of the Dev gate.
+The shared timeline projection now carries the Rust sticker marker, and the
+selection rules suppress Info, Reply, and Save for pending local sends while
+blocking sticker and pending-media text from the forward path, matching the
+pinned mobile eligibility rules.
 
 Destination validation, active-session checks, backend dispatch, ordered
 submission, and per-chat outcomes now live in `forwardTextMessages` on the

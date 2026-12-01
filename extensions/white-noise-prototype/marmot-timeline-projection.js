@@ -7,6 +7,7 @@ export function projectMarmotTimelineRow(row) {
     tags: row.tags || [],
     created_at: row.timeline_at,
     source_epoch: row.source_epoch,
+    sticker: row.sticker || null,
     retention_expires_at: row.retention_expires_at,
     deleted: row.deleted,
     invalidated: Boolean(row.invalidation_status),
