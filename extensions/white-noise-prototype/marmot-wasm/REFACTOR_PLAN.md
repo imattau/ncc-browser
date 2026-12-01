@@ -1238,6 +1238,10 @@ mounts through `mobile-account-settings.js`, including onboarding steps,
 proposal and editor mounts, linked-device and inbox actions, and identity
 comparison. The extension shell remains responsible for NCC identity access,
 onboarding state, host storage, and Rust account operations.
+**Recovery settings update (2026-12-02):** the private backup page and
+replacement-confirmation dialog now mount through
+`mobile-recovery-settings.js`. Vault access, encryption, account disconnection,
+and restore/reconnect sequencing remain owned by the host shell.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
