@@ -1,4 +1,31 @@
 /** Mount the mobile-style group editor form; account loading, validation, and saves stay in the sidebar. */
+export function mountMobileGroupSettingsView(parent, documentRef = globalThis.document) {
+  parent.replaceChildren()
+  const view = documentRef.createElement('section')
+  view.id = 'groupSettingsView'
+  view.className = 'conversation-subview hidden'
+  view.setAttribute('role', 'region')
+  view.setAttribute('aria-labelledby', 'groupSettingsTitle')
+  view.tabIndex = -1
+  const heading = documentRef.createElement('header')
+  heading.className = 'view-heading'
+  const back = documentRef.createElement('button')
+  back.id = 'cancelGroupSettings'
+  back.type = 'button'
+  back.className = 'icon-button'
+  back.setAttribute('aria-label', 'Back to group details')
+  back.textContent = '←'
+  const title = documentRef.createElement('h1')
+  title.id = 'groupSettingsTitle'
+  title.textContent = 'Edit group'
+  heading.append(back, title)
+  const formMount = documentRef.createElement('div')
+  formMount.id = 'groupSettingsFormMount'
+  view.append(heading, formMount)
+  parent.append(view)
+  return { view, back, title, formMount }
+}
+
 export function mountMobileGroupSettingsForm(parent, documentRef = globalThis.document) {
   const template = documentRef.createElement('template')
   template.innerHTML = `<form id="groupSettingsForm" class="poll-form group-settings-form">

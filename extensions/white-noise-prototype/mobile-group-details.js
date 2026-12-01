@@ -1,4 +1,32 @@
 /** Render mobile-style group summary and admin actions; data and mutations come from the sidebar. */
+export function mountMobileGroupDetailsView(parent, documentRef = globalThis.document) {
+  parent.replaceChildren()
+  const view = documentRef.createElement('section')
+  view.id = 'groupDetailsView'
+  view.className = 'group-details-view conversation-subview hidden'
+  view.setAttribute('role', 'region')
+  view.setAttribute('aria-labelledby', 'groupDetailsTitle')
+  view.tabIndex = -1
+  const heading = documentRef.createElement('header')
+  heading.className = 'view-heading'
+  const back = documentRef.createElement('button')
+  back.id = 'closeGroupDetails'
+  back.className = 'icon-button'
+  back.type = 'button'
+  back.setAttribute('aria-label', 'Back')
+  back.title = 'Back'
+  back.textContent = '←'
+  const title = documentRef.createElement('h1')
+  title.id = 'groupDetailsTitle'
+  title.textContent = 'Group details'
+  heading.append(back, title)
+  const content = documentRef.createElement('div')
+  content.id = 'groupDetailsContent'
+  view.append(heading, content)
+  parent.append(view)
+  return { view, back, title, content }
+}
+
 export function renderMobileGroupDetails(parent, group, details, {
   retentionLabel = value => String(value ?? 0),
   onEdit = () => {},

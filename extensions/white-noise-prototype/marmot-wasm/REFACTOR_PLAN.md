@@ -1181,7 +1181,11 @@ re-rendering the member list.
 **Group details update (2026-12-02):** the group summary rows and admin action
 buttons now render through `mobile-group-details.js`; member search/list state,
 group settings navigation, and Rust-backed media-policy actions remain supplied
-by the sidebar shell.
+by the sidebar shell. The group details page heading, Back navigation shell,
+and content mount now come from the same mobile module. The group editor page,
+poll creation page, and forward-message destination shells also mount from
+their corresponding mobile form/flow modules instead of static `panel.html`;
+the sidebar retains their navigation state and operation handlers.
 **Group settings form update (2026-12-02):** the sidebar now mounts the
 mobile-style group editor from `mobile-group-settings.js` rather than keeping a
 second static form definition in `panel.html`. Stable field IDs preserve the

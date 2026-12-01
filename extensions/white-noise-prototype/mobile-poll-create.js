@@ -1,4 +1,31 @@
 /** Mount and manage the mobile poll editor; poll submission remains in the sidebar. */
+export function mountMobilePollCreateView(parent, documentRef = globalThis.document) {
+  parent.replaceChildren()
+  const view = documentRef.createElement('section')
+  view.id = 'pollCreateView'
+  view.className = 'poll-create-view conversation-subview hidden'
+  view.setAttribute('role', 'region')
+  view.setAttribute('aria-labelledby', 'pollDialogTitle')
+  view.tabIndex = -1
+  const heading = documentRef.createElement('header')
+  heading.className = 'view-heading'
+  const back = documentRef.createElement('button')
+  back.id = 'cancelPoll'
+  back.type = 'button'
+  back.className = 'icon-button'
+  back.setAttribute('aria-label', 'Back to conversation')
+  back.textContent = '←'
+  const title = documentRef.createElement('h1')
+  title.id = 'pollDialogTitle'
+  title.textContent = 'Create poll'
+  heading.append(back, title)
+  const formMount = documentRef.createElement('div')
+  formMount.id = 'pollFormMount'
+  view.append(heading, formMount)
+  parent.append(view)
+  return { view, back, title, formMount }
+}
+
 export function mountMobilePollCreateForm(parent, documentRef = globalThis.document) {
   const template = documentRef.createElement('template')
   template.innerHTML = `<form id="pollForm" class="poll-form poll-create-form">

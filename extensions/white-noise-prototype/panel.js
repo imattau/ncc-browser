@@ -22,11 +22,11 @@ import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { renderMobileReactionControls } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
-import { renderMobileGroupDetails } from './mobile-group-details.js'
-import { mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
+import { mountMobileGroupDetailsView, renderMobileGroupDetails } from './mobile-group-details.js'
+import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, mountMobileSharedMediaView, renderMobileSharedMediaItems } from './mobile-shared-media.js'
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
-import { mountMobilePollCreateForm } from './mobile-poll-create.js'
+import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
 import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-contact-choice.js'
@@ -39,7 +39,7 @@ import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './m
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
-import { mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
+import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
 import { mountMobileContactPicker } from './mobile-contact-picker.js'
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
@@ -65,7 +65,11 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
-const forwardMessagesUi = mountMobileForwardMessages($('forwardSelectedMessagesMount'))
+mountMobileGroupDetailsView($('groupDetailsViewMount'))
+mountMobileGroupSettingsView($('groupSettingsViewMount'))
+mountMobilePollCreateView($('pollCreateViewMount'))
+const forwardMessagesView = mountMobileForwardMessagesView($('forwardSelectedMessagesViewMount'))
+const forwardMessagesUi = mountMobileForwardMessages(forwardMessagesView)
 mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
 mountMobileChatHomeScreens($('chatHomeScreensMount'))

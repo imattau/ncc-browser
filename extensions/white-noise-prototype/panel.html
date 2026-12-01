@@ -30,17 +30,8 @@
       </div>
       <div id="conversationHeaderMount"></div>
       <div id="sharedMediaViewMount"></div>
-      <section id="groupDetailsView" class="group-details-view conversation-subview hidden" role="region" aria-labelledby="groupDetailsTitle" tabindex="-1">
-        <header class="view-heading">
-          <button id="closeGroupDetails" class="icon-button" aria-label="Back" title="Back">←</button>
-          <h1 id="groupDetailsTitle">Group details</h1>
-        </header>
-        <div id="groupDetailsContent"></div>
-      </section>
-      <section id="groupSettingsView" class="conversation-subview hidden" role="region" aria-labelledby="groupSettingsTitle" tabindex="-1">
-          <header class="view-heading"><button id="cancelGroupSettings" type="button" class="icon-button" aria-label="Back to group details">←</button><h1 id="groupSettingsTitle">Edit group</h1></header>
-          <div id="groupSettingsFormMount"></div>
-      </section>
+      <div id="groupDetailsViewMount"></div>
+      <div id="groupSettingsViewMount"></div>
       <div id="messageList" class="message-list"></div>
       <div id="composerWrap" class="composer-wrap">
         <div id="composerMenu" class="composer-menu hidden" role="menu" aria-label="More chat actions"></div>
@@ -48,13 +39,8 @@
         <div id="composerFieldMount" class="composer"></div>
       </div>
       <div id="inviteFormMount"></div>
-      <section id="pollCreateView" class="poll-create-view conversation-subview hidden" role="region" aria-labelledby="pollDialogTitle" tabindex="-1">
-        <header class="view-heading"><button id="cancelPoll" type="button" class="icon-button" aria-label="Back to conversation">←</button><h1 id="pollDialogTitle">Create poll</h1></header>
-        <div id="pollFormMount"></div>
-      </section>
-      <section id="forwardSelectedMessagesView" class="forward-message-view conversation-subview hidden" role="region" aria-labelledby="forwardSelectedMessagesTitle" tabindex="-1">
-        <div id="forwardSelectedMessagesMount"></div>
-      </section>
+      <div id="pollCreateViewMount"></div>
+      <div id="forwardSelectedMessagesViewMount"></div>
     </section>
     <div id="groupMenu" class="group-menu hidden" role="menu" aria-label="Chat options">
     </div>
