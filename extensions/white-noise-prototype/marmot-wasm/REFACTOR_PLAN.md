@@ -1213,18 +1213,21 @@ conversation header and Escape or Cancel exits the mode. Populated selection
 behavior remains part of the Dev UI review.
 
 Message selection now also offers Info for one committed message and Forward
-for an atomic selection of plain-text chat messages. Forward lets the user
+for an atomic selection of forwardable text chat messages. Mobile permits a
+pending local text send to be copied or forwarded using its accepted content;
+pending media is blocked until its source bytes are durable. Forward lets the user
 choose multiple destination chats, preserves source order, omits sender and
 source-chat attribution, and sends through the account-bound shared session
 operation. Partial destination failures are reported, and the UI refreshes
-after any saved sends. Media, pending sends, and non-message records are not
-offered to this text-only forward path; full media forwarding still requires
-the MarmotApp attachment-materialization and retry operation. Live sidebar
+after any saved sends. Media messages and non-message records are not offered
+to this text-only forward path; full media forwarding still requires the
+MarmotApp attachment-materialization and retry operation. Live sidebar
 interaction remains part of the Dev gate.
 The shared timeline projection now carries the Rust sticker marker, and the
 selection rules suppress Info, Reply, and Save for pending local sends while
-blocking sticker and pending-media text from the forward path, matching the
-pinned mobile eligibility rules.
+blocking stickers and pending-media content from the forward path. Pending
+local text sends remain forwardable, matching the pinned mobile eligibility
+rules.
 
 Destination validation, active-session checks, backend dispatch, ordered
 submission, and per-chat outcomes now live in `forwardTextMessages` on the
