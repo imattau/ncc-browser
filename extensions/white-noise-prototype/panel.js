@@ -15,7 +15,7 @@ import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
 import { selectAttachmentsWithinBudget } from './attachment-limits.js'
-import { queryInboxGiftWrapSummary } from './inbox-welcome-diagnostic.js'
+import { canCheckInboxRelays, queryInboxGiftWrapSummary } from './inbox-welcome-diagnostic.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
@@ -1407,7 +1407,20 @@ async function watchMarmotAppUpdates(session) {
 function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
-  $('checkInboxRelaysButton').disabled = !marmotAccountRef || connectionAttempt
+  const inboxCheckButton = $('checkInboxRelaysButton')
+  const inboxCheckStatus = $('inboxRelayHealth')
+  inboxCheckButton.disabled = !canCheckInboxRelays({
+    accountRef: marmotAccountRef,
+    session: connection,
+    connectionAttempt
+  })
+  if (!marmotAccountRef) {
+    inboxCheckStatus.textContent = 'Connect an account to check its invitation inbox relays.'
+  } else if (!connection) {
+    inboxCheckStatus.textContent = 'Finish account setup and connect before checking inbox relay delivery.'
+  } else if (connectionAttempt) {
+    inboxCheckStatus.textContent = 'Wait for account connection to finish before checking inbox relays.'
+  }
   const steps = $('marmotOnboardingSteps')
   const actionsTarget = $('marmotOnboardingActions')
   const proposalTarget = $('marmotOnboardingProposal')
@@ -4060,7 +4073,11 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
   } catch (error) {
     if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
   } finally {
-    button.disabled = !marmotAccountRef || connectionAttempt
+    button.disabled = !canCheckInboxRelays({
+      accountRef: marmotAccountRef,
+      session: connection,
+      connectionAttempt
+    })
   }
 })
 $('manageMutedChats').addEventListener('click', () => {

@@ -2512,6 +2512,15 @@ or accepted. Focused tests verify recipient/kind/timestamp filtering, partial
 relay reporting, fallback behavior, and that no payload data leaves the summary.
 Live verification of this query on the Dev profile remains open.
 
+**Inbox-check onboarding guard (2026-12-02):** a live retry-profile run showed
+that the relay-check button could be enabled while MarmotApp onboarding had an
+account reference but the sidebar had no connected session; clicking it then
+returned silently. The button is now disabled until the account session is
+connected and no connection attempt is active, with a short explanation during
+setup. A focused availability test covers those states. The recipient account
+still has malformed profile metadata, so the live addressed-wrap query itself
+remains unverified.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same

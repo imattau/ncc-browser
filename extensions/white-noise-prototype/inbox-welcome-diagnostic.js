@@ -39,3 +39,7 @@ export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPub
   const events = await nostr.requestEvents(inboxRelays, [filter])
   return { ...summarizeInboxGiftWraps(events, recipientPubkey), relayReport: null }
 }
+
+export function canCheckInboxRelays({ accountRef, session, connectionAttempt }) {
+  return Boolean(accountRef && session && !connectionAttempt)
+}

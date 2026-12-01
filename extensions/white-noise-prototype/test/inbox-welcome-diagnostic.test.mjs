@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { queryInboxGiftWrapSummary, summarizeInboxGiftWraps } from '../inbox-welcome-diagnostic.js'
+import { canCheckInboxRelays, queryInboxGiftWrapSummary, summarizeInboxGiftWraps } from '../inbox-welcome-diagnostic.js'
 
 const recipient = 'a'.repeat(64)
 
@@ -56,4 +56,11 @@ test('inbox query falls back when per-relay answer reporting is unavailable', as
   }, ['wss://inbox.example'], recipient, 7)
 
   assert.deepEqual(result, { count: 0, latestCreatedAt: null, relayReport: null })
+})
+
+test('inbox relay checks are enabled only for a connected account outside connection attempts', () => {
+  assert.equal(canCheckInboxRelays({ accountRef: null, session: {}, connectionAttempt: false }), false)
+  assert.equal(canCheckInboxRelays({ accountRef: 'account', session: null, connectionAttempt: false }), false)
+  assert.equal(canCheckInboxRelays({ accountRef: 'account', session: {}, connectionAttempt: true }), false)
+  assert.equal(canCheckInboxRelays({ accountRef: 'account', session: {}, connectionAttempt: false }), true)
 })
