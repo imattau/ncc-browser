@@ -699,7 +699,7 @@ function createWasmRumor(pubkey, kind, content, tags = []) {
   return { ...rumor, id: getEventHash(rumor) }
 }
 
-async function sendWasmRumor(client, relays, groupId, rumor) {
+async function sendWasmRumor(client, relays, groupId, rumor, onQueued = () => {}) {
   if (rumor.pubkey !== client.pubkey || rumor.id !== getEventHash(rumor)) throw new Error('The application message is not authored by the active account.')
   const payload = new TextEncoder().encode(JSON.stringify({
     id: rumor.id,
@@ -731,6 +731,10 @@ async function sendWasmRumor(client, relays, groupId, rumor) {
   }
   const group = await client.groups.get(groupId)
   await group.history.saveRumor(rumor)
+  if (queued && queueable) {
+    await onQueued(rumor.id)
+    client.kickConvergence?.()
+  }
   return queued && queueable ? { ...rumor, queuedDelivery: true } : rumor
 }
 
@@ -847,9 +851,7 @@ const api = {
             group_id: [...groupId], payload: [...payload], expected_epoch: null, only_to_members: null
           } })
           const result = await engine.queue_app_message_json(intent)
-          const delivery = await publishWasmSendResult(engine, targetRelays, result, signer)
-          client.kickConvergence?.()
-          return delivery
+          return publishWasmSendResult(engine, targetRelays, result, signer)
         },
         createGroup: async (targetRelays, request) => {
           const json = await engine.create_group_json(JSON.stringify(request))
@@ -1451,13 +1453,13 @@ const api = {
   },
   // `onPrepared` gets the message ID before publishing. The library saves the message
   // to history before it reaches any relay.
-  async send(client, groupId, text, replyTo = null, onPrepared = () => {}) {
+  async send(client, groupId, text, replyTo = null, onPrepared = () => {}, onQueued = () => {}) {
     const pubkey = await client.signer.getPublicKey()
     if (client.backend === 'marmot-wasm') {
       const tags = replyTo?.id && replyTo?.pubkey ? [['q', replyTo.id, '', replyTo.pubkey]] : []
       const rumor = createWasmRumor(pubkey, 9, text, tags)
       onPrepared(rumor.id)
-      return sendWasmRumor(client, client.relays, groupId, rumor)
+      return sendWasmRumor(client, client.relays, groupId, rumor, onQueued)
     }
     let rumor
     if (replyTo?.id && replyTo?.pubkey) {

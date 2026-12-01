@@ -4713,7 +4713,14 @@ $('sendButton').addEventListener('click', () => {
 async function deliverMessage(entry) {
   const { session, group, text, reply, attachments } = entry
   if (connection !== session) throw new Error('The account changed before this could be sent.')
-  return session.operations.sendMessage(group, text, reply, attachments, id => { entry.rumorId = id })
+  return session.operations.sendMessage(
+    group,
+    text,
+    reply,
+    attachments,
+    id => { entry.rumorId = id },
+    async id => { await setUnconfirmed(session, id, true) }
+  )
 }
 
 function messageSent(entry, result) {

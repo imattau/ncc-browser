@@ -883,12 +883,13 @@ test('message sends and failed-send lookup use the active backend behind one fac
 
   const client = { backend: 'marmot-wasm' }
   const history = []
+  const queuedCallbacks = []
   const legacyGroup = { id: new Uint8Array([1]), instance: { history: { saveRumor: async rumor => history.push(rumor) } } }
   const transport = { upload: true }
   const legacyOperations = createMarmotUiOperations({ client, mediaTransport: transport }, {
     marmot: {},
     compatibility: {
-      send: async (...args) => { calls.push(['legacy-text', ...args.slice(0, 4)]); args[4]('legacy-text-id'); return { id: 'legacy-text-id' } },
+      send: async (...args) => { calls.push(['legacy-text', ...args.slice(0, 4)]); args[4]('legacy-text-id'); args[5]?.('legacy-queued-id'); return { id: 'legacy-text-id' } },
       sendMedia: async (...args) => { calls.push(['legacy-media', ...args.slice(0, 6)]); args[6]('legacy-media-id'); return { id: 'legacy-media-id' } },
       history: async () => [{ id: 'legacy-text-id' }]
     }
@@ -897,10 +898,11 @@ test('message sends and failed-send lookup use the active backend behind one fac
   await assert.rejects(legacyOperations.sendMessage(legacyGroup, 'too big', null, [
     { ...file, size: 13 * 1024 * 1024 }, { ...file, size: 13 * 1024 * 1024 }
   ]), /25 MB or less per message/)
-  assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'hello', null, [], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-text-id' })
+  assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'hello', null, [], id => legacyPrepared.push(id), id => queuedCallbacks.push(id)), { saved: true, rumorId: 'legacy-text-id' })
   assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'caption', null, [file], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-media-id' })
   assert.equal(await legacyOperations.containsMessage(legacyGroup, 'legacy-text-id'), true)
   assert.deepEqual(legacyPrepared, ['legacy-text-id', 'legacy-media-id'])
+  assert.deepEqual(queuedCallbacks, ['legacy-queued-id'])
   assert.deepEqual(history, [{ id: 'legacy-text-id' }])
 })
 

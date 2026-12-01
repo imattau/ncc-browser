@@ -872,7 +872,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.uploadMedia(session.accountRef, group.idStr, attachments, text, tags)
     },
-    async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}) {
+    async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}, onQueued = () => {}) {
       const attachmentError = attachmentLimitError(attachments)
       if (attachmentError) throw new Error(attachmentError)
       return forGroup(group,
@@ -916,7 +916,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
               reply,
               onPrepared
             )
-            : await compatibility.send(session.client, group.id, text, reply, onPrepared)
+            : await compatibility.send(session.client, group.id, text, reply, onPrepared, onQueued)
           if (!attachments.length) {
             try { await group.instance.history.saveRumor(rumor) }
             catch (error) {
