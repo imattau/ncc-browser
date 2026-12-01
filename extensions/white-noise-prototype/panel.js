@@ -1812,14 +1812,18 @@ async function renderMessages(group) {
     : await window.MarmotCompanion.history(group.instance)
   // The chat or account may have changed while the history was loading.
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
-  const history = fromMarmotApp ? allHistory : retainedHistory(group.instance, allHistory)
+  const now = Math.floor(Date.now() / 1000)
+  const history = fromMarmotApp
+    ? allHistory.filter(rumor => !Number.isSafeInteger(rumor.retention_expires_at) || rumor.retention_expires_at > now)
+    : retainedHistory(group.instance, allHistory)
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
   retentionRefreshTimeout = null
   const retention = fromMarmotApp ? 0 : Number(group.instance.snapshot.groupData?.messageRetention ?? 0n)
-  if (Number.isSafeInteger(retention) && retention > 0) {
-    const now = Math.floor(Date.now() / 1000)
+  if ((fromMarmotApp || (Number.isSafeInteger(retention) && retention > 0))) {
     const nextExpiry = allHistory
-      .map(rumor => Number.isSafeInteger(rumor.created_at) ? rumor.created_at + retention : Infinity)
+      .map(rumor => fromMarmotApp
+        ? (Number.isSafeInteger(rumor.retention_expires_at) ? rumor.retention_expires_at : Infinity)
+        : (Number.isSafeInteger(rumor.created_at) ? rumor.created_at + retention : Infinity))
       .filter(expiration => expiration > now)
       .sort((left, right) => left - right)[0]
     if (Number.isFinite(nextExpiry)) {

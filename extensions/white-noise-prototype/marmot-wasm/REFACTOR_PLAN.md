@@ -565,8 +565,10 @@ verification gates.
 
 MarmotApp-backed group settings now edit the message-retention component via
 Rust `update_message_retention`, alongside profile and image changes. Admin
-authorization and component publication remain in MDK. Live retention
-mutation is verified below; message expiry behavior remains outstanding.
+authorization and component publication remain in MDK. The sidebar filters
+Rust timeline rows using MDK's `retention_expires_at` projection and schedules
+a refresh for the next projected expiry. Live retention mutation is verified
+below; actual message expiry behavior still needs live verification.
 
 **Rust retention mutation on the live sidebar (2026-12-01):** using the
 onboarded disposable `d57…` Dev account, created a one-member group named
