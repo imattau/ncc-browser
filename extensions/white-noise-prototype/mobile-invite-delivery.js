@@ -1,0 +1,45 @@
+/** Render group invitation delivery status; delivery reads and retries are injected by the sidebar. */
+export function renderMobileInviteDeliveryStatus(target, {
+  groupId,
+  deliveries = [],
+  queuedWelcomes = [],
+  historyError = null,
+  queueError = null,
+  formatAddress = value => value,
+  stateLabel = value => String(value),
+  documentRef = globalThis.document
+} = {}) {
+  target.replaceChildren()
+  target.classList.add('hidden')
+  if (!deliveries.length && !queuedWelcomes.length && !historyError && !queueError) return
+  const heading = documentRef.createElement('strong')
+  heading.textContent = 'Invitation delivery'
+  target.append(heading)
+  if (historyError) {
+    const row = documentRef.createElement('p')
+    row.textContent = `Delivery history could not be loaded: ${historyError}`
+    target.append(row)
+  }
+  if (queueError) {
+    const row = documentRef.createElement('p')
+    row.textContent = `Queued Welcome status could not be checked: ${queueError}`
+    target.append(row)
+  }
+  for (const delivery of deliveries) {
+    const row = documentRef.createElement('p')
+    row.textContent = `${formatAddress(delivery.recipient_hex)} · ${stateLabel(delivery.state, delivery)}`
+    target.append(row)
+  }
+  for (const item of queuedWelcomes) {
+    const row = documentRef.createElement('p')
+    row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is still queued for delivery.`
+    const button = documentRef.createElement('button')
+    button.type = 'button'
+    button.dataset.retryWelcomeId = item.message_id_hex
+    button.dataset.retryWelcomeGroupId = groupId
+    button.textContent = 'Retry Welcome'
+    row.append(documentRef.createTextNode(' '), button)
+    target.append(row)
+  }
+  target.classList.remove('hidden')
+}

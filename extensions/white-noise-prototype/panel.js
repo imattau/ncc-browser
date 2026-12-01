@@ -33,6 +33,7 @@ import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-co
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
+import { renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -299,37 +300,15 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
   const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
   const retryable = (Array.isArray(pending) ? pending : []).filter(item => item.group_id_hex === group.idStr)
-  if (!groupDeliveries.length && !retryable.length && deliveriesResult.status === 'fulfilled' && pendingResult.status === 'fulfilled') return
-  const heading = document.createElement('strong')
-  heading.textContent = 'Invitation delivery'
-  target.append(heading)
-  if (deliveriesResult.status === 'rejected') {
-    const row = document.createElement('p')
-    row.textContent = `Delivery history could not be loaded: ${deliveriesResult.reason?.message || String(deliveriesResult.reason)}`
-    target.append(row)
-  }
-  if (pendingResult.status === 'rejected') {
-    const row = document.createElement('p')
-    row.textContent = `Queued Welcome status could not be checked: ${pendingResult.reason?.message || String(pendingResult.reason)}`
-    target.append(row)
-  }
-  for (const delivery of groupDeliveries) {
-    const row = document.createElement('p')
-    row.textContent = `${formatPubkey(delivery.recipient_hex)} · ${inviteDeliveryStateLabel(delivery.state, delivery)}`
-    target.append(row)
-  }
-  for (const item of retryable) {
-    const row = document.createElement('p')
-    row.textContent = `A Welcome to ${formatPubkey(item.recipient_hex)} is still queued for delivery.`
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.dataset.retryWelcomeId = item.message_id_hex
-    button.dataset.retryWelcomeGroupId = group.idStr
-    button.textContent = 'Retry Welcome'
-    row.append(document.createTextNode(' '), button)
-    target.append(row)
-  }
-  target.classList.remove('hidden')
+  renderMobileInviteDeliveryStatus(target, {
+    groupId: group.idStr,
+    deliveries: groupDeliveries,
+    queuedWelcomes: retryable,
+    historyError: deliveriesResult.status === 'rejected' ? deliveriesResult.reason?.message || String(deliveriesResult.reason) : null,
+    queueError: pendingResult.status === 'rejected' ? pendingResult.reason?.message || String(pendingResult.reason) : null,
+    formatAddress: formatPubkey,
+    stateLabel: inviteDeliveryStateLabel
+  })
 }
 
 document.addEventListener('click', async event => {

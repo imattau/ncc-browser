@@ -1229,6 +1229,10 @@ selected messages and decides which account actions are available.
 and renders through `mobile-admin-handoff.js`; the sidebar supplies the
 eligible member list and still executes the account-bound Rust transfer-and-
 leave operation.
+**Invitation delivery status update (2026-12-02):** delivery history, queued
+Welcome notices, and retry controls now render through
+`mobile-invite-delivery.js`. The shell retains account-fenced reads, retry
+submissions, and delivery-state wording.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
