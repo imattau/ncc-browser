@@ -2343,6 +2343,14 @@ across account or conversation changes. Focused tests cover self, existing,
 and duplicate candidates. The NCC bridge still does not expose the mobile
 picker's pending-invite projection or initial-admin selection.
 
+**Forwarded attachment budget (2026-12-01):** forwarding now imports the
+shared attachment count and per-file/message byte limits rather than duplicating
+numeric policy in the session facade. In addition to enforcing the same 25 MB
+per-message limit as normal sends and clears downloaded buffers when a batch is
+rejected. The existing multi-message forwarding buffer cap remains 32 MB. The
+session suite covers a 26 MB forwarded message and verifies
+plaintext buffers are zeroed; the full companion suite passes.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

@@ -1555,3 +1555,37 @@ test('media forwarding materializes once, sends fresh copies per destination, an
   assert.ok(decoded.every(bytes => bytes.every(byte => byte === 0)))
   assert.equal(calls.filter(([kind, groupId]) => kind === 'upload' && groupId === 'target-one').length, 1)
 })
+
+test('media forwarding enforces the shared message budget and clears downloaded plaintext on rejection', async () => {
+  const decoded = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      downloadMedia: async () => ({ plaintext_base64: 'encoded' }),
+      uploadMedia: async () => { throw new Error('must not upload an invalid batch') }
+    },
+    compatibility: {},
+    decodeBase64: () => {
+      const bytes = new Uint8Array(13 * 1024 * 1024)
+      decoded.push(bytes)
+      return bytes
+    }
+  })
+  const sourceGroup = { idStr: 'source-group', marmotApp: true }
+  const rumor = { id: 'source-message', source_epoch: 8, tags: [['imeta'], ['imeta']] }
+  const message = {
+    kind: 'media', rumor, text: '',
+    attachments: [0, 1].map(attachmentIndex => ({
+      kind: 'accepted', attachmentIndex,
+      attachment: { filename: `file-${attachmentIndex}.bin`, mediaType: 'application/octet-stream' }
+    }))
+  }
+
+  await assert.rejects(operations.forwardMessages(
+    sourceGroup,
+    [{ idStr: 'target', marmotApp: true }],
+    [message]
+  ), /message is too large to forward/)
+  assert.equal(decoded.length, 2)
+  assert.ok(decoded.every(bytes => bytes.every(byte => byte === 0)))
+})

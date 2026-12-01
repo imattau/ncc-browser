@@ -1,7 +1,7 @@
 import { summarizeMarmotReactions } from './marmot-reactions.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 import { getMediaAttachmentOutcomes } from './media-attachments.js'
-import { attachmentLimitError } from './attachment-limits.js'
+import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
@@ -909,7 +909,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, stora
           }
           const expiry = Number(item.rumor.retention_expires_at)
           if (Number.isFinite(expiry) && expiry > 0 && expiry <= Math.floor(Date.now() / 1000)) throw new Error('A selected attachment has expired.')
-          if (item.attachments.length > 10) throw new Error('A message has too many attachments to forward.')
+          if (item.attachments.length > MAX_MESSAGE_ATTACHMENTS) throw new Error('A message has too many attachments to forward.')
           const files = []
           let totalBytes = 0
           for (const outcome of item.attachments) {
@@ -921,7 +921,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, stora
             buffers.push(bytes)
             totalBytes += bytes.byteLength
             retainedBytes += bytes.byteLength
-            if (bytes.byteLength > 25 * 1024 * 1024 || totalBytes > 25 * 1024 * 1024) throw new Error('A message is too large to forward (maximum 25 MB).')
+            if (bytes.byteLength > MAX_ATTACHMENT_BYTES || totalBytes > MAX_MESSAGE_ATTACHMENT_BYTES) throw new Error('A message is too large to forward (maximum 25 MB).')
             if (retainedBytes > 32 * 1024 * 1024) throw new Error('The selected attachments exceed the 32 MB forwarding limit. Select fewer messages and retry.')
             const attachment = outcome.attachment
             const file = new Blob([bytes.slice()], { type: attachment.mediaType || 'application/octet-stream' })
