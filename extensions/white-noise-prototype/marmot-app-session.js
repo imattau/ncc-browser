@@ -1,0 +1,1103 @@
+import { summarizeMarmotReactions } from './marmot-reactions.js'
+import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
+import { getMediaAttachmentOutcomes } from './media-attachments.js'
+import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
+import { currentInviteRecipientIds } from './invite-selection.js'
+
+const bytesToHex = value => typeof value === 'string'
+  ? value
+  : [...value].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+
+function projectSharedMediaItems(messages, category) {
+  const items = []
+  for (const rumor of messages || []) {
+    if (rumor.deleted || rumor.invalidated) continue
+    if (category === 'Any') {
+      for (const tag of rumor.tags || []) {
+        if (tag[0] !== 'r' || !/^https?:\/\//i.test(tag[1] || '')) continue
+        items.push({ rumor, index: `${rumor.id}:link:${tag[1]}`, label: tag[1], category: 'Links' })
+      }
+      continue
+    }
+    for (const outcome of getMediaAttachmentOutcomes(rumor.tags || [])) {
+      if (outcome.kind !== 'accepted') continue
+      const attachment = outcome.attachment
+      const mime = String(attachment.mediaType || '').toLowerCase()
+      const matchesCategory = category === 'Image' ? mime.startsWith('image/')
+        : category === 'Video' ? mime.startsWith('video/')
+          : category === 'Audio' ? mime.startsWith('audio/')
+            : category === 'File' ? !/^(image|video|audio)\//.test(mime)
+              : false
+      if (!matchesCategory) continue
+      items.push({ rumor, index: outcome.attachmentIndex, attachment, label: attachment.filename || 'Attachment', mime })
+    }
+  }
+  return items
+}
+
+export function createMarmotAppSession(publicKey, accountRef, marmotIdentity = accountRef) {
+  if (typeof accountRef !== 'string' || !accountRef.trim()) return null
+  return {
+    backend: 'marmot-app',
+    pubkey: publicKey,
+    accountRef,
+    marmotIdentity: marmotIdentity || accountRef,
+    client: null,
+    live: null,
+    blossomReady: Promise.resolve([])
+  }
+}
+
+/** Connect the compatibility engine only when the MarmotApp session is unavailable. */
+export function connectCompatibilitySession({ compatibility, publicKey, relays, onProgress = () => {} }) {
+  if (!compatibility || typeof compatibility.connectWasm !== 'function') {
+    throw new Error('The compatibility messaging runtime is unavailable.')
+  }
+  if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('The active account public key is unavailable.')
+  if (!Array.isArray(relays) || !relays.length) throw new Error('At least one messaging relay is required.')
+  if (typeof onProgress !== 'function') throw new TypeError('The connection progress callback must be a function.')
+  return compatibility.connectWasm(relays, publicKey, onProgress)
+}
+
+/** Restore or onboard the active signer, keeping the staged onboarding state observable to the shell. */
+export async function ensureMarmotAppAccount({
+  marmot,
+  publicKey,
+  relays,
+  resolveDiscoveryRelays,
+  getCurrentPublicKey,
+  onStatus = () => {},
+  onSnapshot = () => {}
+}) {
+  if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+  if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('The active account public key is unavailable.')
+  const assertActiveSigner = async () => {
+    if (typeof getCurrentPublicKey !== 'function') return
+    const current = await getCurrentPublicKey()
+    if (typeof current !== 'string' || current.toLowerCase() !== publicKey.toLowerCase()) {
+      throw new Error('The browser account changed during MarmotApp setup. Reconnect the active account and retry.')
+    }
+  }
+  await assertActiveSigner()
+  const accounts = await marmot.listAccounts()
+  await assertActiveSigner()
+  const account = accounts.find(item => String(item.account_id_hex || '').toLowerCase() === publicKey.toLowerCase())
+  let accountRef
+  let snapshot
+  let discoveryRelays
+  if (account) {
+    accountRef = account.account_id_hex
+    if (account.unlinked) throw new Error('This device was removed from the Marmot account. Start a fresh device link from an already linked device.')
+    onStatus('Restoring MarmotApp account…')
+    await marmot.attachExternalSigner(publicKey)
+    await assertActiveSigner()
+    snapshot = await marmot.onboardingSnapshot(accountRef)
+  } else {
+    onStatus('Starting MarmotApp onboarding…')
+    discoveryRelays = await resolveDiscoveryRelays(publicKey, relays)
+    await assertActiveSigner()
+    snapshot = await marmot.beginExternalSignerOnboarding(publicKey, {
+      default_relays: relays,
+      inbox_relays: relays,
+      discovery_relays: discoveryRelays
+    })
+    await assertActiveSigner()
+    accountRef = snapshot.account_id_hex
+  }
+  await assertActiveSigner()
+  onSnapshot(accountRef, snapshot)
+  if (snapshot && !snapshot.ready) {
+    onStatus('Resuming MarmotApp onboarding…')
+    await assertActiveSigner()
+    snapshot = await marmot.runOnboarding(accountRef)
+    await assertActiveSigner()
+    if (!snapshot.ready && !snapshot.proposal) {
+      discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
+      const discoveryActionStep = (snapshot.steps || [])
+        .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
+      if (discoveryActionStep) {
+        await assertActiveSigner()
+        snapshot = await marmot.onboardingAction(
+          accountRef,
+          'EditDiscoveryRelays',
+          discoveryActionStep,
+          snapshot.revision,
+          snapshot.recovery_epoch,
+          { discovery_relays: discoveryRelays }
+        )
+        await assertActiveSigner()
+      }
+    }
+    await assertActiveSigner()
+    onSnapshot(accountRef, snapshot)
+  }
+  await assertActiveSigner()
+  if (snapshot && !snapshot.ready) {
+    const pending = (snapshot.steps || [])
+      .filter(step => !['Passed', 'Skipped'].includes(step.status))
+      .map(step => `${step.step}: ${step.status}`)
+    const detail = pending.length ? pending.join(' · ') : 'More setup is required.'
+    throw new Error(`MarmotApp account setup needs attention. ${detail}. Open Settings to review the available actions.`)
+  }
+  return { accountRef, snapshot }
+}
+
+/** Bind account lifecycle operations once so onboarding UI cannot mix account ids. */
+export function createMarmotAccountOperations(marmot, accountRef) {
+  if (!marmot || typeof accountRef !== 'string' || !accountRef.trim()) {
+    throw new Error('The MarmotApp account runtime is unavailable.')
+  }
+  const accountCall = (name, ...args) => {
+    if (typeof marmot[name] !== 'function') throw new Error(`The MarmotApp operation ${name} is unavailable.`)
+    return marmot[name](accountRef, ...args)
+  }
+  return Object.freeze({
+    accountOverview: () => accountCall('accountOverview'),
+    deviceLinkSnapshot: () => accountCall('deviceLinkSnapshot'),
+    onboardingSnapshot: () => accountCall('onboardingSnapshot'),
+    cancelOnboarding: () => accountCall('cancelOnboarding'),
+    onboardingAction: (action, step, revision, recoveryEpoch, edit) =>
+      accountCall('onboardingAction', action, step, revision, recoveryEpoch, edit)
+  })
+}
+
+/** Configure, onboard, and restore the Rust account before the sidebar builds its UI session. */
+export async function connectMarmotAppAccount({
+  marmot,
+  publicKey,
+  relays,
+  resolveDiscoveryRelays,
+  getCurrentPublicKey,
+  onStatus = () => {},
+  onSnapshot = () => {},
+  onAccountOperations = () => {},
+  onDeviceLinkError = () => {}
+}) {
+  if (!marmot || typeof marmot.configureRelays !== 'function') throw new Error('The MarmotApp account runtime is unavailable.')
+  if (!Array.isArray(relays) || !relays.length) throw new Error('At least one messaging relay is required.')
+  onStatus('Configuring MarmotApp relays…')
+  await marmot.configureRelays(relays)
+  const assertActiveSigner = async () => {
+    if (typeof getCurrentPublicKey !== 'function') return
+    const current = await getCurrentPublicKey()
+    if (typeof current !== 'string' || current.toLowerCase() !== publicKey.toLowerCase()) {
+      throw new Error('The browser account changed during MarmotApp setup. Reconnect the active account and retry.')
+    }
+  }
+  await assertActiveSigner()
+  onStatus('Setting up MarmotApp account…')
+  let boundAccountRef = null
+  let boundAccountOperations = null
+  const { accountRef, snapshot } = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays,
+    resolveDiscoveryRelays,
+    getCurrentPublicKey,
+    onStatus,
+    onSnapshot: (nextAccountRef, nextSnapshot) => {
+      if (boundAccountRef !== nextAccountRef) {
+        boundAccountRef = nextAccountRef
+        boundAccountOperations = createMarmotAccountOperations(marmot, nextAccountRef)
+      }
+      onAccountOperations(boundAccountOperations)
+      onSnapshot(nextAccountRef, nextSnapshot)
+    }
+  })
+  await assertActiveSigner()
+  const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef)
+  onAccountOperations(accountOperations)
+  const accountState = await accountOperations.accountOverview()
+  await assertActiveSigner()
+  let deviceLinkState = null
+  try { deviceLinkState = await accountOperations.deviceLinkSnapshot() }
+  catch (error) { onDeviceLinkError(error) }
+  await assertActiveSigner()
+  return { accountRef, snapshot, accountState, deviceLinkState, accountOperations }
+}
+
+/** Restart the sidecar on a new relay set and restore its external signer. */
+export async function applyMarmotAppRelayChange({
+  configureRelays,
+  attachExternalSigner,
+  previousRelays,
+  nextRelays,
+  publicKey,
+  accountRef
+}) {
+  try {
+    await configureRelays(nextRelays)
+    const attachedAccountRef = await attachExternalSigner(publicKey)
+    if (typeof attachedAccountRef !== 'string' || attachedAccountRef.toLowerCase() !== String(accountRef).toLowerCase()) {
+      throw new Error('The Marmot runtime reconnected to a different account. Reconnect the browser account before saving relay changes.')
+    }
+    return attachedAccountRef
+  } catch (error) {
+    try {
+      await configureRelays(previousRelays)
+      const restoredAccountRef = await attachExternalSigner(publicKey)
+      if (typeof restoredAccountRef !== 'string' || restoredAccountRef.toLowerCase() !== String(accountRef).toLowerCase()) {
+        throw new Error('The previous Marmot account could not be restored after the relay change.')
+      }
+    } catch (restoreError) {
+      throw new AggregateError([error, restoreError], 'Relay change failed and the previous Marmot runtime could not be restored.')
+    }
+    throw error
+  }
+}
+
+export function createMarmotUiOperations(session, { marmot, compatibility, recovery, storage, encodeNpub = value => value, decodeBase64 = value => value, encodeBase64 = value => value }) {
+  if (!session) throw new TypeError('A connected Marmot session is required.')
+  const forGroup = (group, rust, fallback) => {
+    if (group?.marmotApp) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return rust()
+    }
+    if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+    return fallback()
+  }
+  const isMarmotAppGroup = group => Boolean(group?.marmotApp)
+  const downloadAttachment = async (group, rumor, attachmentIndex) => {
+    if (!Number.isSafeInteger(attachmentIndex) || attachmentIndex < 0) throw new Error('The attachment index is invalid.')
+    if (group?.marmotApp) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (!Number.isSafeInteger(rumor?.source_epoch)) throw new Error('The message source epoch is unavailable for this attachment.')
+      const tag = (rumor.tags || []).filter(row => row[0] === 'imeta')[attachmentIndex]
+      if (!tag) throw new Error('The attachment tag is unavailable in this message.')
+      const downloaded = await marmot.downloadMedia(session.accountRef, group.idStr, tag, rumor.source_epoch)
+      return decodeBase64(downloaded.plaintext_base64)
+    }
+    if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+    const outcomes = compatibility.mediaAttachmentOutcomes(rumor)
+    const accepted = outcomes.filter(item => item.kind === 'accepted')
+    const outcomeIndex = accepted.findIndex(item => item.attachmentIndex === attachmentIndex)
+    if (outcomeIndex < 0) throw new Error('The attachment tag is unavailable in this message.')
+    const results = await compatibility.downloadMedia(session.client, group.id, rumor, session.mediaTransport)
+    const result = results[outcomeIndex]
+    if (!result || result.status !== 'ready') throw result?.error || new Error('The attachment could not be downloaded.')
+    return result.data
+  }
+  return Object.freeze({
+    isMarmotAppGroup,
+    summarizeReactions(group, target, history) {
+      return forGroup(group,
+        () => summarizeMarmotReactions(target?.marmotReactions, session.pubkey),
+        () => compatibility.summarizeReactions(history, target.id, session.pubkey))
+    },
+    accountOverview() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.accountOverview(session.accountRef)
+    },
+    waitForUpdate() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.waitForUpdate()
+    },
+    checkAccountRelays() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.checkAccountRelays(session.accountRef)
+    },
+    updateRuntimeRelays(previousRelays, nextRelays) {
+      if (!session.accountRef || !session.pubkey || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return applyMarmotAppRelayChange({
+        configureRelays: relays => marmot.configureRelays(relays),
+        attachExternalSigner: pubkey => marmot.attachExternalSigner(pubkey),
+        previousRelays,
+        nextRelays,
+        publicKey: session.pubkey,
+        accountRef: session.accountRef
+      })
+    },
+    async applyRelaySettings({ previousRelays, relays, fallbackRelays, live, inviteListener }) {
+      if (!Array.isArray(previousRelays) || !Array.isArray(relays) || !Array.isArray(fallbackRelays)) {
+        throw new Error('The relay settings are invalid.')
+      }
+      if (session.backend === 'marmot-app') {
+        const changed = JSON.stringify(previousRelays) !== JSON.stringify(relays)
+        if (changed) await this.updateRuntimeRelays(previousRelays, relays)
+        return {
+          live,
+          inviteListener,
+          refreshGroupWatcher: false,
+          refreshAccountWatcher: changed,
+          refreshDeviceLinkState: true,
+          summary: changed ? 'MarmotApp runtime reconnected to the selected relays.' : 'Relay settings saved.'
+        }
+      }
+      const subscriptions = await this.updateCompatibilitySubscriptions({ relays, fallbackRelays, live, inviteListener })
+      if (subscriptions.relayUpdate) {
+        const relayUpdate = subscriptions.relayUpdate
+        const summary = [`Active group subscriptions refreshed. ${relayUpdate.updated.length} group(s) updated.`]
+        if (relayUpdate.adminRequired.length) {
+          summary.push(`${relayUpdate.adminRequired.length} group(s) kept their shared relay list because only a group admin can change it.`)
+        }
+        if (relayUpdate.failed.length) summary.push(`Failed: ${relayUpdate.failed.join('; ')}`)
+        return {
+          ...subscriptions,
+          refreshAccountWatcher: false,
+          refreshDeviceLinkState: false,
+          summary: summary.join(' '),
+          error: relayUpdate.failed.length > 0
+        }
+      }
+      return {
+        ...subscriptions,
+        refreshAccountWatcher: false,
+        refreshDeviceLinkState: false,
+        summary: 'WASM chat subscriptions refreshed.',
+        error: false
+      }
+    },
+    async deviceLinkState() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      const [linkState, accountState] = await Promise.all([
+        marmot.deviceLinkSnapshot(session.accountRef),
+        marmot.accountOverview(session.accountRef)
+      ])
+      return { linkState, accountState }
+    },
+    startDeviceLink() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.startDeviceLink(session.accountRef)
+    },
+    deviceLinkAction(action, { promptId, label, addAllChats, bringHistory } = {}) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (action === 'confirm') return marmot.confirmDeviceLinkMatch(session.accountRef)
+      if (action === 'cancel') return marmot.cancelDeviceLink(session.accountRef)
+      if (action === 'link') return marmot.linkDevice(session.accountRef, promptId, label, addAllChats, bringHistory)
+      if (action === 'decline') return marmot.declineDeviceLink(session.accountRef, promptId)
+      throw new Error('Unsupported device-link action.')
+    },
+    updateLinkedDevice(action, slotIdHex, value) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (action === 'rename') return marmot.renameLinkedDevice(session.accountRef, slotIdHex, value)
+      if (action === 'settings') return marmot.updateLinkedDeviceSettings(session.accountRef, slotIdHex, value)
+      if (action === 'remove') return marmot.removeLinkedDevice(session.accountRef, slotIdHex)
+      throw new Error('Unsupported linked-device action.')
+    },
+    compatibilityGroups() {
+      if (!session.client || !compatibility) return []
+      return compatibility.listGroups(session.client)
+    },
+    compatibilityHistory(group) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const instance = group?.instance || group
+      if (!instance) throw new Error('The compatibility group is unavailable.')
+      return compatibility.history(instance)
+    },
+    watchCompatibilityGroup(group, { onChange, onHistoryChange, onRumor }) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const instance = group?.instance || group
+      if (!instance?.history || [onChange, onHistoryChange, onRumor].some(callback => typeof callback !== 'function')) {
+        throw new TypeError('A compatibility group and event callbacks are required.')
+      }
+      const subscriptions = []
+      const subscribe = (emitter, event, listener) => {
+        if (typeof emitter?.on !== 'function') return
+        emitter.on(event, listener)
+        subscriptions.push(() => {
+          if (typeof emitter.off === 'function') emitter.off(event, listener)
+          else emitter.removeListener?.(event, listener)
+        })
+      }
+      subscribe(instance, 'changed', onChange)
+      subscribe(instance.history, 'removed', onHistoryChange)
+      subscribe(instance.history, 'cleared', onHistoryChange)
+      subscribe(instance.history, 'rumor', onRumor)
+      let stopped = false
+      return () => {
+        if (stopped) return
+        stopped = true
+        for (const unsubscribe of subscriptions.splice(0).reverse()) unsubscribe()
+      }
+    },
+    compatibilityInvites() {
+      if (!session.client || !compatibility) return []
+      return compatibility.getInvites(session.client)
+    },
+    watchCompatibility(onChange, onError, onInvitesChanged = () => {}) {
+      if (!session.client || !compatibility) return () => {}
+      if (typeof onChange !== 'function' || typeof onError !== 'function' || typeof onInvitesChanged !== 'function') {
+        throw new TypeError('Compatibility watch callbacks must be functions.')
+      }
+      const stopGroups = compatibility.watchGroups(session.client, onChange, onError)
+      const listeners = []
+      if (session.client.backend !== 'marmot-wasm' && session.client.invites?.on) {
+        for (const event of ['decrypted', 'read']) {
+          const listener = () => onInvitesChanged(event)
+          session.client.invites.on(event, listener)
+          listeners.push([event, listener])
+        }
+      }
+      let stopped = false
+      return () => {
+        if (stopped) return
+        stopped = true
+        if (typeof stopGroups === 'function') stopGroups()
+        for (const [event, listener] of listeners) {
+          if (typeof session.client.invites.off === 'function') session.client.invites.off(event, listener)
+          else if (typeof session.client.invites.removeListener === 'function') session.client.invites.removeListener(event, listener)
+        }
+      }
+    },
+    publishKeyPackage(relays) {
+      if (session.accountRef) {
+        if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.publishKeyPackage(session.accountRef).then(result => ({
+          summary: result?.key_package_bytes > 0
+            ? 'Your MarmotApp key package is ready for invitations.'
+            : 'MarmotApp did not return a key package. Try again after account setup completes.',
+          error: !(result?.key_package_bytes > 0),
+          warning: false
+        }))
+      }
+      if (!session.client || !compatibility) throw new Error('The invitation runtime is unavailable.')
+      return compatibility.createKeyPackage(session.client, relays || session.relays || [])
+        .then(result => {
+          const labelRelay = relay => {
+            try { return new URL(relay).hostname }
+            catch { return String(relay) }
+          }
+          const responses = Object.entries(result?.publication?.responses || {})
+          const accepted = responses.filter(([, response]) => response?.ok).map(([relay]) => labelRelay(relay))
+          const pending = responses.filter(([, response]) => response?.pending).map(([relay]) => labelRelay(relay))
+          const failed = responses.filter(([, response]) => !response?.ok && !response?.pending)
+            .map(([relay, response]) => `${labelRelay(relay)}${response?.message ? ` (${response.message})` : ''}`)
+          const inboxAccepted = Object.values(result?.inboxPublication || {}).filter(response => response?.ok).length
+          if (!accepted.length) {
+            return {
+              summary: `Could not make invitations available. No relay accepted them.${failed.length ? ` ${failed.join('; ')}` : ' No relay response was received.'}`,
+              error: true,
+              warning: false
+            }
+          }
+          const awaiting = pending.length ? ` Still waiting for ${pending.join('; ')}.` : ''
+          return {
+            summary: `You can now be invited to a group. Your invitation is available on ${accepted.length} relay(s), and incoming invites are set to ${inboxAccepted} relay(s). Share your profile address with a contact.${awaiting}${failed.length ? ` Some relays are unavailable: ${failed.join('; ')}` : ''}`,
+            error: false,
+            warning: failed.length > 0 || pending.length > 0
+          }
+        })
+    },
+    createRecoveryBackup(servers) {
+      if (!session.pubkey || typeof recovery?.createBackup !== 'function') throw new Error('The account recovery runtime is unavailable.')
+      return recovery.createBackup(session.pubkey, servers)
+    },
+    restoreRecoveryBackup(pubkey = session.pubkey) {
+      if (!session.pubkey || String(pubkey).toLowerCase() !== String(session.pubkey).toLowerCase()) {
+        throw new Error('Recovery must use the currently connected account.')
+      }
+      if (typeof recovery?.restoreBackup !== 'function') throw new Error('The account recovery runtime is unavailable.')
+      return recovery.restoreBackup(session.pubkey)
+    },
+    clearLocalHistory(group) {
+      if (group?.marmotApp || !group?.instance?.history) throw new Error('Local history clearing is unavailable for this chat.')
+      return group.instance.history.purgeMessages()
+    },
+    deleteLocalChat(group) {
+      return forGroup(group,
+        () => marmot.chatAction(session.accountRef, group.idStr, 'delete_local'),
+        () => session.client.groups.destroy(group.id))
+    },
+    async updateCompatibilityGroupRelays(relays) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const groups = await session.client.groups.loadAll()
+      const plan = compatibility.planGroupRelayUpdates(groups, session.pubkey, relays)
+      const updated = []
+      const failed = []
+      for (const { group, name } of plan.update) {
+        try {
+          const result = await compatibility.updateGroupRelays(session.client, group.id, relays)
+          if (Object.values(result || {}).some(relay => relay.ok)) updated.push(name)
+          else failed.push(`${name} (no relay acknowledged)`)
+        } catch (error) {
+          failed.push(`${name} (${error?.message || String(error)})`)
+        }
+      }
+      return { updated, failed, adminRequired: plan.adminRequired }
+    },
+    async updateCompatibilitySubscriptions({ relays, fallbackRelays, live, inviteListener }) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      if (!Array.isArray(relays) || !Array.isArray(fallbackRelays)) throw new Error('The compatibility relay lists are invalid.')
+      if (session.client.backend === 'marmot-wasm') {
+        session.client.relays = [...relays]
+        return { live, inviteListener, refreshGroupWatcher: true, relayUpdate: null }
+      }
+      live?.unsubscribe?.()
+      inviteListener?.unsubscribe?.()
+      const relayUpdate = await this.updateCompatibilityGroupRelays(relays)
+      const nextLive = session.client.groups.connectAll({ fallbackRelays })
+      let nextInviteListener
+      try {
+        nextInviteListener = await session.client.invites.listen(relays)
+      } catch (error) {
+        nextLive?.unsubscribe?.()
+        throw error
+      }
+      return {
+        live: nextLive,
+        inviteListener: nextInviteListener,
+        refreshGroupWatcher: false,
+        relayUpdate
+      }
+    },
+    groupDetails(group) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.groupDetails(session.accountRef, group.idStr).then(details => ({
+          ...details,
+          supports_admin_changes: true
+        }))
+      }
+      const snapshot = group?.instance?.snapshot
+      if (!snapshot) throw new Error('The compatibility group details are unavailable.')
+      const members = snapshot.members || []
+      const admins = new Set(snapshot.groupData?.adminPubkeys || [])
+      return {
+        name: snapshot.groupData?.name || group.name,
+        description: snapshot.groupData?.description || '',
+        member_count: members.length,
+        relays: snapshot.groupData?.relays || [],
+        retention_seconds: snapshot.groupData?.messageRetention ?? 0,
+        media_enabled: Boolean(snapshot.groupData?.encryptedMedia),
+        media_locator_kinds: snapshot.groupData?.encryptedMedia?.allowedLocatorKinds || [],
+        self_is_admin: admins.has(session.pubkey),
+        supports_admin_changes: false,
+        members: members.map(memberId => ({
+          member_id_hex: memberId,
+          is_self: memberId === session.pubkey,
+          is_admin: admins.has(memberId)
+        }))
+      }
+    },
+    async inviteRoster(group) {
+      const [details, deliveries] = await Promise.all([
+        this.groupDetails(group),
+        group?.marmotApp ? this.inviteDeliveries(group) : Promise.resolve([])
+      ])
+      return {
+        members: details.members || [],
+        pending_member_ids: currentInviteRecipientIds(deliveries)
+      }
+    },
+    updateGroupRelays(group, relays) {
+      return forGroup(group,
+        () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays),
+        () => compatibility.updateGroupRelays(session.client, group.id, relays))
+    },
+    enableGroupMedia(group, servers) {
+      return forGroup(group,
+        () => marmot.enableGroupMedia(session.accountRef, group.idStr, servers),
+        () => compatibility.enableGroupMedia(session.client, group.id, servers))
+    },
+    renameGroup(group, name) {
+      return forGroup(group,
+        async () => {
+          const details = await marmot.groupDetails(session.accountRef, group.idStr)
+          return marmot.updateGroupProfile(session.accountRef, group.idStr, name.trim(), details.description || '')
+        },
+        () => compatibility.renameGroup(session.client, group.id, name))
+    },
+    async leavePlan(group) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        const details = await marmot.groupDetails(session.accountRef, group.idStr)
+        return {
+          requiresAdminHandoff: false,
+          confirmation: `Leave “${group.name}”? MarmotApp will submit the request to the group.${details.self_is_admin ? ' The request may be blocked when you are the last active admin.' : ''}`
+        }
+      }
+      if (!session.client || !compatibility || !group?.instance?.snapshot) {
+        throw new Error('The compatibility group runtime is unavailable.')
+      }
+      const isAdmin = (group.instance.snapshot.groupData?.adminPubkeys || []).includes(session.pubkey)
+      const usesWasm = session.client.backend === 'marmot-wasm'
+      return {
+        requiresAdminHandoff: isAdmin && !usesWasm,
+        confirmation: isAdmin && !usesWasm
+          ? null
+          : usesWasm
+            ? isAdmin
+              ? `Request to leave “${group.name}”? The group engine will step down your admin role and block the request if you are the last active admin.`
+              : `Leave “${group.name}”? The group engine will publish your removal request.`
+            : `Leave “${group.name}”? Its chat data will be removed from this device after the request is delivered.`
+      }
+    },
+    async leaveGroup(group) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        const result = await marmot.chatAction(session.accountRef, group.idStr, 'leave')
+        return {
+          status: result?.accept_disposition === 'completion_unknown' ? 'unknown'
+            : result?.accept_disposition === 'accepted_pending' ? 'pending' : 'sent'
+        }
+      }
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const result = await compatibility.leaveGroup(session.client, group.id)
+      if (session.client.backend === 'marmot-wasm') {
+        return {
+          status: result?.variant === 'Queued' ? 'queued'
+            : result?.variant === 'LeaveRequested' ? 'requested' : 'sent'
+        }
+      }
+      return { status: 'acknowledged' }
+    },
+    chatAction(groupId, action, value, lastMessageId) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.chatAction(session.accountRef, groupId, action, value, lastMessageId)
+    },
+    async updateUnread(group, unread) {
+      return forGroup(group,
+        () => marmot.chatAction(session.accountRef, group.idStr, unread ? 'mark_unread' : 'mark_read', Boolean(unread)),
+        async () => {
+          if (!storage?.get || !storage?.set) throw new Error('Chat UI state storage is unavailable.')
+          const key = `marmot:chat-ui:${session.pubkey}:${group.idStr}`
+          const current = (await storage.get(key))[key] || {}
+          await storage.set({ [key]: { ...current, unread: Boolean(unread) } })
+        })
+    },
+    respondToInvite(kind, item, decision) {
+      if (decision !== 'accept' && decision !== 'decline') throw new Error('Choose whether to accept or decline the invitation.')
+      if (kind === 'marmot-app') {
+        const groupId = item?.row?.group_id_hex
+        if (!groupId) throw new Error('The MarmotApp invitation has no group id.')
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.chatAction(session.accountRef, groupId, decision === 'accept' ? 'accept_invite' : 'decline_invite')
+      }
+      if (kind !== 'compatibility' || !session.client || !compatibility) throw new Error('The invitation runtime is unavailable.')
+      if (!item?.rumor) throw new Error('The compatibility invitation is unavailable.')
+      return decision === 'accept'
+        ? compatibility.joinInvite(session.client, item.rumor)
+        : compatibility.dismissInvite(session.client, item.rumor)
+    },
+    updateGroupMember(group, memberId, action, isAdmin) {
+      if (action === 'remove') {
+        return forGroup(group,
+          () => marmot.removeGroupMember(session.accountRef, group.idStr, memberId),
+          () => compatibility.removeGroupMember(session.client, group.id, memberId))
+      }
+      if (action === 'set-admin') {
+        if (typeof isAdmin !== 'boolean') throw new Error('Choose the member admin role.')
+        if (!group?.marmotApp) throw new Error('Admin-role changes are unavailable for this group runtime.')
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
+      }
+      throw new Error('Unsupported member action.')
+    },
+    transferAdminAndLeave(group, successorId) {
+      if (group?.marmotApp) throw new Error('Admin handoff is not available for this group runtime.')
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      return compatibility.transferAdminAndLeave(session.client, group.id, successorId)
+    },
+    updateGroupImage(group, plaintextBase64, mediaType) {
+      if (!group?.marmotApp) throw new Error('Group images require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.updateGroupImage(session.accountRef, group.idStr, plaintextBase64, mediaType)
+    },
+    downloadGroupImage(group) {
+      if (!group?.marmotApp) throw new Error('Group images require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.downloadGroupImage(session.accountRef, group.idStr)
+    },
+    readGroupImage(group, endpoints) {
+      return forGroup(group,
+        async () => {
+          const details = await marmot.groupDetails(session.accountRef, group.idStr)
+          if (!details.image_present) return { kind: 'no-image' }
+          const downloaded = await marmot.downloadGroupImage(session.accountRef, group.idStr)
+          return {
+            kind: 'available',
+            bytes: decodeBase64(downloaded.plaintext_base64),
+            mediaType: details.image_media_type || 'image/png',
+            imageHash: details.image_hash_hex
+          }
+        },
+        () => compatibility.readGroupImage(session.client, group.id, endpoints))
+    },
+    clearGroupImage(group) {
+      return forGroup(group,
+        () => marmot.updateGroupImage(session.accountRef, group.idStr, '', ''),
+        () => compatibility.clearGroupImage(session.client, group.id))
+    },
+    updateGroupProfile(group, name, description) {
+      if (!group?.marmotApp) throw new Error('Group profile updates require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.updateGroupProfile(session.accountRef, group.idStr, name, description)
+    },
+    updateMessageRetention(group, seconds) {
+      if (!group?.marmotApp) throw new Error('Retention updates require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.updateMessageRetention(session.accountRef, group.idStr, seconds)
+    },
+    async saveGroupSettings(group, { name, description, retentionSeconds, relays, photo, clearPhoto, blossomReady, blossomServers }) {
+      return forGroup(group,
+        async () => {
+          const summaries = []
+          if (relays) summaries.push(await marmot.updateGroupRelays(session.accountRef, group.idStr, relays))
+          if (photo) summaries.push(await marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type))
+          else if (clearPhoto) summaries.push(await marmot.updateGroupImage(session.accountRef, group.idStr, '', ''))
+          summaries.push(await marmot.updateGroupProfile(session.accountRef, group.idStr, name, description))
+          summaries.push(await marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds))
+          const acceptDisposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
+            ? 'completion_unknown'
+            : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
+              ? 'accepted_pending'
+              : 'complete'
+          return { acceptDisposition }
+        },
+        async () => {
+          if (photo) {
+            const bytes = decodeBase64(photo.plaintext_base64)
+            try {
+              await blossomReady
+              await compatibility.replaceGroupImage(session.client, group.id, bytes, photo.media_type, blossomServers)
+            } finally { bytes.fill(0) }
+          } else if (clearPhoto) await compatibility.clearGroupImage(session.client, group.id)
+          await compatibility.updateGroupMetadata(session.client, group.id, {
+            name,
+            description,
+            messageRetention: retentionSeconds
+          })
+          if (relays) await compatibility.updateGroupRelays(session.client, group.id, relays)
+          return { acceptDisposition: 'complete' }
+        })
+    },
+    startDirectConversation(pubkey, name, relays) {
+      return forGroup({ marmotApp: session.backend === 'marmot-app' },
+        () => marmot.startDirectConversation(session.accountRef, pubkey),
+        async () => {
+          const created = await compatibility.createDirectChat(session.client, relays, pubkey, name)
+          const groupId = created?.snapshot?.id
+          if (!groupId) throw new Error('The compatibility runtime did not return the new conversation id.')
+          const groupIdHex = typeof groupId === 'string'
+            ? groupId
+            : [...groupId].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+          return { group_id_hex: groupIdHex }
+        })
+    },
+    async createGroup(name, description, retention, initialImage, compatibilityOptions = {}) {
+      return forGroup({ marmotApp: session.backend === 'marmot-app' },
+        () => marmot.createGroup(session.accountRef, name, description, retention, initialImage),
+        async () => {
+          const created = await compatibility.createGroup(
+            session.client,
+            compatibilityOptions.relays,
+            name,
+            description,
+            retention,
+            { seedNote: false }
+          )
+          const groupId = created?.snapshot?.id
+          if (!groupId) throw new Error('The compatibility runtime did not return the new group id.')
+          let photoWarning = ''
+          if (initialImage) {
+            const bytes = decodeBase64(initialImage.plaintext_base64)
+            try {
+              await compatibilityOptions.blossomReady
+              await compatibility.replaceGroupImage(
+                session.client,
+                groupId,
+                bytes,
+                initialImage.media_type,
+                compatibilityOptions.blossomServers
+              )
+            } catch (error) {
+              photoWarning = error?.message || String(error)
+            } finally {
+              bytes.fill(0)
+            }
+          }
+          return { group_id_hex: bytesToHex(groupId), photo_warning: photoWarning }
+        })
+    },
+    sendText(group, text, tags = [], replyId = null) {
+      if (!group?.marmotApp) throw new Error('Text sending requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.sendText(session.accountRef, group.idStr, text, tags, replyId)
+    },
+    inviteMembers(group, pubkeys, initialAdminPubkeys = []) {
+      if (!Array.isArray(initialAdminPubkeys) || initialAdminPubkeys.some(pubkey => !pubkeys.includes(pubkey))) {
+        throw new Error('Initial admins must be selected from the invitation list.')
+      }
+      return forGroup(group,
+        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys, initialAdminPubkeys),
+        async () => {
+          if (initialAdminPubkeys.length) throw new Error('Initial admin selection is unavailable for this group runtime.')
+          const outcomes = []
+          for (const pubkey of pubkeys) {
+            try {
+              const invite = await compatibility.inviteContact(session.client, group.id, pubkey, session.relays || [])
+              if (invite?.kind === 'attempted') {
+                if (invite.outcomes.length) outcomes.push(...invite.outcomes.map(item => ({ ...item, account: pubkey })))
+                else outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation outcome was empty.' })
+              } else if (invite && typeof invite === 'object') {
+                outcomes.push({ kind: 'delivery', account: pubkey, delivery: invite })
+              } else {
+                outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation delivery status is not available.' })
+              }
+            } catch (error) {
+              outcomes.push({ kind: 'failed', account: pubkey, error: error?.message || String(error) })
+            }
+          }
+          return { outcomes }
+        })
+    },
+    shareContacts(group, pubkeys) {
+      return forGroup(group,
+        async () => {
+          for (const pubkey of pubkeys) {
+            await marmot.sendText(session.accountRef, group.idStr, `nostr:${encodeNpub(pubkey)}`, [['p', pubkey]])
+          }
+        },
+        async () => {
+          for (const pubkey of pubkeys) {
+            await compatibility.shareContact(session.client, group.id, encodeNpub(pubkey))
+          }
+        })
+    },
+    inviteDeliveries(group) {
+      if (!group?.marmotApp) throw new Error('Invitation delivery status requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.groupInviteDeliveries(session.accountRef, group.idStr)
+    },
+    pendingWelcomeDeliveries() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.pendingWelcomeDeliveries(session.accountRef)
+    },
+    redeliverWelcome(messageIdHex) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.redeliverWelcome(session.accountRef, messageIdHex)
+    },
+    uploadMedia(group, attachments, text, tags = []) {
+      if (!group?.marmotApp) throw new Error('Media sending requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.uploadMedia(session.accountRef, group.idStr, attachments, text, tags)
+    },
+    async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}) {
+      const attachmentError = attachmentLimitError(attachments)
+      if (attachmentError) throw new Error(attachmentError)
+      return forGroup(group,
+        async () => {
+          if (attachments.length) {
+            const encodedAttachments = []
+            for (const file of attachments) {
+              const bytes = new Uint8Array(await file.arrayBuffer())
+              try {
+                encodedAttachments.push({
+                  file_name: file.name,
+                  media_type: file.type || 'application/octet-stream',
+                  plaintext_base64: encodeBase64(bytes)
+                })
+              } finally { bytes.fill(0) }
+            }
+            const tags = reply?.id && reply?.pubkey ? [['q', reply.id, '', reply.pubkey]] : []
+            const result = await marmot.uploadMedia(session.accountRef, group.idStr, encodedAttachments, text || null, tags)
+            const messageId = result.sent?.message_ids?.[0] || null
+            if (messageId) onPrepared(messageId)
+            return {
+              saved: Boolean(messageId),
+              rumorId: messageId,
+              acceptDisposition: result.sent?.accept_disposition,
+              published: result.sent?.published || 0
+            }
+          }
+          const result = await marmot.sendText(session.accountRef, group.idStr, text, [], reply?.id || null)
+          const messageId = result.message_ids?.[0] || null
+          if (messageId) onPrepared(messageId)
+          return { saved: Boolean(messageId), rumorId: messageId }
+        },
+        async () => {
+          const rumor = attachments.length
+            ? await compatibility.sendMedia(
+              session.client,
+              group.id,
+              attachments.map(file => ({ blob: file, metadata: { filename: file.name, type: file.type || 'application/octet-stream' } })),
+              text,
+              session.mediaTransport,
+              reply,
+              onPrepared
+            )
+            : await compatibility.send(session.client, group.id, text, reply, onPrepared)
+          if (!attachments.length) {
+            try { await group.instance.history.saveRumor(rumor) }
+            catch (error) {
+              console.warn('[white-noise] could not save a sent message', error)
+              return { saved: false, rumorId: rumor?.id || null }
+            }
+          }
+          return { saved: Boolean(rumor?.id), rumorId: rumor?.id || null }
+        })
+    },
+    async forwardMessages(sourceGroup, targets, messages, isCurrent = () => true, previousOutcomes = []) {
+      if (!sourceGroup?.idStr || !Array.isArray(targets) || !targets.length) throw new Error('Choose at least one destination chat.')
+      if (typeof isCurrent !== 'function') throw new Error('The forwarding session guard is invalid.')
+      if (!Array.isArray(messages) || !messages.length || messages.some(item =>
+        item?.kind !== 'text' && (item?.kind !== 'media' || !item.rumor || !Array.isArray(item.attachments) || !item.attachments.length))) {
+        throw new Error('The selected messages cannot be forwarded.')
+      }
+      const sourceId = String(sourceGroup.idStr).toLowerCase()
+      const seen = new Set()
+      for (const target of targets) {
+        const id = String(target?.idStr || '').toLowerCase()
+        if (!id || id === sourceId || seen.has(id)) throw new Error('Forward destinations must be distinct chats other than the source.')
+        seen.add(id)
+      }
+
+      // Materialize media once before fan-out so every target receives the same
+      // bytes and one unavailable source cannot produce an incomplete batch.
+      const prepared = []
+      const buffers = []
+      let retainedBytes = 0
+      try {
+        for (const item of messages) {
+          if (!isCurrent()) throw new Error('The account or source chat changed.')
+          if (item.kind === 'text') {
+            if (typeof item.text !== 'string' || !item.text.trim()) throw new Error('The selected messages cannot be forwarded as text.')
+            prepared.push({ kind: 'text', text: item.text })
+            continue
+          }
+          const expiry = Number(item.rumor.retention_expires_at)
+          if (Number.isFinite(expiry) && expiry > 0 && expiry <= Math.floor(Date.now() / 1000)) throw new Error('A selected attachment has expired.')
+          if (item.attachments.length > MAX_MESSAGE_ATTACHMENTS) throw new Error('A message has too many attachments to forward.')
+          const files = []
+          let totalBytes = 0
+          for (const outcome of item.attachments) {
+            if (!outcome || !Number.isSafeInteger(outcome.attachmentIndex) || !outcome.attachment) throw new Error('A selected attachment is malformed.')
+            if (!isCurrent()) throw new Error('The account or source chat changed.')
+            const data = await this.downloadAttachment(sourceGroup, item.rumor, outcome.attachmentIndex)
+            if (!(data instanceof Uint8Array) && !(data instanceof ArrayBuffer)) throw new Error('A selected attachment could not be decrypted.')
+            const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
+            buffers.push(bytes)
+            totalBytes += bytes.byteLength
+            retainedBytes += bytes.byteLength
+            if (bytes.byteLength > MAX_ATTACHMENT_BYTES || totalBytes > MAX_MESSAGE_ATTACHMENT_BYTES) throw new Error('A message is too large to forward (maximum 25 MB).')
+            if (retainedBytes > 32 * 1024 * 1024) throw new Error('The selected attachments exceed the 32 MB forwarding limit. Select fewer messages and retry.')
+            const attachment = outcome.attachment
+            const file = new Blob([bytes.slice()], { type: attachment.mediaType || 'application/octet-stream' })
+            Object.defineProperty(file, 'name', { value: attachment.filename })
+            files.push(file)
+          }
+          prepared.push({ kind: 'media', text: item.text || '', files })
+        }
+
+        const outcomes = []
+        for (const target of targets) {
+          const prior = previousOutcomes.find(item => String(item?.groupId || '').toLowerCase() === String(target.idStr).toLowerCase())
+          let saved = Number.isSafeInteger(prior?.saved) ? Math.max(0, Math.min(messages.length, prior.saved)) : 0
+          let error = null
+          for (const item of prepared.slice(saved)) {
+            if (!isCurrent()) { error = 'The account or source chat changed.'; break }
+            try {
+              const result = await this.sendMessage(target, item.text, null, item.files || [])
+              if (!result?.saved) throw new Error('The runtime could not confirm that the forwarded message was saved.')
+              saved += 1
+            } catch (failure) {
+              error = failure?.message || String(failure)
+              break
+            }
+          }
+          outcomes.push({ groupId: target.idStr, saved, complete: saved === prepared.length, error })
+        }
+        return outcomes
+      } finally {
+        for (const bytes of buffers) bytes.fill(0)
+      }
+    },
+    containsMessage(group, messageId) {
+      return forGroup(group,
+        async () => {
+          const page = await marmot.timelineMessages(session.accountRef, group.idStr, { limit: 200 })
+          return page.messages.some(row => row.message_id_hex === messageId)
+        },
+        async () => (await compatibility.history(group.instance)).some(rumor => rumor.id === messageId))
+    },
+    async timelinePage(group, page = {}) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        const result = await marmot.timelineMessages(session.accountRef, group.idStr, page)
+        return {
+          ...result,
+          messages: result.messages.map(row => ({
+            ...projectMarmotTimelineRow(row),
+            timeline_at: row.timeline_at,
+            message_id_hex: row.message_id_hex
+          }))
+        }
+      }
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const instance = group?.instance || group
+      if (!instance) throw new Error('The compatibility group is unavailable.')
+      const messages = await compatibility.history(instance)
+      const retentionSeconds = Number(instance.snapshot?.groupData?.messageRetention ?? 0n)
+        const retainedMessages = messages.map(message => ({
+          ...message,
+          timeline_at: message.created_at,
+          message_id_hex: message.id,
+          retention_expires_at: Number.isSafeInteger(retentionSeconds) && retentionSeconds > 0 && Number.isSafeInteger(message.created_at)
+            ? message.created_at + retentionSeconds
+            : undefined
+        }))
+        retainedMessages.sort((left, right) => right.timeline_at - left.timeline_at || String(right.message_id_hex).localeCompare(String(left.message_id_hex)))
+        const beforeAt = Number.isSafeInteger(page.before) ? page.before : null
+        const beforeId = typeof page.before_message_id === 'string' ? page.before_message_id : null
+        const eligible = beforeAt === null ? retainedMessages : retainedMessages.filter(message =>
+          message.timeline_at < beforeAt || (message.timeline_at === beforeAt && beforeId !== null && message.message_id_hex.localeCompare(beforeId) < 0))
+        const limit = Number.isSafeInteger(page.limit) && page.limit > 0 ? Math.min(page.limit, 500) : 200
+        const selected = eligible.slice(0, limit + 1)
+        return {
+          messages: selected.slice(0, limit),
+          has_more_before: selected.length > limit,
+          retention_seconds: retentionSeconds
+        }
+    },
+    async sharedMediaPage(group, request = {}, category = 'Image') {
+      if (!['Image', 'Video', 'Audio', 'File', 'Any'].includes(category)) throw new Error('Choose a supported shared-media category.')
+      const page = await this.timelinePage(group, { ...request, attachment_type: category.toLowerCase() })
+      const first = page.messages[0]
+      return {
+        items: projectSharedMediaItems(page.messages, category),
+        cursor: first ? { timeline_at: first.timeline_at, message_id_hex: first.message_id_hex } : request.cursor || null,
+        hasMoreBefore: Boolean(page.has_more_before)
+      }
+    },
+    pollVotes(group, pollId, cursor, limit) {
+      if (!group?.marmotApp) throw new Error('Paginated poll votes require an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.pollVotes(session.accountRef, group.idStr, pollId, cursor, limit)
+    },
+    downloadAttachments(group, rumor, outcomes) {
+      return forGroup(group,
+        () => Promise.all(outcomes.map(async outcome => {
+          try {
+            return {
+              status: 'ready',
+              attachment: outcome.attachment,
+              data: await downloadAttachment(group, rumor, outcome.attachmentIndex)
+            }
+          } catch (error) {
+            return { status: 'unavailable', attachment: outcome.attachment, error }
+          }
+        })),
+        () => compatibility.downloadMedia(session.client, group.id, rumor, session.mediaTransport))
+    },
+    downloadAttachment,
+    async toggleReaction(group, target, emoji, removing) {
+      return forGroup(group,
+        async () => {
+          const operation = removing ? marmot.unreactFromMessage : marmot.reactToMessage
+          await operation(session.accountRef, group.idStr, target.id, emoji)
+          return removing ? 'removed' : 'added'
+        },
+        async () => (await compatibility.react(session.client, group.id, target, emoji)).action)
+    },
+    createPoll(group, question, options, pollType) {
+      return forGroup(group,
+        () => marmot.createPoll(session.accountRef, group.idStr, question.trim(), options.map(option => option.trim()), pollType),
+        () => compatibility.createPoll(session.client, group.id, question, options, pollType))
+    },
+    castPollVote(group, pollId, optionIds) {
+      return forGroup(group,
+        () => marmot.castPollVote(session.accountRef, group.idStr, pollId, optionIds),
+        () => compatibility.votePoll(session.client, group.id, pollId, optionIds))
+    }
+  })
+}

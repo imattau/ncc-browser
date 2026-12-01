@@ -20,6 +20,7 @@ import type { RelayEntry } from '@shared/types'
 import { constantTimeEqual, isUsableFingerprint } from '../pins'
 
 export type RelayPinFailure = 'pin-mismatch' | 'expired-cert' | 'unreadable-cert'
+export type RelaySocketFailure = RelayPinFailure | 'connection-refused' | 'connection-reset' | 'connection-timeout' | 'network-unreachable' | 'dns-lookup-failed' | 'tls-handshake-failed' | 'connection-failed'
 
 /** `host:port` for a `wss:` URL; null for anything else (there is no TLS to pin). */
 export function relayPinKey(url: string): string | null {
@@ -45,7 +46,7 @@ export function spkiFingerprintFromDer(der: Buffer | Uint8Array): string | null 
 }
 
 export interface RelayPinFailureRecord {
-  reason: RelayPinFailure
+  reason: RelaySocketFailure
   at: number
 }
 
@@ -88,14 +89,18 @@ export class RelayPinStore {
     return this.pins.size
   }
 
-  recordFailure(url: string, reason: RelayPinFailure, at = Date.now()): void {
+  recordFailure(url: string, reason: RelaySocketFailure, at = Date.now()): void {
     const key = relayPinKey(url)
     if (!key) return
+    const previous = this.failures.get(key)?.reason
+    const previousIsPinFailure = previous === 'pin-mismatch' || previous === 'expired-cert' || previous === 'unreadable-cert'
+    const nextIsPinFailure = reason === 'pin-mismatch' || reason === 'expired-cert' || reason === 'unreadable-cert'
+    if (previousIsPinFailure && !nextIsPinFailure) return
     this.failures.set(key, { reason, at })
   }
 
   /** Read and clear the last failure, so a stale reason is never shown twice. */
-  consumeFailure(url: string, maxAgeMs = 30_000): RelayPinFailure | undefined {
+  consumeFailure(url: string, maxAgeMs = 30_000): RelaySocketFailure | undefined {
     const key = relayPinKey(url)
     if (!key) return undefined
     const failure = this.failures.get(key)
@@ -133,7 +138,27 @@ export function createRelayWebSocket(
       // Closing a socket that is still connecting makes `ws` emit an async 'error'
       // ("closed before the connection was established"). With no listener left,
       // that surfaces as an uncaught main-process exception, so keep one attached.
-      this.on('error', () => undefined)
+      this.on('error', (error) => {
+        const reason = classifySocketError(error)
+        options.pins.recordFailure(address, reason)
+        if (process.env.NCC_AUTOMATION === '1') {
+          const code = (error as NodeJS.ErrnoException).code
+          const safeCode = typeof code === 'string' && /^[A-Z0-9_]{1,48}$/.test(code) ? code : 'other'
+          const attempts = (error as AggregateError).errors
+          const attemptSummary = Array.isArray(attempts)
+            ? attempts.slice(0, 4).map((attempt) => {
+                const detail = attempt as NodeJS.ErrnoException & { family?: unknown }
+                const attemptCode = typeof detail.code === 'string' && /^[A-Z0-9_]{1,48}$/.test(detail.code) ? detail.code : 'other'
+                const syscall = typeof detail.syscall === 'string' && /^[a-z0-9_]{1,24}$/i.test(detail.syscall) ? detail.syscall : 'operation'
+                const family = detail.family === 4 || detail.family === 6 ? `ipv${detail.family}` : 'ip?'
+                return `${attemptCode}/${syscall}/${family}`
+              }).join(',')
+            : ''
+          let host = 'unknown-relay'
+          try { host = new URL(address).hostname } catch { /* keep the generic host label */ }
+          console.info(`[relay] socket ${host} ${error.name}:${safeCode}${attemptSummary ? ` [${attemptSummary}]` : ''} => ${reason}`)
+        }
+      })
 
       if (!pin) return
 
@@ -149,6 +174,47 @@ export function createRelayWebSocket(
   }
 
   return RelayWebSocket as unknown as typeof WebSocket
+}
+
+export function classifySocketError(error: Error): RelaySocketFailure {
+  const pending: unknown[] = [error]
+  const seen = new Set<unknown>()
+  const categories: RelaySocketFailure[] = []
+  const messages: string[] = []
+  while (pending.length) {
+    const cause = pending.shift()
+    if (!cause || typeof cause !== 'object' || seen.has(cause)) continue
+    seen.add(cause)
+    const code = (cause as NodeJS.ErrnoException).code
+    if (code === 'ECONNREFUSED') categories.push('connection-refused')
+    else if (code === 'ECONNRESET') categories.push('connection-reset')
+    else if (code === 'ETIMEDOUT') categories.push('connection-timeout')
+    else if (code === 'EHOSTUNREACH' || code === 'ENETUNREACH') categories.push('network-unreachable')
+    else if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') categories.push('dns-lookup-failed')
+    if (typeof code === 'string' && (code.includes('CERT') || code.includes('TLS') || code.startsWith('UNABLE_TO_'))) {
+      categories.push('tls-handshake-failed')
+    }
+    const message = (cause as Error).message?.toLowerCase() ?? ''
+    if (message) messages.push(message)
+    const nested = cause as Error & { errors?: unknown[] }
+    if (nested.cause) pending.push(nested.cause)
+    if (Array.isArray(nested.errors)) pending.push(...nested.errors)
+  }
+  const priority: RelaySocketFailure[] = [
+    'tls-handshake-failed',
+    'connection-refused',
+    'connection-reset',
+    'connection-timeout',
+    'dns-lookup-failed',
+    'network-unreachable'
+  ]
+  for (const reason of priority) if (categories.includes(reason)) return reason
+  if (messages.some((message) => message.includes('certificate') || message.includes('tls') || message.includes('handshake'))) return 'tls-handshake-failed'
+  if (messages.some((message) => message.includes('getaddrinfo') || message.includes('dns'))) return 'dns-lookup-failed'
+  if (messages.some((message) => message.includes('econnrefused'))) return 'connection-refused'
+  if (messages.some((message) => message.includes('econnreset'))) return 'connection-reset'
+  if (messages.some((message) => message.includes('network is unreachable') || message.includes('host is unreachable'))) return 'network-unreachable'
+  return 'connection-failed'
 }
 
 function verifyPin(socket: TLSSocket, pin: string): RelayPinFailure | null {

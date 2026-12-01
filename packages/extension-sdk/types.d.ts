@@ -26,9 +26,14 @@ export interface NccManifest {
     | 'blossom:backup'
     | 'vault:white-noise-recovery'
     | 'contacts:read'
+    | 'marmot:runtime'
     | (string & {})
   >
   host_permissions?: string[]
+  content_security_policy?: {
+    extension_pages?: string
+    sandbox?: string
+  }
   background?: { service_worker: string; type?: 'module' | 'classic' }
   content_scripts?: Array<{
     matches: string[]
@@ -183,6 +188,17 @@ export interface NostrEvent {
   sig: string
 }
 
+export interface NostrRelayReport {
+  events: NostrEvent[]
+  answered: number
+  asked: number
+  unanswered: string[]
+  failures?: Array<{
+    url: string
+    reason: 'timeout' | 'pin_mismatch' | 'expired_certificate' | 'unreadable_certificate' | 'connection_refused' | 'connection_reset' | 'connection_timeout' | 'network_unreachable' | 'dns_lookup_failed' | 'tls_handshake_failed' | 'relay_rejected' | 'connection_failed' | 'closed'
+  }>
+}
+
 export interface EventTemplate {
   kind: number
   created_at?: number
@@ -212,6 +228,7 @@ export interface NccApi {
     signEvent(event: EventTemplate): Promise<NostrEvent>
     getRelays(): Promise<Record<string, { read: boolean; write: boolean }>>
     requestEvents(relays: string[], filters: Array<Record<string, unknown>>): Promise<NostrEvent[]>
+    requestEventsReport(relays: string[], filter: Record<string, unknown>): Promise<NostrRelayReport>
     publishEvent(relays: string[], event: NostrEvent): Promise<Record<string, { from: string; ok: boolean; message?: string }>>
     nip04: {
       encrypt(peer: string, plaintext: string): Promise<string>
@@ -225,6 +242,50 @@ export interface NccApi {
   contacts: {
     state(): Promise<NccContactsState>
     refresh(): Promise<NccContactsState>
+  }
+  marmot: {
+    listAccounts(): Promise<Array<Record<string, unknown>>>
+    configureRelays(relays: string[]): Promise<{ applied: true; relays: string[] }>
+    attachExternalSigner(publicKey: string): Promise<string>
+    linkedDevices(accountRef: string): Promise<{ available: boolean; devices: Array<{ slot_id_hex: string; is_this_device: boolean; label: string; client: string; platform: string; linked_at: number; linked_by_slot_id_hex: string | null; status: string; add_to_all_chats: boolean; bring_history: boolean; keep_while_inactive: boolean; last_active_at: number | null; inactive: boolean; removal_pending: boolean }>; error?: string }>
+    deviceLinkSnapshot(accountRef: string): Promise<{ new_device: { state: string; reason?: string; code?: Array<{ emoji: string; description: string }> } | null; prompts: Array<{ prompt_id: string; slot_id_hex: string | null; requested_at: number; status: { state: string; reason?: string; code?: Array<{ emoji: string; description: string }>; missing?: string[]; retry_at?: number } }>; moves: Array<Record<string, unknown>>; device_group_stalled: boolean; chat_progress: Array<{ slot_id_hex: string; on_new_device: boolean; total: number; remaining: number; closed: number }> }>
+    startDeviceLink(accountRef: string): Promise<unknown>
+    confirmDeviceLinkMatch(accountRef: string): Promise<unknown>
+    cancelDeviceLink(accountRef: string): Promise<unknown>
+    linkDevice(accountRef: string, promptId: string, label: string, addToAllChats?: boolean, bringHistory?: boolean): Promise<unknown>
+    declineDeviceLink(accountRef: string, promptId: string): Promise<unknown>
+    renameLinkedDevice(accountRef: string, slotIdHex: string, label: string): Promise<{ ok: true }>
+    updateLinkedDeviceSettings(accountRef: string, slotIdHex: string, settings: { addToAllChats?: boolean; bringHistory?: boolean; keepWhileInactive?: boolean }): Promise<{ ok: true }>
+    removeLinkedDevice(accountRef: string, slotIdHex: string): Promise<{ ok: true }>
+    uploadMedia(accountRef: string, groupIdHex: string, attachments: Array<{ file_name: string; media_type: string; plaintext_base64: string; dim?: string; thumbhash?: string }>, caption?: string | null, tags?: string[][]): Promise<{ attachments: Array<{ reference: Record<string, unknown>; encrypted_size_bytes: number }>; sent: { published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string } | null }>
+    downloadMedia(accountRef: string, groupIdHex: string, tag: string[], sourceEpoch: number): Promise<{ plaintext_base64: string; file_name: string; media_type: string; size_bytes: number }>
+    createGroup(accountRef: string, name: string, description?: string, disappearingMessageSecs?: number): Promise<{ group_id_hex: string | null; member_outcomes: unknown[] }>
+    startDirectConversation(accountRef: string, peerAccountId: string): Promise<{ group_id_hex: string }>
+    publishKeyPackage(accountRef: string): Promise<{ key_package_bytes: number }>
+    createPoll(accountRef: string, groupIdHex: string, question: string, options: string[], pollType: 'singlechoice' | 'multiplechoice'): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    castPollVote(accountRef: string, groupIdHex: string, pollEventId: string, optionIds: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    reactToMessage(accountRef: string, groupIdHex: string, targetMessageId: string, emoji: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    unreactFromMessage(accountRef: string, groupIdHex: string, targetMessageId: string, emoji: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    pollVotes(accountRef: string, groupIdHex: string, pollEventId: string, after?: { voted_at: number; voter: string } | null, limit?: number): Promise<{ votes: Array<{ voter: string; option_ids: string[]; voted_at: number }>; has_more_after: boolean }>
+    updateGroupImage(accountRef: string, groupIdHex: string, plaintextBase64: string, mediaType: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    downloadGroupImage(accountRef: string, groupIdHex: string): Promise<{ plaintext_base64: string }>
+    accountOverview(accountRef: string): Promise<{ available: boolean; chat_count: number; group_ids: string[]; devices: Array<{ slot_id_hex: string; is_this_device: boolean; label: string; client: string; platform: string; linked_at: number; linked_by_slot_id_hex: string | null; status: string; add_to_all_chats: boolean; bring_history: boolean; keep_while_inactive: boolean; last_active_at: number | null; inactive: boolean; removal_pending: boolean }> }>
+    waitForUpdate(): Promise<{ updated: boolean }>
+    timelineMessages(accountRef: string, groupIdHex: string, page?: { limit?: number; before?: number; before_message_id?: string }): Promise<{ messages: Array<{ message_id_hex: string; sender: string; plaintext: string; kind: number; tags: string[][]; timeline_at: number; source_epoch: number | null; retention_expires_at: number | null; deleted: boolean; invalidation_status: string | null }>; has_more_before: boolean; has_more_after: boolean }>
+    groupDetails(accountRef: string, groupIdHex: string): Promise<{ group_id_hex: string; name: string; description: string; image_present: boolean; image_hash_hex: string; image_media_type: string | null; relays: string[]; retention_seconds: number; media_enabled: boolean; media_locator_kinds: string[]; self_is_admin: boolean; epoch: number; member_count: number; members: Array<{ member_id_hex: string; local: boolean; device_count: number; is_admin: boolean; is_self: boolean; display_name: string | null }> }>
+    updateGroupRelays(accountRef: string, groupIdHex: string, relays: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    enableGroupMedia(accountRef: string, groupIdHex: string, servers: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    updateGroupProfile(accountRef: string, groupIdHex: string, name: string, description: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    updateMessageRetention(accountRef: string, groupIdHex: string, disappearingMessageSecs: number): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    removeGroupMember(accountRef: string, groupIdHex: string, memberIdHex: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    setGroupMemberAdmin(accountRef: string, groupIdHex: string, memberIdHex: string, isAdmin: boolean): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    inviteGroupMembers(accountRef: string, groupIdHex: string, memberIdsHex: string[]): Promise<{ operation: { published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string } | null; member_outcomes: Array<{ account_id_hex: string; status: string; selected_device_count: number }> }>
+    sendText(accountRef: string, groupIdHex: string, content: string, tags?: string[][], replyToMessageId?: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    chatAction(accountRef: string, groupIdHex: string, action: 'mark_read' | 'mark_unread' | 'pin' | 'mute' | 'archive' | 'accept_invite' | 'decline_invite' | 'leave' | 'delete_local', enabled?: boolean, messageIdHex?: string): Promise<unknown>
+    beginExternalSignerOnboarding(publicKey: string, options: Record<string, unknown>): Promise<Record<string, unknown>>
+    onboardingSnapshot(accountRef: string): Promise<Record<string, unknown> | null>
+    runOnboarding(accountRef: string): Promise<Record<string, unknown>>
+    cancelOnboarding(accountRef: string): Promise<void>
   }
   runtime: {
     getURL(path: string): string

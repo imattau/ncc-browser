@@ -41,7 +41,12 @@ app.setPath(
     : join(app.getPath('appData'), 'NCC Browser')
 )
 
-const gotLock = app.requestSingleInstanceLock()
+// A separate dev profile can run beside an already-open production browser. This is
+// opt-in because two processes must never share a profile directory.
+const allowParallelDev = Boolean(
+  !app.isPackaged && devUserDataDir && process.env.NCC_DEV_ALLOW_PARALLEL === '1'
+)
+const gotLock = allowParallelDev || app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
 }

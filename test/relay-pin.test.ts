@@ -9,6 +9,7 @@ import type { RelayEntry } from '../src/shared/types'
 import { RelayPool } from '../src/main/relay/pool'
 import {
   createRelayWebSocket,
+  classifySocketError,
   relayPinKey,
   RelayPinStore,
   spkiFingerprintFromDer
@@ -95,6 +96,17 @@ function connect(url: string, pins: RelayPinStore): Promise<void> {
 }
 
 describe('relay pinning', () => {
+  it('classifies socket failures without retaining raw error messages', () => {
+    const refused = Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' })
+    const tls = Object.assign(new Error('certificate verify failed'), { code: 'CERT_HAS_EXPIRED' })
+    const timedOut = Object.assign(new Error('network is unreachable'), { code: 'ETIMEDOUT' })
+    expect(classifySocketError(refused)).toBe('connection-refused')
+    expect(classifySocketError(tls)).toBe('tls-handshake-failed')
+    expect(classifySocketError(timedOut)).toBe('connection-timeout')
+    expect(classifySocketError(new AggregateError([refused], 'all connection attempts failed'))).toBe('connection-refused')
+    expect(classifySocketError(new AggregateError([timedOut], 'network is unreachable'))).toBe('connection-timeout')
+  })
+
   it('keys pins by host and port, and only for wss', () => {
     expect(relayPinKey('wss://relay.example')).toBe('relay.example:443')
     expect(relayPinKey('WSS://Relay.Example:7447/path')).toBe('relay.example:7447')
@@ -143,6 +155,27 @@ describe('relay pinning', () => {
       const pool = new RelayPool({ pins, proxy: () => null })
       await expect(pool.query([relay.url], { kinds: [1] })).resolves.toEqual([])
       pool.closeUrls([relay.url])
+    } finally {
+      await relay.close()
+    }
+  }, 20_000)
+
+  it('reports a pinned relay certificate mismatch without exposing socket details', async () => {
+    const relay = await startRelay()
+    try {
+      const pins = new RelayPinStore()
+      pins.setForEntry(pinnedEntry(relay.url, Buffer.from('wrong').toString('base64url')))
+      const pool = new RelayPool({ pins, proxy: () => null })
+      try {
+        expect(await pool.queryAuthReport([relay.url], { kinds: [1] })).toMatchObject({
+          answered: 0,
+          asked: 1,
+          unanswered: [relay.url],
+          failures: [{ url: relay.url, reason: 'pin_mismatch' }]
+        })
+      } finally {
+        pool.closeAll()
+      }
     } finally {
       await relay.close()
     }

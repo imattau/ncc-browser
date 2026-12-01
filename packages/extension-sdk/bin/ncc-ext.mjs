@@ -20,7 +20,8 @@ const SUPPORTED_PERMISSIONS = new Set([
   'blossom:media',
   'blossom:backup',
   'vault:white-noise-recovery',
-  'contacts:read'
+  'contacts:read',
+  'marmot:runtime'
 ])
 
 const SUPPORTED_APIS = [

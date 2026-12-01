@@ -350,15 +350,31 @@ describe('the White Noise package included with the app', () => {
     expect(registry.bundledStatus(join(workDir, 'missing.nccx'))).toBeNull()
   })
 
-  it('ships only runtime files', () => {
-    expect(readZip(readFileSync(packagePath)).map((entry) => entry.name).sort()).toEqual([
-      'clipboard-files.js',
-      'icon.svg',
-      'manifest.json',
-      'marmot.bundle.js',
-      'panel.css',
-      'panel.html',
-      'panel.js'
+  it('ships runtime modules and generated chunks without source or test files', () => {
+    const names = readZip(readFileSync(packagePath)).map((entry) => entry.name).sort()
+    expect(names).toContain('manifest.json')
+    expect(names).toContain('panel.html')
+    expect(names).toContain('panel.js')
+    expect(names).toContain('mobile-ui.css')
+    expect(names).toContain('marmot-wasm/marmot_wasm.js')
+    expect(names).toContain('marmot-wasm/marmot_wasm_bg.wasm')
+    expect(names.some((name) => name === 'mobile-contact-picker.js')).toBe(true)
+    expect(names.some((name) => name === 'mobile-conversation-header.js')).toBe(true)
+    expect(names.some((name) => name === 'mobile-chat-home-header.js')).toBe(true)
+    expect(names.every((name) => !name.startsWith('test/') && !name.endsWith('.ts') && !name.endsWith('.md'))).toBe(true)
+    expect(names.filter((name) => name.startsWith('chunks/')).every((name) => /^chunks\/[\w-]+\.js$/.test(name))).toBe(true)
+    expect(names.filter((name) => name.startsWith('marmot-wasm/'))).toEqual([
+      'marmot-wasm/marmot_wasm.js',
+      'marmot-wasm/marmot_wasm_bg.wasm'
     ])
+  })
+
+  it('ships every local module imported directly by the panel', () => {
+    const entries = new Set(readZip(readFileSync(packagePath)).map((entry) => entry.name))
+    const source = readFileSync(join(process.cwd(), 'extensions/white-noise-prototype/panel.js'), 'utf8')
+    const imports = [...source.matchAll(/(?:from\s*|import\s*)['"]\.\/([^'"]+\.js)['"]/g)]
+      .map((match) => match[1]!)
+    expect(imports.length).toBeGreaterThan(0)
+    for (const file of imports) expect(entries.has(file), `${file} is required by panel.js`).toBe(true)
   })
 })

@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   isValidMatchPattern,
+  marmotMethodRequiresMediaPermission,
   matchPattern,
   normalizeExtensionManifest,
   permissionWarnings
 } from '../src/shared/extensions'
+import { contentSecurityPolicy } from '../src/main/extensions/protocol'
+// @ts-expect-error The extension is plain JavaScript without type declarations.
+import { isMalformedMarmotRelayEventError } from '../extensions/white-noise-prototype/wasm-relay.js'
 
 const npub = 'npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqhs2n3v'
 
@@ -34,6 +38,21 @@ describe('extension match patterns', () => {
 })
 
 describe('manifest normalization', () => {
+  it('requires media permission only when a group is created with an image', () => {
+    expect(marmotMethodRequiresMediaPermission('marmot.create_group', {})).toBe(false)
+    expect(marmotMethodRequiresMediaPermission('marmot.create_group', { initial_image: null })).toBe(false)
+    expect(marmotMethodRequiresMediaPermission('marmot.create_group', { initial_image: {} })).toBe(true)
+    expect(marmotMethodRequiresMediaPermission('marmot.update_group_image', {})).toBe(true)
+    expect(marmotMethodRequiresMediaPermission('marmot.upload_media', {})).toBe(true)
+    expect(marmotMethodRequiresMediaPermission('marmot.create_poll', { initial_image: {} })).toBe(false)
+  })
+
+  it('ignores malformed relay events without hiding engine or storage failures', () => {
+    expect(isMalformedMarmotRelayEventError(new Error('malformed Nostr event: invalid h tag'))).toBe(true)
+    expect(isMalformedMarmotRelayEventError(new Error('storage write failed'))).toBe(false)
+    expect(isMalformedMarmotRelayEventError('malformed Nostr event: invalid h tag')).toBe(false)
+  })
+
   it('normalizes an MV3 manifest and warns about unsupported permissions', () => {
     const result = normalizeExtensionManifest({
       manifest_version: 3,
@@ -61,6 +80,36 @@ describe('manifest normalization', () => {
     expect(result.manifest.options_page).toBe('options.html')
     expect(result.warnings.join(' ')).toContain('webRequest')
     expect(permissionWarnings(result.manifest)).toContain('Read and change data on https://example.com/*')
+  })
+
+  it('preserves only the declared WebAssembly CSP allowance in the host policy', () => {
+    const manifest = normalizeExtensionManifest({
+      manifest_version: 3,
+      name: 'Wasm test',
+      version: '1.0.0',
+      content_security_policy: {
+        extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+      }
+    }).manifest
+    const csp = contentSecurityPolicy(manifest)
+    expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'")
+    expect(csp).not.toContain("'unsafe-eval'")
+    expect(csp).not.toContain("object-src 'self'")
+    expect(csp).toContain("object-src 'none'")
+
+    const untrustedManifest = normalizeExtensionManifest({
+      manifest_version: 3,
+      name: 'No wasm test',
+      version: '1.0.0',
+      content_security_policy: {
+        extension_pages: "script-src 'self' 'unsafe-eval' https://attacker.invalid;"
+      }
+    }).manifest
+    const untrustedCsp = contentSecurityPolicy(untrustedManifest)
+    expect(untrustedCsp).toContain("script-src 'self'")
+    expect(untrustedCsp).not.toContain('wasm-unsafe-eval')
+    expect(untrustedCsp).not.toContain('attacker.invalid')
+    expect(untrustedCsp).not.toContain("'unsafe-eval'")
   })
 
   it('keeps the permissioned NCC contacts API available to extensions', () => {

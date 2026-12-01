@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>White Noise Companion</title>
   <link rel="stylesheet" href="panel.css">
+  <link rel="stylesheet" href="mobile-ui.css">
 </head>
 <body>
   <main class="app">
@@ -14,170 +15,42 @@
       <button id="closeButton" class="icon-button" aria-label="Close panel" title="Close panel">×</button><button id="settingsButton" class="icon-button" aria-label="Settings" title="Settings">⚙</button>
     </header>
     <section id="mainView">
-      <div class="account">
-        <div class="avatar">●</div>
-        <div class="account-copy"><strong id="accountName">Not connected</strong><small id="accountKey">Connect your browser account to begin</small></div>
-        <span id="statusDot" class="status-dot" title="Connection status"></span>
-      </div>
-      <div class="connection-row"><span id="statusText">Not connected</span><button id="connectButton" class="text-button">Connect account</button></div>
-      <div class="search"><span>⌕</span><input id="search" placeholder="Search chats" autocomplete="off"><kbd>⌘ K</kbd></div>
-      <section id="incomingInvites" class="incoming-invites hidden" aria-live="polite"></section>
-      <div class="section-heading"><span id="chatSectionTitle">Chats</span><button id="toggleArchived" class="text-button">Archived</button><button id="newChat" class="text-button" aria-haspopup="menu" aria-expanded="false">＋ New</button></div>
-      <div id="folderBar" class="folder-bar" aria-label="Chat folders"></div>
-      <div id="newChatMenu" class="new-chat-menu hidden" role="menu">
-        <button class="menu-item" data-new-action="chat" role="menuitem"><span aria-hidden="true">◉</span><span><strong>New chat</strong><small>Start a private chat with a contact</small></span></button>
-        <button class="menu-item" data-new-action="group" role="menuitem"><span aria-hidden="true">＋</span><span><strong>New group</strong><small>Start an encrypted group chat</small></span></button>
-        <button class="menu-item" data-new-action="keypackage" role="menuitem"><span aria-hidden="true">↗</span><span><strong>Set up invitations</strong><small>Let others invite you to a group</small></span></button>
-      </div>
-      <section id="contactsPicker" class="contacts-picker hidden" aria-label="Choose a contact">
-        <div class="contacts-picker-heading"><strong id="contactsPickerTitle">New chat</strong><button id="closeContactsPicker" class="text-button" type="button">Cancel</button></div>
-        <div class="contacts-picker-tools"><input id="contactSearch" type="search" placeholder="Search contacts" aria-label="Search contacts"><button id="refreshContacts" class="secondary" type="button">Refresh</button></div>
-        <div id="contactsList" class="contacts-list" aria-live="polite"></div>
-        <form id="directAddressForm" class="direct-address-form"><input id="directAddress" autocomplete="off" placeholder="Or enter an npub" aria-label="Contact npub"><button class="secondary" type="submit">Start chat</button></form>
-      </section>
-      <div id="createGroupForm" class="create-group hidden"><input id="groupName" value="Note to self" aria-label="Group name"><textarea id="groupDescription" rows="2" placeholder="Description (optional)" aria-label="Group description"></textarea><select id="groupRetention" aria-label="Disappearing messages"><option value="0">Messages stay</option><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2419200">4 weeks</option></select><button id="cancelCreateGroup" class="secondary" type="button">Cancel</button><button id="createGroupButton" class="primary">Create group</button></div>
-      <div id="chatList" class="chat-list">
-        <div class="empty"><div class="empty-icon">◌</div><strong>Connect to get started</strong><p>Connect your browser account to load your chats.</p><button id="setupButton" class="primary">Open settings</button></div>
-      </div>
-      <footer><span class="lock">▣</span> End-to-end encrypted chats</footer>
+      <div id="chatHomeHeaderMount"></div>
+      <div id="chatHomeScreensMount"></div>
     </section>
     <section id="conversationView" class="hidden">
-      <div class="view-heading"><button id="backConversation" class="icon-button" aria-label="Back">←</button><h1 id="conversationTitle">Encrypted group</h1><button id="openMessageSearch" class="icon-button" aria-label="Search messages" title="Search messages" aria-controls="chatSearch" aria-expanded="false">⌕</button><button id="groupActions" class="icon-button" aria-label="Group options" aria-haspopup="menu" aria-expanded="false">⋯</button></div>
-      <div id="chatSearch" class="chat-search hidden"><input id="messageSearch" type="search" placeholder="Search this chat" aria-label="Search this chat"><button id="clearMessageSearch" class="icon-button" aria-label="Clear search">×</button></div>
-      <div id="groupMenu" class="group-menu hidden" role="menu">
-        <button data-group-action="details" role="menuitem">Group details</button>
-        <button data-group-action="rename" role="menuitem">Rename group</button>
-        <button data-group-action="pin" role="menuitem">Pin chat</button>
-        <button data-group-action="mute" role="menuitem">Mute notifications</button>
-        <button data-group-action="unread" role="menuitem">Mark as unread</button>
-        <button data-group-action="folder" role="menuitem">Move to folder</button>
-        <button data-group-action="move-up" role="menuitem">Move up</button>
-        <button data-group-action="move-down" role="menuitem">Move down</button>
-        <button data-group-action="archive" role="menuitem">Archive chat</button>
-        <button data-group-action="clear" role="menuitem">Clear local history</button>
-        <button data-group-action="delete" role="menuitem">Delete local chat</button>
-        <button data-group-action="leave" role="menuitem">Leave group</button>
+      <div id="messageSelectionToolbar" class="message-selection-toolbar hidden" role="toolbar" aria-label="Selected messages">
+        <button id="exitMessageSelection" class="icon-button" type="button" aria-label="Cancel message selection">×</button>
+        <strong id="selectedMessageCount" aria-live="polite">0 selected</strong>
+        <button id="copySelectedMessages" class="secondary" type="button" disabled>Copy</button>
+        <button id="forwardSelectedMessages" class="secondary hidden" type="button" disabled>Forward</button>
+        <button id="infoSelectedMessage" class="secondary hidden" type="button" disabled>Info</button>
+        <button id="saveSelectedAttachments" class="secondary hidden" type="button" disabled>Save</button>
+        <button id="replyToSelectedMessage" class="secondary hidden" type="button" disabled>Reply</button>
       </div>
-      <div id="groupDetailsDialog" class="modal-backdrop hidden">
-        <section class="modal-card" aria-labelledby="groupDetailsTitle">
-          <h2 id="groupDetailsTitle">Group details</h2>
-          <div id="groupDetailsContent"></div>
-          <div class="invite-actions"><button id="closeGroupDetails" class="secondary">Close</button></div>
-        </section>
-      </div>
-      <div id="groupSettingsDialog" class="modal-backdrop hidden">
-        <section class="modal-card" aria-labelledby="groupSettingsTitle">
-          <h2 id="groupSettingsTitle">Edit group</h2>
-          <form id="groupSettingsForm" class="poll-form">
-            <label>Group photo</label><div class="group-photo-editor"><img id="editGroupPhotoPreview" class="group-photo-preview hidden" alt="Current group photo"><input id="editGroupPhoto" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose group photo"><button id="clearGroupPhoto" type="button" class="secondary">Remove photo</button></div><p class="field-hint">JPEG, PNG or WebP, up to 5 MB. The image is encrypted before it is uploaded.</p>
-            <label for="editGroupName">Group name</label><input id="editGroupName" maxlength="100" required>
-            <label for="editGroupDescription">Description <span class="optional">(optional)</span></label><textarea id="editGroupDescription" rows="3" maxlength="500"></textarea>
-            <label for="editGroupRetention">Disappearing messages</label>
-            <select id="editGroupRetention"><option value="0">Off</option><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2419200">4 weeks</option></select>
-            <p class="field-hint">This changes the shared group policy. The companion hides expired messages in the chat, but cached or saved copies may remain on this device or other members' devices.</p>
-            <div class="invite-actions"><button id="cancelGroupSettings" type="button" class="secondary">Cancel</button><button type="submit" class="primary">Save group</button></div>
-          </form>
-        </section>
-      </div>
+      <div id="conversationHeaderMount"></div>
+      <div id="sharedMediaViewMount"></div>
+      <div id="groupDetailsViewMount"></div>
+      <div id="groupSettingsViewMount"></div>
       <div id="messageList" class="message-list"></div>
-      <div class="composer-wrap">
-        <div id="composerMenu" class="composer-menu hidden" role="menu">
-          <button id="inviteContactButton" class="menu-item" role="menuitem"><span>＋</span><span><strong>Invite member</strong><small>Choose a contact or enter a profile address</small></span></button>
-          <button id="shareContactButton" class="menu-item" role="menuitem"><span>◉</span><span><strong>Share user</strong><small>Send their profile</small></span></button>
-          <button id="addMediaButton" class="menu-item" role="menuitem"><span>▧</span><span><strong>Photos &amp; videos</strong><small>Choose from your photo library</small></span></button>
-          <button id="addFileButton" class="menu-item" role="menuitem"><span>▤</span><span><strong>Document</strong><small>Choose a file to send</small></span></button>
-          <button id="createPollButton" class="menu-item" role="menuitem"><span>☷</span><span><strong>Create poll</strong><small>Single or multiple choice</small></span></button>
-        </div>
+      <div id="composerWrap" class="composer-wrap">
+        <div id="composerMenu" class="composer-menu hidden" role="menu" aria-label="More chat actions"></div>
         <input id="attachmentInput" type="file" multiple hidden>
-        <div id="replyPreview" class="reply-preview hidden"><div><strong id="replyTitle">Replying</strong><small id="replyText"></small></div><button id="cancelReply" class="icon-button" type="button" aria-label="Cancel reply">×</button></div>
-        <div id="attachmentTray" class="attachment-tray hidden" aria-live="polite"></div>
-        <div class="composer"><div class="composer-field"><button id="plusButton" class="plus-button" aria-label="More chat actions" aria-expanded="false" title="More chat actions">＋</button><textarea id="composer" rows="1" placeholder="Message"></textarea><button id="sendButton" class="send-button" aria-label="Send message" title="Send message">↑</button></div></div>
+        <div id="composerFieldMount" class="composer"></div>
       </div>
-      <form id="inviteForm" class="invite-form hidden"><label for="contactAddress" id="contactAddressLabel">Member’s profile address</label><input id="contactAddress" autocomplete="off" placeholder="Paste their profile address"><button type="button" id="chooseInviteContact" class="secondary invite-contact-select">Choose from contacts</button><div class="invite-actions"><button type="button" id="cancelInvite" class="secondary">Cancel</button><button class="primary" type="submit">Invite</button></div></form>
-      <div id="pollDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pollDialogTitle">
-        <form id="pollForm" class="modal-card poll-form">
-          <h2 id="pollDialogTitle">Create poll</h2>
-          <label for="pollQuestion">Question</label><input id="pollQuestion" required maxlength="500" autocomplete="off">
-          <label for="pollType">Voting</label><select id="pollType"><option value="singlechoice">Single choice</option><option value="multiplechoice">Multiple choice</option></select>
-          <div id="pollOptions" class="poll-options"></div>
-          <button id="addPollOption" type="button" class="secondary">＋ Add option</button>
-          <p class="field-hint">Polls are visible to group members. Votes are not anonymous.</p>
-          <div class="invite-actions"><button id="cancelPoll" type="button" class="secondary">Cancel</button><button class="primary" type="submit">Post poll</button></div>
-        </form>
-      </div>
+      <div id="inviteFormMount"></div>
+      <div id="pollCreateViewMount"></div>
+      <div id="forwardSelectedMessagesViewMount"></div>
     </section>
-    <section id="settingsView" class="hidden">
-      <div class="view-heading"><button id="backButton" class="icon-button" aria-label="Back">←</button><div><h1>Settings</h1><p>Manage your account and chats</p></div></div>
-      <div class="settings-notice"><strong>Experimental messaging client</strong><p>Your browser account signs messages. Encrypted chat data is stored on this device.</p></div>
-      <section class="settings-group" aria-labelledby="accountSettingsTitle">
-        <h2 id="accountSettingsTitle">Account</h2>
-        <div class="settings-card">
-          <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
-          <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
-        </div>
-      </section>
-      <section class="settings-group" aria-labelledby="chatSettingsTitle">
-        <h2 id="chatSettingsTitle">Chats</h2>
-        <div class="settings-card settings-card-form">
-          <label for="relayInput">Chat relays</label>
-          <textarea id="relayInput" rows="3" placeholder="wss://relay.example"></textarea>
-          <div class="field-hint">One address per line. Saved on this device; White Noise relays are used as backups.</div>
-          <div class="settings-separator"></div>
-          <label for="keyPackageEncoding">Invitation compatibility</label>
-          <select id="keyPackageEncoding" class="settings-select">
-            <option value="framed">Recommended (current White Noise version)</option>
-            <option value="mdk08-raw">Legacy (older White Noise versions)</option>
-          </select>
-          <div class="field-hint">Use Legacy only when inviting someone on an older White Noise version.</div>
-        </div>
-      </section>
-      <section class="settings-group" aria-labelledby="recoverySettingsTitle">
-        <h2 id="recoverySettingsTitle">Chat recovery</h2>
-        <div class="settings-card">
-          <div class="settings-row"><span class="settings-icon" aria-hidden="true">↥</span><div class="settings-copy"><strong>Keep a private backup</strong><small>Encrypted chat keys and history are saved to your NCC vault, with encrypted backup data on Blossom. Use this after reinstalling or restoring NCC.</small></div></div>
-          <button id="backupChatsButton" class="secondary settings-action">Back up chats</button>
-          <button id="restoreChatsButton" class="secondary settings-action">Restore chats</button>
-          <div id="recoveryStatus" class="field-hint" role="status">Connect your account to back up or restore chats.</div>
-        </div>
-      </section>
-      <section class="settings-group" aria-labelledby="notificationSettingsTitle">
-        <h2 id="notificationSettingsTitle">Notifications</h2>
-        <div class="settings-card">
-          <label class="check"><span class="settings-copy"><strong>Desktop notifications</strong><small>Show a generic alert for new messages. Chat names and message text stay hidden.</small></span><input id="desktopNotifications" type="checkbox"></label>
-          <div class="field-hint">Muted chats stay silent.</div>
-        </div>
-      </section>
-      <section class="settings-group" aria-labelledby="aboutSettingsTitle">
-        <h2 id="aboutSettingsTitle">About and media</h2>
-        <div class="settings-card settings-info">
-          <div class="status-row"><span>Messaging engine</span><b class="badge">Experimental</b></div>
-          <p class="field-hint">Media uploads try each saved server. Downloads move to the next server if one fails.</p>
-        </div>
-      </section>
-      <button id="saveButton" class="primary full settings-save">Save settings</button>
-    </section>
-    <div id="restoreChatsDialog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="restoreChatsTitle" aria-describedby="restoreChatsDescription">
-      <section class="modal-card restore-confirm-card">
-        <h2 id="restoreChatsTitle">Restore chats from your vault?</h2>
-        <p id="restoreChatsDescription">Restoring replaces this install’s local chat data. Retire the previous install and don’t use both copies, or your chat state may split.</p>
-        <label class="restore-acknowledgement"><input id="restoreOldInstallRetired" type="checkbox"><span>I’ve retired the previous install and will use this copy.</span></label>
-        <div class="invite-actions"><button id="cancelRestoreChats" class="secondary" type="button">Cancel</button><button id="confirmRestoreChats" class="primary" type="button" disabled>Restore chats</button></div>
-      </section>
+    <div id="groupMenu" class="group-menu hidden" role="menu" aria-label="Chat options">
+    </div>
+    <section id="settingsView" class="hidden"></section>
+    <div id="restoreChatsDialog" class="modal-backdrop hidden">
     </div>
     <div id="adminHandoffDialog" class="modal-backdrop hidden">
-      <form id="adminHandoffForm" class="modal-card">
-        <h2>Transfer admin and leave</h2>
-        <p id="adminHandoffDescription"></p>
-        <label for="adminSuccessor">New admin</label>
-        <select id="adminSuccessor" required></select>
-        <div class="invite-actions">
-          <button type="button" id="cancelAdminHandoff" class="secondary">Cancel</button>
-          <button type="submit" class="primary">Transfer and leave</button>
-        </div>
-      </form>
     </div>
     <div id="folderManagerDialog" class="modal-backdrop hidden">
-      <section class="modal-card" aria-labelledby="folderManagerTitle">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="folderManagerTitle" tabindex="-1">
         <h2 id="folderManagerTitle">Chat folders</h2>
         <form id="createFolderForm" class="folder-create-form"><input id="newFolderName" maxlength="40" placeholder="Folder name" aria-label="Folder name" required><button class="primary" type="submit">Create</button></form>
         <div id="folderManagerList" class="folder-manager-list"></div>
@@ -185,15 +58,47 @@
       </section>
     </div>
     <div id="folderAssignmentDialog" class="modal-backdrop hidden">
-      <form id="folderAssignmentForm" class="modal-card">
-        <h2>Move chat to folder</h2>
+      <form id="folderAssignmentForm" class="modal-card" role="dialog" aria-modal="true" aria-labelledby="folderAssignmentTitle" tabindex="-1">
+        <h2 id="folderAssignmentTitle">Move chat to folder</h2>
         <label for="folderAssignmentSelect">Folder</label><select id="folderAssignmentSelect"></select>
         <div class="invite-actions"><button type="button" id="cancelFolderAssignment" class="secondary">Cancel</button><button class="primary" type="submit">Save</button></div>
       </form>
     </div>
+    <div id="editorDiscardDialog" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editorDiscardTitle" aria-describedby="editorDiscardDescription" tabindex="-1">
+        <h2 id="editorDiscardTitle">Discard changes?</h2>
+        <p id="editorDiscardDescription">Your unsaved changes will be lost.</p>
+        <div class="invite-actions">
+          <button id="keepEditorChanges" type="button" class="secondary">Keep editing</button>
+          <button id="discardEditorChanges" type="button" class="danger-action">Discard</button>
+        </div>
+      </section>
+    </div>
+    <div id="sidebarActionConfirmDialog" class="modal-backdrop hidden">
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sidebarConfirmTitle" aria-describedby="sidebarConfirmMessage" tabindex="-1">
+        <h2 id="sidebarConfirmTitle">Confirm action</h2>
+        <p id="sidebarConfirmMessage" class="field-hint"></p>
+        <div class="invite-actions"><button id="cancelSidebarActionConfirm" type="button" class="secondary">Cancel</button><button id="confirmSidebarAction" type="button" class="primary">Confirm</button></div>
+      </section>
+    </div>
+    <div id="reactionDetailsDialog" class="modal-backdrop hidden">
+      <section class="modal-card reaction-details-card" role="dialog" aria-modal="true" aria-labelledby="reactionDetailsTitle" tabindex="-1">
+        <h2 id="reactionDetailsTitle">Reactions</h2>
+        <div id="reactionDetailFilters" class="reaction-detail-filters" role="group" aria-label="Filter by reaction"></div>
+        <div id="reactionDetailPeople" class="reaction-detail-people" aria-live="polite"></div>
+        <div class="invite-actions"><button id="closeReactionDetails" type="button" class="secondary">Done</button></div>
+      </section>
+    </div>
+    <div id="selectedMessageInfoDialog" class="modal-backdrop hidden">
+      <section class="modal-card selected-message-info-card" role="dialog" aria-modal="true" aria-labelledby="selectedMessageInfoTitle" tabindex="-1">
+        <h2 id="selectedMessageInfoTitle">Message details</h2>
+        <div class="selected-message-info-content"><p id="selectedMessageInfoText"></p><p class="field-hint"><strong>From</strong><span id="selectedMessageInfoSender"></span></p><p class="field-hint"><strong id="selectedMessageInfoTimeLabel">Sent</strong><time id="selectedMessageInfoTime"></time></p><p id="selectedMessageInfoExpiryRow" class="field-hint hidden"><strong>Disappears</strong><time id="selectedMessageInfoExpiry"></time></p><p class="field-hint"><strong>Message ID</strong><code id="selectedMessageInfoId"></code></p></div>
+        <div class="invite-actions"><button id="copySelectedMessageId" type="button" class="secondary">Copy ID</button><button id="closeSelectedMessageInfo" type="button" class="primary">Done</button></div>
+      </section>
+    </div>
     <p id="message" class="message" role="status"></p>
+    <section id="inviteDeliveryStatus" class="invite-delivery-status hidden" aria-live="polite" aria-label="Invitation delivery status"></section>
   </main>
-  <script src="marmot.bundle.js"></script>
   <script type="module" src="panel.js"></script>
 </body>
 </html>

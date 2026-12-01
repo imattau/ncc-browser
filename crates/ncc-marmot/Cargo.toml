@@ -1,0 +1,23 @@
+[package]
+name = "ncc-marmot"
+description = "NCC Browser host adapter for MarmotKit's Rust runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+marmot-app = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
+marmot-account = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
+cgka-traits = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
+base64 = "0.23.1"
+hex = "0.4"
+transport-nostr-peeler = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
+nostr = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8", features = ["nip44"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "io-util", "io-std", "time"] }
+url = "2.5"
+
+[lints.rust]
+unsafe_code = "forbid"

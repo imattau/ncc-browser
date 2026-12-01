@@ -48,6 +48,7 @@ export interface ExtensionManifest {
   options_page: string | null
   icons: Record<string, string>
   web_accessible_resources: string[]
+  content_security_policy?: { extension_pages?: string }
   ncc: { min_version?: string; side_panel?: string }
 }
 
@@ -209,6 +210,7 @@ export const SUPPORTED_PERMISSIONS = new Set([
   'blossom:backup',
   'vault:white-noise-recovery',
   'contacts:read',
+  'marmot:runtime',
   'nostr:pubkey',
   'nostr:profile',
   'nostr:sign',
@@ -230,6 +232,7 @@ const PERMISSION_WARNINGS: Record<string, string> = {
   'blossom:backup': 'Store encrypted White Noise recovery backups on approved Blossom servers',
   'vault:white-noise-recovery': 'Save and retrieve White Noise recovery details in your encrypted NCC vault',
   'contacts:read': 'Read the active profile’s public contact list',
+  'marmot:runtime': 'Use White Noise accounts, conversations, and linked devices',
   'nostr:pubkey': 'Read your public key',
   'nostr:profile': 'Read public profile names and photos',
   'nostr:sign': 'Ask you to sign Nostr events',
@@ -289,6 +292,19 @@ export function reviewAccess(
 
 export function hasPermission(manifest: ExtensionManifest, permission: string): boolean {
   return manifest.permissions.includes(permission)
+}
+
+export function marmotMethodRequiresMediaPermission(
+  method: string,
+  params: Record<string, unknown>
+): boolean {
+  if (
+    method === 'marmot.upload_media' ||
+    method === 'marmot.download_media' ||
+    method === 'marmot.update_group_image' ||
+    method === 'marmot.download_group_image'
+  ) return true
+  return method === 'marmot.create_group' && params.initial_image != null
 }
 
 export function normalizeExtensionManifest(input: unknown): NormalizedManifest {
@@ -412,6 +428,20 @@ export function normalizeExtensionManifest(input: unknown): NormalizedManifest {
       : {})
   }
 
+  let contentSecurityPolicy: ExtensionManifest['content_security_policy']
+  if (raw.content_security_policy !== undefined) {
+    if (!raw.content_security_policy || typeof raw.content_security_policy !== 'object' || Array.isArray(raw.content_security_policy)) {
+      throw new Error('content_security_policy must be an object')
+    }
+    const rawPolicy = raw.content_security_policy as Record<string, unknown>
+    if (rawPolicy.extension_pages !== undefined && typeof rawPolicy.extension_pages !== 'string') {
+      throw new Error('content_security_policy.extension_pages must be a string')
+    }
+    contentSecurityPolicy = typeof rawPolicy.extension_pages === 'string'
+      ? { extension_pages: rawPolicy.extension_pages }
+      : {}
+  }
+
   return {
     manifest: {
       manifest_version: 3,
@@ -427,6 +457,7 @@ export function normalizeExtensionManifest(input: unknown): NormalizedManifest {
       options_page: optionsPage,
       icons,
       web_accessible_resources: webAccessible,
+      ...(contentSecurityPolicy ? { content_security_policy: contentSecurityPolicy } : {}),
       ncc
     },
     warnings

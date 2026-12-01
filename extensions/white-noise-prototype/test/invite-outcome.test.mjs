@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites, projectMemberInviteOutcomes } from '../invite-outcome.js'
+
+const outcomes = [
+  { account_id_hex: 'a'.repeat(64), status: 'selected', selected_device_count: 2 },
+  { account_id_hex: 'b'.repeat(64), status: 'missing_key_package', selected_device_count: 0 },
+  { account_id_hex: 'c'.repeat(64), status: 'selected', selected_device_count: 1 }
+]
+const format = pubkey => pubkey.slice(0, 4)
+
+test('summarizes partial invite success with member and device counts kept distinct', () => {
+  assert.deepEqual(summarizeMemberInvites({ operation: 'committed', member_outcomes: outcomes }, format), {
+    text: 'Invitation update submitted to MarmotApp for 2 members across 3 devices. Not included: bbbb: missing key package',
+    error: false,
+    warning: true,
+    selectedMembers: 2,
+    selectedDevices: 3,
+    skippedMembers: 1
+  })
+})
+
+test('projects Rust and compatibility outcomes without implying recipient acceptance', () => {
+  assert.deepEqual(projectMemberInviteOutcomes({ member_outcomes: outcomes }, format), [
+    { account: 'aaaa', status: 'selected', detail: '2 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' },
+    { account: 'bbbb', status: 'missing key package', detail: 'No invitation was submitted for this contact.' },
+    { account: 'cccc', status: 'selected', detail: '1 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' }
+  ])
+  assert.deepEqual(projectMemberInviteOutcomes({ outcomes: [{ account: 'a'.repeat(64), kind: 'failed', error: 'No relay accepted it.' }] }, format), [
+    { account: 'aaaa', status: 'failed', detail: 'No relay accepted it.' }
+  ])
+})
+
+test('reports each unresolved member when MarmotApp could not create an invite operation', () => {
+  assert.deepEqual(summarizeMemberInvites({ operation: null, member_outcomes: [outcomes[1]] }, format), {
+    text: 'bbbb: missing key package',
+    error: true,
+    warning: false,
+    selectedMembers: 0,
+    selectedDevices: 0,
+    skippedMembers: 1
+  })
+})
+
+test('uses a clear fallback if the runtime returns no per-member outcomes', () => {
+  assert.equal(summarizeMemberInvites({ operation: null }).text,
+    'No compatible White Noise devices were found for these contacts.')
+})
+
+test('distinguishes relay acceptance from recipient receipt or joining', () => {
+  assert.equal(inviteDeliveryStateLabel('relay_accepted', {
+    accepted_device_count: 1,
+    device_count: 2
+  }), 'Inbox relay accepted a Welcome for 1 of 2 devices. This does not confirm the recipient received or joined.')
+})
+
+test('explains why a Welcome remains pending and preserves retry status', () => {
+  assert.equal(inviteDeliveryStateLabel({ sending: { last_problem: 'relays_unreachable' } }, {}),
+    'Welcome delivery is pending (relays unreachable).')
+  assert.equal(inviteDeliveryStateLabel('waiting', {}),
+    'The group update is waiting to confirm before the Welcome can be sent.')
+})
+
+test('summarizes compatibility relay acceptance per recipient without claiming they joined', () => {
+  const summary = summarizeCompatibilityInvites([
+    { kind: 'delivery', account: 'a'.repeat(64), delivery: { state: 'relay_accepted', accepted_device_count: 1, device_count: 1 } },
+    { kind: 'delivery', account: 'b'.repeat(64), delivery: { state: { sending: { last_problem: 'relays_unreachable' } }, accepted_device_count: 0, device_count: 1 } }
+  ], format)
+  assert.deepEqual(summary, {
+    text: 'aaaa: Inbox relay accepted a Welcome for 1 of 1 device. This does not confirm the recipient received or joined. bbbb: Welcome delivery is pending (relays unreachable).',
+    accepted: 1,
+    failed: 0,
+    error: false,
+    warning: true
+  })
+})
+
+test('preserves per-recipient compatibility failures and uses an error when none were accepted', () => {
+  assert.deepEqual(summarizeCompatibilityInvites([
+    { kind: 'failed', account: 'a'.repeat(64), error: 'No usable key package.' }
+  ], format), {
+    text: 'aaaa: No usable key package.',
+    accepted: 0,
+    failed: 1,
+    error: true,
+    warning: false
+  })
+})

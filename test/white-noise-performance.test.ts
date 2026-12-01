@@ -25,7 +25,7 @@ describe('waiting for relays', () => {
 
   it('returns a lookup soon after the first relay with results, and cancels the silent one', async () => {
     let signal: AbortSignal | undefined
-    const result = track(
+    const result = track<Record<string, { ok: boolean | null; pending: boolean }>>(
       gatherFromRelays(['fast', 'slower', 'silent'], (relay: string, _collect: unknown, given: AbortSignal) => {
         signal = given
         if (relay === 'fast') return later(10, [{ id: 'a' }])
@@ -67,7 +67,7 @@ describe('waiting for relays', () => {
 
   it('reports a publish after one acceptance while still sending to the others', async () => {
     let slowFinished = false
-    const result = track(
+    const result = track<Awaited<ReturnType<typeof publishToRelays>>>(
       publishToRelays(['ok', 'slow'], async (relay: string) => {
         if (relay === 'ok') return { from: relay, ok: true }
         await later(10_000, null)
@@ -76,9 +76,13 @@ describe('waiting for relays', () => {
       }, { settleEarly: true })
     )
     await vi.advanceTimersByTimeAsync(900)
-    expect(result.value).toMatchObject({ ok: { ok: true }, slow: { ok: false } })
+    expect(result.value).toMatchObject({
+      ok: { ok: true, pending: false },
+      slow: { ok: null, pending: true }
+    })
     await vi.advanceTimersByTimeAsync(10_000)
     expect(slowFinished).toBe(true)
+    expect(result.value?.slow).toMatchObject({ ok: true, pending: false })
   })
 
   it('does not settle on rejections alone', async () => {
@@ -205,6 +209,7 @@ describe('outbox', () => {
 class Node {
   className = ''
   text = ''
+  dataset: Record<string, string> = {}
   parent: Node | null = null
   children: Node[] = []
   /** Times this node was put into a document position. */

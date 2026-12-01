@@ -1,0 +1,47 @@
+/** Mount and render the mobile message-selection toolbar; selection and action policy stay in the sidebar. */
+export function mountMobileMessageSelectionToolbar(parent, documentRef = globalThis.document) {
+  const template = documentRef.createElement('template')
+  template.innerHTML = `<button id="exitMessageSelection" class="icon-button" type="button" aria-label="Cancel message selection">×</button>
+    <strong id="selectedMessageCount" aria-live="polite">0 selected</strong>
+    <button id="copySelectedMessages" class="secondary" type="button" disabled>Copy</button>
+    <button id="forwardSelectedMessages" class="secondary hidden" type="button" disabled>Forward</button>
+    <button id="infoSelectedMessage" class="secondary hidden" type="button" disabled>Info</button>
+    <button id="saveSelectedAttachments" class="secondary hidden" type="button" disabled>Save</button>
+    <button id="replyToSelectedMessage" class="secondary hidden" type="button" disabled>Reply</button>`
+  parent.setAttribute('role', 'toolbar')
+  parent.setAttribute('aria-label', 'Selected messages')
+  parent.replaceChildren(template.content)
+  return {
+    toolbar: parent,
+    header: documentRef.getElementById('conversationHeader'),
+    count: parent.querySelector('#selectedMessageCount'),
+    copy: parent.querySelector('#copySelectedMessages'),
+    forward: parent.querySelector('#forwardSelectedMessages'),
+    info: parent.querySelector('#infoSelectedMessage'),
+    save: parent.querySelector('#saveSelectedAttachments'),
+    reply: parent.querySelector('#replyToSelectedMessage')
+  }
+}
+
+export function renderMobileMessageSelectionToolbar(elements, {
+  count,
+  active,
+  canCopy,
+  canForward,
+  canInspect,
+  canSaveAttachments,
+  canReply
+}) {
+  elements.count.textContent = `${count} selected`
+  elements.copy.disabled = !canCopy
+  elements.forward.classList.toggle('hidden', !canForward)
+  elements.forward.disabled = !canForward
+  elements.info.classList.toggle('hidden', !canInspect)
+  elements.info.disabled = !canInspect
+  elements.save.classList.toggle('hidden', !canSaveAttachments)
+  elements.save.disabled = !canSaveAttachments
+  elements.reply.classList.toggle('hidden', !canReply)
+  elements.reply.disabled = !canReply
+  elements.toolbar.classList.toggle('hidden', !active)
+  elements.header.classList.toggle('hidden', active)
+}

@@ -234,6 +234,62 @@ describe('McpHandler', () => {
     expect(calls).toContain('click 24,90')
   })
 
+  it('activates extension panel refs through their DOM target instead of stale screen coordinates', async () => {
+    const { host, calls } = fakeHost()
+    host.chromeContents = () => fakeHost().contents
+    host.extensionPanelContents = () => ({
+      ...fakeHost().contents,
+      evaluate: async (code) => {
+        calls.push(`panel eval ${code}`)
+        return code === 'location.href' ? 'ncc-ext://white-noise/panel.html' : true
+      }
+    })
+    const handler = new McpHandler(host, allowAll, info)
+    const reply = await handler.handle(
+      rpc('tools/call', {
+        name: 'extension_panel_click',
+        arguments: { ref: 'e4' }
+      })
+    )
+    const result = reply?.result as { isError?: boolean; content: Array<{ text: string }> }
+    expect(result.isError).not.toBe(true)
+    expect(calls.some((call) => call.includes("refs.get(\"e4\")") && call.includes('el.click()'))).toBe(true)
+    expect(calls.some((call) => call.startsWith('click '))).toBe(false)
+  })
+
+  it('reports and resolves extension panel dialogs without evaluating the blocked page', async () => {
+    const { host, calls, contents } = fakeHost()
+    let panelDialog: PendingDialogInfo | null = {
+      type: 'confirm',
+      message: 'Continue with a single-device setup?',
+      defaultValue: null
+    }
+    host.chromeContents = () => contents
+    host.extensionPanelContents = () => ({
+      ...contents,
+      evaluate: async () => { calls.push('blocked page eval'); throw new Error('dialog blocks page eval') },
+      armDialogs: () => { calls.push('panel arm') },
+      pendingDialog: () => panelDialog,
+      resolveDialog: (accept) => {
+        if (!panelDialog) return false
+        panelDialog = null
+        calls.push(`panel dialog ${accept}`)
+        return true
+      }
+    })
+    const handler = new McpHandler(host, allowAll, info)
+    const status = await handler.handle(rpc('tools/call', { name: 'extension_panel_dialog_status', arguments: {} }))
+    expect(JSON.parse((status?.result as { content: Array<{ text: string }> }).content[0]!.text)).toEqual({ dialog: {
+      type: 'confirm', message: 'Continue with a single-device setup?', defaultValue: null
+    } })
+    const answered = await handler.handle(rpc('tools/call', {
+      name: 'extension_panel_handle_dialog', arguments: { accept: true }
+    }))
+    expect((answered?.result as { content: Array<{ text: string }> }).content[0]!.text).toBe('answered')
+    expect(calls).not.toContain('blocked page eval')
+    expect(calls).toContain('panel dialog true')
+  })
+
   it('types into a fresh extension-panel ref and can clear its previous value', async () => {
     const { host, calls, contents } = fakeHost()
     host.chromeContents = () => contents

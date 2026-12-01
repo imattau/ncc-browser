@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import {
+  clickRefScript,
   focusRefScript,
   PAGE_TEXT_SCRIPT,
   resolveRefScript,
@@ -138,6 +139,7 @@ async function extensionPanelSurface(
   if (isResult(access)) return access
   const contents = host.extensionPanelContents?.()
   if (!contents) return fail('No extension side panel is open.')
+  contents.armDialogs()
   const url = await contents.evaluate('location.href')
   if (typeof url !== 'string' || !url.startsWith('ncc-ext://')) {
     return fail('The active side panel is not an extension page.')
@@ -268,19 +270,48 @@ export const TOOLS: ToolDefinition[] = [
       const contents = await extensionPanelSurface(host, gate, 'click in the active extension panel')
       if (isResult(contents)) return contents
       const ref = str(args, 'ref')
-      let point: { x: number; y: number } | null = null
       if (ref) {
-        point = (await contents.evaluate(resolveRefScript(ref))) as { x: number; y: number } | null
-        if (!point) return fail(`Element "${ref}" is gone. Call extension_panel_read_page for fresh refs.`)
-      } else {
-        const x = num(args, 'x')
-        const y = num(args, 'y')
-        if (x === undefined || y === undefined) return fail('Provide either ref or both x and y.')
-        point = { x, y }
+        const clicked = await contents.evaluate(clickRefScript(ref))
+        if (clicked !== true) return fail(`Element "${ref}" is gone or disabled. Call extension_panel_read_page for fresh refs.`)
+        return text('clicked')
       }
+      const x = num(args, 'x')
+      const y = num(args, 'y')
+      if (x === undefined || y === undefined) return fail('Provide either ref or both x and y.')
       const button = args.button === 'right' || args.button === 'middle' ? args.button : 'left'
-      await contents.click(point.x, point.y, { button })
+      await contents.click(x, y, { button })
       return text('clicked')
+    }
+  },
+  {
+    name: 'extension_panel_dialog_status',
+    description: 'Report a pending alert, confirm, prompt, or beforeunload dialog in the active extension side panel. Requires browser-development access.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async (host, _args, gate) => {
+      const access = await developmentSurface(host, gate, 'inspect an extension panel dialog')
+      if (isResult(access)) return access
+      const contents = host.extensionPanelContents?.()
+      if (!contents) return fail('No extension side panel is open.')
+      contents.armDialogs()
+      return json({ dialog: contents.pendingDialog() })
+    }
+  },
+  {
+    name: 'extension_panel_handle_dialog',
+    description: 'Answer a pending JavaScript dialog in the active extension side panel. Requires browser-development access.',
+    inputSchema: {
+      type: 'object',
+      properties: { accept: { type: 'boolean' }, promptText: { type: 'string' } },
+      required: ['accept']
+    },
+    run: async (host, args, gate) => {
+      const access = await developmentSurface(host, gate, 'answer an extension panel dialog')
+      if (isResult(access)) return access
+      const contents = host.extensionPanelContents?.()
+      if (!contents) return fail('No extension side panel is open.')
+      contents.armDialogs()
+      const ok = contents.resolveDialog(args.accept === true, str(args, 'promptText'))
+      return ok ? text('answered') : fail('No dialog is pending in the extension side panel.')
     }
   },
   {

@@ -110,8 +110,8 @@ export function createLiveRelays({ signAuth, createSocket = url => new WebSocket
       for (const id of relay.subs.keys()) request(relay, id)
       heartbeat(relay)
     }
-    socket.onerror = () => drop(relay, 'Relay connection failed')
-    socket.onclose = () => drop(relay, 'Relay closed the connection')
+    socket.onerror = () => { if (relay.socket === socket) drop(relay, 'Relay connection failed') }
+    socket.onclose = () => { if (relay.socket === socket) drop(relay, 'Relay closed the connection') }
     socket.onmessage = message => receive(relay, socket, message)
   }
 
@@ -128,6 +128,7 @@ export function createLiveRelays({ signAuth, createSocket = url => new WebSocket
   }
 
   function receive(relay, socket, message) {
+    if (relay.socket !== socket) return
     let frame
     try { frame = JSON.parse(message.data) } catch { return }
     if (!Array.isArray(frame)) return

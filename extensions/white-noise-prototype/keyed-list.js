@@ -52,6 +52,7 @@ export function createKeyedList(container, createElement = tag => document.creat
           record = { element: createElement('article'), parts: new Map() }
           rows.set(item.key, record)
         }
+        record.element.dataset.key = item.key
         update(record, item)
         const expected = previous ? previous.nextSibling : container.firstChild
         if (record.element !== expected) container.insertBefore(record.element, expected)

@@ -103,8 +103,16 @@ describe.skipIf(!chrome)('login forms in a real page', { timeout: 20_000 }, () =
     })
 
     it('notices an autofocused password field', async () => {
-      await open(`<form>${U}<input id=p type=password autofocus></form>`)
-      expect(lastFocus()).toEqual({ kind: 'focus', id: 'p' })
+      const autofocusPage = await openHeadlessPage<Message>(chrome!)
+      try {
+        await autofocusPage.load(`<form>${U}<input id=p type=password autofocus></form>`)
+        await autofocusPage.run(WATCH)
+        await autofocusPage.sleep(300)
+        expect(autofocusPage.messages.filter((message) => message.kind === 'focus').at(-1))
+          .toEqual({ kind: 'focus', id: 'p' })
+      } finally {
+        autofocusPage.close()
+      }
     })
 
     it('does not offer a saved password to a signup form', async () => {

@@ -1,0 +1,2984 @@
+# Refactor plan: White Noise companion onto the Rust MDK
+
+**Goal:** replace `@internet-privacy/marmot-ts` (the TypeScript library the
+companion/extension uses today) with Rust MDK bindings. Active browser accounts
+should use the same `marmot-app` runtime as the mobile apps through the native
+`ncc-marmot` sidecar and NCC account signer. A browser-compatible wasm
+`cgka-engine` adapter remains only as a fallback for sessions without an
+available MarmotApp account; it is not mobile-runtime parity.
+
+**Status (2026-12-01):** the native sidecar is pinned to the Android app's MDK
+revision and now owns active-account onboarding, device linking, conversations,
+messages, invitations, and implemented group operations. The wasm path passes
+a real Chrome IndexedDB hydration test and has connected in an NCC Browser dev
+build, but remains a compatibility fallback rather than a complete replacement.
+`marmot-ts` still supplies legacy-only features. The same-account Android/NCC
+device-link, identity, roster, and one-group history gate has passed. Live Rust
+sidebar coverage now includes populated group details, reactions, polls, a text
+attachment, and group-photo write/read/clear synchronized to the linked Android
+device. A restart of the populated disposable profile also restored its account,
+group, timeline messages, attachment entry, and poll projection. Relay recovery,
+multi-member invitations/Welcome, member-administration mutations, and other
+attachment types remain open. Multi-member invitations now have a batch
+sidebar path, but Welcome delivery/acceptance remains unverified. Everything
+below is organized as phases with
+explicit go/no-go decision points, not a schedule with dates.
+
+**Status update (2026-12-02):** the companion packager now includes the full
+local module graph required by the sidebar, fixing a Dev install that rendered
+but did not execute its event handlers. The corrected package restored the
+paired account and populated chat at 380 px. The prior renderer-side addressed
+query reported connect timeouts while the direct live query succeeded. The
+report includes payload-free failure categories, and one-shot queries have
+since moved to the main-process relay bridge; that route still needs live
+verification. The isolated Dev browser MCP now has a pending Agent Control
+request for `browser://development`. Multi-member Welcome
+delivery/acceptance remains open.
+
+**Relay query bridge update (2026-12-02):** one-shot companion relay requests
+now use `ncc.nostr.requestEvents` through the main-process RelayPool instead of
+opening sockets in the sidebar renderer. The extension host performs relay
+queries per relay, signs NIP-42 challenges with the extension's active signer,
+and verifies each AUTH event before continuing. The relay fanout retains its
+partial-answer and early-settlement behavior. The diagnostics bridge now uses
+the same active-signer AUTH callback. Adapter, host-auth, typecheck, companion
+suite, and package-build checks pass. Dev-browser verification of the inbox
+report and live event queries remains open; long-lived subscriptions still use
+the sidebar WebSocket adapter.
+
+**WASM capability surface update (2026-12-02):** the generated Rust engine
+handle now exposes MDK-backed feature status, constructable capability
+intersection, upgradeable capability inspection, and the atomic capability
+upgrade operation. It also exposes branch-specific epoch pins and the local
+MLS leaf index so callers need not infer them from roster order. The bridge
+validates and interns feature identifiers with bounded length and cardinality;
+capability upgrade results retain the normal publish/confirm lifecycle.
+Generated-WASM tests exercise the capability projection and malformed-input/
+group paths, and the WASM release build passes. These APIs close part of the
+Phase 3 trait-surface gap but are not yet used by the compatibility sidebar
+flows or live-tested in NCC Browser.
+
+**WASM engine trait-audit update (2026-12-02):** the handle now also exposes
+bounded batch reads of signed app components and MDK's authenticated
+group-recovery source for a specific member/device-key hash. The recovery
+projection includes only branch and leaf metadata; the generic
+`safe_export_secret` method remains intentionally outside the JS boundary.
+Generated-WASM checks cover malformed component lists, missing groups, and
+fixed-width member/hash validation. The broader trait audit and live recovery
+flows remain open.
+
+**WASM group-creation optional-state update (2026-12-02):**
+`create_group_json` now routes `optional_app_components` through MDK's
+`create_group_with_optional_app_components`. The compatibility sidebar seeds
+the group-image component as optional initial state, separate from the required
+routing and media state. A generated-WASM integration test confirms the image
+bytes are present in the new group while the image component is absent from its
+required-component list.
+
+**Browser device-history key durability update (2026-12-02):**
+`account_device_history_keys` now uses its own zeroizing serialization path
+into the account-encrypted IndexedDB mirror and hydrates before engine use.
+Sensitive writes fail closed when the account mirror key is missing, and the
+temporary Rust and WebCrypto plaintext buffers are cleared after encryption.
+The IndexedDB schema now creates this store at version 4. Native hydration
+coverage and a browser IndexedDB encryption/reload test cover the row format;
+the test has not yet been run in headless Chrome, and live NCC paired-device
+history sync remains a separate gate.
+
+**Rust KeyPackage integration update (2026-12-02):** the wasm engine binding
+now exposes `key_package_metadata_json`, backed by MDK's
+`cgka_engine::key_package_metadata`. Before the wasm invite intent reaches
+`cgka-engine`, the adapter passes the transported KeyPackage through this
+binding; MDK decodes the MLS message, validates its signature and account
+identity proof against the package's own ciphersuite, and checks the declared
+protocol profile. This removes MarmotTS's account-proof validator from the
+engine invite boundary. Fresh wasm KeyPackages now use the Rust metadata to
+build kind-30443 tags and the Rust-produced MLSMessage bytes as content; the
+MarmotTS event parser and encoder are no longer on that WASM publication path.
+The legacy client retains its existing encoder. MarmotTS still parses/builds
+the remote invite intent, so removal of the JS protocol dependency is
+incomplete. Focused tests cover canonical tags, GREASE proposal preservation,
+last-resort filtering, malformed metadata, and the MDK/0.8 raw content option.
+The wasm release build, `wasm-bindgen` generation, sidebar package build,
+typecheck, full companion suite, and WASM target check pass. Live multi-member
+Welcome delivery and acceptance remain unverified.
+
+**WASM invite parser update (2026-12-02):** the compatibility adapter now
+selects remote KeyPackages using the Rust metadata binding plus extension-owned
+Nostr event checks. It verifies the event signature and expected contact,
+required singleton tags, event-to-package reference and credential identity,
+current lifetime, and exact or legacy GREASE-stripped proposal tags before
+submitting the engine Invite intent. WASM direct-chat preflight uses this same
+path. This removes MarmotTS KeyPackage decoding and `createInviteIntent` from
+both WASM invite entry points; the legacy client still uses MarmotTS. Five
+focused event/selection tests, the full companion test suite, typecheck, WASM
+target check, and production bundle pass. Actual multi-member relay Welcome
+delivery and recipient acceptance remain unverified.
+
+**Implementation update (2026-11-30):** Phase 0 was investigated against
+the exact MDK revision already pinned by this crate
+(`b2037171456ae5725de69a65aac5491040287f5d`). `marmot-app` does not compile
+for `wasm32-unknown-unknown`: its dependency graph enables Tokio networking,
+which pulls in `mio`, and `mio` emits a compile error for this target. A
+direct `marmot-session` check, rerun after installing the wasm C compiler,
+also fails: `errno` rejects the target, via `fs4` → `media-store` →
+`storage-sqlite` → `marmot-session`. In addition, `marmot-session` directly
+depends on SQLCipher/rusqlite storage rather than this crate's browser
+`StorageProvider`. Therefore Option A is **not currently a viable drop-in**.
+The wasm compatibility path proceeds with Option B at this pin. The production
+active-account route uses the native `ncc-marmot` sidecar to run `marmot-app`
+with the same MDK revision as Android. This does not turn the wasm fallback
+into a mobile runtime; retain it only for sessions where no MarmotApp account
+is available.
+
+**Implementation progress (2026-11-30):** the wasm handle now exposes
+verified Nostr event ingestion, generic inbound ingestion, Welcome
+acceptance, intent submission, convergence scheduling, publication
+confirmation/failure, and engine lifecycle drains. The release wasm is also
+built as a separate `.wasm` asset and included in the `.nccx` package by the
+package script. These are enabling layers only: `marmot-entry.js` still uses
+`marmot-ts`, and the asset is not loaded by the live companion yet.
+
+The wasm account path now has a two-step signer preflight: Rust synchronously
+retains the MLS signing key in the current storage handle and returns the exact
+proof event to JS; JS asynchronously asks the account-bound signer to sign it;
+Rust synchronously verifies and stores the result, then builds the engine only
+from that retained proof. The throwaway identity builder is explicitly named
+smoke-only. The account-bound JS helper snapshots OpenMLS private state into
+AES-GCM ciphertext with its key wrapped by account-self NIP-44, restores it
+before engine construction, and awaits a new encrypted snapshot after each
+mutating engine call. The general IndexedDB mirror is also account-encrypted
+(§3). The account-bound wasm engine is used by the panel connection flow,
+while the parallel legacy MarmotClient remains for unported flows.
+
+**Engine surface progress (2026-11-30):** the wasm API now also completes a
+sealed inbox ingestion after the host unseals it, and exposes member and epoch
+inspection for the JS translation layer. This closes a needed handoff in the
+inbound path; it does not provide relay subscriptions, group history, or a
+live companion cutover.
+
+**Private-state persistence progress (2026-11-30):** the wasm boundary can
+export/restore the OpenMLS key/value store, and `buildAccountBoundWasmEngine`
+uses AES-GCM to encrypt account-scoped, chunked IndexedDB records and the
+account's NIP-44 self-encryption to wrap the data key. A new snapshot is
+committed by writing its encrypted manifest last; load authenticates every
+chunk before restoring. This protects MLS private values at rest and across reloads when the same signer is
+available. It does not make the helper part of the live connection yet, and
+cannot recover if the account signer is unavailable.
+
+**Packaged bootstrap progress (2026-11-30):** the extension entry now has an
+explicit `connectWasm()` path that imports the separately packaged wasm glue
+and binary by extension URL, then runs account proof and encrypted-state
+restore. Its IndexedDB mirror is partitioned by account public key, as is the
+encrypted private-state vault. The bootstrap can create a configured group,
+publish engine-produced kind-445 events, seal and publish NIP-59 Welcomes, and
+confirm or roll back pending commits from relay acknowledgements. It is
+available for side-by-side integration work. The wasm session now watches
+kind-445 and account-addressed kind-1059 events, serializes ingestion, host-
+unseals NIP-59 Welcomes, schedules convergence, publishes automatic lifecycle
+work, and emits ordered engine events.
+
+**Basic UI translation progress (2026-11-30):** the panel now connects through
+the account-bound wasm engine. The JS adapter projects engine group records
+into the shape the existing chat list expects, stores authenticated inbound
+application rumors in the companion history store, and routes plain chat,
+contact, poll, vote, and reaction messages through wasm `AppMessage` intents.
+The panel hides controls whose operations are not translated. KeyPackage and
+inbox-relay publication, outbound invites, incoming Welcome review, group
+name/description and retention settings, group relay routing, admin transfer,
+member removal, encrypted-media policy setup, and leave now use the wasm
+engine. The adapter projects the group's required component ids from engine
+state and preserves that list when enabling encrypted media; admin policy
+updates do not rewrite it. Removed, unrecoverable, and disbanded groups are
+projected as read-only. Group creation now seeds Nostr routing (with a fresh
+transport id), encrypted-media policy, optional message retention, and the
+group-image component as optional initial state in its engine request;
+subsequent relay changes preserve that independent transport id. Media policy
+projection and v2 payload upload/download now use
+  the engine's current or retained epoch exporter, the policy-approved Blossom
+  transport, and an account-partitioned source-secret cache. Compatibility
+  group-image reads and mutations use the optional component state; live
+  browser verification remains open. General
+  IndexedDB mirror values now use account-bound encryption,
+and non-wasm parts of `marmot-ts` remain in the bundle. Do not treat the UI
+cutover as Phase 7 complete until Phase 6 verification and the required
+data-shape/application flows are covered.
+
+**KeyPackage publication progress (2026-11-30):** the wasm engine exposes
+fresh KeyPackage generation and deletion of its private bundle after a failed
+publication. The adapter uses the existing canonical kind-30443 encoder to
+derive protocol tags from the generated leaf, supports both framed and
+MDK/0.8 raw wire encodings, and publishes the account inbox relay list. Private
+KeyPackage bundles are included in the account-encrypted MLS snapshot, never
+the general IndexedDB mirror; older OpenMLS-only snapshots still load.
+Remote KeyPackages are fetched and validated before the engine receives an
+Invite intent; the adapter acknowledges its commit publication before sealing
+and sending the NIP-59 Welcome. Incoming Welcome payloads stay pending until
+the user accepts or dismisses them, with account-scoped dismissal markers.
+
+**Upstream KeyPackage bug-fix watch (2026-11-30):** MDK
+[#3875](https://github.com/marmot-protocol/mdk/pull/3875) is an open PR for a
+relay that acknowledged a device's current KeyPackage and later serves an older
+publication from that same device. It retries the still-current signed event to
+the stale relay using the existing fanout backoff, while preserving empty-slot
+repair after a failed retry. This change is in MDK's `marmot-app`,
+`marmot-session`, and `nostr-directory` readback path; this crate pins MDK commit
+`b2037171456ae5725de69a65aac5491040287f5d` and binds `cgka-engine` directly,
+so it does not inherit that fix. Before adopting a newer MDK revision or
+claiming KeyPackage relay recovery, compare the wasm adapter's publication and
+readback behavior against this regression case and add equivalent coverage if
+the extension still owns that flow.
+
+**Sidebar feature integration progress (2026-11-30):** group rename now uses
+the wasm `UpdateGroupData` intent, local history clearing is available on the
+wasm path, and leaving a group uses `Leave` or `StepDownAndLeave` according
+to the current admin policy. Admin leave is handled by MDK, including its
+last-active-admin guard; the panel reports queued/requested leave states
+instead of claiming the local group data was deleted. Local group deletion
+and other UI operations without an account-scoped wasm implementation remain
+hidden until their storage semantics are implemented.
+
+**Wasm history adapter progress (2026-11-30):** wasm groups now use an
+extension-owned history facade over the existing account-scoped IndexedDB
+store. It preserves newest-first queries, Nostr filter matching, rumor add
+and removal events, and history clearing while keeping the existing record
+keys readable. `GroupRumorHistory` and its key/value backend remain only on
+the parallel legacy MarmotClient path; general mirror values are encrypted at
+rest under the account-bound key described in §3.
+
+**Unified leave action progress (2026-12-01):** both MarmotApp and
+compatibility groups now use one panel leave flow. The session facade supplies
+the confirmation/admin-handoff plan and normalizes runtime-specific results
+(`pending`, `queued`, `requested`, `acknowledged`, or `unknown`) for shared UI
+feedback. MarmotTS admin handoff stays an explicit plan outcome; wasm and
+MarmotApp admin leave remain engine/runtime decisions. Focused session tests
+cover these paths and panel syntax validation passes. Live leave and
+last-active-admin rejection remain part of the populated Dev verification.
+
+**CI packaging progress (2026-11-30):** the CI workflow now has a dedicated
+job that installs the Rust wasm target, `wasm-pack`, and clang, then runs the
+actual White Noise companion package script. This makes the separately
+staged wasm asset and `.nccx` manifest/CSP packaging checks part of pull
+request validation. Binaryen's `wasm-opt` is enabled for release builds, and
+the CI job installs it alongside clang. A checksum-verified official Node.js
+Binaryen build in `/tmp` completed the optimized package locally: the wasm
+asset is 7.4 MB and the `.nccx` is 3.7 MB at
+`/tmp/white-noise-wasm-opt.nccx`, versus 10.5 MB wasm and 3.8 MB package
+without wasm-opt.
+
+**Application-rumor and media-tag adapter progress (2026-11-30):** the wasm
+inbound application-rumor path validates canonical JSON and event ids in
+extension-owned code. The current encrypted-media v2 `imeta` boundary is now
+also extension-owned: MIME canonicalization, strict tag parsing/encoding,
+attachment extraction, and ordered per-attachment outcomes no longer come
+from MarmotTS. Parity tests compare the extension adapter with MarmotTS for
+wire tags, accepted attachments, rejection categories, and MIME behavior.
+The WASM path's v2 media key derivation, encryption, and decryption now also
+live in extension-owned code. Interop tests prove identical derived keys and
+cross-decryption in both directions, and cover ciphertext integrity and wrong
+keys. The WASM path's bounded Blossom BUD-01/02 transport is now
+extension-owned as well, using the scoped NCC media request bridge, signed
+upload authorization, destination checks, bounded streaming, and descriptor
+validation. The encrypted-media group policy's default builder and strict
+canonical component codec are extension-owned too, with parity tests against
+MarmotTS. The inbox relay list event encoder/reader also moved into the
+extension and retains MarmotTS-compatible event tags and URL normalization.
+The parallel legacy client still retains its MarmotTS media helpers.
+
+**Rust codec reuse progress (2026-11-30):** the wasm module now exposes the
+MDK `cgka-traits` encrypted-media-v2 policy encoder and strict decoder. The
+wasm UI adapter uses those Rust exports for group projection, initial group
+creation, and policy updates; its independent JS policy codec is no longer
+used on the wasm path. The JS policy helper remains for the parallel legacy
+MarmotTS client and its parity tests. This closes one concrete source of
+protocol drift while leaving other Rust-owned codecs (including component
+lists and Nostr routing) to migrate behind the wasm API.
+
+**Rust routing codec progress (2026-11-30):** group creation and relay updates
+on the wasm UI now encode `marmot.transport.nostr.routing.v1` through the
+MDK Rust codec. The wrapper accepts the existing JS shape, lets Rust sort and
+deduplicate relays, and projects Rust-decoded routing from group state. The
+legacy MarmotTS path is unchanged. A compiled-wasm round-trip confirmed the
+canonical relay ordering and group id bytes.
+
+**App component list codec progress (2026-11-30):** the wasm wrapper now
+exposes MDK's component-list encoder/decoder. Group metadata projection uses
+the Rust decoder, and the encrypted-media enable flow uses the Rust encoder;
+the JavaScript copy is no longer used by the wasm path. A generated-wasm
+round-trip confirmed sorted component ids and canonical bytes.
+
+**Group profile codec progress (2026-11-30):** wasm group metadata updates now
+encode `marmot.group.profile.v1` through the Rust MDK codec. A generated-wasm
+comparison against MarmotTS confirmed matching bytes for a Unicode profile;
+the JS implementation remains available only to the parallel legacy path.
+
+**Group image codec progress (2026-11-30):** the wasm wrapper now exposes
+MDK's group Blossom image encoder/decoder. The wasm UI uses them to encode
+empty and uploaded image component state and to decode state before the
+extension performs Blossom transport and decryption. The component wire codec
+has been removed from `group-image.js`; Rust's secret-bearing image type also
+zeroizes its key material on drop. A generated-wasm byte comparison matched
+MarmotTS, and the companion upload/read tests pass through the codec boundary.
+The wasm boundary passes image keys as byte arrays rather than serializing
+them into JSON strings; Rust zeroizes its owned image key material after use.
+
+**Admin and retention codec progress (2026-11-30):** the wasm adapter now
+encodes admin policy keys with the same sorted, deduplicated, non-empty
+canonical form enforced by the pinned `cgka-engine`, and encodes message
+retention as its fixed-width big-endian `u64`. Group projection applies strict
+Rust validation to those formats. The wasm outputs match MarmotTS for both
+formats; these two codec imports are no longer needed in the wasm path.
+The pinned engine's admin-policy codec is private (`pub(crate)`), so this
+wrapper mirrors its canonical wire rule at the WASM boundary; the engine still
+performs authoritative validation when applying updates.
+
+---
+
+## 0. The decision this plan can't make for you
+
+**Mobile does not bind `cgka-engine` directly. It binds higher.**
+
+`MarmotKit` (the UniFFI bindings Android/iOS actually use) wraps
+`marmot-app`, which composes `marmot-session` (account-device runtime:
+publish, routing, KeyPackages), `marmot-account` (account homes, signing
+keys, secret storage), `nostr-directory` (KeyPackage/profile lookups), and
+`cgka-engine` underneath all of it. `marmot-wasm` today binds
+`cgka-engine` directly and hand-rolls a `TransportPeeler` +
+`AccountIdentityProofSigner` around it (see `engine_session.rs`).
+
+That gap is the single biggest strategic choice in this whole plan:
+
+- **Option A — bind `marmot-app` (or `marmot-session`), not `cgka-engine`.**
+  This is actual mobile parity: the extension would run the *same* account
+  runtime code mobile runs, not a second hand-assembled one. It very
+  likely eliminates most of what Phases 2–4 below would otherwise have to
+  build by hand (transport wiring, identity/signing integration, KeyPackage
+  publication, welcome handling) — `marmot-session`/`marmot-app` already do
+  this for mobile. The risk is `marmot-app`'s own wasm32-readiness is
+  unproven; nothing in this session's work has touched it, and it's a much
+  larger dependency graph (native file/socket/relay crates) than the three
+  crates (`cgka-traits`, `cgka-engine`, `transport-nostr-peeler`) upstream's
+  own `wasm-check` gate verifies.
+- **Option B — keep binding `cgka-engine` directly and build the
+  session/transport/identity layer ourselves in this crate**, as
+  `engine_session.rs` has started doing. This is more browser-native (full
+  control over what gets wasm-compiled) but means re-deriving, in Rust, a
+  second implementation of logic mobile already has in
+  `marmot-session`/`marmot-account` — exactly the kind of drift this
+  refactor exists to eliminate. It is *not* "like for like with mobile" in
+  any meaningful sense; it's "built on the same bottom layer as mobile."
+
+**Decision (Phase 0):** this was checked at the pinned MDK revision.
+`marmot-app` fails its wasm32 build through Tokio networking/`mio`, and
+`marmot-session` fails through native storage/`errno` dependencies. The browser
+storage boundary is also incompatible with its SQLCipher-backed session store.
+That rules out compiling Option A into the wasm fallback at this pin. The
+active-account route instead runs Option A natively in `ncc-marmot`, while the
+browser-compatible wasm path uses Option B for accounts without an available
+MarmotApp home. Reconsider a wasm-native Option A only after upstream provides
+a browser storage/runtime boundary and that build is proven in a browser; do
+not treat sharing `cgka-engine` as mobile-runtime parity.
+
+**Current branch direction:** Phase 0 ruled out compiling Option A into
+wasm32 at this pin. The active-account implementation instead runs Option A's
+`marmot-app` runtime in the native NCC sidecar, while Option B remains the
+browser-compatible wasm fallback. Items below that say “under Option A” are
+reference points for the native sidecar route.
+
+---
+
+## 1. Current state (what exists, what doesn't)
+
+### What `marmot-wasm` has today
+- `WasmStubStorage`: a complete `impl StorageProvider` for `cgka-engine` —
+  every required sub-trait and all four optional accessors
+  (`MaintenanceStorage`, `PrivateKeyPackageStorage`, `RosterTagKeyStorage`,
+  `SiblingAddStorage`). Backed by an in-memory cache with a best-effort
+  async IndexedDB mirror, write-through and now read-back (`hydrate`) for
+  all public/session stores, including device-history HPKE keys through a
+  dedicated zeroizing serialization path; `key_package_bundles` is persisted
+  inside the encrypted private-state snapshot.
+- A real `cgka_engine::engine::Engine<WasmStubStorage>`, built via
+  `transport-nostr-peeler`'s `NostrMlsPeeler` and a throwaway
+  `EphemeralIdentityProofSigner`. Proven to create a real MLS group, both
+  natively (`cargo test`) and through the compiled wasm running in Node.
+- A standalone Vite bundle target (`vite.config.marmot-wasm-smoketest.mjs`)
+  proving the wasm output loads and runs in this project's real bundler.
+
+### What it doesn't have
+- No Rust-owned relay transport or reuse of `marmot-session`'s transport
+  lifecycle. The browser host performs relay I/O in JavaScript over its NCC
+  relay bridge and browser WebSockets, then feeds events and publish results
+  to the wasm engine. `transport-nostr-adapter` is not integrated; reconnect,
+  malformed remote event, and relay rate-limit behavior still needs broader
+  live-flow verification.
+- The account proof preflight connects the account pubkey to a retained MLS key
+  using the browser's async Nostr signer. Account-bound private state is
+  restored before engine construction; the separate ephemeral smoke path still
+  generates and discards a throwaway account key.
+- `CgkaEngine` exposes group creation, Nostr-signature-verified JSON inbound
+  ingestion, Welcome acceptance, JSON outbound intents, convergence, publish
+  confirmation/failure, and drains for ordered events and engine-generated
+  lifecycle work. Not every trait operation is wrapped yet; complete surface
+  audit and application flow mapping remain.
+- Account values in the general IndexedDB mirror use AES-GCM with a random
+  account data key wrapped by the account signer using NIP-44. OpenMLS private
+  state and private KeyPackage bundles use the encrypted snapshot path. Store
+  names and row keys remain visible metadata. Mobile's `storage-sqlite` remains
+  SQLCipher-backed; §3 records the browser threat-model boundary and limits.
+- Packaging and the live wasm bootstrap are implemented: the `.wasm` is a
+  separate extension asset, `connectWasm()` loads it by extension URL, and
+  the CI package job validates the packaged asset layout and CSP. Release
+  builds enable Binaryen `wasm-opt`. Phase 6 verified installation and account
+  bootstrap in NCC Browser; populated group and message flows remain.
+- The account mirror encryption/hydration path now runs against real
+  `indexedDB` in headless Chrome. The same-account cross-device identity, roster,
+  and one-group history gate passed (§8). Populated Rust group details,
+  reactions, polls, one text attachment, group-photo write/read/clear, and
+  populated-profile restart have live coverage; relay recovery, multi-member
+  invite/Welcome, member administration, and other attachment types remain
+  open.
+- The remaining `marmot-ts` surface is concentrated in the parallel legacy
+  client and its helpers. The wasm adapter uses MDK validation and
+  extension-owned KeyPackage publication and invite adapters. Profile, routing, image,
+  component-list, retention, and encrypted-media policy codecs now come from
+  Rust MDK or extension-owned code (see the inventory below).
+
+### What `marmot-entry.js` actually uses from `marmot-ts` (the real surface area)
+
+About 1.9k lines, with 20 MarmotTS named imports across four subpaths. The
+imports remain because the legacy client is still supported beside the wasm
+adapter. The wasm/legacy split is more useful than counting imports alone:
+
+| Group | Imports | What it's for |
+|---|---|---|
+| Session/account | `MarmotClient` | The legacy client still supplies the complete client object. The wasm path uses the account-bound `cgka-engine` adapter; Option A's `marmot-app`/`marmot-session` runtime remains blocked by the wasm/storage boundary. |
+| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Legacy history remains on MarmotTS. The wasm path uses the extension-owned account-scoped IndexedDB history facade; MDK does not expose a matching history API. |
+| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve the legacy path. The wasm path owns encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
+| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve legacy invites and proposals. The wasm path validates remote packages through MDK and translates invite, removal, admin, and metadata actions into lower-level engine intents. |
+| Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve legacy sends. The wasm path builds and validates application rumors in extension-owned code and submits `AppMessage` intents. |
+| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. The WASM path builds kind-30443 events and validates inbound package events with MDK metadata plus extension-owned checks. The parallel legacy client retains MarmotTS's canonical kind-30443 encoder and invite parser. |
+| Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
+
+The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,
+`existing-group-invites.js`, `message-reactions.js`, `key-package-selection.js`,
+`extension-store.js`, etc.) are **not** `marmot-ts` — they're this
+extension's own orchestration code on top of it, and mostly should survive
+a storage/engine swap underneath them with limited changes, *provided* the
+new binding's data shapes (groups, messages, KeyPackages) are translated to
+match what these modules currently expect from `marmot-ts`'s types. That
+translation layer is real work (§4) but is more tractable than rewriting
+these modules themselves.
+
+---
+
+## 2. Phased plan
+
+### Phase 0 — Option A/B decision
+**Decision recorded above:** both `marmot-app` and `marmot-session` fail
+target checks on `wasm32-unknown-unknown` at the pinned revision (`mio` for
+the former, `errno` through `fs4`/`media-store`/`storage-sqlite` for the
+latter). The session also hard-depends on SQLCipher-backed `storage-sqlite`,
+which does not fit this crate's browser storage provider. Proceed under
+Option B for this refactor, and revisit only if upstream introduces a
+browser-compatible session storage boundary.
+
+### Phase 1 — Real identity and signing
+**Implemented in the live wasm connection path:** the two-step proof preflight
+uses the active NCC signer, binds encrypted OpenMLS snapshots and mirrored
+account data to that public key, and restores private state before engine
+construction. The disposable NCC Browser run connected and reconnected this
+account-bound engine. The browser signer secret stays outside Rust.
+
+Startup now re-reads the active browser signer during MarmotApp onboarding and
+after account/device-state loading; a changed signer aborts before the old
+account is exposed as the connected session. The connection failure path also
+clears any stale onboarding state. A focused test covers a signer switch during
+onboarding. Remaining Phase 1 work is lifecycle verification with a controlled
+account: signer changes in live operations, cancellation and retry, profile
+restart with non-empty encrypted state, and the same account on Android and
+NCC Browser. The empty disposable profile run does not prove data recovery or
+cross-device identity parity.
+**Signing boundary decision:** there is no direct synchronous call available
+in the extension today. `ncc.nostr.getPublicKey()` and `signEvent()` return
+Promises (`packages/extension-sdk/types.d.ts`), so wasm cannot synchronously
+wait for them; attempting to block the JS thread would deadlock or fail in the
+browser. The wasm preparation and completion calls are synchronous, while
+the browser signer call remains asynchronous. This two-step preflight retains
+the MLS signing key, asks the account-bound JS signer to sign the exact proof
+event, validates and stores that signature, then builds the engine through
+MDK's retained-proof reuse path. Cancellation reuses the same MLS key on
+retry, and the helper verifies the signer account before and after signing.
+This path is still experimental: encrypted MLS snapshots depend on the same
+account signer being available at reload. The account mirror is encrypted too,
+with visible store names and row keys; §3 records that boundary. The separate
+ephemeral builder is smoke-only and must not be presented as account-backed.
+
+### Phase 2 — Real transport
+**Browser-host transport is implemented under Option B.** `marmot-entry.js`
+uses the NCC relay bridge for publication and one-shot relay requests; browser
+WebSockets remain in use for live subscriptions. `relay-live.js` handles
+reconnect, resume filters, NIP-42 authentication, and retry pacing. The wasm session consumes kind-445
+and account-addressed kind-1059 events, serializes ingestion, and returns
+publish work and acknowledgements to that host. This does not reuse
+`marmot-session` or `transport-nostr-adapter`; their wasm runtime integration
+remains unproven and outside the current path.
+
+**Remaining verification:** the NCC Browser run completed account bootstrap,
+but emitted repeated relay connection failures, malformed remote kind-445
+events, and read-bandwidth rate limits. Verify populated single-group flows,
+relay interruption and recovery, and per-relay publish outcomes before treating
+the host transport as complete. `NostrMlsPeeler` only peels messages supplied
+by the host; it does not provide relay I/O.
+
+Deterministic `relay-live.js` tests now cover the one-hour event overlap,
+three-day gift-wrap overlap, reconnect after a dropped socket, resume from the
+last live timestamp, and NIP-42 challenge signing. These checks protect the
+host adapter's local behavior; they do not replace live NCC relay interruption
+and publication-outcome verification.
+
+The one-shot relay query is an injectable `relay-request.js` adapter over the
+NCC host's authenticated `requestEvents` API. It asks one relay at a time so
+`gatherFromRelays` retains partial answers and its early-settlement behavior;
+aborted calls skip work or ignore late results. Tests cover adapter routing,
+cancellation, deduplication, and host errors. Host tests verify NIP-42 signing
+and author binding for both event queries and the report path. These local
+checks do not replace live Dev relay recovery and per-relay publication
+verification. Long-lived `relay-live.js` subscriptions remain a renderer-owned
+WebSocket transport.
+
+**Early per-relay publication outcomes (2026-12-01):** chat-message and
+gift-wrap fanout can return after one relay accepts plus a short grace period.
+Other relays are now reported as `pending` with an unknown (`null`) acceptance
+instead of a false failure. The returned response map stays live and records
+each relay's final accepted/rejected result if it arrives later; the setup UI
+also distinguishes pending relays from failures. Two relay-wait tests cover
+early pending-to-final updates and all-relay settlement. This improves truthful
+local outcome reporting but does not replace live offline/recovery validation.
+
+**Relay socket replacement guard (2026-12-01):** reconnect replaces each
+subscription socket, but queued `message`, `error`, or `close` callbacks from
+the old socket could otherwise mutate the replacement relay state. Live relay
+callbacks now check that they still own the current socket before handling a
+frame or dropping a connection. A regression test captures and delivers stale
+message/close callbacks after reconnect, confirming the new connection remains
+active, no stale event is delivered, and no spurious error is reported. All
+four live-relay tests and the full companion suite pass. This is local
+lifecycle coverage; live outage recovery and per-relay publication outcomes
+remain open gates.
+
+**Lazy compatibility runtime (2026-12-01):** the sidebar now imports its
+shared list, reaction, poll, contact-address, and media-tag helpers from a
+small extension-owned runtime module. MarmotTS and the wasm compatibility
+adapter are bundled as a separate asynchronous chunk and are loaded only when
+a fallback-only operation is requested. The package builder stages every
+hashed bundle chunk from its generated asset manifest, and the Rust-backed
+account startup no longer downloads or evaluates the MarmotTS runtime. The
+extension build passes.
+
+**Rust startup with the lazy runtime in the isolated NCC Browser Dev profile
+(2026-12-01):** built the `.nccx` package, installed its runtime files in the
+throwaway `/tmp/ncc-marmot-agent-account` profile while preserving extension
+storage, and opened the panel at 380 px. The current panel and runtime bundle
+matched workspace sources. Connecting the existing disposable account showed
+`Relay session active` and `No chats yet`; the renderer log was empty. File
+access timestamps advanced for `panel-runtime.bundle.js` and its preload
+helper, while the lazy `marmot-entry` and `marmot-ts` chunks retained their
+build-time timestamps. This confirms the Rust-backed startup did not request
+the compatibility chunks. Fallback-triggered loading and populated Rust-group
+startup remain separate live checks.
+
+**MarmotApp sidebar integration (2026-12-01):** NCC now builds the pinned
+`marmot-app` Rust sidecar and exposes its account, onboarding, conversation,
+timeline, invitation, and group-administration operations through the
+permission-gated extension bridge. The sidebar uses those APIs for synced
+chats and paged message history, sends messages and replies, reviews pending
+invites, edits group profiles, removes members, and invites members. Contact
+sharing sends a contact card through MarmotApp as well. Invitation feedback
+reports MarmotApp submission and compatible device selection; it does not
+claim relay delivery or recipient acceptance. The settings view now starts and
+reviews MarmotApp device links, displays the seven-emoji comparison code on
+both sides, requires explicit confirmation on each device, and exposes the
+new-device name plus add-to-all-chats/history choices. Linked devices can be
+renamed, have their chat/history/inactivity preferences changed, and be
+requested for removal through the MarmotApp runtime; pending removals remain
+visible in its roster. Attachments in MarmotApp-backed chats now use its Rust
+encrypted-media upload and download operations, with a 25 MB batch bound and
+the extension's `blossom:media` permission. These paths required live
+verification against a populated group in the NCC Browser dev build.
+Paired-device onboarding, selected history sync, and Rust group-photo
+update/read/clear are now verified in §6 and §8; other encrypted attachment
+types and relay interruption/recovery remain open before compatibility paths
+can be removed.
+
+**Batch member invitation UI (2026-12-01):** the sidebar invite/share form now
+accepts newline- or comma-separated profile addresses, canonicalizes and
+deduplicates account keys, and rejects malformed addresses and self-invites.
+MarmotApp-backed groups submit all selected members in one Rust
+`invite_members` operation and report selected member accounts separately from
+the number of compatible device KeyPackages. Partial member outcomes are shown
+alongside successfully selected accounts. The compatibility fallback still
+processes invitations sequentially because each invite is a separate group
+operation. Input normalization has focused tests and the companion suite
+passes; multi-member Welcome publication and acceptance still require live
+verification. The per-member result text and selected-member/device counts
+now live in a focused adapter with coverage for partial success, fully
+unresolved requests, and missing outcomes. A rebuilt package was installed in
+the isolated Dev profile and its `panel.js` matches the branch source. The
+latest attempt could read the extension panel, but Dev automation clicks did
+not change its state even for the panel's Close control, so account reconnect
+and live invite verification could not proceed in that run.
+
+**Mobile UI parity — invite/share task page (2026-12-01):** invite and contact
+sharing now open a dedicated conversation subpage with a Back action, matching
+the mobile task-page navigation pattern. The invite contact picker returns to
+the same page and restores focus; Escape closes the picker before it can close
+the underlying task. Successful submission returns to the conversation. The
+change is ready for companion checks; real Dev sidebar interaction remains an
+open verification gate.
+
+**Mobile UI parity — selected-message details (2026-12-01):** message
+selection now offers Info for exactly one committed message, matching the
+pinned Android action eligibility. The accessible dialog shows message text,
+sender, sent/received time, expiry when present, and message ID, with a copy-ID
+action. Native Rust group delivery status and recipient details are not
+available from the current browser timeline contract, so those fields are not
+inferred. The dialog and focus-return behavior still need the live 380 px Dev
+review.
+
+The compatibility invite loop now retains and summarizes each MarmotTS
+`welcomeDelivery` result instead of dropping it when only the WASM
+`attempted.outcomes` shape is present. It reports relay acceptance, pending
+delivery, and per-recipient errors, and explicitly avoids claiming receipt or
+joining. Focused tests cover delivery-state and failure summaries; live
+multi-member Welcome publication and acceptance remain open.
+
+The panel now routes invite submission and contact sharing through the shared
+session operations facade for both MarmotApp and compatibility groups. The
+facade owns backend dispatch, sequential compatibility invitations, and
+per-recipient outcome normalization; panel code only presents the appropriate
+summary. Focused tests cover Rust and compatibility dispatch for both actions.
+This reduces panel-specific Marmot branching but does not complete the Phase 8
+cutover or its live invitation checks.
+
+**Runtime relay selection (2026-12-01):** the MarmotApp sidecar now accepts a
+permission-gated relay configuration request from the companion. It validates
+the selected relay allowlist, restarts the sidecar with the new set, and rolls
+back to the previous set if startup fails. Connect applies the saved chat
+relays before account bootstrap; saving changed relays on an active MarmotApp
+session reconnects and refreshes chats, invitations, and device-link state.
+This removes the NCC Browser restart requirement. A live dev-profile change
+from the paired EU/US relays to EU-only, followed by restoring the original
+pair, reattached the account signer each time and reloaded the populated Rust
+group and timeline. Actual relay interruption/recovery and per-relay
+publication behavior remain separate verification gates.
+
+The composer menu remains available in MarmotApp chats for the Rust-backed
+invite and contact-sharing actions. Media/file choices appear only when the
+Rust group-details projection reports that encrypted media is enabled; this
+prevents offering a send action for groups whose founding state is text-only,
+and explains when media is unavailable or its policy could not be checked.
+The composer action menu moves focus into its items, supports arrow/Home/End
+navigation, closes on Escape with focus restoration, and closes on Tab without
+trapping keyboard navigation in the sidebar.
+
+New direct conversations and creator-only groups now also go through the
+MarmotApp runtime. Direct starts use MDK's canonical/idempotent
+`start_direct_conversation`; group creation uses MarmotApp's group options,
+including the selected initial retention duration. These creation flows no
+longer create a parallel `cgka-engine` group when an NCC MarmotApp account is
+active. Existing compatibility creation remains only for sessions without an
+available MarmotApp account. The Phase 6 identity gate and selected populated
+Rust flows have passed; remaining verification is listed at the top and in §6.
+The direct-conversation fallback is now dispatched through the same session
+operation facade, so the sidebar no longer selects the Rust or compatibility
+client for this action; focused tests verify account and client binding. Group
+creation now uses that same facade: Rust creates with an optional founding
+image, while the compatibility fallback normalizes the id and uploads its
+image through the existing Blossom path, returning a warning if the separate
+photo step fails. Focused tests cover the compatibility arguments and ensure
+the temporary image bytes are cleared after the upload attempt.
+
+NIP-88 poll creation and voting in MarmotApp-backed chats now call
+`MarmotAppRuntime::create_poll` and `cast_poll_vote` through the Rust sidecar.
+The extension keeps the same poll controls and results view, while MDK
+validates and projects the poll events into the timeline. Creation, voting,
+and projected results have live coverage in the populated paired group (§8).
+
+Reaction counts and viewer state in MarmotApp timelines now use MDK's reaction
+projection. The sidebar sends add/remove actions through
+`react_to_message`/`unreact_from_message_matching`; a focused adapter test
+covers Rust projection-to-sidebar counts and viewer state. Live reaction
+creation and projected state have coverage in the populated paired group (§8).
+
+MarmotApp poll cards now use MDK's projected tally, participant count, local
+selection, and open/closed state instead of recomputing them from raw event
+history. Expanding “View votes” reads MDK's cursor-paginated voter records in
+pages of 100, matching the sidecar limit. Focused adapter tests cover the projection mapping; a live poll
+was created and displayed in the populated paired group (§8), while expanding
+the voter list and multi-voter pagination remain unverified.
+
+MarmotApp-backed group photos now use Rust's encrypted `update_group_image`
+and `download_group_blossom_image` operations for replace, read, and clear.
+Only presence, hash, and media type leave Rust in group details; image keys
+remain inside the MDK component. The sidecar bounds image bytes to 5 MB and
+the extension bridge requires `blossom:media` for photo transfer. Populated
+group photo behavior on the compatibility/wasm path still needs live browser
+verification. The MarmotApp path is verified in §8.
+
+MarmotApp-backed chats now expose group leave through the Rust runtime as
+well. The sidebar asks for confirmation, closes the active conversation, and
+reports whether MarmotApp queued the request or could not confirm completion;
+the runtime remains responsible for membership rules such as the last-active-
+admin guard. Rust leave behavior and last-admin rejection remain open live
+verification gates.
+
+MarmotApp-backed group settings now edit the message-retention component via
+Rust `update_message_retention`, alongside profile and image changes. Admin
+authorization and component publication remain in MDK. The sidebar filters
+Rust timeline rows using MDK's `retention_expires_at` projection and schedules
+a refresh for the next projected expiry. Live retention mutation is verified
+below; actual message expiry behavior still needs live verification.
+
+**Rust retention mutation on the live sidebar (2026-12-01):** using the
+onboarded disposable `d57…` Dev account, created a one-member group named
+`Rust retention mutation test 2026-12` with retention Off. Group details loaded
+through the MarmotApp sidecar and showed the account as Admin, one member,
+EU/US chat relays, and encrypted media enabled. Changed retention to one hour
+in the group editor; the save reported submission through MarmotApp and the
+details projection changed to `1 hour`. Restored the original Off setting and
+confirmed the details projection returned to `Off`. The renderer log had no
+errors (only slow invitation/chat refresh warnings). This verifies the live
+MarmotApp group-profile/retention mutation path and its UI projection; actual
+message expiry behavior and multi-member admin operations remain unverified.
+
+The chat menu's rename action now opens that same Rust-backed group settings
+flow for MarmotApp admins. The control stays hidden until MDK confirms admin
+capability and remains unavailable to non-admin members; legacy groups keep
+their existing rename implementation.
+
+The sidebar's local-chat deletion action now calls MarmotApp's
+`delete_group_local` for Rust-backed chats. This removes local chat data while
+preserving MLS membership, as defined by MDK; it no longer hides that action
+for these accounts. Clearing only timeline messages remains unavailable until
+MDK exposes a matching operation.
+
+Incoming invitations now open a dedicated review page from the chat inbox.
+The page shows the authenticated group title where available, inviter when
+provided by the invitation, a relay summary, and an explicit Join or
+Decline/Dismiss action. Both MarmotApp
+`chat_action` decisions and the compatibility Welcome handlers remain behind
+the same review flow; accepting an invitation is no longer an immediate card
+action. The review captures its account/connection and refuses Join or Decline
+if the active account changes before the user acts.
+
+Sidebar-only folders and ordering now work for MarmotApp chats using the same
+account-scoped local preference store as compatibility chats. Runtime chat
+rows hydrate those local presentation values; folder assignment and reordering
+stay in the browser shell and do not write Marmot group state.
+
+MarmotApp group details now let an admin promote or demote another member
+through Rust's `promote_admin` and `demote_admin` operations. The controls
+require confirmation, then refresh the MDK-projected member roles. Live group
+verification remains outstanding.
+
+Member role changes and removals now use the sidebar's accessible confirmation
+dialog instead of a browser-native prompt. The title, action label, and
+destructive styling name the exact promotion, demotion, or removal. The
+initiating session is captured before the dialog opens and checked again before
+dispatch, so an account change cannot apply a stale group action under the
+newly active account. Escape and Cancel resolve the pending action without
+mutation; focus returns to the originating member control.
+
+The same sidebar confirmation now covers leaving a group, deleting a local
+chat, clearing compatibility history, and enabling encrypted media. These
+actions retain the initiating session across the dialog and recheck it before
+dispatch. Admin handoff also carries its originating session through the
+separate member picker, which closes without applying stale data after an
+account switch.
+The compatibility chat menu's Rename action now opens the shared group
+settings page, matching MarmotApp and avoiding a native one-line prompt.
+Linked-device removal uses the same sidebar confirmation and account-session
+guard, with copy that distinguishes the removal request from its later
+propagation through the device group.
+MarmotApp onboarding confirmations for single-device continuation, optional
+step skipping, inconclusive relay repair, and discovery-source changes also use
+the dialog. They capture the account and onboarding revision before opening and
+refuse to submit if either changed before approval.
+Folder rename now edits inline in the folder manager, and folder deletion uses
+the shared confirmation dialog. Folder records and chat folder assignments
+are written under the initiating account key, so a connection switch cannot
+move those sidebar-only preferences to another account.
+
+The invitation setup control now republishes or repairs the active account's
+KeyPackage through Rust `publish_key_package`, using the legacy wasm path only
+when there is no MarmotApp account. Setup status no longer implies relay
+fanout counts that this Rust API does not return.
+
+Invitation accept and decline now dispatch through the connection's shared
+operation facade. The sidebar keeps the same review page and account-switch
+guard, while Rust `chat_action` and the compatibility Welcome handlers remain
+behind that boundary. Single and bulk dismissal use the same dispatch path;
+focused tests cover Rust account binding, compatibility client binding, and
+invalid decisions. Live Welcome receipt and acceptance remain open.
+
+Group profile changes, member removal, and admin changes now preserve MDK
+`SendSummary` dispositions through the sidecar. The sidebar reports queued and
+completion-unknown outcomes instead of claiming that a group change has
+already propagated.
+
+The empty chat state now directs users to the implemented MarmotApp device-link
+flow for selecting chats and history to sync, rather than saying linked-device
+support is still in development.
+
+The sidecar now exposes a bounded wait on the MarmotApp runtime event stream.
+The sidebar refreshes chat rows, invites, and an open MarmotApp timeline when
+Rust reports a runtime update; the 60-second refresh remains as a fallback for
+expiry and events not represented in the current projection.
+
+### Phase 3 — Engine surface: beyond `create_group`
+The wasm API now wraps group creation, signed Nostr ingestion, Welcome
+acceptance, outbound intents, convergence, publication success/failure, event
+drains, pending Welcome handling, member/epoch inspection, and OpenMLS private
+state persistence. It now also exposes bounded app-component reads, MDK
+capability operations, branch-specific epoch pins, the true MLS leaf index,
+and group-recovery-source inspection. Generic safe-export-secret access stays
+out of the JS API because it yields forward-secure key material. The adapter
+uses these operations for implemented chat, invitation, group administration,
+and media flows. Remaining work includes auditing every trait method and
+real-browser coverage against populated group state; an API existing is not
+proof that its application flow is correct.
+
+### Phase 4 — Data-shape translation layer
+The adapter projects engine group/member/epoch state into the panel's existing
+data model and stores authenticated inbound application rumors in an
+extension-owned, account-scoped history store. WASM chat, poll, vote, reaction,
+invitation, group policy, media, and administration operations have explicit
+translations. Remaining work includes edge-case parity and populated-flow
+verification, plus removal of legacy `MarmotClient` calls only after the Phase
+6 identity and behavior gates pass. MarmotTS parity alone does not prove
+interoperability; the pinned MDK wire behavior and mobile app remain the
+protocol references.
+
+### Phase 5 — Packaging — implemented
+The wasm binary ships separately from `marmot-entry.js` and is loaded by the
+live `connectWasm()` path. The package and CI work in this phase is in place:
+- The `.wasm` is a separate file loaded through wasm-pack's generated
+  JavaScript glue rather than inlined in the bundle.
+- The packaged extension includes the wasm asset, and its MV3 CSP includes
+  `'wasm-unsafe-eval'`. Package validation confirms the asset layout; Phase 6
+  has installed this package in NCC Browser and connected its wasm bootstrap.
+- Enables `wasm-opt` for release builds and installs Binaryen in the package
+  CI job.
+- Runs `wasm-pack build` from `scripts/package-white-noise-companion.mjs` and
+  the CI package job with the Rust toolchain, wasm target, `wasm-pack`, clang,
+  and Binaryen available.
+- Runs a generated-WASM codec parity suite during packaging. It compares Rust
+  output with MarmotTS canonical bytes for group profile, component list,
+  Nostr routing, encrypted-media policy, group image, admin policy, and message
+  retention, and checks rejection of malformed/noncanonical inputs.
+
+### Phase 6 — Real-browser verification
+The encryption and hydration path passes `wasm-bindgen-test` in headless Chrome
+using actual IndexedDB, including the ordering-prefix format used by message
+and outbound-fanout records. The NCC Browser host build and `.nccx` package also
+pass. The current packaged companion was installed, replaced, reloaded, and
+opened in a clean NCC Browser development profile at the 380 px sidebar width.
+Using a disposable local identity, the account-bound WASM bootstrap connected
+and the panel reported an active relay session. This confirmed that the host
+preserves the manifest's `'wasm-unsafe-eval'` declaration and that JS-to-WASM
+integer conversion works in the current package. Reloading the test extension
+also reconnected from the persisted account state and hydrated the empty local
+store. This early bootstrap profile had no groups, so at that stage
+group/message hydration and single-group invite, message, group-administration,
+and media flows remained unverified. The
+live run exposed a `Map`/array mismatch in
+WASM invitation enumeration; that is fixed, and the latest package now
+connects, refreshes the empty invitation store, and reports no renderer errors.
+Live diagnostics still show intermittent relay connection failures, malformed
+kind-445 events, and relay rate limits; the adapter ignores only the engine's
+`malformed Nostr event:` errors and propagates unrelated failures.
+
+**Latest package verification (2026-11-30):** `npm run companion:package`
+completed with the wasm-bindgen and Binaryen tools available on PATH. The
+resulting `.nccx` contains the regenerated companion bundle, wasm-bindgen glue,
+optimized WASM binary, and MV3 CSP permission. The actual NCC Browser dev app
+was launched with `NCC_AUTOMATION=1` and a clean `/tmp` profile. The first MCP
+connection attempt returned HTTP 401 because the profile had no named
+automation agents. Adding a temporary agent through Settings → Agent control
+made the localhost MCP endpoint authenticate successfully. The generated
+`.nccx` was installed from the browser's bundled package entry and its panel
+opened at the supported 380 px width. Connecting the disposable browser
+identity completed the WASM/account bootstrap, and the panel reported an active
+relay session with an empty chat store. The Settings identity disclosure
+showed matching Nostr and Rust Marmot public values for this single browser
+profile; this is not evidence of cross-device parity. The panel renderer log
+contained zero error-level entries, but 197 repeated warnings during the
+observation window: relay connection failures, malformed remote kind-445
+events, and relay read-bandwidth rate limits. No populated group, conversation,
+invitation, administration, or media flow was exercised.
+
+The package script now runs `test:wasm-codecs` immediately after generating
+the WASM package. The fresh package run passed that parity suite and produced
+`resources/extensions/white-noise-companion.nccx` (3.8 MB); the existing
+companion test suite also passes locally.
+
+**Sidebar UI follow-up (2026-11-30):** the chat row now keeps the group title
+and latest-message preview together, with timestamp and unread state trailing;
+member count no longer displaces the preview. Empty active chats show “No
+messages yet”. The companion package rebuilt successfully and the generated
+WASM codec parity test passed. The latest package was installed through the
+browser's bundled-package update flow and reloaded in the actual NCC Browser
+dev profile at 380 px; the account-bound bootstrap remained connected and the
+empty chat list rendered. This verifies packaging and reload, but the profile
+has no groups, so the changed populated chat-row rendering and other group
+flows are still unverified. The console snapshot ended before this reload and
+is not fresh evidence of error-free behavior.
+
+**Pinned-sidecar verification attempt (2026-12-01):** rebuilt the `.nccx` and
+MarmotApp release sidecar after aligning MDK with Android's pin, then launched
+`npm run dev` with `NCC_AUTOMATION=1` and a new `/tmp` profile. Its
+`automation.json` had an empty `agents` list, so the MCP endpoint returned
+HTTP 401. The visible panel showed a legacy empty-state sentence absent from
+both the current source and freshly built package, so this run did not verify
+that package was installed into the profile. Reinstall the current bundle,
+confirm its version in the panel, and register a disposable Agent Control
+agent before using the clean profile for flow verification.
+
+**Parallel-profile retry (2026-12-01):** confirmed that the repository's
+`NCC_DEV_USER_DATA_DIR=/tmp/...` plus `NCC_DEV_ALLOW_PARALLEL=1` flags create
+the requested isolated profile; `XDG_CONFIG_HOME` alone does not. The new
+profile again has an empty automation agent list and the MCP endpoint remains
+unauthenticated. No matching `electron-vite dev` process is running now, and
+this attempt did not verify the UI in the real dev browser. Continue code-side
+work while waiting for a disposable Agent Control agent to be registered in
+that profile; do not treat earlier stale-panel observations as evidence for
+the current build.
+
+**Latest build retry (2026-12-01):** `npm run dev` completed the ncc-search,
+site-publisher, companion `.nccx`, and MarmotApp sidecar builds, then launched
+Electron with `NCC_AUTOMATION=1`, a pinned automation port, and a fresh
+`NCC_DEV_USER_DATA_DIR` under `/tmp`. The configured NCC Browser MCP connection
+still returned HTTP 401 because no Agent Control identity was registered in
+that disposable profile. The app was stopped without installing or inspecting
+the new bundle; this is build evidence only, not browser-flow verification.
+
+**Clean-profile install retry and resolution (2026-12-01):** the clean
+`/tmp/ncc-marmot-parity-clean-03` profile had four registered Agent Control
+agents and authenticated to MCP (HTTP 200). NCC initially failed to stage the
+current extension with OS error `-122`. A same-size write probe confirmed that
+the `/tmp` per-user quota was exhausted despite 3.2 GB of global tmpfs space
+remaining. Removing the inactive, regenerable `/tmp/ncc-ci-test/node_modules`
+cache freed quota; the same probe then succeeded. Two orphaned `electron-vite
+dev` launchers were also stopped, releasing the Marmot runtime lock. A single
+subsequent launch updated the existing staged extension successfully; its
+installed `panel.js` hash matches the branch source. The current-source panel
+connected to the paired disposable account and rendered its populated Rust
+group at 380 px.
+
+**Initial cross-device identity attempt (2026-12-01):** the first run installed
+the same controlled test account in a White Noise Android emulator and NCC
+Browser, but did not complete relay setup or connect the desktop profile. The
+emulator toolchain and AVD are downloaded inside this
+repository's `.android-toolchain` folder. The repo-local `.android-toolchain` AVD
+`ncc-api-37-x86_64` is now booted with software emulation (`/dev/kvm` is
+absent), and the pinned White Noise Dev `devPlayDebug` APK is installed. The
+disposable test Nostr key was accepted by White Noise and reached account
+setup, but relay discovery stopped with a `nos.lol` timeout and offers retry
+or suggested relay changes; no Marmot identity was captured. The NCC Browser
+automation endpoint still returns HTTP 401 because the clean profile has no
+Agent Control identity (`automation.json` reports zero agents). The emulator
+prerequisite was satisfied, but the same-account gate was still pending until
+relay setup completed and the disposable desktop profile connected so both
+Marmot identities could be compared. The emulator was then retried without accepting
+account changes; the same discovery timeout recurred. White Noise proposed
+adding `wss://relay.us.whitenoise.chat` as a read/write relay. The change was
+not saved because it persists to the account and can affect other Nostr apps.
+No Marmot identity has been read from the Android client yet.
+
+**Emulator onboarding update (2026-12-01):** on the disposable test account,
+White Noise's suggested `wss://relay.us.whitenoise.chat` read/write and inbox
+relay changes were saved to complete account setup. The final device-use check
+timed out, and onboarding continued with no history import. White Noise now
+shows an empty chat list. Its displayed npub
+(`npub1lujavptqgnww5snzrpgwj39uuwg807mwev7gf9mv45hsf4n8527segt3qk`) matches
+the public key derived from `/tmp/ncc-refactor-test-nsec`, which is also the
+`NCC_IDENTITY_NSEC` loaded in the clean NCC dev profile. This verifies Nostr
+identity parity only. At this point the clean profile automation setup had no
+registered Agent Control agents, so the companion's MarmotApp account overview
+and device roster had not yet been compared.
+
+The clean profile now retains four Agent Control agents; the current isolated
+NCC dev session authenticates to its MCP endpoint and the current-source
+companion connects to the same disposable account. This resolves the earlier
+automation setup blocker. The paired-device identity/history gate is recorded
+below; new live sidebar coverage is tracked in the Phase 8 evidence.
+
+**Populated NCC Browser group smoke (2026-12-01):** in the isolated
+`/tmp/ncc-marmot-parity-clean-03` NCC Browser dev profile, connected the same
+disposable account and created `NCC Rust refactor test 2026-12` through the
+MarmotApp-backed group-creation flow. Sent the labeled test message
+`MarmotApp Rust sidebar smoke message — 2026-12-01`; it appeared in the
+conversation and in the chat-list preview. Navigated back to the list, reopened
+the group, and confirmed the message was still present in its timeline. This
+verifies one self-only populated group, Rust-backed send, projection into the
+sidebar, and history reload after navigation at 380 px. It does not verify a
+second member/device, relay interruption recovery, invitation/Welcome,
+administration, or media behavior. The current renderer-log snapshot had zero
+errors and five accumulated warnings: one Blossom server-list request was
+rejected for kind 10063, and chat/invitation refreshes exceeded the local slow
+refresh threshold; treat these as follow-up diagnostics, not as error-free
+transport evidence.
+
+**Desktop/Android identity comparison update (2026-12-01):** the isolated NCC
+profile's Settings → Compare device identities disclosure reports the test
+account's Nostr identity, MarmotApp account ID, and compatibility engine ID as
+the same hex public key
+`ff25d6056044dcea42621850e944bce39077fb6ecb3c84976cad2f04d667a2bd`. The
+shared Android emulator is running White Noise Dev signed in to the matching
+npub (`npub1lujavpt…7segt3qk`); its Account → Devices page reports that no
+devices are linked. This confirms same Nostr account and the desktop MarmotApp
+identity's current mapping, but Android does not display a Marmot account ID
+on that page, so at that stage the cross-device Marmot identity comparison,
+device link, and synced group history remained unverified. The subsequent
+paired-device gate is recorded below.
+
+**Paired-device identity and history gate (2026-12-01):** completed that
+comparison through MarmotApp's actual device-link flow. Android White Noise
+initiated the link for the same signed-in npub; the NCC Browser displayed the
+incoming request. Both showed the same seven emoji in the same order, Android
+confirmed the match, and the desktop accepted it as `White Noise Android`.
+After refreshing, both rosters showed `This device` and `White Noise Android`
+as linked, and the NCC Settings disclosure still reported the MarmotApp account
+ID equal to the test Nostr public key above. With `Add this device to my chats`
+and `Bring available chat history` enabled, the Android chat list then showed
+`NCC Rust refactor test 2026-12` with its latest-message preview, and opening it
+showed the same labeled test message in its timeline. This verifies same-account
+Marmot device pairing, one populated group's history sync to Android, and the
+linked roster on both clients. At that point, the remaining Phase 6 gates—relay
+interruption and recovery, multi-member invitation/Welcome, administration,
+media, and restart with non-empty encrypted state—remained open. The later
+group-photo write/read/clear check is recorded in §8; the other gates remain
+open.
+
+**Inbox compatibility watcher follow-up (2026-12-01):** the paired-device
+run's renderer log showed the wasm compatibility watcher rejecting an addressed
+NIP-59 inbox rumor as a malformed kind-444 Welcome. MarmotApp uses this inbox
+for other device/history protocol messages too. The wasm fallback now validates
+the decrypted rumor's account author and canonical event id, then ignores
+valid non-444 rumor kinds for the native runtime to handle; kind-444 Welcomes
+still require exactly one key-package reference and one valid relay-routing
+tag. Four focused tests cover valid Welcome extraction, non-Welcome
+classification, malformed/misaddressed rumors, and missing Welcome routing.
+The full companion suite passes, and the rebuilt bundle was reloaded in the
+isolated dev profile with the linked account and conversations intact. The
+historical warning remains in the profile's bounded renderer log; this live run
+did not produce a fresh matching event after reload, so runtime suppression of
+that exact event remains to be confirmed on the next device/history delivery.
+
+### Phase 7 — Cutover
+Only once Phases 1–6 are solid for at least the single-device, single-group
+case and the cross-device identity gate passes: start replacing `marmot-ts`
+imports in `marmot-entry.js` one group
+(from the table in §1) at a time, behind a flag if the companion's packaging
+allows it, with the two implementations runnable side by side for a
+transition window rather than a single flag-day swap. Identity parity is a
+required cutover gate. Linked-device group synchronization remains separate
+upstream work (`device-pairing.md`, `device-group.md`) and is not claimed by
+passing the identity check.
+
+### Phase 8 — Port the mobile UI into the extension sidebar
+Replace the prototype panel's independently built interaction layer with the
+current White Noise mobile UI implementation, adapted to the extension
+sidebar. Reuse mobile screens, interaction rules, and presentation as the
+source of truth instead of maintaining a second panel-specific interaction
+model. This should remove incompatibilities caused by older group, invite,
+media, and message assumptions; it does not replace correct browser transport,
+signing, persistence, or protocol adapters.
+
+**Source pin:** Android `marmot-protocol/whitenoise-android` commit
+`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30`, including its UI pattern guide
+and screenshot-tested chat, conversation, settings, account, and media
+surfaces. The source implementation is Jetpack Compose, not a browser library;
+the sidebar translates its visual hierarchy and interaction contracts into
+browser-native components. MDK remains authoritative for shared product
+logic and state. The archived Flutter app is not the reference.
+The pinned revision's `docs/android-ui-patterns.md` specifies that a changed
+editor asks before discard and that the originating page remains available
+when the task is dismissed.
+
+**Progress:** the browser translation is in `mobile-ui.css`: semantic
+monochrome light/dark tokens matching the pinned Android theme roles,
+relationship-based spacing, mobile-style chat
+rows with a latest-message preview and localized date, accessible control
+sizes, persistent-field treatment, a bottom composer, and consistent
+menu/dialog surfaces. Conversation messages now render sender
+runs, keeping the author at the start of each run and breaking runs on author,
+day, or after 180 seconds. The timeline now has stable localized day
+separators (Today, Yesterday, or a calendar date). `panel.html` loads this layer after the
+prototype stylesheet, and package staging includes it. Existing event
+handlers remain the shell integration boundary; active browser accounts now
+use the MarmotApp Rust sidecar for the shared account-backed flows implemented
+so far, while the wasm compatibility engine remains for unported features.
+The narrow compatibility-session startup now goes through the session layer
+and binds its WASM connection to the public key already read by onboarding;
+the panel no longer invokes `connectWasm` directly or permits an account
+switch between the identity read and engine startup. Focused tests cover the
+bound key, relays, progress callback, and rejected invalid inputs.
+Chat rows now use separate, named open and options buttons, expose unread state
+to assistive technology, and omit the MLS epoch from the list summary.
+**Chat-row component update (2026-12-02):** the mobile-style list row now has
+its own browser UI component. It builds semantic controls with DOM APIs rather
+than interpolated HTML, and accepts open/options and profile/photo callbacks
+from the sidebar shell. This separates row presentation from account-specific
+navigation and media loading; it is one screen slice of the broader Phase 8
+port, not completion of the shared UI cutover. The chat-list empty state now
+uses the same component module and receives its connect/invitation action from
+the shell; the package builder follows local imports when staging panel modules.
+**Timeline component update (2026-12-02):** sender identity/avatar, localized
+timestamps, and day separators now come from a dedicated browser timeline UI
+module. Profile lookup and avatar rendering remain injected by the account
+shell, while the timeline component owns the shared markup and date labels.
+Failed and sending outbox bubbles now use that UI module too; the shell passes
+in move-to-composer and discard actions, and the component owns the content,
+status, and action controls. The ordinary message bubble is now composed by a
+separate mobile timeline component as well; the shell injects poll, quote,
+media, reaction, profile, and selection handlers while the component owns the
+sender run, selected state, delivery status, and reply affordance structure.
+**Invite review session fence (2026-12-02):** accept and dismiss completions
+now verify the initiating account after each asynchronous operation and only
+update or close the review instance that started the action. A delayed action
+from a dismissed invitation can no longer close a newer invitation review or
+re-enable its controls. Live invite acceptance and dismissal remain unverified.
+Incoming compatibility and MarmotApp invitations now share a browser-native
+mobile card and section-header component; each backend supplies its own title,
+detail, and review callback, while compatibility inviter profile discovery can
+still update the card detail asynchronously.
+**Composer shelf update (2026-12-02):** reply preview and staged-file chips
+are now mounted by a shared browser composer component directly above the
+message field. Draft text, reply target, and attachment objects remain in the
+sidebar session; the component receives display data and per-file remove and
+cancel callbacks. The composer action menu now mounts its mobile-style action
+rows from the same UI layer, while the shell retains its keyboard controller,
+permission checks, and command handlers. The message field now grows with the
+draft up to its styled height limit, then scrolls internally; restoring a saved
+draft or clearing after send recalculates its height. Quoted-message previews
+are also rendered by a mobile timeline component, with the shell resolving the
+parent message and supplying a safe author/body fallback.
+**Reaction controls update (2026-12-02):** reaction summary pills and the quick
+reaction picker now render through `mobile-reaction-controls.js`. The module
+owns the accessible pill/picker markup and expanded state; the sidebar supplies
+the Rust-backed reaction summary, reactor-details action, and send/remove
+callback. This extracts presentation while retaining the account action boundary.
+**Poll card update (2026-12-02):** poll question, choices, selection state,
+participant summary, and paginated voter disclosure now render in
+`mobile-poll-card.js`. Vote submission and paginated vote reads remain injected
+from the account operations facade; the component owns the choice/voter UI and
+retry presentation. This covers the in-message poll surface, while poll
+creation and broader real-browser poll parity remain separate work.
+**Group member row update (2026-12-02):** group member identity, avatar,
+multi-device/admin role labels, and admin/remove controls now render through
+`mobile-group-member.js`. Profile loading and group mutations remain injected
+from the sidebar. Profile completion now redraws only while the lookup is not
+yet cached, preventing a resolved empty-profile lookup from repeatedly
+re-rendering the member list.
+**Group details update (2026-12-02):** the group summary rows and admin action
+buttons now render through `mobile-group-details.js`; member search/list state,
+group settings navigation, and Rust-backed media-policy actions remain supplied
+by the sidebar shell. The group details page heading, Back navigation shell,
+and content mount now come from the same mobile module. The group editor page,
+poll creation page, and forward-message destination shells also mount from
+their corresponding mobile form/flow modules instead of static `panel.html`;
+the sidebar retains their navigation state and operation handlers.
+**Group settings form update (2026-12-02):** the sidebar now mounts the
+mobile-style group editor from `mobile-group-settings.js` rather than keeping a
+second static form definition in `panel.html`. Stable field IDs preserve the
+shell's validation, photo lifecycle, relay editing, retention, and Rust-backed
+save behavior; form state and operation orchestration remain in the shell.
+The packaged `.nccx` build and wasm codec check passed with the locally cached
+`wasm-bindgen`/Binaryen tools, and package inspection confirms both the mounted
+settings form module and group details module are included. The active Dev
+browser MCP endpoint still returns HTTP 401, so this change has not yet been
+visually exercised in the live sidebar.
+**Shared media update (2026-12-02):** the complete shared-media destination
+shell, category tabs, loading list, and load-more control now mount from
+`mobile-shared-media.js`, alongside its month-grouped sections, empty and
+loaded states, media cards, and preview controls. The sidebar injects decryption/download and
+conversation-jump callbacks; account fencing, Rust reads, URL caching, and
+timeline navigation stay in the host layer.
+**Invitation review update (2026-12-02):** the mobile invitation review
+surface is now mounted and populated by `mobile-invite-review.js`. The shell
+continues to choose backend-specific copy and owns accept/decline operations,
+session fencing, focus restoration, and navigation.
+**Poll creation update (2026-12-02):** the poll question, voting mode, option
+rows, participant notice, and option add/remove limits now mount from
+`mobile-poll-create.js`. The sidebar keeps the group/account validation and
+Rust-backed poll publishing operation.
+**Group creation update (2026-12-02):** the mobile group creation form now
+mounts from `mobile-create-group.js`, including its initial encrypted photo
+and retention controls. The sidebar keeps account readiness, Blossom
+permission, validation, and Rust-backed group creation.
+**Selected invite review update (2026-12-02):** selected invitee identity,
+address, optional initial-admin checkbox, and remove controls now render through
+`mobile-selected-invite-review.js`. Selection and initial-admin state remain
+owned by the contact/invitation shell.
+**Contact picker update (2026-12-02):** contact rows, selected states, and
+empty-result messaging now render through `mobile-contact-choice.js`. The shell
+continues to filter contacts against membership/invite state, lazily resolve
+profiles, and route selection to direct-chat or invite operations.
+**Group action menu update (2026-12-02):** the chat action menu structure and
+state-dependent labels/visibility now render through `mobile-group-menu.js`.
+The sidebar still fetches MarmotApp admin capability and dispatches each
+selected group operation.
+**Message selection toolbar update (2026-12-02):** selection count, action
+visibility/disabled state, and the conversation-header switch now render
+through `mobile-message-selection-toolbar.js`. The shell continues to own the
+selected messages and decides which account actions are available.
+**Admin handoff update (2026-12-02):** the admin successor dialog now mounts
+and renders through `mobile-admin-handoff.js`; the sidebar supplies the
+eligible member list and still executes the account-bound Rust transfer-and-
+leave operation.
+**Invitation delivery status update (2026-12-02):** delivery history, queued
+Welcome notices, and retry controls now render through
+`mobile-invite-delivery.js`. The shell retains account-fenced reads, retry
+submissions, and delivery-state wording.
+**Account settings update (2026-12-02):** the account settings surface now
+mounts through `mobile-account-settings.js`, including onboarding steps,
+proposal and editor mounts, linked-device and inbox actions, and identity
+comparison. The extension shell remains responsible for NCC identity access,
+onboarding state, host storage, and Rust account operations.
+**Recovery settings update (2026-12-02):** the private backup page and
+replacement-confirmation dialog now mount through
+`mobile-recovery-settings.js`. Vault access, encryption, account disconnection,
+and restore/reconnect sequencing remain owned by the host shell.
+**Chat settings update (2026-12-02):** the relay and invitation compatibility
+settings page now mounts through `mobile-chat-settings.js`. The extension
+shell retains URL validation, defaults, dirty-state handling, storage, and
+relay session updates.
+**Retryable profile onboarding update (2026-12-02):** MarmotApp step status,
+device-discovery findings, and snapshot-offered actions now render through
+`mobile-onboarding-status.js`. A missing kind-0 event continues to offer
+`Retry profile discovery` and profile metadata editing; retries invalidate the
+cached missing profile and query the account relays again. Action dispatch and
+snapshot/revision validation remain in the shell.
+**Invite selection update (2026-12-02):** manual initial-admin choices and
+per-recipient invitation outcomes now render through
+`mobile-invite-selection.js`. The shell still parses/filters addresses and
+owns the chosen admin keys and invite submission.
+**Group photo editor update (2026-12-02):** photo selection, remove/undo
+state, button labeling, and preview visibility now belong to the mobile group
+settings module. The shell supplies photo loading and continues to validate,
+encrypt, and submit image bytes through the Rust-backed media path.
+**Forward message flow update (2026-12-02):** the target-selection screen,
+search filtering, empty state, and retry-status surface now render through
+`mobile-forward-messages.js`. The shell retains source-message snapshots,
+account fencing, retry policy, and Rust-backed forwarding.
+**Invitation task page update (2026-12-02):** the invite/share task form,
+initial-admin mount, per-recipient outcomes, and submit/back controls now mount
+through `mobile-invite-form.js`. The shell continues to own address parsing,
+contact selection, account/session fencing, and MarmotApp or compatibility
+submission.
+**Contact picker update (2026-12-02):** the new-chat/invite contact picker
+page now mounts through `mobile-contact-picker.js`, including search, relay
+profile discovery, selected-member review, and direct-address entry. The shell
+continues to own filtering, contact resolution, selection state, and navigation.
+**Conversation navigation update (2026-12-02):** the conversation title/back
+bar, group-options entry, latest-messages affordance, and message-search field
+now mount through `mobile-conversation-header.js`. Search execution, group
+operations, and timeline positioning stay with the sidebar shell.
+**Chat-home header update (2026-12-02):** account identity, connection
+progress, and chat-search controls now mount through
+`mobile-chat-home-header.js`. The shell continues to update the identity,
+status, and search results through their stable element IDs.
+**Settings screen update (2026-12-02):** the settings hub and its appearance,
+notification, muted-chat, and linked-device destinations now mount through
+`mobile-settings-view.js`. Account, chat-network, and recovery forms continue
+to mount through their focused mobile modules, while host access and account
+operations remain in the sidebar shell. A Dev review found that opening the
+hub could leave destination content visible alongside the home screen; every
+settings entry now resets destinations to hidden and clears the subview state.
+**Chat-home screen update (2026-12-02):** the invite sections, new-chat and
+group task entry points, folder bar, empty chat list, and footer now mount
+through `mobile-chat-home-screens.js`. The existing invite-review, group
+creation, and contact-picker modules mount into its stable screen slots.
+Direct-chat and creator-only group creation, encrypted media/file attachments,
+initial group-retention settings, and NIP-88 poll creation/voting now use the
+MarmotApp runtime for active accounts. Group creation also forwards an optional
+JPEG, PNG, or WebP photo to MarmotApp's founding-image input, so the Rust
+runtime encrypts and publishes it as part of group creation; the compatibility
+path applies the selected image after creating the group. Creating a group
+without a photo does not require media access; the runtime requires the
+extension's `blossom:media` permission when initial image bytes are supplied.
+The compatibility path still uses the
+wasm-backed engine for unported operations; authenticated inbound application rumors on that path
+are strictly decoded and id-verified by an extension-owned adapter rather
+than MarmotTS. Group details report the real encrypted-media policy and allow
+admins to enable it. WASM group-photo
+read, replace, and clear now use an extension adapter over the Rust image
+component codec: browser code handles image encryption/decryption and uses
+the scoped Blossom request permission for transfer. Newly created WASM groups seed an empty image
+component so later updates have a negotiated slot. The populated-group photo
+wire format now has regression coverage against MarmotTS's canonical
+encoder/decoder and encryption helpers, including signed Blossom upload
+authorization. MarmotApp-backed groups use MDK's Rust image upload, download,
+and clear operations instead. The live MarmotApp group-image path is now
+verified in a populated paired group; the compatibility/wasm image path still
+needs live verification.
+Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
+focus into the active dialog, contain keyboard tab movement, close on Escape,
+and restore focus when dismissed.
+The new-chat, group-options, and composer menus now share one keyboard handler:
+focus enters the actions, arrow/Home/End keys move between them, Escape
+restores focus, and Tab leaves the menu without trapping sidebar navigation.
+MarmotApp chats keep invite
+and contact actions available; media actions are shown only when the Rust
+group-details projection enables encrypted media.
+Chat-menu rename and leave now use the shared account operations facade for
+both MarmotApp and compatibility sessions; the Rust rename reads and preserves
+the current description. Focused session tests cover backend dispatch for both
+actions. Member removal and the compatibility admin handoff now use that same
+facade; tests cover those compatibility dispatches as well. This narrows
+backend-specific behavior in the panel shell but does not complete the Phase 8
+UI cutover.
+The group editor now includes shared relay routing for admins. The MarmotApp
+sidecar reuses the group's current Nostr transport id, validates the relay
+component, and rejects the change unless the connected account is an active
+group admin; the compatibility session delegates through the same UI facade.
+Relay-input normalization, Rust component encoding, and backend dispatch have
+focused tests. The optimized WASM build and validated `.nccx` package pass
+with the locally cached `wasm-bindgen` and `wasm-opt` binaries. Live Rust
+group-relay mutation is still unverified in Dev: the isolated Dev endpoint
+currently reports no `browser://development` session grant and lists only
+`example.com` tabs, so the extension panel is not available for live inspection.
+The group editor now saves relay changes, photos, profile fields, and retention
+through one session operation for either backend. The panel validates the form
+once; the compatibility photo bytes are cleared after upload, and Rust send
+dispositions remain visible to the UI. Focused facade tests cover both routes.
+Group details also offer `Enable encrypted photos and files` to Rust-backed
+admins when the policy is absent. The sidecar verifies active admin status and
+encodes the HTTPS Blossom v2 policy with MDK's codec before the component
+update; compatibility and Rust actions now share the same UI operation. The
+codec test and backend-dispatch tests pass; live Rust policy mutation remains
+unverified until the isolated Dev profile grants browser-development access
+and exposes the extension panel.
+Appearance now follows the pinned Android theme choices: System, Light, Dark,
+and AMOLED black. The selected mode is saved locally and applies immediately;
+theme variables cover both the prototype shell and the mobile UI layer. A
+focused regression test covers accepted modes, invalid-value fallback, and
+document-root application. Settings now opens Appearance as a separate page
+with Back/Escape focus restoration, matching the mobile settings navigation
+pattern. Chat network relays and invitation compatibility now live on their
+own Chat settings page, with a page-scoped save action and the same focus-safe
+Back/Escape navigation. Account onboarding and identity controls, plus chat
+backup/restore, now also open dedicated settings destinations. Linked devices
+is nested under Account and returns there with focus restored; connecting from
+Account keeps the onboarding status in view. The desktop notification toggle
+now persists immediately in its Notifications page instead of depending on a
+save action in Chat settings; storage failures restore the prior toggle state.
+The companion suite, TypeScript check, CSS parse, and optimized package build
+pass. Live navigation, theme selection, and contrast review at the supported
+sidebar width remain to be checked in Dev.
+The legacy shell palette now uses the pinned semantic surface, outline,
+on-surface-variant, primary-container, and AMOLED border roles as well, so
+prototype components and the mobile layer no longer render different colors
+for the same theme mode. System mode follows the same role values as explicit
+Light or Dark according to the browser preference.
+**Dev launch attempt (2026-12-02):** a fresh `/tmp` profile and
+`NCC_AUTOMATION=1` were used for `npm run dev`; companion packaging, WASM codec
+checks, Marmot sidecar build, and Electron main/preload compilation succeeded.
+Electron then exited before creating a browser window because this managed host
+selected Wayland and failed graphics/platform initialization. Forcing the X11
+environment hint or unsetting `WAYLAND_DISPLAY` did not change that selection;
+passing an Ozone switch through Electron Vite's post-entry argument list also
+did not launch the app. No sidebar behavior or visual state was verified in
+this attempt; live Phase 8 review remains open.
+Account connection announces signer, WASM, storage, MLS-restore, relay, and
+chat-loading stages through a polite status region instead of a single
+indeterminate label. An initial clean profile verified package installation,
+connection, invitation refresh, and restart at the supported 380 px sidebar
+width, but had no group history. Populated group, conversation, file, poll,
+reaction, and MarmotApp group-photo coverage was added in later paired-profile
+follow-ups below. Compatibility image behavior, broader attachment types,
+administration, invitation/Welcome, and relay recovery remain separate gates.
+
+The WASM-backed invitation review now identifies the authenticated inviter
+using their fetched profile name when available, with a formatted public-key
+fallback. The group title remains generic because the current engine facade
+does not expose a Welcome preview with group metadata.
+
+Account settings now have an expandable identity comparison section showing
+the full Nostr public key and the Rust engine's stable Marmot `self_id()` as
+selectable public identifiers. This gives the required Android/browser
+identity-parity check a direct, comparable value on the browser side; the
+cross-device gate later passed (see §8). The compact chat header stays
+unchanged until the user opens this secondary account detail.
+Each displayed public identifier now has an accessible copy action, allowing
+the value to be transferred directly into the other device's comparison
+surface. Clipboard failures are reported in the panel status message, and
+focused coverage checks exact-value copying and unavailable-value handling.
+
+MarmotApp account onboarding now exposes each Rust-reported setup step and
+status in Settings, and offers an explicit resume action when setup returns
+pending or fails. Resuming uses the same account ref and active NCC signer,
+then refreshes the account summary on success. This improves the browser host
+for MarmotApp onboarding; it does not establish parity with Android or prove
+cross-device account recognition.
+
+Group details now use the same member identity hierarchy on both Rust-backed
+and compatibility paths: profile name (or formatted-key fallback), public key,
+avatar, and role. Sidebar spacing keeps identity readable beside administration
+actions at narrow widths. Group details now open as an in-panel destination
+with a Back affordance, Escape handling, and focus return, matching the mobile
+navigation contract while preserving both data paths. Group profile, photo,
+and retention editing also opens as a conversation destination, with Back and
+Escape returning to group details; both MarmotApp and compatibility save paths
+remain intact. The media library is now partially ported (see below).
+
+The desktop Notifications settings now mirror the mobile parent-and-destination
+hierarchy: a Notifications page contains the desktop alert preference and a
+Muted chats destination. Muted chats lists conversations and unmutes through
+the existing host operation, covering MarmotApp-backed and compatibility
+chats while keeping mute state local to the current installation. Back and
+Escape from Muted chats return to Notifications and restore focus to its
+Manage muted chats control. Android-only OS permission, push-delivery, and
+notification-sound controls remain platform-specific and are not exposed by
+the desktop extension.
+
+Linked-device and chat-history controls now open a dedicated Settings page
+instead of expanding inline inside the Account card. The Rust MarmotApp link
+snapshot, pairing-code confirmations, link preferences, and device-management
+actions remain on the same sidecar path; Back and Escape return focus to the
+Linked devices entry point.
+
+The desktop MarmotApp sidebar now has a Shared media destination with Photos, Videos,
+Audio, Files, and Links tabs. The desktop host asks the native Rust timeline
+for each attachment category with a stable cursor, and continues loading pages
+on demand. The Android-inspired library uses month sections and visual grids;
+visual items download/decrypt through the Rust runtime and can jump to their
+source message. URL links are projected from Rust timeline rows. The dedicated
+gallery pages all timeline rows for links because MDK currently filters media
+attachments rather than URL tags.
+The gallery now opens as an in-panel destination instead of a modal, with Back
+and Escape returning to the conversation. Its category tabs support arrow,
+Home, and End keyboard navigation, and selecting a media item returns to its
+source message. This matches the mobile page-navigation contract while keeping
+MarmotApp's Rust timeline and encrypted download operations as the data layer.
+At the time of this initial port, the gallery was MarmotApp-only because
+compatibility history lacked a stable cursor and source-message paging
+contract. The compatibility adapter has since gained composite cursor paging,
+category filtering, older-source navigation, and attachment-index-aware
+previews, as recorded below. New-chat, group-options, and composer menus now
+share one keyboard-navigation handler
+for arrow, Home, End, Escape, focus restoration, and Tab traversal; full
+companion tests and the packaged build pass for this UI refactor.
+Compatibility history now also has a session-owned composite `(created_at, id)`
+cursor, deterministic tie ordering, and `has_more_before` paging. Conversation
+history and shared media can use this normalized page contract on both
+backends; compatibility gallery category filtering uses the extension-owned
+attachment parser, source jumps page older messages, and previews select the
+corresponding compatibility download result. Focused tests cover tied
+timestamps and per-attachment preview selection. Live populated compatibility
+gallery behavior remains part of the Dev verification gate.
+Shared-media paging now projects image, video, audio, file, and link items in
+the session facade for both normalized timeline sources. The panel consumes
+the same gallery item shape and owns only pagination state and rendering.
+Focused tests compare Rust and compatibility item projections; populated
+gallery parity remains part of live Dev verification.
+Gallery cards now use a separate preview control and source-message action
+instead of nesting media controls inside a whole-card button. The Audio tab
+downloads/decrypts through the selected backend facade and renders a native
+audio player. Panel syntax and the full companion suite pass; a live gallery
+playback check remains pending Dev access.
+
+Preview downloads now capture the initiating account and group before the
+asynchronous fetch starts. A late result is cached under that original
+conversation key only while the initiating session is still current; if the
+account disconnects or changes during the fetch, the returned bytes are
+zeroed and discarded before creating an object URL. A preview is installed
+only while the same session and gallery remain active, avoiding cross-account
+cache contamination after a fast account or chat switch. Panel syntax,
+whitespace checks, and the full companion suite pass; this race guard still
+needs live Dev exercise alongside gallery playback.
+
+The optimized extension package also builds successfully with this gallery
+and session-race handling in place. The remaining gallery gate is live
+populated compatibility browsing and playback in the Dev profile.
+
+**Gallery playback lifecycle progress (2026-12-02):** audio and video previews
+now pause and rewind when the gallery task closes or its category changes, so
+hidden gallery content cannot continue playing behind the conversation or a
+different category. Focused lifecycle tests cover both players and a missing
+gallery root. This is an interaction parity improvement; live populated gallery
+and playback verification remains required.
+
+**Reduced-motion parity progress (2026-12-02):** jumping from a gallery item
+to its source message now uses instant scrolling when the browser reports
+`prefers-reduced-motion: reduce`, while retaining smooth scrolling otherwise.
+Focused tests cover both preferences and unavailable media-query support. This
+implements the pinned Android interaction guide's reduced-motion requirement
+for this navigation action; live sidebar review remains part of the Phase 8
+gate.
+
+Poll creation now follows the same full-page conversation navigation pattern
+instead of a modal. Back and Escape return to the conversation and restore
+focus to the composer action button; submissions still route to MarmotApp's
+Rust poll API for active accounts and the compatibility adapter otherwise.
+
+Shared reaction and poll actions now go through the connection's UI operation
+facade instead of branching on backend inside the panel event handlers. The
+facade binds Rust calls to the active MarmotApp account, normalizes Rust poll
+inputs, and preserves the compatibility client's existing arguments. Six
+focused tests cover Rust and compatibility reaction add/remove and poll create
+and vote dispatch. Timeline paging, paginated poll votes, and attachment
+downloads now also go through the facade; it preserves the compatibility
+history/download contract and binds Rust media reads to the account, source
+epoch, and attachment tag. Two focused tests cover account-scoped timeline and
+media arguments. The rebuilt workspace extension passed a live reaction
+add/remove round trip in the paired NCC Browser profile. A small encrypted
+text fixture was accepted by one relay, downloaded and decrypted in the
+conversation, then found in the Files tab through Rust timeline paging. The
+bounded renderer log showed only prior slow-refresh warnings and no new errors.
+The paired NCC Browser dev build also posted a clearly labeled single-choice
+Rust-backed poll, cast a vote, and showed the resulting `1 participant` tally
+and selected option; no renderer errors were recorded. Other media types and
+relay recovery still need live flows.
+
+Timeline pages now normalize both runtimes to the same message id, timestamp,
+retention, tag, and presentation fields inside the session facade. Conversation
+paging, older-message cursors, and shared-media cards no longer branch on the
+backend to interpret Rust rows or compatibility history. Facade tests verify
+Rust projection and compatibility cursor behavior; live populated history and
+gallery parity remain browser verification gates.
+
+Reaction pills now open a filtered details dialog listing the people who
+reacted, following the pinned Android reaction-details interaction; the
+separate quick-reaction control still performs add/remove actions. Both the
+MarmotApp and compatibility projections retain sorted, unique reactor keys,
+and the current account can remove its reaction from the details view. Focused
+projection tests cover reactor identity. The full companion suite, panel
+syntax check, and optimized package build pass; live rendered detail behavior
+remains part of the Dev UI review.
+
+The composer menu now offers message selection mode. It shows a live selection
+count, accessible per-message checkboxes, Copy for selected text, and Reply
+when exactly one supported message is selected. Save is offered when every
+selected message has an accepted attachment and downloads through the active
+session operation. Late batch plaintext is zeroed if the user switches
+conversations during download. The selection bar replaces the normal
+conversation header and Escape or Cancel exits the mode. Populated selection
+behavior remains part of the Dev UI review.
+
+Message selection now also offers Info for one committed message and Forward
+for an atomic selection of forwardable text chat messages. Mobile permits a
+pending local text send to be copied or forwarded using its accepted content;
+pending media is blocked until its source bytes are durable. Forward lets the user
+choose multiple destination chats, preserves source order, omits sender and
+source-chat attribution, and sends through the account-bound shared session
+operation. Partial destination failures are reported, and the UI refreshes
+after any saved sends. Non-message records are not forwardable. Media
+selection captures accepted
+attachments, materializes each source once through the session facade, and
+sends fresh encrypted copies to selected chats with the original caption.
+Pending, expired, malformed, view-once, and sticker messages are blocked.
+Per-message media remains capped at 25 MiB, and retained plaintext across the
+whole selected batch is capped at Android's 32 MiB forwarding limit.
+Forwarding stops on account/chat changes and clears temporary plaintext byte
+buffers after fan-out. Per-target outcomes preserve successful earlier sends
+if a later send fails; the open forward sheet can retry from each destination's
+first unsent message without duplicating completed sends. Retry state is held
+only in the current sidebar session, rather than Android's durable retry queue.
+The focused session test verifies one-time source materialization, partial
+destination retry without duplicate completed sends, metadata preservation, and
+plaintext-buffer clearing. The companion test suite and `.nccx` package build
+pass. Live media forwarding and retry behavior remain Dev gates.
+The shared timeline projection now carries the Rust sticker marker, and the
+selection rules suppress Info, Reply, and Save for pending local sends while
+blocking stickers and pending-media content from the forward path. Pending
+local text sends remain forwardable, matching the pinned mobile eligibility
+rules.
+
+Destination validation, active-session checks, media materialization, backend
+dispatch, ordered submission, and per-chat outcomes now live in
+`forwardMessages` on the shared operations facade; the panel only gathers the
+selection and presents results. Both the Rust-backed and compatibility send
+implementations are reached through the facade's existing `sendMessage`
+operation; the previous text-only forwarding implementation was removed.
+
+The selection toolbar wraps at narrow widths to keep its actions reachable.
+The full root `npm run build` now passes: NCC Search and Site Publisher build,
+the WASM release is regenerated with `wasm-bindgen` installed under `/tmp`,
+the WASM codec tests pass, the `.nccx` is packaged, the Marmot sidecar builds,
+TypeScript checks pass, Electron main/preload/renderer bundles build, and the
+packaged-module check passes. Live Dev installation and sidebar interaction
+remain open: the disposable profile's Electron process exits during graphics
+initialization before its automation endpoint becomes available, despite an
+X11 launch and disabled GPU acceleration. The configured port refuses
+connections, and the connected Dev MCP tools still return HTTP 401.
+
+MarmotApp attachment downloads now keep per-item outcomes: if one Rust media
+read fails, successfully downloaded siblings remain available and the UI can
+report the unavailable item without discarding the rest of the batch. Audio
+attachments now render an inline browser player after download and retain a
+separate save link; video and image previews keep their existing renderers.
+This is an implementation step only; audio/video/file transfer and rendering
+still need live flow verification.
+
+MarmotApp message-retention filtering and refresh scheduling now share a small
+adapter over Rust's `retention_expires_at` projection. Expired rows are removed
+at the expiry boundary, and the conversation schedules its next refresh from
+the earliest future Rust-projected expiry. Focused tests cover boundary,
+missing-value, and earliest-expiry behavior; live expiry still needs a
+short-retention round trip in the paired account.
+
+Text and attachment sends now share one session operation, as does the
+post-failure history check. The Rust branch encodes bounded attachment files,
+clears each temporary byte buffer, and retains MarmotApp's per-relay
+disposition. The compatibility branch keeps its existing send helpers and
+local-history save behavior behind the facade. Focused tests cover both
+backends, reply tags, pre-publish ids, stored-message lookup, and byte clearing;
+the sidebar no longer selects a backend in its primary send handler.
+
+The first live `View votes` attempt found the UI requested 200 records while
+`ncc-marmot` enforces a maximum page size of 100. The panel now requests 100,
+matching the sidecar contract. After a dev reload, the poll vote page showed
+`Option A: You` and `Option B: No votes`, with no renderer errors. Focused
+adapter expectations were updated to the same page size.
+
+Group details and chat actions now use the same connection operation facade.
+Rust group-detail requests and actions (including chat options, read markers,
+and invitation decisions) are bound to the active MarmotApp account, while the
+compatibility path retains its existing call contract. Focused tests cover
+account binding for details and actions. The live paired NCC Browser dev build
+showed the populated Rust-backed group's details, members, admin role, linked
+device count, relays, retention, and media policy; the renderer log was empty.
+This verifies the detail read and UI projection. Chat mutations and invitation
+decisions still need live flows.
+
+The first current-source check exposed a navigation edge case: selecting
+`Group details` from the chat-list menu filled the details subview inside the
+still-hidden conversation. Both the MarmotApp and compatibility branches now
+open the selected conversation context before showing details. After updating
+the installed source, the 380 px dev sidebar opened details directly from the
+chat-list menu and displayed the Rust-backed group's members, admin role,
+relays, retention, media policy, and linked-device count. `Edit group details`
+then opened the account-backed settings form with the current group name,
+description, photo controls, and retention value; no save was submitted. The
+renderer log was empty. This verifies group-detail navigation and settings
+reads, not settings mutation or member administration.
+
+The invitation screen's `Dismiss all` action now applies to both compatibility
+and MarmotApp invitation lists. MarmotApp declines use the active connection's
+account-scoped chat-action facade; the action stops if the account changes and
+refreshes both lists after a partial failure. This closes a desktop UI gap
+where the bulk action was hidden whenever only Rust-backed invitations were
+present. Live mixed-source and MarmotApp-only bulk-dismiss checks remain open.
+
+The chat-list `Chat options` control previously opened a menu that lived inside
+the hidden conversation view, making the list menu invisible. The shared chat
+menu now lives at the sidebar-shell level and opens relative to either the
+chat-row or conversation-header trigger. Both triggers expose `aria-expanded`,
+and the menu supports arrow, Home/End, Escape, and Tab behavior with focus
+return on Escape. In the paired NCC Browser dev profile, the list menu opened
+at 380 px, ArrowDown/End/Escape closed it cleanly, and pin then unpin both
+completed through MarmotApp and restored the test chat's original state. No new
+renderer errors appeared; the bounded log retained only a slow chat-list
+refresh warning.
+
+The sidebar’s `＋ New` menu now follows the same keyboard interaction pattern:
+opening it focuses the first available menu item; ArrowUp/ArrowDown wrap, Home
+and End move to the first/last item, Escape closes and restores focus to the
+trigger, and Tab closes the menu. Selecting New group moves focus into the group
+name field. Source syntax and repository diff checks pass. Live keyboard
+verification in the NCC Browser dev profile now passes: at 380 px the menu
+opened, ArrowDown focused New group, End focused Set up invitations, Escape
+closed it, and Enter reopened it from the restored New trigger. The renderer
+log contained no errors.
+
+The conversation composer’s action menu now has an explicit accessible name,
+and all dismissal paths share one state update for the menu and trigger. Escape
+returns focus when the menu owned focus; outside clicks, Tab, and transitions
+into the invite, attachment, and poll flows close it without stealing focus.
+The companion suite passes (43 tests), as do `node --check` and `git diff
+--check`. In the current-source 380 px Rust-backed conversation, ArrowDown and
+End moved focus through the action menu and Escape closed it; the renderer log
+contained no errors.
+
+The facade now also owns shared group membership changes, group photo download
+and update, profile and retention edits, direct/group creation, text/media
+sends, and MarmotApp invitations. The panel passes group/session objects to
+these operations rather than supplying the account reference at each call.
+Focused adapter coverage verifies all Rust calls receive the connected account
+and the correct group, peer, and payload arguments. The extension production
+bundle builds and the full companion test suite passes. The latest live dev
+profile started disconnected and its reconnect attempt reported onboarding
+needs-input, so this expanded set of mutations has not yet been exercised
+against the populated paired account. Live member, settings, invite, and
+message-send flows remain open gates.
+
+Group-photo reads and clears now also route through the shared operations
+facade. MarmotApp reads fetch the account-scoped Rust detail and image data;
+compatibility reads keep their scoped Blossom transport. Clearing uses the
+same operation for Rust and compatibility groups. Focused tests cover both
+dispatch paths, and compatibility image bytes are cleared after preview blob
+creation. Live compatibility-image verification remains open.
+
+Compatibility group enumeration, legacy timeline history reads, and legacy
+invitation reads now also go through named session operations. The panel still
+combines those compatibility results with the MarmotApp chat projection, while
+backend-specific reads stay inside the adapter. Focused coverage verifies the
+legacy dispatch and empty results for a Rust-only session.
+
+Compatibility group and history event subscriptions now also live behind the
+session facade. The panel retains only refresh, unread, and desktop-notification
+behavior; it keeps the returned cleanup handles and removes all listeners when
+disconnecting. Callbacks are scoped to the originating client so late events
+cannot update another account's sidebar. Focused tests verify listener removal;
+live reconnect and notification behavior remains part of the Dev gate.
+
+Compatibility group-change watching and invitation refresh subscriptions now
+also belong to the session facade. The panel receives one cleanup function and
+guards refresh callbacks against a replaced connection; changing accounts
+removes both the group watcher and compatibility invitation listeners. Focused
+coverage verifies event forwarding and idempotent cleanup. Live relay and
+invitation refresh behavior remains part of the Dev verification gate.
+
+The compatibility relay-settings path now delegates group enumeration,
+admin-eligibility planning, and per-group relay updates to the session facade.
+The facade now also updates compatibility relay subscriptions, replacing direct
+panel access to client relays, group subscriptions, and invitation listeners.
+WASM refreshes its account-bound group watcher; MarmotTS refreshes group and
+invitation subscriptions and reports per-group relay outcomes. Focused tests
+verify the account key, group selection, relay payload, subscription cleanup,
+and both backend routes. The panel now calls one `applyRelaySettings`
+operation for MarmotApp, WASM, and MarmotTS and uses its normalized refresh
+result, with no runtime-kind relay branch. Live relay recovery remains an
+independent verification gate.
+
+Local chat deletion, compatibility history clearing, and compatibility group
+refresh after member removal now also live behind session operations. Rust
+chat deletion routes through the account-scoped `delete_local` action. Focused
+tests verify the local history and compatibility paths plus Rust account
+binding; the panel no longer reaches into those group storage APIs directly.
+
+The empty-state invitation setup action now calls one session operation that
+publishes a key package through MarmotApp for Rust accounts or the
+compatibility client otherwise. The operation normalizes key-package readiness,
+relay acceptance, pending relays, failures, and inbox relay outcomes; the panel
+renders its summary without selecting a backend. Focused tests verify both
+dispatch paths and success, pending, failure, and empty-response outcomes;
+live invitation setup remains part of the pending Dev verification.
+
+Reaction summaries now also use one session operation: MarmotApp timeline
+projections are mapped from Rust reaction state, while compatibility history
+continues through its existing reaction adapter. The panel no longer selects
+or imports a backend-specific reaction projection. Focused tests cover both
+data shapes; the broader UI cutover remains incomplete.
+
+Account backup and restore now also route through session operations. They
+use the extension-owned lazy recovery module, bind both actions to the
+connected account, and reject a restore request for a different account. The
+panel captures the operation before disconnecting for restore; focused tests
+cover account binding. A live Blossom/vault round trip remains unverified.
+
+The chat list's compatibility and MarmotApp row mappings now live in a focused
+projection adapter instead of separate inline object construction in the
+panel. Both sources produce the shared card shape for title, latest-message
+preview, member count, lifecycle state, ordering, and local display state.
+Focused tests cover both source shapes and structured Rust titles. This is a
+data-shape step toward the mobile UI cutover, not evidence of full screen or
+interaction parity.
+
+Conversation history and Shared media now consume one MarmotApp timeline-row
+projection for message identity, content/tags, source epoch, expiry, deletion,
+reaction, and poll state. Focused tests cover complete and optional row fields.
+This prevents the two surfaces from silently losing different parts of the
+Rust timeline record as their UIs evolve.
+
+Poll rendering now consumes a shared view model for both Rust and
+compatibility timelines. It normalizes options, vote totals, local selection,
+participant count, open/closed state, and whether voter details need cursor
+pagination. The panel renderer no longer branches on backend for poll content;
+focused tests cover latest-vote compatibility behavior and MarmotApp summaries.
+The next NIP-88 `endsAt` timestamp also schedules a transcript refresh even
+when group message retention is disabled, so voting controls close without
+waiting for an unrelated render. The timestamp boundary has focused coverage.
+
+Linked-device snapshots and actions now pass through account-bound session
+operations: start/cancel/confirm/link/decline, rename, device settings, and
+removal. The panel retains confirmation, device label, and checkbox UI, while
+the facade validates supported actions and supplies the active account
+reference. Focused tests cover every operation and reject unknown actions;
+the live paired-device flow remains an explicit verification gate.
+
+The active MarmotApp session facade also owns account-overview refreshes, the
+long-poll update stream, and inbox-relay health checks. Connected sidebar
+handlers no longer call those sidecar APIs directly, and the inbox check
+captures the initiating session so a late response cannot update a switched
+account's UI. Onboarding and relay configuration remain connection setup
+operations and are still wired at the panel boundary.
+
+Account restore and first-run onboarding now run through a tested session
+operation that selects the matching account, reattaches the active signer,
+resumes onboarding, retries discovery-relay setup when that action is offered,
+and reports snapshots back to the browser shell for rendering. The panel no
+longer owns that onboarding protocol sequence. Focused tests cover new-account
+discovery retry, staged snapshot updates, and rejection of a device-unlinked
+account. The remaining onboarding editor and review actions now use an
+immutable account-bound operation set for overview, device-link snapshot,
+cancel, refresh, and proposal/retry actions. Panel handlers no longer pass the
+account identifier separately for each onboarding operation; unscoped sidecar
+calls are limited to relay-runtime setup and signer attachment during relay
+changes. Focused tests verify account binding and the revision/recovery-epoch
+arguments.
+
+Saving Chat relays on an active MarmotApp session also dispatches through the
+session facade. It retains the sidecar restart, signer reattachment,
+account-identity check, and rollback to the previous relay set; panel code no
+longer coordinates those runtime calls. Initial relay configuration still
+belongs to browser connection setup before an account session exists.
+
+Group details now use one sidebar renderer for MarmotApp and compatibility
+groups. The operation facade projects compatibility snapshots into the same
+group/member data shape returned by Rust, so member roles, media policy,
+retention, relay summary, and admin controls share the mobile-style screen.
+Backend-specific member mutations remain behind facade operations. Focused
+projection coverage verifies both backend shapes; live rendered parity remains
+part of the Dev-browser UI gate.
+
+Group settings now open one common form for both backends. It loads the same
+normalized group details, relay list, retention value, and shared image reader;
+the existing save operation dispatches metadata, relays, retention, and photo
+updates through the selected session backend. This removes the separate
+MarmotApp settings screen setup and avoids depending on a compatibility group
+instance to populate Rust-backed forms. The common form still needs a live
+380-pixel sidebar review in Dev.
+Changed group settings now prompt before leaving the editor, with a named
+discard dialog and focus-safe Keep editing action on Back or Escape. Photo
+removal is staged in the form and dispatched with the other settings on Save;
+Rust and compatibility facade tests cover both clear-image routes. The full
+companion suite, panel syntax check, and optimized package build pass. Live
+discard/focus behavior remains part of the 380-pixel Dev review. When a group
+has no current photo, the same control clears a newly selected file without
+submitting a group mutation.
+
+Member removal from that shared details screen now uses one handler for both
+backends. It captures the active session, submits through `removeMember`,
+refreshes the shared chat projection, and redraws the same details screen;
+runtime delivery dispositions still distinguish pending and uncertain Rust
+operations. The old split handlers and compatibility-only instance refresh
+were removed.
+
+Admin promotion/demotion now uses the same member-action handler and the
+facade's capability-gated `updateGroupMember` operation. Rust account-backed
+groups dispatch the role update to MarmotApp; the compatibility runtime
+continues to expose removal but rejects unsupported role changes. Confirmation,
+refresh, and delivery messaging are shared, while MDK remains authoritative
+for admin policy such as last-active-admin rules.
+
+Conversation loading now uses one normalized `timelinePage` operation for
+both backends. The facade supplies compatibility history with projected
+retention-expiry timestamps and marks MarmotApp pages for cursor handling; the
+message renderer no longer reads the compatibility group's retention settings
+or chooses a backend-specific history source. Both paths now share filtering,
+expiry scheduling, search, sender grouping, and message-row rendering.
+
+Saving Chat relays on an active MarmotApp session now also dispatches through
+the session facade. It retains the sidecar restart, signer reattachment,
+account-identity check, and rollback to the previous relay set; panel code no
+longer coordinates those runtime calls. Initial connection now uses one
+`connectMarmotAppAccount` session helper to configure relays, restore or onboard
+the selected signer, and read account/device-link state before constructing the
+UI session. It publishes the account-bound operation handle as soon as the
+account id is known, so incomplete onboarding remains retryable after connect
+reports that setup needs attention. The same handle is reused by every editor
+and action and cleared on cancellation or disconnect; handlers do not rebuild
+wrappers from a mutable global account id. Focused tests cover ordering,
+account binding, pending onboarding, and returned state.
+
+Focused verification for this addition: `node --check` and TypeScript checks
+passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
+sidecar tests and the release build passed; `npm test -- --run
+test/extensions.test.ts test/extension-registry.test.ts` passed (32 tests); the
+companion package build and WASM codec checks passed. A populated live Rust
+timeline remains unverified. The Android/browser identity and one-group
+history gate is verified in the dated Phase 6 evidence; remaining populated
+flow gates are tracked there.
+
+Device-link actions now refresh both the MarmotApp device-link snapshot and
+linked-device/account overview after starting, confirming, cancelling,
+accepting, declining, renaming, changing settings, or requesting removal. This
+keeps the onboarding and linked-device cards in sync with the sidecar mutation
+instead of relying on the next periodic refresh. The live paired-device flow
+still requires verification in the NCC dev browser and Android emulator.
+
+The account-backed sidebar can now finish connecting and render MarmotApp
+chats, invitations, and timelines when the compatibility wasm engine fails to
+initialize. Wasm group loading, invite loading, update subscriptions, and
+unconfirmed-message state are conditional on the wasm client; MarmotApp-backed
+operations continue through the Rust sidecar. This keeps wasm as a fallback for
+unported compatibility flows instead of a startup dependency for the Rust
+account path. Relay changes on this fallback-free session are saved locally
+and require an NCC Browser restart to reconfigure the already-running sidecar.
+Before falling back after a wasm startup error, the panel rechecks the active
+signer key and aborts if the browser account changed during startup.
+
+The conversation view now offers a floating “Latest messages” action whenever
+the reader is away from the newest timeline entries. It preserves the mobile
+chat affordance without taking height from the sidebar's scrollable timeline,
+and stays hidden while searching. Media load events refresh its visibility as
+message row heights change. Populated NCC Browser verification remains part of
+the outstanding live-flow gate.
+
+Conversation sender presentation now follows the pinned Android rules: sender
+runs end after 180 seconds or a local calendar-day change; direct conversations
+and the local user's messages omit sender labels; received group runs show the
+sender name at the start and avatar at the end. MarmotApp chats use MDK's
+`conversation_kind`, and fetch the stable roster count when a group needs the
+two-member direct transcript treatment. This policy lives in the small
+`timeline-presentation.js` browser adapter and is covered by focused boundary
+tests. The companion packager includes the adapter in the `.nccx`; package,
+codec, and TypeScript checks pass. Populated live rendering still needs browser
+verification.
+
+The first browser account connection now runs MarmotApp's pinned onboarding
+checks immediately, until completion or a Rust-reported user decision. The
+sidebar dispatches Rust-reported retry/reconnect, optional-step skip,
+single-device acknowledgment, relay-repair preview, repair approval, and repair
+cancellation actions through `ncc-marmot`, preserving the current revision and
+recovery epoch where required. Single-device continuation, optional skips, and
+repair approval require explicit confirmation. The host reloads MarmotApp's
+current onboarding snapshot before each mutation and requires the submitted
+revision, recovery epoch, target step, and offered action to match it.
+The sidecar serializes onboarding mutations so concurrent IPC actions cannot
+both validate against and act on the same snapshot.
+The single-device acknowledgement compatibility bridge applies the same guard.
+MarmotApp's proposal fields are
+shown as text before approval, including the proposed profile fields, exact
+follow-list public keys, relay role changes, and discovered device packages.
+Profile fields, follow-list public keys, read/write or inbox relays, and device
+discovery sources now have sidebar editors. The first three submit nonpublishing
+proposals to MarmotApp; discovery sources use MarmotApp's separate retry API
+and never alter the published relay list. Nothing is published until the user
+approves the displayed revision. The live account onboarding flow still needs
+verification in NCC Browser. The Rust host rejects actions that are stale,
+unoffered, or target a different onboarding step; five focused unit tests cover
+action mapping plus the profile/follow/discovery, relay, and single-device
+action pairings, including stale revisions and recovery epochs.
+
+Retrying the Profile onboarding check now also invalidates a cached missing
+kind-0 result for the connected account and re-queries profile metadata after
+the Rust retry. This lets an account whose profile event was published after
+initial discovery recover its displayed profile without reconnecting. The
+companion suite (43 tests), `node --check panel.js`, and root TypeScript checks
+pass; live onboarding retry remains part of the pending NCC Browser flow gate.
+
+Work items:
+- Identify reusable screens, components, styles, assets, and the app-facing
+  data contract from the pinned Android source. Current White Noise mobile UI
+  lives in separate [Android (Jetpack Compose)](https://github.com/marmot-protocol/whitenoise-android)
+  and [iOS (SwiftUI)](https://github.com/marmot-protocol/whitenoise-ios)
+  repositories; the former shared Flutter app is archived. The source commit
+  and UI guide are pinned above; the Compose source is the visual and
+  interaction reference and is translated into browser-native components.
+- Port the mobile chat list, conversation, incoming invitation review,
+  group details/admin, poll/reaction, and media flows into the sidebar shell.
+  Preserve the sidebar's narrow layout, scrolling, keyboard behavior, NCC
+  account selection, and extension permission boundaries.
+- Keep platform-specific behavior behind a small browser adapter for NCC
+  signing, relay I/O, notifications, clipboard/file access, and account-bound
+  IndexedDB storage. Active accounts consume the native MarmotApp sidecar
+  facade; only sessions without a MarmotApp account use the wasm compatibility
+  facade. Shared UI must not import or call `marmot-ts` directly.
+- Remove the prototype-only control hiding and one-off display projections as
+  each shared screen becomes complete. Keep account recovery and browser-only
+  affordances in the adapter/shell where the mobile UI has no equivalent.
+- Verify the resulting screen and flow parity against the pinned mobile
+  implementation on a loaded extension in a real browser, including invite
+  accept/dismiss, group membership changes, message/media rendering, and
+  narrow-sidebar responsive behavior.
+
+Exit criteria: the sidebar uses the mobile UI implementation for all shared
+Marmot flows; browser-only behavior is confined to the adapter/shell; the
+extension no longer has separate Marmot interaction logic or `marmot-ts`
+protocol calls; and real-browser verification covers the shared flows at the
+sidebar's supported widths.
+
+---
+
+## 3. Cross-cutting: encryption at rest
+
+The browser mirror now encrypts account-scoped row values with AES-GCM. Each
+account has a random 256-bit data key; the account signer wraps that key to
+itself with NIP-44, and the wrapped value is stored in Chrome local storage.
+The key is installed into the wasm storage handle before hydration. Existing
+plaintext rows are rewritten during migration/hydration, and source rows are
+removed only after the encrypted target has been read back and verified.
+Ciphertexts authenticate the account namespace, store, and row key as
+associated data, so records cannot be moved between rows undetected. The
+browser test covers legacy-row migration, decrypt-and-hydrate, and namespace
+isolation.
+
+This is the selected browser threat-model boundary: copied profile data is
+not directly readable without the account signer, while a running extension
+with an unlocked signer can access plaintext in memory. IndexedDB store names
+and row keys remain visible metadata. The same key-unavailable limitation
+applies as to the account-bound private-state snapshot. Device-history HPKE
+keys now use a dedicated zeroizing serialization path through the encrypted
+mirror. Private KeyPackage bundles remain outside the general mirror and are
+persisted inside the encrypted private-state snapshot. This resolves the previous
+browser encryption decision for mirrored values; it does not claim parity
+with the OS-backed SQLCipher boundary on mobile.
+
+---
+
+## 4. Cross-cutting: testing strategy
+
+- **Native (`cargo test`):** keep using this as the primary correctness
+  net for storage/engine logic — it's fast, and this session's bugs
+  (hydration ordering, the `Box::leak` growth, the `RosterTagKeyStorage`
+  prune/renew edge cases) were all caught here, not in a browser.
+- **Node-executed wasm:** useful for proving the compiled artifact loads
+  and runs without a browser's DOM, and for catching anything that only
+  breaks post-compilation (link errors, ABI mismatches) — keep the
+  `vite.config.marmot-wasm-smoketest.mjs` pattern, but treat it as a
+  compile/link smoke test, not a substitute for real-browser testing.
+- **Real browser (`wasm-bindgen-test`):** account mirror encryption and
+  hydration now pass in headless Chrome with a real IndexedDB implementation.
+- **NCC Browser dev-build integration:** the packaged extension loads in a
+  visible dev build at 380 px and connects a disposable local identity. The
+  account-backed empty-invitation flow has been rechecked after extension
+  reload. Continue with persisted-state hydration and group-backed invite,
+  message, administration, and media flows. Before cutover, run the Android
+  emulator + NCC Browser identity-parity gate above with the same controlled
+  test account.
+
+---
+
+## 5. Why packaging is a real blocker, with numbers
+
+| Milestone | wasm size | bundle size (gzip) |
+|---|---|---|
+| Storage-only (`GroupStorage`+`MessageStorage`) | ~330KB | ~460KB (~155KB gzip) |
+| Full `StorageProvider` (all required + optional traits) | ~1.1MB | ~1.4MB (~380KB gzip) |
+| + real `cgka-engine` (OpenMLS ratchet tree, HPKE, ciphersuites) | ~6.7MB | ~9MB (~3.4MB gzip) |
+
+**Build measurements (2026-11-30):** before Binaryen optimization,
+`wasm-pack build --target web --release` produced a 10,546,963-byte `.wasm`
+and the separate-asset `.nccx` was 3,858,834 bytes. With `wasm-opt` enabled,
+the current `.wasm` is 7.4 MB and the `.nccx` is 3.7 MB. The package script
+stages `marmot-wasm/marmot_wasm.js` and `marmot-wasm/marmot_wasm_bg.wasm`
+separately; the live bootstrap loads the wasm asset. The remaining release
+gate is real-browser verification, not wasm packaging integration.
+
+The jump from storage-only to a real engine is structural, not
+accidental: creating an MLS group needs the actual cryptographic machinery,
+which is a large, fixed cost that doesn't shrink with more careful Rust —
+`wasm-opt` reduces the current release artifact but does not change this by
+an order of magnitude. Any plan that keeps assuming
+"one more optimization pass and this fits in the existing single-file
+bundle" is not going to get there; Phase 5 is not optional polish.
+
+---
+
+## 7. Known bug (2026-11-30): group creation fails on a real account against a real relay
+
+**Found by a real end-to-end run, not a native/Node test.** Built the real
+`.nccx` runtime fresh, launched the actual Electron app (NCC Browser itself)
+headless under Xvfb with the companion extension loaded via
+`NCC_EXTENSION_DIR` (staged to just the runtime files — the raw source dir's
+`marmot-wasm/target/` trips the loader's size cap), a throwaway identity via
+`NCC_IDENTITY_NSEC`, and `NCC_SIGNER_AUTO_APPROVE=1` so the headless run
+could pass the real `nostr:sign` approval gate. Opened the side panel via
+the same IPC the toolbar button uses (`window.ncc.extensionsAction`, since
+the panel has no CDP target — and doesn't exist — until opened). Connected
+for real to `wss://nos.lol` (approved for this one test; see this repo's
+environment network policy for what's allowed). Got a real "Relay session
+active" status. **Then `createGroupButton` failed** with:
+
+```
+missing required capabilities:
+  required = app_components {32770, 32772, 32777, 32779}
+  had      = app_components {32769, 32771, 32777, 32780}
+```
+
+### Root cause
+
+Those ids, decoded against `cgka_traits::app_components::mod.rs`'s named
+constants:
+
+| decimal | hex | name | in `required` (what `createGroup` asks the group to need) | in `had` (what our own leaf advertises) |
+|---|---|---|---|---|
+| 32769 | `0x8001` | `GROUP_PROFILE_COMPONENT_ID` | | ✓ |
+| 32770 | `0x8002` | `GROUP_BLOSSOM_IMAGE_COMPONENT_ID` | ✓ | |
+| 32771 | `0x8003` | `GROUP_ADMIN_POLICY_COMPONENT_ID` | | ✓ |
+| 32772 | `0x8004` | `NOSTR_ROUTING_COMPONENT_ID` | ✓ | |
+| 32777 | `0x8009` | `ACCOUNT_IDENTITY_PROOF_COMPONENT_ID` | ✓ | ✓ |
+| 32779 | `0x800b` | `GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID` | ✓ | |
+| 32780 | `0x800c` | `GROUP_LIFECYCLE_COMPONENT_ID` | | ✓ |
+
+`had` is exactly `cgka_traits::app_components::default_group_components()`
+(`GROUP_PROFILE` + `GROUP_ADMIN_POLICY` + `GROUP_LIFECYCLE`) plus the
+identity-proof id the engine always adds. `required` is the three
+components the companion's `createGroup` flow actually seeds into every new
+group it makes — group photo (`GROUP_BLOSSOM_IMAGE`), Nostr routing
+(`NOSTR_ROUTING`), and the encrypted-media v2 policy
+(`GROUP_ENCRYPTED_MEDIA_V2`) — described earlier in this plan's "Basic UI
+translation progress" note ("Group creation now seeds Nostr routing ... and
+optional message retention in its initial engine request").
+
+The account's own founding leaf may not advertise an optional component
+requested by the group create call, causing MDK to reject creation before
+staging. This is a compatibility-engine capability mismatch:
+
+- `engine_session.rs` did not explicitly configure
+  `supported_app_components`, while `marmot-entry.js` passes optional
+  component state for image, routing, encrypted media, and optionally
+  retention to `create_group_json`.
+- MDK's `creation_key_package_capabilities` treats each requested initial
+  component as required, and `do_create_group` checks the creator's advertised
+  component set before staging the group.
+
+### The fix (implemented)
+
+In `marmot-wasm/src/engine_session.rs`, both the ephemeral and account-bound
+constructors now advertise MDK's default components plus every optional
+component ID requested by the browser adapter: Blossom group image, Nostr
+routing, encrypted-media-v2, and message retention.
+
+`marmot-entry.js` was checked: the group-creation request supplies image,
+routing and encrypted-media-v2 state, plus message retention when enabled.
+Invite and join paths do not create a `CreateGroupRequest`; their capability
+negotiation is handled by MDK from each invitee's KeyPackage. The helper has a
+regression test comparing its set with this explicit contract.
+
+This closes the identified local capability mismatch. The focused native
+create-group test and wasm32 target check pass. Real-browser group creation
+and selected populated-group flows are recorded in Phase 6 and §8; remaining
+flows there are still unverified.
+
+**Current code-side verification (2026-12-01):** `npm run build` completed,
+including the companion package and generated-WASM codec parity checks. The
+full repository suite passed with local-browser/network fixture permissions:
+120 files passed, 5 skipped; 1,140 tests passed, 5 skipped. The package-file
+inventory test now includes the packaged WASM glue/binary and mobile UI CSS.
+The isolated Agent Control profile still returns HTTP 401, so this does not
+replace real NCC Browser flow verification or the Android/browser identity
+gate.
+
+### Reproduction
+
+The native regression test asserts the advertised component set directly; a
+real browser smoke still verifies the full JS-to-wasm request path. To
+reproduce that path: build the
+real wasm/bundle (`node build-wasm.mjs` — or `wasm-pack build --target web
+--release --no-opt --out-dir pkg` directly if the Binaryen download is
+blocked, then `npm run build` in `extensions/white-noise-prototype`), launch
+the real Electron app with the companion extension staged (runtime files
+only, not the raw source tree) via `NCC_EXTENSION_DIR`, a throwaway
+`NCC_IDENTITY_NSEC`, and `NCC_SIGNER_AUTO_APPROVE=1`, open the side panel via
+`window.ncc.extensionsAction(<extensionId>, {top, left})` (found via
+`window.ncc.extensionsState()`), connect to any relay in the manifest's
+`host_permissions` allowlist, and click "Create group." No second identity,
+Welcome, or populated history is needed to hit this — it fails before a
+group exists at all.
+
+**Live verification (2026-12-01):** reproduced the full flow end to end in a
+real NCC Browser dev build and confirmed the fix holds — `createGroup`
+succeeds and produces a real, stable group. Getting there surfaced a second,
+unrelated bug that had been masking this one: the extension bridge called
+`bridge.invoke('marmot.list_accounts', ...)`, but the `ncc-marmot` sidecar's
+dispatch table only matches bare method names, so every `ncc.marmot.*` call
+failed immediately with `unknown Marmot host method` before `connect()`
+could even reach `createGroup`. Fixed in `src/main/marmot/service.ts` by
+stripping the `marmot.` prefix before forwarding to the sidecar (commit
+`35213ee`).
+
+With that fixed, account onboarding (Profile/Follows/Relays/InboxRelays/
+SingleDevice/KeyPackage) completed and `createGroup` succeeded against both
+`wss://relay.primal.net` and, on a second run, the dedicated
+`wss://relay.eu.whitenoise.chat` / `wss://relay.us.whitenoise.chat` pair.
+`wss://nos.lol` and `wss://relay.damus.io` were unreachable from the test
+network throughout (confirmed independently with plain `curl`/`node`, not a
+sandboxing artifact) — see the default-relay note below, since those two are
+hardcoded as discovery fallbacks and onboarding's Profile/Relays/InboxRelays
+steps all probe them regardless of the configured chat relay, failing the
+step even when the account's real relay works fine.
+
+**Default-relay change (2026-12-01):** the companion now selects only
+`wss://relay.eu.whitenoise.chat` and `wss://relay.us.whitenoise.chat` by
+default, and the wasm compatibility runtime uses the same pair when no relay
+list is supplied. These purpose-built relays connected and published reliably
+in live testing, while `relay.damus.io` returned HTTP 503 and `nos.lol` was
+unreachable. General-purpose relays remain available as user-selected routes
+and as additional inbox discovery sources. The old built-in selections are
+recognized by the existing settings migration so they move to the new default.
+
+New MarmotApp onboarding receives the user's selected relays as its default
+chat relays and inbox relays. Profile and follow data are Nostr kind 0 and kind
+3 events owned by the connected account's public key; discovery now uses the
+responsive NCC configured read relays for those lookups, not just the
+companion's chat relay selection. The companion probes those read relays for
+the account's kind 0/3 records, then seeds MarmotApp with the sources that
+answered. Onboarding makes that discovery set explicit and avoids adding the
+unreliable generic indexers. Connecting an account with an incomplete setup
+refreshes the sources and retries discovery automatically. It does not sign or
+publish a repair without the existing user review step.
+
+This also fixes an action-routing mismatch: MarmotApp offers
+`EditDiscoveryRelays` on the step that reported a discovery problem, while the
+sidecar previously accepted that action only when the step was
+`SingleDevice`. The current snapshot and revision still gate the action; the
+host now accepts the step MarmotApp actually reports.
+
+**Clean-profile onboarding check (2026-12-01):** the rebuilt extension in a
+fresh NCC Browser dev profile automatically started MarmotApp setup and
+retried discovery with the NCC account's readable relays. The live snapshot
+still reported `Profile: RetryableFailure · Discovery Incomplete`; Follows and
+later steps remained pending, so this does not yet prove that kind-0 profile
+and kind-3 follow records were imported. While investigating, Settings' five-
+second device-link refresh repeatedly called account APIs that MarmotApp gates
+until onboarding is ready, producing `account must complete interactive
+onboarding` errors. The sidebar now skips that refresh while the onboarding
+snapshot is incomplete; after reloading the updated panel and running the
+five-second Settings refresh in the dev build, the sidecar emitted no further
+onboarding-gate errors and the renderer log was empty. The cause of the profile
+lookup failure and successful kind-0/kind-3 import remain live verification
+items.
+
+**Relay-answer diagnosis (2026-12-01):** the saved checkpoint identified
+`relay.damus.io` as unreachable. NCC's `nostr.requestEvents` uses the event-only
+`RelayPool.query` API, which can return `[]` for both an answered empty relay
+and an unreachable relay. The discovery probe therefore could not reliably
+filter its sources. NCC now exposes a read-only `nostr.requestEventsReport`
+bridge backed by `queryAuthReport`, and onboarding selects only relays that
+reached EOSE (falling back to the companion chat relays if none answer). A fresh
+dev-profile retry now reports `Profile: NeedsInput · Missing` instead of
+`RetryableFailure · Discovery Incomplete`; its saved discovery set is Primal
+and Ditto, both of which answered the read-only kind-0/kind-3 query with no
+events for the disposable account. This confirms this test account has no
+profile or follow-list record on those available sources; MarmotApp correctly
+leaves Follows pending until Profile is resolved. Importing real existing
+kind-0/kind-3 records remain outstanding; the cross-device gate is recorded
+as passed below.
+
+**Retryable missing profile (2026-12-01):** a newly connected npub may not yet
+have published a Nostr kind-0 metadata event. In the pinned MarmotApp source,
+`NeedsInput` and `RetryableFailure` both offer `Retry`; `retry_onboarding_step`
+reruns the onboarding from that step, while the host validates the action
+against the current revision, recovery epoch, step, and offered-action list.
+The sidebar now labels this action `Retry profile discovery` and explains that
+a newly connected npub may not have published kind 0 yet. After the user
+publishes profile metadata from that account, retry reruns discovery. When
+MarmotApp offers `EditProfile` for the missing record, the sidebar also labels
+it `Set profile metadata` and explains that the proposed profile is reviewed
+and published only after explicit approval. The retry path itself only imports
+the discovered record; it does not publish or overwrite profile metadata.
+When onboarding stops for a user decision, the sidebar now reports `Account
+setup needs review` rather than `Connection failed`, keeping the actionable
+profile state distinct from a transport or signer failure.
+Verify both no-kind-0-at-first and kind-0-published-later cases in the NCC
+Browser dev profile, including the subsequent kind-3 import.
+
+**Profile retry UI follow-up (2026-12-01):** the source and package checks pass,
+including the six Rust onboarding action tests, companion suite, generated-WASM
+codec parity, and `.nccx` build. The panel now distinguishes `Reading browser
+account…` from `Configuring MarmotApp relays…`, making stalls before Rust
+onboarding diagnosable. The first automated run used the MCP auto-approval flag
+but not the separate `NCC_SIGNER_AUTO_APPROVE` flag, so NIP-07 denied the
+pubkey request and setup did not start. With both dev flags set, the isolated
+NCC Browser connected the disposable account, loaded one conversation, and
+reported two linked devices. Settings showed Profile and Follow list as
+`Skipped`, Relays and Inbox relays as passed, device setup and encryption keys
+as passed, and a usable Android KeyPackage in device discovery. This verifies
+the active Rust account path in the dev build, but the saved checkpoint cannot
+prove the missing-kind-0 or subsequent kind-3 import cases. Those still need a
+fresh disposable Marmot account/profile; do not reset the paired-device test
+account to obtain one.
+
+**Profile retry race fix (2026-12-01):** a deliberate Profile retry now
+invalidates both the cached metadata result and any in-flight profile request.
+Superseded lookups cannot repopulate the cache when they finish late, and the
+post-retry lookup therefore queries again after MarmotApp retries discovery.
+The retry/invalidate/requery sequence is encapsulated in the profile adapter;
+focused tests exercise a delayed old success, a delayed old failure,
+account-scoped cache behavior, retry ordering, and the no-kind-0-then-published
+kind-0 sequence. Five focused cache tests and the full companion suite pass (48
+tests total), as does `node --check panel.js`.
+The package build now completes with the wasm-bindgen and Binaryen tools
+available: it regenerated the WASM assets, passed codec parity, and produced
+the current `.nccx`. The no-kind-0, publish-kind-0, then retry scenario has
+since been exercised in the isolated Dev browser against relay-published
+metadata; kind-3 import is also recorded below. The separate linked-device
+onboarding parity gate remains distinct.
+
+**Dev-browser missing-profile recovery (2026-12-01):** on the isolated
+`/tmp/ncc-marmot-agent-account` profile, the account initially had no readable
+kind-0 event and MarmotApp reported `Profile: NeedsInput · Missing`. The
+account-owned profile editor was used to review and publish disposable
+metadata. A read-only relay query confirmed the resulting kind-0 event on
+`wss://relay.ditto.pub`; retrying profile discovery then changed Profile to
+Passed in the live onboarding snapshot. Follow list remains
+`Needs Input · Missing` until the follow-list editor proposed the automation
+agent's public key and the displayed change was explicitly approved. A
+read-only query then found the resulting kind-3 event on
+`wss://relay.ditto.pub` with exactly that `p` tag, and the live MarmotApp
+snapshot advanced Follow list to Passed. This exercises actual profile and
+follow metadata publication/discovery in the NCC Browser Dev build. It does
+not verify importing pre-existing metadata from another Nostr client or
+cross-device onboarding parity. Reviewed proposals display the fields beside
+their explicit approval button and do not require a second generic browser
+confirmation. Inconclusive relay proposals retain their separate risk prompt.
+
+**Relay-repair Dev follow-up (2026-12-01):** on that same disposable profile,
+the recommended repair preview proposed EU read/write relays. The approval
+action did not return and the automation endpoint stopped responding, so the
+relay mutation is not counted as applied. Inspection showed relay proposals
+still triggered a redundant generic browser confirmation after the review
+button; that second prompt is now removed for reviewed proposals, while the
+inconclusive-relay risk prompt remains. Re-run the preview/approval and then
+verify relay discovery and the later onboarding steps in Dev.
+
+**Malformed-profile retry diagnostic (2026-12-01):** in the isolated
+`/tmp/ncc-marmot-agent-account` dev profile, MarmotApp reported
+`Profile: NeedsInput · Malformed` with later setup steps pending. Running
+`Retry profile discovery` returned the account to a setup-ready state but left
+the profile malformed. Opening `Set profile metadata` showed empty editable
+fields; no metadata was published. The renderer log had no errors. This
+confirms the retry action runs, but it is not evidence for the missing-kind-0
+or publish-then-retry scenarios; those remain open.
+
+**Installed package import regression and onboarding follow-up (2026-12-01):**
+the packaged companion omitted `invite-input.js` and `invite-outcome.js`, even
+though `panel.js` imports them directly. The packaged module therefore failed
+before it registered panel action handlers, leaving the installed sidebar
+inert. The package manifest now includes both helpers, and the package test
+checks every direct local JavaScript import from `panel.js` is present in the
+archive. The rebuilt package was installed into the isolated Dev profile; the
+installed `panel.js` hash matched the workspace build and both modules were
+present. In that profile, MarmotApp then advanced Profile and Follow list to
+Passed, and the reviewed EU relay proposal advanced both Read/write relays and
+Inbox relays to Passed. Device discovery reported no other installation and
+offered single-device continuation; the continuation prompt was accepted, but
+the subsequent sidecar operation did not produce a stable readable snapshot.
+This is not evidence that device setup or Encryption keys completed. The
+automation endpoint became unresponsive while the native dialog was open, so
+Dev verification must be resumed after restarting the disposable profile.
+
+**Automation and relay-settling regression checks (2026-12-01):** extension
+panel automation now activates a fresh inspected ref through its DOM target,
+avoiding stale screen coordinates when the panel moves or resizes; snapshots
+also include disabled state and bounds. A focused automation test covers this
+path. Relay fanout's early result now preserves unanswered relays as pending
+with unknown acceptance rather than reporting them as rejected; its test
+asserts the eventual response updates that pending result. The full root suite
+passes (121 files, 1,148 tests; 5 skipped), and typecheck and companion package
+build pass. Relay outage/recovery, and the post-single-device onboarding state,
+remain live Dev verification items.
+
+**Extension panel JavaScript dialog recovery (2026-12-01):** the automation
+surface previously validated the panel URL by evaluating `location.href`
+before it armed the dialog listener. A native `window.confirm` paused the
+renderer, so this validation timed out and the regular-tab dialog tools could
+not reach the panel. Panel automation now arms dialogs before page evaluation
+and exposes direct dialog status and answer tools that do not evaluate the
+blocked renderer. A focused test verifies a pending single-device confirm is
+read and answered without a page evaluation; all 44 automation tests and
+typecheck pass. Resume live onboarding using the new panel dialog tools; this
+implementation does not itself verify the Rust device-setup result.
+
+**Post-fix Dev onboarding recovery (2026-12-01):** the first retry appeared
+stalled, but process and profile-lease inspection found two NCC Dev Electron
+process groups using the same `/tmp/ncc-marmot-agent-account` profile. The older
+group owned `.marmot-runtime.lock`; the newer sidecar emitted `RuntimeBusy` and
+exited. Stopping the stale group released the lease, after which reconnect
+returned the persisted snapshot promptly. The disposable test account was at
+`SingleDevice: NeedsInput`, `single_device_acknowledged: false`, and KeyPackage
+pending—the previous click had not completed. The already selected
+ContinueAnyway action was run again through the new direct dialog tools. The
+resulting Settings snapshot showed Profile, Follows, Relays, InboxRelays,
+SingleDevice, and KeyPackage all passed; it reported no other installation and
+no linked devices, as expected for this standalone test account. Reconnecting
+after setup opened the Rust-backed session at 380 px, showed “Connected
+account” and “No chats yet,” and produced an empty renderer log. A second local
+agent identity in the profile independently remains at malformed kind-0
+metadata; its setup was not changed.
+
+The sidecar now also bounds automatic `run_onboarding` to 60 seconds, using
+MarmotApp's documented cancel-and-retry-safe operation, and returns a Settings
+retry message instead of waiting forever. Rust tests cover timeout and success.
+The timeout did not fire in the recovered single-owner Dev run; root cause of
+the original apparent stall was duplicate runtime ownership, not relay
+discovery. Do not count this standalone onboarding run as cross-device parity:
+the already-passed Android-paired identity gate remains separate.
+
+**Rust-only active account session (2026-12-01):** when MarmotApp account setup
+returns an account reference, the sidebar now selects a lightweight
+`marmot-app` session with no MarmotTS/wasm client. The compatibility engine is
+started only when no MarmotApp account reference is available. This avoids
+opening the fallback engine and its group watcher for an account whose group
+list, inbox, messages, and updates are already served by the native Rust
+sidecar. The full companion test suite, panel syntax check, and packaged build
+pass. In an isolated NCC Browser dev profile, the workspace extension was
+installed through the development directory hook and connected to the existing
+paired test account. The sidebar loaded its populated Rust-backed conversation
+and Android smoke message; Settings reported one conversation, both linked
+devices, and matching Nostr, MarmotApp account, and MarmotApp identity values.
+The identity is labeled `MarmotApp identity ID`, and the renderer log was
+empty. Opening that conversation loaded both saved messages. Its Group details
+page showed the Rust-projected one-member roster, admin role and two-device
+count, chat relays, retention state, and `Enabled · blossom-v1` encrypted-media
+policy. The renderer log remained empty through the chat and details views.
+The test added a heart reaction to the labeled Android smoke message; MDK's
+timeline projection showed `❤️ 1`, then showed no reaction after the same
+control removed it. Both mutations completed through the Rust-backed sidebar,
+and the renderer log stayed empty. This confirms the selector, populated-group
+views, and reaction add/remove without resetting the paired-device profile;
+invite actions, membership/admin mutations, media transfer, and relay recovery
+remain separate live gates.
+
+---
+
+## 8. Cross-device identity gate (2026-12-01): verified through pairing and history sync
+
+The required same-account gate is now passed. The isolated NCC Browser profile
+and White Noise Android emulator used the same disposable Nostr account. The
+desktop Settings disclosure reports the Nostr key and MarmotApp account ID as
+the same public-key value. Android initiated MarmotApp device linking; both
+devices confirmed the same seven-emoji code, both rosters showed the linked
+Android device, and the Android app received the selected populated chat and
+its existing message history. Android does not expose a separate textual
+Marmot identity value, so the matching link code, accepted account link,
+rosters, and synchronized group/history are the runtime interoperability
+evidence. This gate does not cover multi-member invitations, relay recovery,
+administration, or the broader attachment-media matrix. A later paired-device
+group-photo write/read/clear check is recorded below. `/dev/kvm` is absent, so
+the emulator uses software emulation. To
+inspect the mobile implementation and runtime pin, I cloned the
+Phase 8 source revision
+[`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
+(`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30`) and the full
+[`marmot-protocol/mdk`](https://github.com/marmot-protocol/mdk) history and
+did the equivalent check by reading real code on both sides.
+
+### MarmotApp group-photo round trip across linked devices (2026-12-01)
+
+Using the current bundled companion in `/tmp/ncc-marmot-parity-clean-03`, the
+paired NCC Browser profile opened `NCC Rust refactor test 2026-12` at 380 px.
+Group details reported one account member, two devices, and encrypted media
+enabled. The settings form selected a generated 1×1 PNG specifically through
+the `editGroupPhoto` file input, submitted it through MarmotApp, then reopened
+the form. The Rust details/download path rendered the red image preview. On the
+linked Android emulator, the group header showed the same red avatar and the
+conversation recorded `You changed the group avatar`. The photo was then
+removed through the same Rust settings flow; Android returned to the default
+group initial. This verifies MarmotApp image upload, readback/decryption, clear,
+and update propagation to the linked device. Renderer logs contained no errors;
+only slow chat/invitation refresh warnings. It does not verify the separate
+compatibility/wasm image path or other attachment types.
+
+### Populated MarmotApp state after NCC Browser restart (2026-12-01)
+
+Restarted the NCC Browser dev app against the same isolated profile after
+rebuilding the current companion and sidecar. The account reconnected, the
+Rust group `NCC Rust refactor test 2026-12` appeared in the chat list, and
+opening it restored prior timeline content: the test message, the encrypted
+text attachment entry, and the single-choice poll with its projected vote
+count and selection. The renderer log was empty. This verifies restart and
+non-empty MarmotApp timeline hydration for this populated profile; it does not
+cover relay interruption/recovery or the compatibility/wasm encrypted-state
+vault.
+
+### MarmotApp relay-set restart and account recovery (2026-12-01)
+
+In the updated installed companion, changed Chat relays from
+`wss://relay.eu.whitenoise.chat` plus `wss://relay.us.whitenoise.chat` to the
+EU relay alone. Settings reported that MarmotApp reconnected. Restored the
+original pair, which also reconnected successfully, then reopened the Rust
+group and verified its prior message, encrypted text attachment entry, and
+poll vote projection. In the final installed build, the old update-stream
+completion was suppressed by the generation fence; logs contained only slow
+invitation/chat refresh warnings. The successful change/restore verifies
+sidecar relay-set reconfiguration and account/group recovery across a runtime
+restart. It does not simulate an unreachable relay or prove per-relay
+publication outcomes, so relay interruption/recovery remains open.
+
+### MDK pins: compatibility engine is close; production runtime differs
+
+The pinned Android UI source at
+`whitenoise-android@9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30` pins MDK via
+`app/src/main/marmotkit/MARMOT_VERSION`:
+`mdk-sha=1b5dbc47111a046752daa1cfa20da724768af63b` (`marmotkit-v0.20.0-rc.5`,
+branch `canary`). The compatibility `marmot-wasm/Cargo.toml` pin
+`b2037171456ae...` is **3 commits ahead** on the same history. Those commits
+only add a lifecycle query and an unused transport trait; the identity-proof,
+KeyPackage, and app-component code did not change:
+
+```
+$ git diff --stat 1b5dbc47...b203717 -- crates/cgka-engine crates/traits crates/transport-nostr-peeler
+ crates/cgka-engine/src/group_lifecycle.rs      |  30 +++++
+ crates/traits/src/transport_adapter.rs         | 129 +++++++++++++++++++++
+ 3 files changed (162 insertions, 0 deletions — nothing removed or modified)
+```
+
+The `group_lifecycle.rs` change is a pure addition
+(`has_retryable_rejoin_offers`), and `transport_adapter.rs` is a new, unused
+trait. This comparison only covers the compatibility wasm path.
+
+The active NCC `ncc-marmot` sidecar and the native MarmotApp in the
+compatibility check are now pinned to Android's exact `1b5dbc47` MDK revision.
+`cargo check --offline -p ncc-marmot` passes at that pin. This removes the
+nine-commit MDK version gap previously found in the sidecar and aligns the
+browser's active onboarding/device-link runtime with the pinned Android app.
+The compatibility `marmot-wasm` engine remains three commits ahead; those
+commits only add an unused transport trait and a lifecycle query. Matching
+source revisions reduce one variable but still do not replace the live
+Android + NCC Browser pairing and history-sync test.
+
+### Checked and looks correct: the browser's own identity-proof round trip
+
+The compatibility wasm path traces `marmot-entry.js` →
+`account-bound-signer.js` → `engine_session.rs`: it passes the NIP-07 x-only
+Nostr public key into the identity-proof request, signs the returned event
+with the account signer, checks the event key, and verifies the schnorr
+signature before retaining the proof. That path remains only for sessions
+without an available MarmotApp account.
+
+The production browser path and Android both use MarmotApp onboarding and
+device-link APIs. `ncc-marmot` attaches an external signer to the imported
+account; its `HostSigner` forwards event-signing and NIP-04/NIP-44 requests to
+the NCC account signer. The paired-device run confirms runtime acceptance of
+the account and synchronization of the selected group/history. Remaining
+protocol and UI parity gates are listed in Phase 6.
+
+### Proposed path, in order of what's actually runnable here
+
+1. **Partial native compatibility check, runnable here:** a native-only test
+   opens `MarmotApp` against an in-process relay and independently builds the
+   compatibility `engine_session` account engine from the same Nostr keypair,
+   then verifies that both sides produce an MLS KeyPackage. It passed with
+   local-network permission. The active browser path is MarmotApp too, so
+   this only covers the compatibility fallback; it does not exchange a
+   device-link code or verify a paired-device roster.
+2. **The gate as originally written** (same account literally open in a
+   White Noise Android emulator and NCC Browser side by side) passed with the
+   repo-local software-emulated AVD and isolated NCC dev profile. Pairing,
+   linked rosters, and selected group-history sync are recorded in Phase 6.
+3. **Production account path implemented:** NCC now runs `marmot-app` in the
+   native `ncc-marmot` sidecar and routes account onboarding, device linking,
+   linked-device settings, and Marmot conversations through its runtime, as
+   Android does. The direct `cgka-engine` path remains only as a compatibility
+   fallback for sessions without a MarmotApp account. Remaining work is to
+   retire compatibility operations as their individual behavior gates pass;
+   identity-proof parity in the wasm `engine_session` is not a replacement for
+   the already-passed MarmotApp device-link test.
+
+---
+
+## 6. Open questions this plan deliberately leaves open
+
+**Shared UI group capability progress (2026-12-01):** Rust-account group
+classification now comes from the normalized session operations using the
+projected chat's explicit `marmotApp` capability. The panel no longer scans a
+possibly stale account overview's group id list to decide which runtime owns a
+conversation. Compatibility chat projections remain unmarked and continue to
+use compatibility operations. This removes a panel-level dependency on
+account overview freshness; the remaining UI port and live regression gates
+are still required before Phase 8 is complete.
+
+**Shared unread-state operation progress (2026-12-01):** opening a conversation,
+marking it read or unread from the menu, and marking a compatibility chat
+unread on incoming messages now pass through `operations.updateUnread`. The
+session operation maps Rust account chats to native account actions and maps
+compatibility chats to their existing account-scoped local UI state. The panel
+no longer constructs a Rust `mark_read` call or writes compatibility unread
+state directly in its listener. Focused session coverage verifies both
+storage paths; live cross-device unread synchronization remains part of the
+paired-account Dev verification.
+
+**Shared editor discard behavior progress (2026-12-01):** group editing and
+Chat settings now use one accessible discard-confirmation surface. Chat settings
+capture relay and invitation-encoding values on entry and ask before Back or
+Escape discards changed values; choosing Discard preserves the established
+return page and focus behavior. Group editing retains its existing draft
+comparison and return-to-details behavior through the same guard. This matches
+the pinned Android editor contract for dismissing changed forms; field-specific
+save and network validation remain owned by the existing forms.
+
+**Account onboarding editor discard progress (2026-12-02):** profile, follows,
+discovery-relay, and read/write-relay edits now snapshot their initial fields.
+Cancel and leaving Account settings ask before discarding a changed draft, and
+the editor clears its snapshot when dismissed after discard or successful
+proposal preparation. Focused tests cover dirty detection, hidden editors, and
+snapshot cleanup. This applies the pinned mobile editor interaction to account
+setup; it does not complete Phase 8 screen or flow parity.
+
+**Group member roster search progress (2026-12-01):** group details now provide
+a searchable member roster, matching resolved profile names, Rust-provided
+display names, and public keys. Profile lookups refresh visible rows as results
+arrive for both Rust and compatibility groups; existing role and admin actions
+remain attached to the filtered rows. The filter predicate has focused tests.
+This is a browser translation of the Android roster search interaction, not yet
+the Android multi-member picker and selection-review flow.
+
+**Multi-member invitation selection progress (2026-12-01):** the existing
+followed-contact picker now supports selecting multiple recipients for a group
+invitation, shows selected state accessibly, and transfers the chosen keys into
+the invitation form for review before submission. The single-contact direct
+chat path is unchanged. Selection merging preserves typed addresses and
+deduplicates keys case-insensitively; focused tests cover that handoff. Relay
+profile search now adds non-followed candidates when configured relays support
+NIP-50; initial-admin selection is described separately below.
+
+**Sidebar contact and member review destinations (2026-12-01):** contact
+selection now opens as a full sidebar page, including when it is launched from
+an active conversation. Group invitation selection has a second review step
+that lists each selected member, allows removal, and lets MarmotApp group admins
+choose invitees who should receive initial admin status before transferring
+the selection back into the invitation draft. Back and Escape return from the
+review step to candidate selection, then return to the originating page with
+focus restored. The companion suite and optimized package build pass; live
+380-pixel review remains pending Dev access.
+
+**Invitation outcome review progress (2026-12-01):** the group invite route now
+stays open after submission and renders one result row per Rust recipient or
+compatibility delivery attempt. Rust device selection is labeled as selection
+only; the UI explicitly says this does not confirm Welcome delivery, recipient
+receipt, or joining. Compatibility relay acceptance and failure detail is also
+shown per contact. Focused projection tests cover selected, skipped, and
+failed outcomes. MarmotApp's persisted invitation-delivery records now exclude
+recipients with a waiting, sending, or relay-accepted Welcome from both the
+contact picker and the final submission check; cancelled or undeliverable
+records remain eligible for a fresh invitation. The compatibility bridge still
+does not expose outgoing pending-invite records. Recipient acceptance remains
+a separate status from relay delivery. Both reads now use the account-bound
+`inviteRoster` session operation; focused tests cover its Rust and compatibility
+projections plus the delivery-state filtering.
+
+**Initial admin invitation review (2026-12-01):** the invite form now shows a
+review list for valid invitees in MarmotApp groups and lets the sender select
+which should receive admin status in the same group epoch as joining. The
+selection is intersected with the final invite list after existing-member and
+self filtering. The sidecar now calls the pinned runtime's
+`invite_members_with_initial_admins` API and forwards the selected IDs through
+the preload bridge; the UI facade rejects admin IDs outside the invite list.
+Focused session coverage verifies the Rust arguments and invalid selection
+guard.
+
+**Relay profile candidate search (2026-12-01):** the contacts picker now has a
+best-effort NIP-50 search against the account's configured relays. Valid kind-0
+metadata results merge with followed contacts, deduplicate by public key, keep
+the newest event, and exclude the active account and current group members
+before selection. Malformed events are ignored, relay failures are shown in
+the picker, and manual npub entry remains available when relays do not support
+search. The search projection has focused tests, the companion suite passes,
+and the generated `.nccx` includes the runtime module. Live Dev relay-search
+behavior remains to be verified; relay support varies.
+
+**Forward-message task navigation (2026-12-01):** the sidebar forward flow now
+uses a dedicated in-conversation destination instead of a modal, following the
+pinned Android full-screen task pattern. It provides recipient search, a
+separate close action, a distinct staged Forward action, and retains completed
+destination results so retries do not duplicate already-saved messages. Escape
+closes the task before leaving selection mode and restores focus to the toolbar
+action. The full companion suite and root desktop/package build pass; live
+380-pixel interaction review remains pending Dev access.
+
+**New Group destination (2026-12-01):** group creation now opens as a dedicated
+sidebar page, matching the mobile flow's separate task destination. The page
+groups name, optional description, photo, and retention fields, validates the
+required name, and retains the draft when Back or Escape returns to the chat
+list. The full companion suite and root desktop/package build pass; live
+380-pixel form and creation verification remains pending Dev access.
+
+**Shared attachment budget progress (2026-12-01):** attachment selection and
+the session send operation now enforce the same limits for Rust and
+compatibility chats: at most ten non-empty files, 25 MB per file, and 25 MB
+total per message. The panel rejects overflow as files are selected, and the
+facade validates again before dispatch so alternate callers cannot trigger the
+Rust-only late rejection or send larger batches through WASM. Focused tests
+cover selection budgeting and both backend send boundaries.
+
+**Companion regression suite coverage (2026-12-01):** the package's standard
+`npm test` command now includes the focused member-search, multi-recipient
+selection, relay profile-search, and shared attachment-budget tests added
+during the sidebar port.
+These refactor regressions will run with the existing companion session,
+projection, protocol, and relay suite rather than requiring a separate manual
+command.
+
+**Existing-member invite filtering (2026-12-01):** the followed-contact picker
+loads the selected group's normalized roster and excludes existing members
+and the connected account before selection. Typed addresses receive the same
+filter immediately before invite dispatch, with duplicate keys removed. A
+session/group identity check fences roster reads and contact-sharing operations
+across account or conversation changes. Focused tests cover self, existing,
+and duplicate candidates. The NCC bridge still does not expose a pending-invite
+projection for excluding outstanding invitations before submission.
+
+**Forwarded attachment budget (2026-12-01):** forwarding now imports the
+shared attachment count and per-file/message byte limits rather than duplicating
+numeric policy in the session facade. In addition to enforcing the same 25 MB
+per-message limit as normal sends and clears downloaded buffers when a batch is
+rejected. The existing multi-message forwarding buffer cap remains 32 MB. The
+session suite covers a 26 MB forwarded message and verifies
+plaintext buffers are zeroed; the full companion suite passes.
+
+**Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
+local test identity, discovery-relay search changed Profile from
+`RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as
+intended. The sidebar offered `Set profile metadata`; the editor is now clearer
+when the kind-0 record is genuinely missing: it explains that a name is
+required, other fields are optional, and the record will only publish after the
+proposal is reviewed and approved. The name field is required by the form.
+This small UI change passes `node --check` and the focused profile-cache test.
+The first missing-state detector was too narrow: the live editor still omitted
+the hint even though the status line showed `Needs Input · Missing`. It now
+applies the required-name guidance to any MarmotApp Profile editor. After
+rebuilding with the authorized network, replacing the bundled package in Dev,
+and reloading the extension, the fresh 380 px sidebar displayed the hint. The
+empty form remained open after Preview changes, and no metadata was published.
+This verifies the visible guidance and that no publication occurred; profile
+proposal review/approval and invite acceptance for this second recipient remain
+open.
+
+**Second-recipient onboarding continuation (2026-12-01):** after replacing
+the staged companion package, a fresh 380 px panel showed the required-name
+guidance and the profile proposal. Entered `White Noise Test Recipient 2`,
+reviewed the exact name, and approved it; MarmotApp advanced Profile to Passed.
+The follow editor accepted the Dev agent public key
+`926644ec5071e28153003b14129bda8c2daefcd46a1d197a7a4d1e3f457fb122`; its
+review proposal showed exactly one followed key and advanced Follows to Passed
+after approval. An additive relay repair proposed and then applied
+`wss://relay.eu.whitenoise.chat` as the read and write relay; Relays advanced
+to `Passed · Inspection Completed`.
+
+The next InboxRelays step first reported `Needs Input · Missing` and showed
+`Edit relay list`, but clicking that Rust-offered action returned
+`onboarding action is unavailable or stale`. After rebuilding and restarting
+the isolated Dev profile, a persisted MarmotApp proposal became visible to the
+review UI: add `wss://relay.eu.whitenoise.chat` for Inbox. That exact proposal
+was approved, and a subsequent snapshot showed all six steps Passed (Profile,
+Follows, Relays, Inbox relays, Device setup, Encryption keys). The user
+explicitly accepted the single-device confirmation; the account then connected
+in the sidebar. This establishes successful one-device onboarding for this
+recipient, but does not explain the earlier stale response.
+
+On the populated inviter account, submitted an invitation to this recipient
+from `Rust retention mutation test 2026-12`. MarmotApp returned an operation
+with one selected member and one selected device. The extension status wording
+only reports that selection/submission result; it does not establish Welcome
+delivery. Switching back to the recipient and reconnecting it still showed no
+incoming invitation. Therefore no recipient acceptance, linked roster, or
+cross-device parity was claimed at that point.
+
+**Invite delivery observability follow-up (2026-12-01):** the sidecar now
+exposes MarmotApp's durable per-account/per-device `invite_deliveries`, pending
+Welcome retry handles, and `redeliver_welcome` operation. The sidebar checks
+delivery after inviting and shows the delivery record in group details, with a
+retry button when MarmotApp reports a Welcome still queued. The copy explicitly
+states that relay acceptance does not prove recipient receipt or joining. The
+focused invitation-summary/session tests, Rust compile check, TypeScript
+checks, WASM companion package, and package validation pass.
+
+On the live inviter account, group details now show the recipient in the
+two-member roster and `Inbox relay accepted a Welcome for 1 of 1 device`. After
+switching back, reconnecting the recipient account, and refreshing its overview,
+the sidebar still shows no chat or incoming invitation. The relay acknowledgement
+does not close the gate: investigate why the recipient MarmotApp account has no
+pending-confirmation group after the Welcome reached its inbox relay, then verify
+receipt, explicit acceptance, and the corresponding linked roster before closing
+the multi-device identity/invitation gate.
+
+**Invitation status resilience update (2026-12-02):** the sidebar now loads
+delivery history and queued-Welcome retry state independently, so a failure in
+one query does not hide results from the other. Retry actions retain the
+initiating MarmotApp session and group, ignore stale completion after an
+account or group switch, and avoid showing an error in a newly selected
+conversation. This improves status/retry behavior but does not close the live
+Welcome receipt and acceptance gate below.
+
+The receive-side UI loop was checked: while connected, the sidebar long-polls
+MarmotApp runtime updates and refreshes both chat rows and pending invitations;
+it also refreshes both lists every 60 seconds as a fallback. This rules out a
+missing panel refresh loop as the cause, but does not establish that the inbox
+relay subscription received the Welcome or that the account worker processed
+it. The remaining investigation needs an inbox-delivery/runtime diagnostic on
+the recipient side.
+
+**Recipient inbox diagnostics (2026-12-01):** `wait_for_update` now returns a
+content-free event category and account id for join, group-state, projection,
+message, and account-error notifications; the panel only logs matching-account
+join/state/error categories. The companion Settings page also exposes
+MarmotApp's inbox check, which queries each configured inbox relay for kind-1059
+events addressed to the account without retaining event payloads. On the live
+recipient account, `relay.eu.whitenoise.chat` answered and reported `Healthy`
+with a `SingleInboxRelay` notice. This confirms relay query reachability only;
+the recipient still has no pending invitation, and no matching join/error
+event was observed during the reconnect/check window. Whether that relay held
+this specific Welcome remains open.
+
+**Recipient inbox check refresh (2026-12-01):** the Settings inbox check now
+refreshes the account overview alongside relay health and updates the pending
+MarmotApp invitation list. Its result distinguishes a relay that answered
+from an invitation the runtime has recorded, and explicitly says that a check
+cannot recover a Welcome the runtime has not received. The native runtime
+owns inbox reconciliation; no duplicate browser-side kind-1059 ingestion was
+added. The second-recipient delivery/acceptance gate still requires live Dev
+verification and remains open.
+
+**Addressed inbox query follow-up (2026-12-02):** the Settings check now also
+queries configured Inbox relays for up to 100 recent kind-1059 events per relay
+addressed to the active public key, limited to the previous 30 days. NCC's per-relay EOSE
+report preserves partial answers and distinguishes answering relays from
+unanswered relays; on older NCC versions the diagnostic labels answer status as
+unavailable. It reports only a count and newest timestamp; encrypted event
+contents are not inspected, logged, or persisted, and MarmotApp remains the only
+Welcome ingestion path. This establishes whether answering relays return
+addressed gift wraps, not whether a particular Welcome was present, processed,
+or accepted. Focused tests verify recipient/kind/timestamp filtering, partial
+relay reporting, fallback behavior, and that no payload data leaves the summary.
+Live verification of this query on the Dev profile remains open.
+
+**Inbox-check onboarding guard (2026-12-02):** a live retry-profile run showed
+that the relay-check button could be enabled while MarmotApp onboarding had an
+account reference but the sidebar had no connected session; clicking it then
+returned silently. The button is now disabled until the account session is
+connected and no connection attempt is active, with a short explanation during
+setup. A focused availability test covers those states. The recipient account
+still has malformed profile metadata, so the live addressed-wrap query itself
+remains unverified.
+
+**Raw recipient-relay query (2026-12-02):** independently queried the
+disposable recipient's configured `relay.eu.whitenoise.chat` and
+`relay.us.whitenoise.chat` Inbox relays for kind-1059 events tagged to that
+account's public key, from the previous 30 days. Both relays reached EOSE and
+returned zero matching events. The query did not inspect or retain encrypted
+event contents. This confirms those two relays answered and currently expose
+no recent addressed gift wraps for this recipient; it does not establish
+whether the specific Welcome was never accepted, expired, or routed to other
+relays. It also does not verify the sidebar's `requestEventsReport` integration
+or MarmotApp's inbox processing path. The recipient Welcome/acceptance gate
+therefore remains open.
+
+**Dev package and control-bridge retry (2026-12-02):** rebuilt the host,
+sidecar, and companion package successfully and relaunched the isolated
+`/tmp/ncc-marmot-parity-clean-03` profile with automation and the disposable
+signer enabled. The current extension panel opened at 380 px. The local
+profile's MCP endpoint authenticated with the registered disposable agent, but
+`extension_panel_click` reported success without changing the panel for either
+Settings or Connect account; the result was unchanged when targeting the
+visible Connect control by coordinates and activating it with Enter. The
+renderer console was empty. This run verifies build, package, profile, and
+panel-open state only; it does not verify onboarding or the inbox query. The
+panel-control mismatch needs to be resolved (including checking the other
+installed companion instance) before continuing live Welcome diagnosis.
+
+**Dev stage dependency-graph fix (2026-12-02):** comparing the two installed
+instances showed that the refreshed `e66e98…` panel script matched the source
+but its staged folder omitted newly imported local modules, so its ES module
+failed before registering UI handlers. The bundled `518486…` instance still
+responded, confirming the control bridge itself worked. The companion packager
+now parses the panel's local import graph and includes its transitive source
+modules in the `.nccx`, while continuing to copy Vite's generated chunks from
+the bundle manifest. A rebuilt package passed the WASM codec parity check; a
+separate graph check found 23 reachable modules and no missing imports. After
+reinstalling that package via `NCC_EXTENSION_DIR`, the same test extension ID
+restored the account, connected its relay session, loaded the populated chat,
+and responded to Settings at 380 px. This resolves the earlier panel-control
+no-op and confirms the current panel source is executing in Dev.
+
+**Inbox report path discrepancy (2026-12-02):** with the refreshed panel
+connected, MarmotApp reports `relay.us.whitenoise.chat` Healthy as the sole
+Inbox relay, but the sidebar's `requestEventsReport` check reports 0 of 1
+relays answered and no matching events. A separate raw WebSocket subscription
+using the same recipient public key and kind-1059 `#p` filter reached EOSE on
+both `relay.eu.whitenoise.chat` and `relay.us.whitenoise.chat`, returning 12
+addressed gift wraps from each during the 30-day window. The payloads were not
+inspected or retained. A local reproduction using `nostr-tools` `SimplePool`
+also reached EOSE on the US relay and counted 12, so the relay itself and
+nostr-tools query behavior are reachable; the discrepancy appears specific to
+the NCC `RelayPool`/extension report path. None of these results identifies
+the specific Welcome or proves MarmotApp processed it. Diagnose the NCC report
+path before interpreting a zero-result sidebar check; Welcome receipt and
+acceptance remain open. This later query supersedes the earlier zero-event raw
+query recorded above; the difference between those raw-query runs is
+unexplained and should be treated as transient until reproduced.
+
+**Inbox report diagnosis (2026-12-02):** the apparent NCC `RelayPool` EOSE
+first surfaced a live-test defect: its reachability probe queried kind `30078`,
+which `relay.us.whitenoise.chat` rejects with `kind not allowed`. The live test
+now uses the relay-accepted kind `1059`; both the mixed-relay reachability test
+and a 30-day recipient-addressed `#p` query passed against the US Inbox relay.
+The sidebar's 0/1 result was then reproduced in the actual Dev app, so the
+invalid test filter did not explain the in-app discrepancy. The host report now
+returns coarse, payload-free failure categories (timeout, relay rejection,
+connection failure, TLS pin mismatch/expiry, or close) alongside unanswered
+relays. Local relay tests verify timeout and TLS pin mismatch classification.
+The first refreshed-profile run exposed an orphaned `ncc-marmot` process holding
+`.marmot-runtime.lock`; stopping the stale Dev owner cleared `RuntimeBusy`.
+With one Dev owner and the registered disposable automation agent, the fresh
+sidebar check reports `connection timed out`. Automation-only logs identify
+Node `AggregateError: ETIMEDOUT` (with a nested `ENETUNREACH`) while connecting
+to both Inbox relays. The same recipient-addressed `#p` query through the live
+Node `RelayPool` test reaches EOSE on the US relay. This establishes a failure
+in the Electron host's connect path for this Dev run, but does not yet identify
+why its socket routing differs from the direct Node test. MarmotApp's separate
+Rust relay-health result is not evidence that the browser host socket can
+connect. Neither direct EOSE nor a successful relay report identifies a
+specific Welcome or proves MarmotApp processed/accepted it; delivery and
+acceptance remain open.
+
+The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
+its six focused onboarding-action tests pass when run with
+`ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same
+`OnboardingActionUnavailable` text for wrapper and MarmotApp rejection, so it
+does not yet identify which validation layer refused the action. A local
+diagnostic change now returns a distinct host-side error if the NCC snapshot
+validator itself rejects an action; keep or revert it after the next live
+reproduction identifies the rejecting layer.
+
+**Rust account recovery UI path (2026-12-01):** chat backup and restore now
+live in `recovery-backup.js`, an extension-owned module wired directly into
+the shared panel runtime. It opens the existing account-encrypted IndexedDB
+mirror using the signer-wrapped account key and uses the existing NCC Blossom
+and vault APIs. The panel no longer sends these operations through the lazy
+MarmotTS compatibility proxy, and backup authorization is bound to the active
+account through `bindSignerToAccount`. The panel runtime loads the recovery
+module only when backup or restore is requested, in its own 20 KB package
+chunk; the 633 KB `marmot-entry` compatibility chunk remains behind its
+separate dynamic import. Recovery functions now enter the UI facade as an
+explicit lazy extension-owned dependency rather than through the compatibility
+proxy, so active-account backup/restore cannot accidentally load MarmotTS.
+Focused tests verify the account binding and fail closed when only compatibility
+helpers are provided. Companion tests and the optimized package build pass;
+the backup/restore round trip against a populated MarmotApp account and the
+live Blossom/vault bridge remains an open Dev-browser verification gate.
+
+**Dev profile authorization check (2026-12-01):** the latest package loaded in
+the isolated `/tmp/ncc-marmot-agent-account` desktop Dev profile at the
+supported 380 px sidebar width. The panel remained at “Reading browser
+account”; the main-process log reported that the NIP-07 public-key request was
+denied, while extension renderer logs were empty. No account-backed group
+action was attempted in that run, so it provides package-load evidence only.
+Restore the profile's signer permission before using it for live group or
+recovery verification.
+
+- Can upstream provide a browser-compatible `marmot-app`/`marmot-session`
+  storage and transport boundary for wasm32? (Phase 0 ruled out the current
+  SQLCipher/Tokio dependency graph; this is a possible future simplification,
+  not a prerequisite for the native `ncc-marmot` sidecar.)
+- Where does the account's real signing key live relative to the wasm
+  boundary, and does the browser extension's existing key-management code
+  need to change to support being called from Rust instead of only from
+  JS? (Phase 1.)
+- Is encryption-at-rest for the browser's IndexedDB mirror a hard
+  requirement, or an accepted gap for this platform? (§3 — needs a
+  decision-maker, not an engineering default.)
+- Does this browser's extension platform allow a `'wasm-unsafe-eval'`-class
+  CSP relaxation at all, and does the review process for that browser's
+  extension store treat a 6-7MB wasm binary differently from the current
+  all-JS bundle? (Phase 5 — worth checking before architecting around it.)
+- Full linked-device group synchronization and account-device management
+  beyond the paired-device roster and selected one-group history/photo checks
+  remain separate upstream work; the Phase 6 identity/roster/history gate has
+  passed.

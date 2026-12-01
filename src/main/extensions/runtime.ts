@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { verifyEvent, type Event, type EventTemplate } from 'nostr-tools'
 import {
   matchesAny,
+  marmotMethodRequiresMediaPermission,
   type ExtensionInstallResult,
   type ExtensionPrepareResult,
   type ExtensionUpdateResult,
@@ -34,6 +35,7 @@ import { publicProfileFromEvents } from './profile'
 import type { ExtensionStorage, StorageChanges } from './storage'
 import type { ContactsService } from '../contacts/service'
 import type { PasswordService } from '../passwords/service'
+import type { MarmotNativeService } from '../marmot/service'
 
 export interface ExtensionServiceDeps {
   /** Source of signed releases. */
@@ -46,6 +48,7 @@ export interface ExtensionServiceDeps {
   relays: RelayPool
   contacts: Pick<ContactsService, 'state' | 'refresh'>
   passwords: Pick<PasswordService, 'getWhiteNoiseRecovery' | 'setWhiteNoiseRecovery'>
+  marmot?: MarmotNativeService
   preloadPath: string
   partition: string
   backgroundIdleMs?: number
@@ -494,8 +497,15 @@ export class ExtensionService {
         const relays = this.allowedRelays(record.manifest, args[0])
         const filters = Array.isArray(args[1]) ? args[1] : [args[1]]
         if (!filters.length || filters.some((filter) => !filter || typeof filter !== 'object' || Array.isArray(filter))) throw new Error('Invalid Nostr relay filters')
-        return Promise.all(relays.flatMap((relay) => filters.map((filter) => this.deps.relays.query([relay], filter as never))))
+        const onauth = this.relayAuthSigner(record, sender)
+        return Promise.all(relays.flatMap((relay) => filters.map((filter) => this.deps.relays.queryAuth([relay], filter as never, onauth))))
           .then((results) => [...new Map(results.flat().map((event) => [event.id, event])).values()])
+      }
+      case 'nostr.requestEventsReport': {
+        const relays = this.allowedRelays(record.manifest, args[0])
+        const filter = args[1]
+        if (!filter || typeof filter !== 'object' || Array.isArray(filter)) throw new Error('Invalid Nostr relay filter')
+        return this.deps.relays.queryAuthReport(relays, filter as never, this.relayAuthSigner(record, sender))
       }
       case 'nostr.publishEvent': {
         const relays = this.allowedRelays(record.manifest, args[0])
@@ -525,6 +535,61 @@ export class ExtensionService {
       case 'nostr.nip44Decrypt':
         this.require(manifest, 'nostr:nip44')
         return this.nostr().nip44Decrypt(this.caller(record, sender), String(args[0]), args[1])
+      case 'marmot.list_accounts':
+      case 'marmot.configure_relays':
+      case 'marmot.attach_external_signer':
+      case 'marmot.linked_devices':
+      case 'marmot.device_link_snapshot':
+      case 'marmot.start_device_link':
+      case 'marmot.confirm_device_link_match':
+      case 'marmot.cancel_device_link':
+      case 'marmot.link_device':
+      case 'marmot.decline_device_link':
+      case 'marmot.rename_linked_device':
+      case 'marmot.update_linked_device_settings':
+      case 'marmot.remove_linked_device':
+      case 'marmot.upload_media':
+      case 'marmot.download_media':
+      case 'marmot.update_group_image':
+      case 'marmot.download_group_image':
+      case 'marmot.create_group':
+      case 'marmot.start_direct_conversation':
+      case 'marmot.publish_key_package':
+      case 'marmot.create_poll':
+      case 'marmot.cast_poll_vote':
+      case 'marmot.react_to_message':
+      case 'marmot.unreact_from_message':
+      case 'marmot.poll_votes':
+      case 'marmot.account_overview':
+      case 'marmot.check_account_relays':
+      case 'marmot.wait_for_update':
+      case 'marmot.timeline_messages':
+      case 'marmot.group_details':
+      case 'marmot.update_group_relays':
+      case 'marmot.enable_group_media':
+      case 'marmot.update_group_profile':
+      case 'marmot.update_message_retention':
+      case 'marmot.remove_group_member':
+      case 'marmot.set_group_member_admin':
+      case 'marmot.invite_group_members':
+      case 'marmot.group_invite_deliveries':
+      case 'marmot.pending_welcome_deliveries':
+      case 'marmot.redeliver_welcome':
+      case 'marmot.send_text':
+      case 'marmot.chat_action':
+      case 'marmot.begin_external_signer_onboarding':
+      case 'marmot.onboarding_snapshot':
+      case 'marmot.run_onboarding':
+      case 'marmot.acknowledge_onboarding_single_device':
+      case 'marmot.onboarding_action':
+      case 'marmot.cancel_onboarding': {
+        if (!this.deps.marmot) throw new Error('Marmot runtime is not configured')
+        const params = args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])
+          ? args[0] as Record<string, unknown>
+          : {}
+        if (marmotMethodRequiresMediaPermission(method, params)) this.require(manifest, 'blossom:media')
+        return this.deps.marmot.invoke(method, params, sender, manifest)
+      }
       default:
         throw new Error(`Unknown extension API: ${method}`)
     }
@@ -616,6 +681,7 @@ export class ExtensionService {
 
   dispose(): void {
     this.disposed = true
+    void this.deps.marmot?.close()
     for (const id of [...this.backgrounds.keys()]) this.closeBackground(id)
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer)
@@ -828,6 +894,19 @@ export class ExtensionService {
     const relays = this.allowedRelays(manifest, relayValue)
     const events = await this.deps.relays.query(relays, { kinds: [0], authors: [pubkeyValue.toLowerCase()], limit: 10 })
     return publicProfileFromEvents(events, pubkeyValue)
+  }
+
+  private relayAuthSigner(record: { id: string; manifest: ExtensionManifest }, sender: ExtensionSender) {
+    const signer = this.nostr()
+    const caller = this.caller(record, sender)
+    return async (template: EventTemplate): Promise<Event> => {
+      const expectedPubkey = await signer.getPublicKey(caller)
+      const signed = await signer.signEvent(caller, template)
+      if (!verifyEvent(signed) || signed.pubkey !== expectedPubkey) {
+        throw new Error('The active extension signer returned an invalid relay authentication event')
+      }
+      return signed
+    }
   }
 
   private nostr(): Nip07Service {

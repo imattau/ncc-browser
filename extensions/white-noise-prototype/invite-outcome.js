@@ -1,0 +1,100 @@
+export function summarizeMemberInvites(outcome, formatPubkey = value => String(value || '')) {
+  const memberOutcomes = Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []
+  const selected = memberOutcomes.filter(item => item.status === 'selected')
+  const skipped = memberOutcomes.filter(item => item.status !== 'selected')
+  const selectedDevices = selected.reduce((total, item) => total + Math.max(0, Number(item.selected_device_count) || 0), 0)
+  const skippedSummary = skipped.map(item => {
+    const account = formatPubkey(item.account_id_hex)
+    const status = String(item.status || 'not selected').replaceAll('_', ' ')
+    return account ? `${account}: ${status}` : status
+  }).join('; ')
+
+  if (!outcome?.operation) {
+    return {
+      text: skippedSummary || 'No compatible White Noise devices were found for these contacts.',
+      error: true,
+      warning: false,
+      selectedMembers: selected.length,
+      selectedDevices,
+      skippedMembers: skipped.length
+    }
+  }
+
+  return {
+    text: `Invitation update submitted to MarmotApp for ${selected.length} member${selected.length === 1 ? '' : 's'} across ${selectedDevices} device${selectedDevices === 1 ? '' : 's'}.${skippedSummary ? ` Not included: ${skippedSummary}` : ''}`,
+    error: false,
+    warning: skipped.length > 0,
+    selectedMembers: selected.length,
+    selectedDevices,
+    skippedMembers: skipped.length
+  }
+}
+
+export function projectMemberInviteOutcomes(outcome, formatPubkey = value => String(value || '')) {
+  const rows = (Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []).map(item => ({
+    account: formatPubkey(item.account_id_hex),
+    status: String(item.status || 'unknown').replaceAll('_', ' '),
+    detail: item.status === 'selected'
+      ? `${Math.max(0, Number(item.selected_device_count) || 0)} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`
+      : 'No invitation was submitted for this contact.'
+  }))
+  for (const item of outcome?.outcomes || []) {
+    const state = item.kind === 'succeeded' ? 'relay accepted' : item.kind === 'delivery'
+      ? String(typeof item.delivery?.state === 'string' ? item.delivery.state : Object.keys(item.delivery?.state || {})[0] || 'unknown').replaceAll('_', ' ')
+      : 'failed'
+    rows.push({
+      account: formatPubkey(item.account),
+      status: state,
+      detail: item.kind === 'failed' ? String(item.error || 'Invitation delivery could not be confirmed.')
+        : item.kind === 'delivery' ? inviteDeliveryStateLabel(item.delivery?.state, item.delivery)
+          : 'An inbox relay accepted a Welcome. Recipient receipt or joining is not confirmed.'
+    })
+  }
+  return rows
+}
+
+export function inviteDeliveryStateLabel(state, delivery) {
+  const stateName = typeof state === 'string' ? state : Object.keys(state || {})[0] || 'unknown'
+  if (stateName === 'relay_accepted') {
+    return `Inbox relay accepted a Welcome for ${delivery.accepted_device_count} of ${delivery.device_count} device${delivery.device_count === 1 ? '' : 's'}. This does not confirm the recipient received or joined.`
+  }
+  if (stateName === 'waiting') return 'The group update is waiting to confirm before the Welcome can be sent.'
+  if (stateName === 'sending') {
+    const problem = state?.sending?.last_problem
+    return `Welcome delivery is pending${problem ? ` (${String(problem).replaceAll('_', ' ')})` : ''}.`
+  }
+  if (stateName === 'undeliverable') return `Welcome could not be delivered (${String(state?.undeliverable?.cause || 'unknown').replaceAll('_', ' ')}).`
+  if (stateName === 'cancelled') return `Welcome was cancelled (${String(state?.cancelled?.reason || 'unknown').replaceAll('_', ' ')}).`
+  return 'Welcome delivery status is not available.'
+}
+
+export function summarizeCompatibilityInvites(outcomes, formatPubkey = value => String(value || '')) {
+  const lines = []
+  let accepted = 0
+  let failed = 0
+  for (const item of outcomes) {
+    const account = formatPubkey(item.account)
+    if (item.kind === 'succeeded') {
+      accepted += 1
+      lines.push(`${account}: Welcome accepted by an inbox relay; recipient receipt or joining is unconfirmed.`)
+    } else if (item.kind === 'delivery') {
+      const state = typeof item.delivery?.state === 'string'
+        ? item.delivery.state
+        : Object.keys(item.delivery?.state || {})[0]
+      const label = inviteDeliveryStateLabel(item.delivery?.state, item.delivery)
+      if (state === 'relay_accepted') accepted += 1
+      else if (state === 'undeliverable' || state === 'cancelled') failed += 1
+      lines.push(`${account}: ${label}`)
+    } else {
+      failed += 1
+      lines.push(`${account}: ${item.error || 'Invitation delivery could not be confirmed.'}`)
+    }
+  }
+  return {
+    text: lines.join(' '),
+    accepted,
+    failed,
+    error: accepted === 0 && failed > 0,
+    warning: outcomes.some(item => item.kind === 'delivery') && (accepted > 0 || failed === 0)
+  }
+}

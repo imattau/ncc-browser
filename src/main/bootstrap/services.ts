@@ -9,6 +9,7 @@ import { registerContactsIpc } from '../contacts/ipc'
 import { registerExtensionIpc } from '../extensions/ipc'
 import { downloadPublic } from '../extensions/download'
 import { ExtensionService } from '../extensions/runtime'
+import { MarmotNativeService } from '../marmot/service'
 import { ExtensionStore } from '../extensions/store'
 import { registerExternalAppsIpc } from '../external-apps-ipc'
 import { registerIpc } from '../ipc'
@@ -247,6 +248,12 @@ export function createServices(
     () => runtime.automation
   )
 
+  const marmotService = new MarmotNativeService(
+    join(userData, 'marmot-app'),
+    () => config.getRelays(),
+    () => runtime.nip07Service
+  )
+
   const extensionService = new ExtensionService({
     registry: foundation.extensionRegistry,
     storage: foundation.extensionStorage,
@@ -256,6 +263,7 @@ export function createServices(
     relays: foundation.relayPool,
     contacts: foundation.contacts,
     passwords: passwordService,
+    marmot: marmotService,
     store: new ExtensionStore({
       relays: foundation.relayPool,
       userRelays: () => foundation.config.getRelays(),

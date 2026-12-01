@@ -25,6 +25,7 @@ const CONTENT_TYPES: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
   '.txt': 'text/plain; charset=utf-8',
   '.map': 'application/json; charset=utf-8'
 }
@@ -109,7 +110,7 @@ function backgroundPage(manifest: ExtensionManifest): Response {
  * cannot run inline script or eval. Host permissions are enforced at the API layer;
  * this CSP keeps the page itself honest.
  */
-function contentSecurityPolicy(manifest: ExtensionManifest): string {
+export function contentSecurityPolicy(manifest: ExtensionManifest): string {
   const connect = new Set<string>(["'self'"])
   for (const pattern of manifest.host_permissions) {
     if (pattern === '<all_urls>') {
@@ -136,9 +137,19 @@ function contentSecurityPolicy(manifest: ExtensionManifest): string {
       connect.add(`ws://${host}`)
     }
   }
+  // NCC owns extension CSP rather than trusting arbitrary manifest directives.
+  // Preserve the single WebAssembly compile permission explicitly declared by
+  // an extension while keeping inline scripts, eval, and remote script sources
+  // blocked for every extension page.
+  const allowsWasmUnsafeEval = manifest.content_security_policy?.extension_pages
+    ?.split(';')
+    .some((directive) => {
+      const [name, ...sources] = directive.trim().split(/\s+/)
+      return name?.toLowerCase() === 'script-src' && sources.includes("'wasm-unsafe-eval'")
+    }) ?? false
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self'${allowsWasmUnsafeEval ? " 'wasm-unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",

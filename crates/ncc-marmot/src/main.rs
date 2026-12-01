@@ -1,0 +1,986 @@
+use std::{collections::HashMap, future::Future, sync::Arc, time::Duration};
+
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use marmot_app::OnboardingOptions;
+use ncc_marmot::{MarmotHost, SignerRequest};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    sync::{mpsc, oneshot, Mutex},
+};
+
+const MAX_COMPANION_MEDIA_BYTES: usize = 25 * 1024 * 1024;
+const MAX_COMPANION_MEDIA_BASE64_BYTES: usize = 36 * 1024 * 1024;
+const MAX_GROUP_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+const MAX_GROUP_IMAGE_BASE64_BYTES: usize = 7 * 1024 * 1024;
+const ONBOARDING_RUN_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Incoming {
+    Request {
+        id: String,
+        method: String,
+        #[serde(default)]
+        params: Value,
+    },
+    SignerResponse {
+        id: u64,
+        result: Option<String>,
+        error: Option<String>,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Outgoing {
+    Response {
+        id: String,
+        result: Value,
+        error: Option<String>,
+    },
+    SignerRequest {
+        id: u64,
+        account_id: String,
+        operation: ncc_marmot::SignerOperation,
+    },
+    Ready,
+}
+
+type PendingSigners = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<String, String>>>>>;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(1);
+    let root = args.next().ok_or("missing account root argument")?;
+    let relay_json = args.next().ok_or("missing relay list argument")?;
+    let relays: Vec<String> = serde_json::from_str(&relay_json)?;
+    let host = Arc::new(MarmotHost::open(root, relays)?);
+    host.start().await?;
+
+    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Outgoing>();
+    let pending: PendingSigners = Arc::new(Mutex::new(HashMap::new()));
+    let writer = tokio::spawn(async move {
+        let mut stdout = tokio::io::stdout();
+        while let Some(message) = out_rx.recv().await {
+            let Ok(mut line) = serde_json::to_vec(&message) else {
+                continue;
+            };
+            line.push(b'\n');
+            if stdout.write_all(&line).await.is_err() || stdout.flush().await.is_err() {
+                break;
+            }
+        }
+    });
+
+    out_tx.send(Outgoing::Ready)?;
+    let stdin = tokio::io::stdin();
+    let mut lines = BufReader::new(stdin).lines();
+    loop {
+        tokio::select! {
+            line = lines.next_line() => {
+                let Some(line) = line? else { break };
+                let incoming: Incoming = match serde_json::from_str(&line) {
+                    Ok(value) => value,
+                    Err(error) => {
+                        let _ = out_tx.send(Outgoing::Response {
+                            id: String::new(), result: Value::Null,
+                            error: Some(format!("invalid request: {error}")),
+                        });
+                        continue;
+                    }
+                };
+                match incoming {
+                    Incoming::Request { id, method, params } => {
+                        if method == "shutdown" {
+                            host.shutdown().await;
+                            let _ = out_tx.send(Outgoing::Response { id, result: Value::Null, error: None });
+                            break;
+                        }
+                        let host = host.clone();
+                        let out_tx = out_tx.clone();
+                        tokio::spawn(async move {
+                            let result = dispatch(&host, &method, params).await;
+                            let response = match result {
+                                Ok(value) => Outgoing::Response { id, result: value, error: None },
+                                Err(error) => Outgoing::Response { id, result: Value::Null, error: Some(error) },
+                            };
+                            let _ = out_tx.send(response);
+                        });
+                    }
+                    Incoming::SignerResponse { id, result, error } => {
+                        if let Some(sender) = pending.lock().await.remove(&id) {
+                            let result = match (result, error) {
+                                (Some(value), None) => Ok(value),
+                                (_, Some(message)) => Err(message),
+                                _ => Err("invalid signer response".into()),
+                            };
+                            let _ = sender.send(result);
+                        }
+                    }
+                }
+            }
+            request = host.next_signer_request() => {
+                let Some(request) = request else { continue };
+                forward_signer_request(request, &out_tx, &pending).await;
+            }
+        }
+    }
+
+    host.shutdown().await;
+    drop(out_tx);
+    let _ = writer.await;
+    Ok(())
+}
+
+async fn forward_signer_request(
+    request: SignerRequest,
+    out: &mpsc::UnboundedSender<Outgoing>,
+    pending: &PendingSigners,
+) {
+    let (id, account_id, operation, response) = request.into_parts();
+    pending.lock().await.insert(id, response);
+    if out
+        .send(Outgoing::SignerRequest {
+            id,
+            account_id,
+            operation,
+        })
+        .is_err()
+    {
+        if let Some(response) = pending.lock().await.remove(&id) {
+            let _ = response.send(Err("NCC signer host is unavailable".into()));
+        }
+    }
+}
+
+async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Value, String> {
+    match method {
+        "list_accounts" => {
+            serde_json::to_value(host.list_accounts().map_err(display)?).map_err(display)
+        }
+        "attach_external_signer" => {
+            let public_key = string_param(&params, "public_key")?;
+            serde_json::to_value(
+                host.attach_external_signer(&public_key)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "linked_devices" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            match host.linked_devices(&account_ref).await {
+                Ok(devices) => Ok(json!({
+                    "available": true,
+                    "devices": devices.into_iter().map(|device| json!({
+                        "slot_id_hex": device.slot_id_hex,
+                        "is_this_device": device.is_this_device,
+                        "label": device.label,
+                        "client": device.client,
+                        "platform": device.platform,
+                        "linked_at": device.linked_at,
+                        "linked_by_slot_id_hex": device.linked_by_slot_id_hex,
+                        "status": format!("{:?}", device.status),
+                        "add_to_all_chats": device.add_to_all_chats,
+                        "bring_history": device.bring_history,
+                        "keep_while_inactive": device.keep_while_inactive,
+                        "last_active_at": device.last_active_at,
+                        "inactive": device.inactive,
+                        "removal_pending": device.removal_pending
+                    })).collect::<Vec<_>>()
+                })),
+                Err(error) => {
+                    Ok(json!({ "available": false, "devices": [], "error": error.to_string() }))
+                }
+            }
+        }
+        "device_link_snapshot"
+        | "start_device_link"
+        | "confirm_device_link_match"
+        | "cancel_device_link" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let result = match method {
+                "device_link_snapshot" => host.device_link_snapshot(&account_ref).await,
+                "start_device_link" => host.start_device_link(&account_ref).await,
+                "confirm_device_link_match" => host.confirm_device_link_match(&account_ref).await,
+                _ => host.cancel_device_link(&account_ref).await,
+            };
+            result.map_err(display)
+        }
+        "link_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let prompt_id = string_param(&params, "prompt_id")?;
+            let label = params
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("NCC Browser")
+                .to_owned();
+            let add_to_all_chats = params
+                .get("add_to_all_chats")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let bring_history = params
+                .get("bring_history")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            host.link_device(
+                &account_ref,
+                &prompt_id,
+                label,
+                add_to_all_chats,
+                bring_history,
+            )
+            .await
+            .map_err(display)
+        }
+        "decline_device_link" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let prompt_id = string_param(&params, "prompt_id")?;
+            host.decline_device_link(&account_ref, &prompt_id)
+                .await
+                .map_err(display)
+        }
+        "rename_linked_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let slot_id_hex = string_param(&params, "slot_id_hex")?;
+            let label = string_param(&params, "label")?;
+            host.rename_linked_device(&account_ref, slot_id_hex, label)
+                .await
+                .map_err(display)?;
+            Ok(json!({ "ok": true }))
+        }
+        "update_linked_device_settings" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let slot_id_hex = string_param(&params, "slot_id_hex")?;
+            let parse_bool = |key| params.get(key).and_then(Value::as_bool);
+            host.update_linked_device_settings(
+                &account_ref,
+                slot_id_hex,
+                parse_bool("add_to_all_chats"),
+                parse_bool("bring_history"),
+                parse_bool("keep_while_inactive"),
+            )
+            .await
+            .map_err(display)?;
+            Ok(json!({ "ok": true }))
+        }
+        "remove_linked_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let slot_id_hex = string_param(&params, "slot_id_hex")?;
+            host.remove_linked_device(&account_ref, slot_id_hex)
+                .await
+                .map_err(display)?;
+            Ok(json!({ "ok": true }))
+        }
+        "account_overview" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            serde_json::to_value(host.account_overview(&account_ref).await.map_err(display)?)
+                .map_err(display)
+        }
+        "check_account_relays" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.check_account_relays(&account_ref)
+                .await
+                .map_err(display)
+        }
+        "timeline_messages" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
+            let before = params.get("before").and_then(Value::as_u64);
+            let before_message_id = params
+                .get("before_message_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let attachment_type = params.get("attachment_type").and_then(Value::as_str);
+            serde_json::to_value(
+                host.timeline_messages(
+                    &account_ref,
+                    &group_id_hex,
+                    limit,
+                    before,
+                    before_message_id,
+                    attachment_type,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "wait_for_update" => Ok(host.wait_for_update().await),
+        "send_text" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let content = string_param(&params, "content")?;
+            let reply_to_message_id = params
+                .get("reply_to_message_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let tags = params
+                .get("tags")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(Value::as_array)
+                        .map(|row| {
+                            row.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            serde_json::to_value(
+                host.send_text(
+                    &account_ref,
+                    &group_id_hex,
+                    content,
+                    tags,
+                    reply_to_message_id,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "upload_media" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let items = params
+                .get("attachments")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "attachments must be an array".to_owned())?;
+            if items.is_empty() || items.len() > 10 {
+                return Err("media upload requires 1 to 10 attachments".into());
+            }
+            let mut encoded_total = 0usize;
+            let mut plaintext_total = 0usize;
+            let mut attachments = Vec::with_capacity(items.len());
+            for item in items {
+                let file_name = item
+                    .get("file_name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "attachment file_name is required".to_owned())?;
+                let media_type = item
+                    .get("media_type")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "attachment media_type is required".to_owned())?;
+                let encoded = item
+                    .get("plaintext_base64")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "attachment plaintext_base64 is required".to_owned())?;
+                encoded_total = encoded_total.saturating_add(encoded.len());
+                if encoded_total > MAX_COMPANION_MEDIA_BASE64_BYTES {
+                    return Err("media upload exceeds the 25 MB aggregate limit".into());
+                }
+                let plaintext = STANDARD.decode(encoded).map_err(display)?;
+                plaintext_total = plaintext_total.saturating_add(plaintext.len());
+                if plaintext_total > MAX_COMPANION_MEDIA_BYTES {
+                    return Err("media upload exceeds the 25 MB aggregate limit".into());
+                }
+                attachments.push(marmot_app::MediaUploadAttachmentRequest {
+                    file_name: file_name.to_owned(),
+                    media_type: media_type.to_owned(),
+                    plaintext,
+                    dim: item.get("dim").and_then(Value::as_str).map(str::to_owned),
+                    thumbhash: item
+                        .get("thumbhash")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                });
+            }
+            let caption = params
+                .get("caption")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let tags = params
+                .get("tags")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(Value::as_array)
+                        .map(|row| {
+                            row.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let result = host
+                .upload_media(&account_ref, &group_id_hex, attachments, caption, tags)
+                .await
+                .map_err(display)?;
+            Ok(json!({
+                "attachments": result.attachments.into_iter().map(|item| json!({
+                    "reference": item.reference,
+                    "encrypted_size_bytes": item.encrypted_size_bytes
+                })).collect::<Vec<_>>(),
+                "sent": result.sent
+            }))
+        }
+        "download_media" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let source_epoch = params
+                .get("source_epoch")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "source_epoch must be an unsigned integer".to_owned())?;
+            let tag = params
+                .get("tag")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "tag must be an array".to_owned())?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "tag values must be strings".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let result = host
+                .download_media(&account_ref, &group_id_hex, tag, source_epoch)
+                .await
+                .map_err(display)?;
+            if result.plaintext.len() > MAX_COMPANION_MEDIA_BYTES {
+                return Err("downloaded attachment exceeds the 25 MB limit".into());
+            }
+            let mut plaintext = result.plaintext;
+            let plaintext_base64 = STANDARD.encode(&plaintext);
+            plaintext.fill(0);
+            Ok(json!({
+                "plaintext_base64": plaintext_base64,
+                "file_name": result.file_name,
+                "media_type": result.media_type,
+                "size_bytes": result.size_bytes
+            }))
+        }
+        "update_group_image" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let media_type = params
+                .get("media_type")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let encoded = params
+                .get("plaintext_base64")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "plaintext_base64 is required".to_owned())?;
+            if encoded.len() > MAX_GROUP_IMAGE_BASE64_BYTES {
+                return Err("group image exceeds the 5 MB limit".into());
+            }
+            let plaintext = STANDARD.decode(encoded).map_err(display)?;
+            if plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+                return Err("group image exceeds the 5 MB limit".into());
+            }
+            let result = host
+                .update_group_image(&account_ref, &group_id_hex, plaintext, media_type)
+                .await
+                .map_err(display);
+            serde_json::to_value(result?).map_err(display)
+        }
+        "download_group_image" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let mut plaintext = host
+                .download_group_image(&account_ref, &group_id_hex)
+                .await
+                .map_err(display)?;
+            if plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+                plaintext.fill(0);
+                return Err("downloaded group image exceeds the 5 MB limit".into());
+            }
+            let plaintext_base64 = STANDARD.encode(&plaintext);
+            plaintext.fill(0);
+            Ok(json!({ "plaintext_base64": plaintext_base64 }))
+        }
+        "create_group" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let name = string_param(&params, "name")?;
+            let description = params
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let disappearing_message_secs = params
+                .get("disappearing_message_secs")
+                .and_then(Value::as_u64)
+                .unwrap_or_default();
+            let initial_image = match params.get("initial_image") {
+                None | Some(Value::Null) => None,
+                Some(image) => {
+                    let encoded = image
+                        .get("plaintext_base64")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| "initial image plaintext_base64 is required".to_owned())?;
+                    if encoded.len() > MAX_GROUP_IMAGE_BASE64_BYTES {
+                        return Err("group image exceeds the 5 MB limit".into());
+                    }
+                    let plaintext = STANDARD.decode(encoded).map_err(display)?;
+                    if plaintext.is_empty() || plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+                        return Err("group image must be between 1 byte and 5 MB".into());
+                    }
+                    let media_type = image
+                        .get("media_type")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned();
+                    if !matches!(
+                        media_type.as_str(),
+                        "image/jpeg" | "image/png" | "image/webp"
+                    ) {
+                        return Err("initial group image must be JPEG, PNG, or WebP".into());
+                    }
+                    Some(marmot_app::AppInitialGroupImage {
+                        plaintext,
+                        media_type,
+                        source_url: None,
+                        dim: image.get("dim").and_then(Value::as_str).map(str::to_owned),
+                        thumbhash: image
+                            .get("thumbhash")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned),
+                    })
+                }
+            };
+            host.create_group(
+                &account_ref,
+                &name,
+                description,
+                disappearing_message_secs,
+                initial_image,
+            )
+            .await
+            .map_err(display)
+        }
+        "start_direct_conversation" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let peer_account_id = string_param(&params, "peer_account_id")?;
+            host.start_direct_conversation(&account_ref, &peer_account_id)
+                .await
+                .map(|group_id_hex| json!({ "group_id_hex": group_id_hex }))
+                .map_err(display)
+        }
+        "publish_key_package" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.publish_key_package(&account_ref)
+                .await
+                .map(|key_package_bytes| json!({ "key_package_bytes": key_package_bytes }))
+                .map_err(display)
+        }
+        "create_poll" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let question = string_param(&params, "question")?;
+            let options = params
+                .get("options")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "options must be an array".to_owned())?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "poll option values must be strings".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if !(2..=10).contains(&options.len()) {
+                return Err("a poll must have 2 to 10 options".into());
+            }
+            let poll_type = match string_param(&params, "poll_type")?.as_str() {
+                "multiplechoice" => cgka_traits::PollType::MultipleChoice,
+                "singlechoice" => cgka_traits::PollType::SingleChoice,
+                _ => return Err("poll_type must be singlechoice or multiplechoice".into()),
+            };
+            serde_json::to_value(
+                host.create_poll(&account_ref, &group_id_hex, question, options, poll_type)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "cast_poll_vote" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let poll_event_id = string_param(&params, "poll_event_id")?;
+            let option_ids = params
+                .get("option_ids")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "option_ids must be an array".to_owned())?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "poll option ids must be strings".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            serde_json::to_value(
+                host.cast_poll_vote(&account_ref, &group_id_hex, poll_event_id, option_ids)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "react_to_message" | "unreact_from_message" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let target_message_id = string_param(&params, "target_message_id")?;
+            let emoji = string_param(&params, "emoji")?;
+            let summary = if method == "react_to_message" {
+                host.react_to_message(&account_ref, &group_id_hex, &target_message_id, &emoji)
+                    .await
+            } else {
+                host.unreact_from_message(&account_ref, &group_id_hex, &target_message_id, &emoji)
+                    .await
+            }
+            .map_err(display)?;
+            serde_json::to_value(summary).map_err(display)
+        }
+        "poll_votes" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let poll_event_id = string_param(&params, "poll_event_id")?;
+            let after_voted_at = params.get("after_voted_at").and_then(Value::as_u64);
+            let after_voter = params
+                .get("after_voter")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let after = match (after_voted_at, after_voter) {
+                (Some(voted_at), Some(voter)) => Some((voted_at, voter)),
+                (None, None) => None,
+                _ => {
+                    return Err(
+                        "poll vote cursor requires both after_voted_at and after_voter".into(),
+                    );
+                }
+            };
+            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
+            serde_json::to_value(
+                host.poll_votes(&account_ref, &group_id_hex, &poll_event_id, after, limit)
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "chat_action" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let action = string_param(&params, "action")?;
+            let enabled = params
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let message_id_hex = params
+                .get("message_id_hex")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            host.chat_action(
+                &account_ref,
+                &group_id_hex,
+                &action,
+                enabled,
+                message_id_hex,
+            )
+            .await
+            .map_err(display)
+        }
+        "begin_external_signer_onboarding" => {
+            let public_key = string_param(&params, "public_key")?;
+            let options: OnboardingOptions =
+                serde_json::from_value(params.get("options").cloned().unwrap_or_else(|| json!({})))
+                    .map_err(display)?;
+            serde_json::to_value(
+                host.begin_external_signer_onboarding(public_key, options)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "onboarding_snapshot" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            serde_json::to_value(host.onboarding_snapshot(&account_ref).map_err(display)?)
+                .map_err(display)
+        }
+        "group_details" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            serde_json::to_value(
+                host.group_details(&account_ref, &group_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "update_group_relays" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let relays = params
+                .get("relays")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "relays must be an array of wss:// URLs".to_owned())?
+                .iter()
+                .map(|relay| {
+                    relay
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "relays must be an array of wss:// URLs".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            serde_json::to_value(
+                host.update_group_relays(&account_ref, &group_id_hex, relays)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "enable_group_media" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let servers = params
+                .get("servers")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "servers must be an array of HTTPS Blossom URLs".to_owned())?
+                .iter()
+                .map(|server| {
+                    server
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "servers must be an array of HTTPS Blossom URLs".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            serde_json::to_value(
+                host.enable_group_media(&account_ref, &group_id_hex, servers)
+                    .await
+                    .map_err(display)?
+            )
+            .map_err(display)
+        }
+        "update_group_profile" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let name = string_param(&params, "name")?;
+            let description = string_param(&params, "description")?;
+            serde_json::to_value(
+                host.update_group_profile(&account_ref, &group_id_hex, name, description)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "update_message_retention" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let disappearing_message_secs = params
+                .get("disappearing_message_secs")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    "disappearing_message_secs must be an unsigned integer".to_owned()
+                })?;
+            serde_json::to_value(
+                host.update_message_retention(
+                    &account_ref,
+                    &group_id_hex,
+                    disappearing_message_secs,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "remove_group_member" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let member_id_hex = string_param(&params, "member_id_hex")?;
+            serde_json::to_value(
+                host.remove_group_member(&account_ref, &group_id_hex, member_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "set_group_member_admin" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let member_id_hex = string_param(&params, "member_id_hex")?;
+            let is_admin = params
+                .get("is_admin")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| "is_admin must be a boolean".to_owned())?;
+            serde_json::to_value(
+                host.set_group_member_admin(&account_ref, &group_id_hex, &member_id_hex, is_admin)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "invite_group_members" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let member_ids_hex = params
+                .get("member_ids_hex")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let initial_admin_ids_hex = params
+                .get("initial_admin_ids_hex")
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            host.invite_group_members(&account_ref, &group_id_hex, member_ids_hex, initial_admin_ids_hex)
+                .await
+                .map_err(display)
+        }
+        "group_invite_deliveries" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            host.group_invite_deliveries(&account_ref, &group_id_hex)
+                .await
+                .map_err(display)
+        }
+        "pending_welcome_deliveries" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.pending_welcome_deliveries(&account_ref)
+                .await
+                .map_err(display)
+        }
+        "redeliver_welcome" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let message_id_hex = string_param(&params, "message_id_hex")?;
+            serde_json::to_value(
+                host.redeliver_welcome(&account_ref, &message_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "run_onboarding" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let public_key = string_param(&params, "public_key")?;
+            let snapshot = run_with_timeout(
+                host.run_onboarding(&account_ref, public_key),
+                ONBOARDING_RUN_TIMEOUT,
+            )
+            .await?;
+            serde_json::to_value(snapshot).map_err(display)
+        }
+        "acknowledge_onboarding_single_device" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let revision = params
+                .get("revision")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "revision must be a nonnegative integer".to_owned())?;
+            let recovery_epoch = params
+                .get("recovery_epoch")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            serde_json::to_value(
+                host.acknowledge_onboarding_single_device(&account_ref, revision, recovery_epoch)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "onboarding_action" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let action = string_param(&params, "action")?;
+            let step = string_param(&params, "step")?;
+            let revision = params
+                .get("revision")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| "revision must be a nonnegative integer".to_owned())?;
+            let recovery_epoch = params
+                .get("recovery_epoch")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let edit = params.get("edit").cloned();
+            serde_json::to_value(
+                host.onboarding_action(
+                    &account_ref,
+                    &action,
+                    &step,
+                    revision,
+                    recovery_epoch,
+                    edit,
+                )
+                .await
+                .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "cancel_onboarding" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.cancel_onboarding(&account_ref)
+                .await
+                .map_err(display)?;
+            Ok(Value::Null)
+        }
+        _ => Err("unknown Marmot host method".into()),
+    }
+}
+
+fn string_param(params: &Value, name: &str) -> Result<String, String> {
+    params
+        .get(name)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("missing string parameter: {name}"))
+}
+
+fn display(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+async fn run_with_timeout<F, T, E>(future: F, duration: Duration) -> Result<T, String>
+where
+    F: Future<Output = Result<T, E>>,
+    E: std::fmt::Display,
+{
+    tokio::time::timeout(duration, future)
+        .await
+        .map_err(|_| "MarmotApp onboarding check timed out; retry it from Settings.".to_owned())?
+        .map_err(display)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_with_timeout;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn onboarding_check_timeout_returns_a_retryable_error() {
+        let result = run_with_timeout(
+            std::future::pending::<Result<(), String>>(),
+            Duration::from_millis(1),
+        )
+        .await;
+        assert_eq!(
+            result.unwrap_err(),
+            "MarmotApp onboarding check timed out; retry it from Settings."
+        );
+    }
+
+    #[tokio::test]
+    async fn onboarding_check_preserves_a_completed_result() {
+        assert_eq!(
+            run_with_timeout(async { Ok::<_, String>(42) }, Duration::from_secs(1)).await,
+            Ok(42)
+        );
+    }
+}
