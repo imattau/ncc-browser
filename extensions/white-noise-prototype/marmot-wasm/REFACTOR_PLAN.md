@@ -2533,6 +2533,19 @@ relays. It also does not verify the sidebar's `requestEventsReport` integration
 or MarmotApp's inbox processing path. The recipient Welcome/acceptance gate
 therefore remains open.
 
+**Dev package and control-bridge retry (2026-12-02):** rebuilt the host,
+sidecar, and companion package successfully and relaunched the isolated
+`/tmp/ncc-marmot-parity-clean-03` profile with automation and the disposable
+signer enabled. The current extension panel opened at 380 px. The local
+profile's MCP endpoint authenticated with the registered disposable agent, but
+`extension_panel_click` reported success without changing the panel for either
+Settings or Connect account; the result was unchanged when targeting the
+visible Connect control by coordinates and activating it with Enter. The
+renderer console was empty. This run verifies build, package, profile, and
+panel-open state only; it does not verify onboarding or the inbox query. The
+panel-control mismatch needs to be resolved (including checking the other
+installed companion instance) before continuing live Welcome diagnosis.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same
