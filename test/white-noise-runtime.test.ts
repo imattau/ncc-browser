@@ -80,8 +80,8 @@ describe('Marmot chat reactions', () => {
       { id: 'r5', kind: 9, pubkey: 'bob', content: 'not a reaction', tags: [['e', 'message-1']] }
     ]
     expect(summarizeReactions(history, 'message-1', 'alice')).toEqual([
-      { emoji: '❤️', count: 1, reacted: true },
-      { emoji: '👍', count: 1, reacted: false }
+      { emoji: '❤️', count: 1, reacted: true, reactors: ['alice'] },
+      { emoji: '👍', count: 1, reacted: false, reactors: ['bob'] }
     ])
     expect(reactionContent('')).toBe('👍')
     expect(reactionContent('-')).toBe('👎')
@@ -107,7 +107,7 @@ describe('Marmot chat reactions', () => {
     const foreignDeletion = { id: 'e'.repeat(64), kind: 5, pubkey: 'mallory', content: '', tags: [['e', reactionId], ['k', '7']] }
     const ownDeletion = { ...foreignDeletion, id: 'f'.repeat(64), pubkey: 'alice' }
     expect(summarizeReactions([reaction, foreignDeletion], 'message-1', 'alice')).toEqual([
-      { emoji: '❤️', count: 1, reacted: true }
+      { emoji: '❤️', count: 1, reacted: true, reactors: ['alice'] }
     ])
     expect(summarizeReactions([reaction, ownDeletion], 'message-1', 'alice')).toEqual([])
   })

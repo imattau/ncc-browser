@@ -350,24 +350,21 @@ describe('the White Noise package included with the app', () => {
     expect(registry.bundledStatus(join(workDir, 'missing.nccx'))).toBeNull()
   })
 
-  it('ships only runtime files', () => {
-    expect(readZip(readFileSync(packagePath)).map((entry) => entry.name).sort()).toEqual([
-      'account-discovery-relays.js',
-      'clipboard-files.js',
-      'icon.svg',
-      'invite-input.js',
-      'invite-outcome.js',
-      'manifest.json',
-      'marmot-app-session.js',
+  it('ships runtime modules and generated chunks without source or test files', () => {
+    const names = readZip(readFileSync(packagePath)).map((entry) => entry.name).sort()
+    expect(names).toContain('manifest.json')
+    expect(names).toContain('panel.html')
+    expect(names).toContain('panel.js')
+    expect(names).toContain('mobile-ui.css')
+    expect(names).toContain('marmot-wasm/marmot_wasm.js')
+    expect(names).toContain('marmot-wasm/marmot_wasm_bg.wasm')
+    expect(names.some((name) => name === 'mobile-contact-picker.js')).toBe(true)
+    expect(names.some((name) => name === 'mobile-conversation-header.js')).toBe(true)
+    expect(names.every((name) => !name.startsWith('test/') && !name.endsWith('.ts') && !name.endsWith('.md'))).toBe(true)
+    expect(names.filter((name) => name.startsWith('chunks/')).every((name) => /^chunks\/[\w-]+\.js$/.test(name))).toBe(true)
+    expect(names.filter((name) => name.startsWith('marmot-wasm/'))).toEqual([
       'marmot-wasm/marmot_wasm.js',
-      'marmot-wasm/marmot_wasm_bg.wasm',
-      'marmot.bundle.js',
-      'mobile-ui.css',
-      'panel.css',
-      'panel.html',
-      'panel.js',
-      'profile-cache.js',
-      'timeline-presentation.js'
+      'marmot-wasm/marmot_wasm_bg.wasm'
     ])
   })
 

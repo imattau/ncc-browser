@@ -42,6 +42,7 @@ import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } fro
 import { mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
 import { mountMobileContactPicker } from './mobile-contact-picker.js'
+import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -62,6 +63,7 @@ const previousDefaults = [
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
 const forwardMessagesUi = mountMobileForwardMessages($('forwardSelectedMessagesMount'))
+mountMobileConversationHeader($('conversationHeaderMount'))
 mountMobileChatSettings($('chatSettingsMount'))
 mountMobileAccountSettings($('accountSettingsMount'))
 mountMobileRecoverySettings($('recoverySettingsMount'))
