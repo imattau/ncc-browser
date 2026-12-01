@@ -1205,6 +1205,15 @@ on-surface-variant, primary-container, and AMOLED border roles as well, so
 prototype components and the mobile layer no longer render different colors
 for the same theme mode. System mode follows the same role values as explicit
 Light or Dark according to the browser preference.
+**Dev launch attempt (2026-12-02):** a fresh `/tmp` profile and
+`NCC_AUTOMATION=1` were used for `npm run dev`; companion packaging, WASM codec
+checks, Marmot sidecar build, and Electron main/preload compilation succeeded.
+Electron then exited before creating a browser window because this managed host
+selected Wayland and failed graphics/platform initialization. Forcing the X11
+environment hint or unsetting `WAYLAND_DISPLAY` did not change that selection;
+passing an Ozone switch through Electron Vite's post-entry argument list also
+did not launch the app. No sidebar behavior or visual state was verified in
+this attempt; live Phase 8 review remains open.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,
