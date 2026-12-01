@@ -463,7 +463,7 @@ textarea:focus {
   font-weight: 600;
 }
 
-#conversationView.conversation-subview-open > :not(.conversation-subview) {
+#conversationView.conversation-subview-open > :not(.conversation-subview):not(:has(.conversation-subview)) {
   display: none !important;
 }
 
