@@ -436,6 +436,17 @@ relay closure, `NOTICE`, `CLOSED`, socket errors, timeout, event observation,
 and result deduplication. This closes local request cleanup gaps while leaving
 live relay recovery and per-relay publication behavior open.
 
+**Relay socket replacement guard (2026-12-01):** reconnect replaces each
+subscription socket, but queued `message`, `error`, or `close` callbacks from
+the old socket could otherwise mutate the replacement relay state. Live relay
+callbacks now check that they still own the current socket before handling a
+frame or dropping a connection. A regression test captures and delivers stale
+message/close callbacks after reconnect, confirming the new connection remains
+active, no stale event is delivered, and no spurious error is reported. All
+four live-relay tests and the full companion suite pass. This is local
+lifecycle coverage; live outage recovery and per-relay publication outcomes
+remain open gates.
+
 **MarmotApp sidebar integration (2026-12-01):** NCC now builds the pinned
 `marmot-app` Rust sidecar and exposes its account, onboarding, conversation,
 timeline, invitation, and group-administration operations through the

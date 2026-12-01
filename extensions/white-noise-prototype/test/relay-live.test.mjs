@@ -121,6 +121,44 @@ test('reconnects a dropped relay subscription and resumes from its last live tim
   }
 })
 
+test('ignores queued callbacks from a socket replaced by reconnect', () => {
+  const sockets = []
+  const events = []
+  const errors = []
+  const live = createLiveRelays({
+    createSocket: () => {
+      const socket = new FakeSocket()
+      sockets.push(socket)
+      return socket
+    },
+    signAuth: async () => { throw new Error('not used') }
+  })
+  const unsubscribe = live.subscribe(['wss://relay.example'], [{ kinds: [445] }], {
+    next: event => events.push(event),
+    error: error => errors.push(error.message)
+  })
+
+  sockets[0].open()
+  const request = sockets[0].sent.find(frame => frame[0] === 'REQ')
+  sockets[0].receive(['EOSE', request[1]])
+  const lateMessage = sockets[0].onmessage
+  const lateError = sockets[0].onerror
+  const lateClose = sockets[0].onclose
+
+  live.reconnect()
+  assert.equal(sockets.length, 2)
+  lateMessage({ data: JSON.stringify(['EVENT', request[1], { id: 'stale-event' }]) })
+  lateError()
+  lateClose()
+
+  assert.equal(live.connections, 1)
+  assert.deepEqual(events, [])
+  assert.deepEqual(errors, [])
+  sockets[1].open()
+  assert.equal(sockets[1].sent.filter(frame => frame[0] === 'REQ').length, 1)
+  unsubscribe()
+})
+
 test('answers NIP-42 challenges with the signed AUTH event and resumes subscriptions', async () => {
   const socket = new FakeSocket()
   const signed = { id: 'auth-event', kind: 22242, tags: [['challenge', 'challenge-1']] }
