@@ -42,7 +42,8 @@ function base64ToBytes(value) {
 }
 const modalReturnFocus = new WeakMap()
 let groupSettingsDiscardResolve = null
-let memberActionConfirmResolve = null
+let sidebarConfirmResolve = null
+let adminHandoffState = null
 let reactionDetailsState = null
 let messageSelectionMode = false
 const selectedMessageIds = new Set()
@@ -79,19 +80,19 @@ function closeModal(id) {
   if (returnFocus instanceof HTMLElement && returnFocus.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
 }
 
-function confirmMemberAction(question, { title, confirmLabel, destructive }) {
-  $('memberActionConfirmTitle').textContent = title
-  $('memberActionConfirmMessage').textContent = question
-  $('confirmMemberAction').classList.toggle('danger-action', destructive)
-  $('confirmMemberAction').textContent = confirmLabel
-  openModal('memberActionConfirmDialog')
-  return new Promise(resolve => { memberActionConfirmResolve = resolve })
+function confirmSidebarAction({ title, message: details, confirmLabel, destructive = false }) {
+  $('sidebarConfirmTitle').textContent = title
+  $('sidebarConfirmMessage').textContent = details
+  $('confirmSidebarAction').classList.toggle('danger-action', destructive)
+  $('confirmSidebarAction').textContent = confirmLabel
+  openModal('sidebarActionConfirmDialog')
+  return new Promise(resolve => { sidebarConfirmResolve = resolve })
 }
 
-function finishMemberActionConfirmation(confirmed) {
-  const resolve = memberActionConfirmResolve
-  memberActionConfirmResolve = null
-  closeModal('memberActionConfirmDialog')
+function finishSidebarActionConfirmation(confirmed) {
+  const resolve = sidebarConfirmResolve
+  sidebarConfirmResolve = null
+  closeModal('sidebarActionConfirmDialog')
   resolve?.(confirmed)
 }
 
@@ -3146,8 +3147,21 @@ async function manageGroup(group, action) {
         if (shouldMarkUnread) await connection.operations.chatAction(group.idStr, 'mark_unread', true)
         else await markMarmotChatRead(group)
       } else if (action === 'delete') {
-        if (!confirm(`Delete local chat data for “${group.name}”? This removes this device’s chat history but keeps the account’s MLS membership.`)) return
-        const result = await connection.operations.chatAction(group.idStr, 'delete_local')
+        const session = connection
+        if (!session) return
+        const confirmed = await confirmSidebarAction({
+          title: 'Delete local chat data?',
+          message: `Delete the messages stored on this device for “${group.name}”? Your MLS membership remains active.`,
+          confirmLabel: 'Delete local data',
+          destructive: true
+        })
+        if (!confirmed) return
+        if (connection !== session) {
+          message('The active account changed. Reopen the chat menu before deleting local data.', true)
+          return
+        }
+        const result = await session.operations.chatAction(group.idStr, 'delete_local')
+        if (connection !== session) return
         if (activeGroup?.idStr === group.idStr) {
           activeGroup = null
           $('conversationView').classList.add('hidden')
@@ -3156,6 +3170,7 @@ async function manageGroup(group, action) {
         drafts.delete(group.idStr)
         if (composerChatId === group.idStr) composerChatId = null
         await refreshGroups()
+        if (connection !== session) return
         message(result?.deleted ? 'Local chat data deleted from this device.' : 'No local chat data was found.')
         return
       } else {
@@ -3203,31 +3218,55 @@ async function manageGroup(group, action) {
       await refreshGroups()
       message('Chat order updated.')
     } else if (action === 'rename') {
-      const name = prompt('New group name', group.name)?.trim()
-      if (!name) return
-      await connection.operations.renameGroup(group, name)
-      await refreshGroups()
-      message('Group renamed.')
+      await openGroupSettings(group)
     } else if (action === 'archive' || action === 'restore') {
       const shouldArchive = action === 'archive' && !group.archived
       await setChatUiState(group.idStr, { archived: shouldArchive })
       await refreshGroups()
       message(shouldArchive ? 'Chat archived.' : 'Chat restored.')
     } else if (action === 'clear') {
-      if (!confirm(`Clear local message history for "${group.name}"? This cannot be undone.`)) return
-      await connection.operations.clearLocalHistory(group)
+      const session = connection
+      if (!session) return
+      const confirmed = await confirmSidebarAction({
+        title: 'Clear message history?',
+        message: `Clear the local message history for “${group.name}”? This cannot be undone.`,
+        confirmLabel: 'Clear history',
+        destructive: true
+      })
+      if (!confirmed) return
+      if (connection !== session) {
+        message('The active account changed. Reopen the chat menu before clearing history.', true)
+        return
+      }
+      await session.operations.clearLocalHistory(group)
+      if (connection !== session) return
       await refreshGroups()
+      if (connection !== session) return
       if (activeGroup?.idStr === group.idStr) await showMessages()
       message('Local message history cleared.')
     } else if (action === 'delete') {
-      if (!confirm(`Delete "${group.name}" from this device? This only removes local chat data.`)) return
-      await connection.operations.deleteLocalChat(group)
+      const session = connection
+      if (!session) return
+      const confirmed = await confirmSidebarAction({
+        title: 'Delete local chat data?',
+        message: `Delete “${group.name}” from this device? This only removes local chat data.`,
+        confirmLabel: 'Delete local data',
+        destructive: true
+      })
+      if (!confirmed) return
+      if (connection !== session) {
+        message('The active account changed. Reopen the chat menu before deleting local data.', true)
+        return
+      }
+      await session.operations.deleteLocalChat(group)
+      if (connection !== session) return
       drafts.delete(group.idStr)
       if (composerChatId === group.idStr) composerChatId = null
       activeGroup = null
       $('conversationView').classList.add('hidden')
       mainView.classList.remove('hidden')
       await refreshGroups()
+      if (connection !== session) return
       message('Local chat data deleted from this device.')
     }
   } catch (error) {
@@ -3242,10 +3281,19 @@ async function requestLeaveGroup(group) {
     const plan = await session.operations.leavePlan(group)
     if (connection !== session) return
     if (plan.requiresAdminHandoff) {
-      openAdminHandoff(group)
+      openAdminHandoff(group, session)
       return
     }
-    if (!confirm(plan.confirmation)) return
+    if (!await confirmSidebarAction({
+      title: `Leave “${group.name}”?`,
+      message: plan.confirmation,
+      confirmLabel: 'Leave group',
+      destructive: true
+    })) return
+    if (connection !== session) {
+      message('The active account changed. Reopen the group before leaving it.', true)
+      return
+    }
     const result = await session.operations.leaveGroup(group)
     if (connection !== session) return
     drafts.delete(group.idStr)
@@ -3256,6 +3304,7 @@ async function requestLeaveGroup(group) {
       mainView.classList.remove('hidden')
     }
     await refreshGroups()
+    if (connection !== session) return
     const feedback = {
       unknown: ['Could not confirm the leave request. Check the chat before retrying.', true],
       pending: ['Leave request queued; relay delivery is pending.', false],
@@ -3597,12 +3646,26 @@ function invalidateMarmotGroupPhoto(groupId) {
 }
 
 async function enableGroupMedia(group) {
-  await connection.blossomReady
-  const servers = connection.blossomServers || []
-  if (!confirm(`Enable encrypted media for “${group.name}”? Files are encrypted before upload to ${servers.join(', ')}. Server operators can see upload metadata and network requests, but not file contents.`)) return
+  const session = connection
+  if (!session) return
+  await session.blossomReady
+  if (connection !== session) return
+  const servers = session.blossomServers || []
+  const confirmed = await confirmSidebarAction({
+    title: 'Enable encrypted media?',
+    message: `Enable encrypted media for “${group.name}”? Files are encrypted before upload to ${servers.join(', ')}. Server operators can see upload metadata and network requests, but not file contents.`,
+    confirmLabel: 'Enable media'
+  })
+  if (!confirmed) return
+  if (connection !== session) {
+    message('The active account changed. Reopen group details before enabling media.', true)
+    return
+  }
   try {
-    const result = await connection.operations.enableGroupMedia(group, servers)
+    const result = await session.operations.enableGroupMedia(group, servers)
+    if (connection !== session) return
     await refreshGroups()
+    if (connection !== session) return
     const updated = groups.find(item => item.idStr === group.idStr)
     if (updated) showGroupDetails(updated)
     message(result?.accept_disposition === 'completion_unknown'
@@ -3656,7 +3719,7 @@ async function updateGroupMember(group, member, action, isAdmin) {
   const name = typeof member === 'string'
     ? knownProfile(member)?.name || formatPubkey(member)
     : member.display_name || knownProfile(memberId)?.name || formatPubkey(memberId)
-  const question = action === 'set-admin'
+  const details = action === 'set-admin'
     ? isAdmin
       ? `Give ${name} admin access to “${group.name}”?`
       : `Remove ${name}'s admin access from “${group.name}”?`
@@ -3668,7 +3731,7 @@ async function updateGroupMember(group, member, action, isAdmin) {
     : isAdmin
       ? { title: 'Promote member?', confirmLabel: 'Make admin', destructive: false }
       : { title: 'Remove admin access?', confirmLabel: 'Remove admin', destructive: true }
-  if (!await confirmMemberAction(question, confirmCopy)) return
+  if (!await confirmSidebarAction({ ...confirmCopy, message: details })) return
   if (connection !== session) {
     message('The active account changed. Reopen group details before changing members.', true)
     return
@@ -3677,6 +3740,7 @@ async function updateGroupMember(group, member, action, isAdmin) {
     const result = await session.operations.updateGroupMember(group, memberId, action, isAdmin)
     if (connection !== session) return
     await refreshGroups()
+    if (connection !== session) return
     const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
     if (refreshed) await showGroupDetails(refreshed)
     message(result?.accept_disposition === 'completion_unknown'
@@ -3690,7 +3754,8 @@ async function updateGroupMember(group, member, action, isAdmin) {
   }
 }
 
-function openAdminHandoff(group) {
+function openAdminHandoff(group, session = connection) {
+  if (!session || connection !== session) return
   const members = group.instance.snapshot.members || []
   const admins = group.instance.snapshot.groupData?.adminPubkeys || []
   const candidates = members.filter(pubkey => pubkey !== connection.pubkey)
@@ -3708,19 +3773,34 @@ function openAdminHandoff(group) {
   }
   $('adminHandoffDescription').textContent = `Choose a member to retain admin access for “${group.name}”. The companion first publishes the admin change, then requests your removal.`
   openModal('adminHandoffDialog')
-  $('adminHandoffForm').dataset.groupId = group.idStr
+  adminHandoffState = { group, session }
 }
 
-$('cancelAdminHandoff').addEventListener('click', () => closeModal('adminHandoffDialog'))
+$('cancelAdminHandoff').addEventListener('click', () => {
+  adminHandoffState = null
+  closeModal('adminHandoffDialog')
+})
 $('adminHandoffForm').addEventListener('submit', async event => {
   event.preventDefault()
   const form = event.currentTarget
-  const group = groups.find(item => item.idStr === form.dataset.groupId)
-  if (!group) return
+  const state = adminHandoffState
+  if (!state || connection !== state.session) {
+    adminHandoffState = null
+    closeModal('adminHandoffDialog')
+    message('The active account changed. Reopen the group before transferring admin and leaving.', true)
+    return
+  }
+  const { group, session } = state
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
-    await connection.operations.transferAdminAndLeave(group, $('adminSuccessor').value)
+    await session.operations.transferAdminAndLeave(group, $('adminSuccessor').value)
+    if (connection !== session) {
+      adminHandoffState = null
+      closeModal('adminHandoffDialog')
+      return
+    }
+    adminHandoffState = null
     closeModal('adminHandoffDialog')
     activeGroup = null
     $('conversationView').classList.add('hidden')
@@ -4040,10 +4120,11 @@ document.addEventListener('keydown', event => {
     event.preventDefault()
     if (modal.id === 'forwardSelectedMessagesDialog' && forwardSelectionSending) return
     if (modal.id === 'forwardSelectedMessagesDialog') forwardSelectionSnapshot = null
-    if (modal.id === 'memberActionConfirmDialog') {
-      finishMemberActionConfirmation(false)
+    if (modal.id === 'sidebarActionConfirmDialog') {
+      finishSidebarActionConfirmation(false)
       return
     }
+    if (modal.id === 'adminHandoffDialog') adminHandoffState = null
     if (modal.id === 'groupSettingsDiscardDialog') finishGroupSettingsDiscard(false)
     else closeModal(modal.id)
     return
@@ -4175,27 +4256,43 @@ $('deviceLinkState').addEventListener('click', async event => {
 })
 $('linkedDeviceList').addEventListener('click', async event => {
   const button = event.target.closest('[data-device-action]')
-  if (!button || !marmotAccountRef) return
+  const session = connection
+  if (!button || !session?.accountRef) return
   const card = button.closest('.device-link-card')
   const slotIdHex = button.dataset.slotId
   button.disabled = true
   try {
     if (button.dataset.deviceAction === 'rename') {
-      await connection.operations.updateLinkedDevice('rename', slotIdHex, card.querySelector('[data-device-label]').value.trim())
+      await session.operations.updateLinkedDevice('rename', slotIdHex, card.querySelector('[data-device-label]').value.trim())
+      if (connection !== session) return
       message('Device name updated.')
     } else if (button.dataset.deviceAction === 'settings') {
       const settings = Object.fromEntries([...card.querySelectorAll('[data-device-setting]')]
         .map(input => [input.dataset.deviceSetting, input.checked]))
-      await connection.operations.updateLinkedDevice('settings', slotIdHex, settings)
+      await session.operations.updateLinkedDevice('settings', slotIdHex, settings)
+      if (connection !== session) return
       message('Device settings updated.')
     } else if (button.dataset.deviceAction === 'remove') {
       const device = (marmotDeviceState?.devices || []).find(item => item.slot_id_hex === slotIdHex)
       const name = device?.label || device?.client || device?.platform || 'this device'
-      if (!window.confirm(`Remove ${name} from this account? MarmotApp will request removal from the device group and chats. The change may remain pending until the device group processes it.`)) return
-      await connection.operations.updateLinkedDevice('remove', slotIdHex)
+      const confirmed = await confirmSidebarAction({
+        title: 'Remove linked device?',
+        message: `Remove ${name} from this account? MarmotApp will request removal from the device group and chats. The change may remain pending until the device group processes it.`,
+        confirmLabel: 'Remove device',
+        destructive: true
+      })
+      if (!confirmed) return
+      if (connection !== session) {
+        message('The active account changed. Reopen linked devices before removing a device.', true)
+        return
+      }
+      await session.operations.updateLinkedDevice('remove', slotIdHex)
+      if (connection !== session) return
       message('Device removal requested. MarmotApp will show when it is still pending.')
     }
-    marmotDeviceState = await connection.operations.accountOverview()
+    if (connection !== session) return
+    marmotDeviceState = await session.operations.accountOverview()
+    if (connection !== session) return
     renderMarmotDeviceStatus()
     await refreshDeviceLinkState()
   } catch (error) { message(error?.message || String(error), true) }
@@ -4253,15 +4350,35 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   const action = button.dataset.onboardingAction
   const step = button.dataset.onboardingStep
   const revision = Number(button.dataset.onboardingRevision)
+  const accountRef = marmotAccountRef
   const retryingProfileDiscovery = action === 'Retry' && step === 'Profile'
-  const accountOperations = createMarmotAccountOperations(ncc.marmot, marmotAccountRef)
-  if (action === 'ContinueAnyway' && !window.confirm('Continue with a single-device setup? This acknowledges that another device has not been confirmed yet. You can link another device later from Settings.')) return
-  if (action === 'ContinueWithout' && !window.confirm('Skip this optional account setup step?')) return
+  const accountOperations = createMarmotAccountOperations(ncc.marmot, accountRef)
+  const confirmOnboardingAction = async options => {
+    if (!await confirmSidebarAction(options)) return false
+    if (marmotAccountRef !== accountRef || marmotOnboardingSnapshot?.revision !== revision) {
+      message('Account setup changed while the confirmation was open. Review the latest setup step and try again.', true)
+      return false
+    }
+    return true
+  }
+  if (action === 'ContinueAnyway' && !await confirmOnboardingAction({
+    title: 'Continue with one device?',
+    message: 'No other device has been confirmed yet. You can link another device later from Settings.',
+    confirmLabel: 'Continue anyway'
+  })) return
+  if (action === 'ContinueWithout' && !await confirmOnboardingAction({
+    title: 'Skip this setup step?',
+    message: 'This optional account setup step will be skipped.',
+    confirmLabel: 'Skip step'
+  })) return
   if (action === 'ApproveRepair') {
     const proposal = marmotOnboardingSnapshot.proposal
-    if (proposal?.inconclusive && !window.confirm(
-      'Relay discovery was inconclusive because a lookup source failed or no declared relay answered. A newer record may exist on a source that did not answer. Approve this change at your own risk?'
-    )) return
+    if (proposal?.inconclusive && !await confirmOnboardingAction({
+      title: 'Approve an uncertain repair?',
+      message: 'Relay discovery was inconclusive because a lookup source failed or no declared relay answered. A newer record may exist on a source that did not answer. Approve this change at your own risk?',
+      confirmLabel: 'Approve repair',
+      destructive: true
+    })) return
     // The proposal details are shown in full next to this explicit approval
     // button. Only an inconclusive relay proposal needs a separate risk prompt.
   }
@@ -4320,9 +4437,17 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
       : Object.fromEntries([...editor.querySelectorAll('[data-relay-role]')].map(input => [input.dataset.relayRole, input.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)]))
   connectionAttempt = true
   marmotAccountError = null
-  if (action === 'EditDiscoveryRelays' && !window.confirm('Changing discovery sources reruns account setup now. MarmotApp may publish setup records for other steps that become ready. Review any repair proposal before approving it.')) {
+  const accountRef = marmotAccountRef
+  const revision = marmotOnboardingSnapshot.revision
+  const confirmed = action !== 'EditDiscoveryRelays' || await confirmSidebarAction({
+    title: 'Change discovery sources?',
+    message: 'Changing discovery sources reruns account setup now. MarmotApp may publish setup records for other steps that become ready. Review any repair proposal before approving it.',
+    confirmLabel: 'Change sources'
+  })
+  if (!confirmed || marmotAccountRef !== accountRef || marmotOnboardingSnapshot?.revision !== revision) {
     connectionAttempt = false
     renderMarmotDeviceStatus()
+    if (confirmed) message('Account setup changed while the confirmation was open. Review the latest setup step and try again.', true)
     return
   }
   renderMarmotDeviceStatus()
@@ -4625,8 +4750,8 @@ $('confirmForwardSelectedMessages').addEventListener('click', () => void sendFor
 $('infoSelectedMessage').addEventListener('click', showSelectedMessageInfo)
 $('copySelectedMessageId').addEventListener('click', () => void copySelectedMessageId())
 $('closeSelectedMessageInfo').addEventListener('click', () => closeModal('selectedMessageInfoDialog'))
-$('cancelMemberActionConfirm').addEventListener('click', () => finishMemberActionConfirmation(false))
-$('confirmMemberAction').addEventListener('click', () => finishMemberActionConfirmation(true))
+$('cancelSidebarActionConfirm').addEventListener('click', () => finishSidebarActionConfirmation(false))
+$('confirmSidebarAction').addEventListener('click', () => finishSidebarActionConfirmation(true))
 $('saveSelectedAttachments').addEventListener('click', () => void saveSelectedAttachments())
 $('replyToSelectedMessage').addEventListener('click', replyToSelectedMessage)
 $('inviteContactButton').addEventListener('click', () => {

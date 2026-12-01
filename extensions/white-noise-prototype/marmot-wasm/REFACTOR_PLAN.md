@@ -690,6 +690,22 @@ dispatch, so an account change cannot apply a stale group action under the
 newly active account. Escape and Cancel resolve the pending action without
 mutation; focus returns to the originating member control.
 
+The same sidebar confirmation now covers leaving a group, deleting a local
+chat, clearing compatibility history, and enabling encrypted media. These
+actions retain the initiating session across the dialog and recheck it before
+dispatch. Admin handoff also carries its originating session through the
+separate member picker, which closes without applying stale data after an
+account switch.
+The compatibility chat menu's Rename action now opens the shared group
+settings page, matching MarmotApp and avoiding a native one-line prompt.
+Linked-device removal uses the same sidebar confirmation and account-session
+guard, with copy that distinguishes the removal request from its later
+propagation through the device group.
+MarmotApp onboarding confirmations for single-device continuation, optional
+step skipping, inconclusive relay repair, and discovery-source changes also use
+the dialog. They capture the account and onboarding revision before opening and
+refuse to submit if either changed before approval.
+
 The invitation setup control now republishes or repairs the active account's
 KeyPackage through Rust `publish_key_package`, using the legacy wasm path only
 when there is no MarmotApp account. Setup status no longer implies relay
