@@ -19,7 +19,9 @@ attachment, and group-photo write/read/clear synchronized to the linked Android
 device. A restart of the populated disposable profile also restored its account,
 group, timeline messages, attachment entry, and poll projection. Relay recovery,
 multi-member invitations/Welcome, member-administration mutations, and other
-attachment types remain open. Everything below is organized as phases with
+attachment types remain open. Multi-member invitations now have a batch
+sidebar path, but Welcome delivery/acceptance remains unverified. Everything
+below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
@@ -478,6 +480,18 @@ Paired-device onboarding, selected history sync, and Rust group-photo
 update/read/clear are now verified in §6 and §8; other encrypted attachment
 types and relay interruption/recovery remain open before compatibility paths
 can be removed.
+
+**Batch member invitation UI (2026-12-01):** the sidebar invite/share form now
+accepts newline- or comma-separated profile addresses, canonicalizes and
+deduplicates account keys, and rejects malformed addresses and self-invites.
+MarmotApp-backed groups submit all selected members in one Rust
+`invite_members` operation and report selected member accounts separately from
+the number of compatible device KeyPackages. Partial member outcomes are shown
+alongside successfully selected accounts. The compatibility fallback still
+processes invitations sequentially because each invite is a separate group
+operation. Input normalization has focused tests and the companion suite
+passes; multi-member Welcome publication and acceptance still require live
+verification.
 
 **Runtime relay selection (2026-12-01):** the MarmotApp sidecar now accepts a
 permission-gated relay configuration request from the companion. It validates

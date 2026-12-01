@@ -4,6 +4,7 @@ import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
 import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
+import { parseInviteAddresses } from './invite-input.js'
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -4198,7 +4199,7 @@ $('composerMenu').addEventListener('keydown', event => {
 $('inviteContactButton').addEventListener('click', () => {
   closeComposerMenu()
   contactAction = 'invite'
-  $('contactAddressLabel').textContent = 'Member’s profile address'
+  $('contactAddressLabel').textContent = 'Member profile addresses, one per line'
   $('inviteForm').querySelector('button[type="submit"]').textContent = 'Invite'
   $('chooseInviteContact').classList.remove('hidden')
   $('inviteForm').classList.remove('hidden')
@@ -4207,7 +4208,7 @@ $('inviteContactButton').addEventListener('click', () => {
 $('shareContactButton').addEventListener('click', () => {
   closeComposerMenu()
   contactAction = 'share'
-  $('contactAddressLabel').textContent = 'Profile address to share'
+  $('contactAddressLabel').textContent = 'Profile addresses to share, one per line'
   $('inviteForm').querySelector('button[type="submit"]').textContent = 'Share contact'
   $('chooseInviteContact').classList.add('hidden')
   $('inviteForm').classList.remove('hidden')
@@ -4267,49 +4268,65 @@ $('inviteForm').addEventListener('submit', async event => {
   button.disabled = true
   try {
     let outcome
+    const pubkeys = parseInviteAddresses($('contactAddress').value,
+      address => window.MarmotCompanion.decodeContactNpub(address), connection.pubkey)
     if (isMarmotAppGroup(activeGroup)) {
-      const pubkey = window.MarmotCompanion.decodeContactNpub($('contactAddress').value)
       if (contactAction === 'share') {
-        const npub = window.MarmotCompanion.encodeContactNpub(pubkey)
-        await connection.operations.sendText(activeGroup, `nostr:${npub}`, [['p', pubkey]])
+        for (const pubkey of pubkeys) {
+          const npub = window.MarmotCompanion.encodeContactNpub(pubkey)
+          await connection.operations.sendText(activeGroup, `nostr:${npub}`, [['p', pubkey]])
+        }
         $('inviteForm').classList.add('hidden')
         $('contactAddress').value = ''
         await showMessages()
-        message('Contact shared.')
+        message(`${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'} shared.`)
         return
       }
       message('Checking their White Noise devices and invitation route…')
-      outcome = await connection.operations.inviteMembers(activeGroup, [pubkey])
+      outcome = await connection.operations.inviteMembers(activeGroup, pubkeys)
       $('inviteForm').classList.add('hidden')
       $('contactAddress').value = ''
-      const selected = (outcome.member_outcomes || []).filter(item => item.status === 'selected').length
+      const memberOutcomes = outcome.member_outcomes || []
+      const selectedMembers = memberOutcomes.filter(item => item.status === 'selected')
+      const selectedDevices = selectedMembers.reduce((total, item) => total + Number(item.selected_device_count || 0), 0)
+      const skipped = memberOutcomes.filter(item => item.status !== 'selected')
+      const skippedSummary = skipped.map(item => `${window.MarmotCompanion.formatPubkey(item.account_id_hex)}: ${item.status.replaceAll('_', ' ')}`).join('; ')
       if (!outcome.operation) {
-        const result = (outcome.member_outcomes || []).map(item => `${item.status.replaceAll('_', ' ')} (${item.selected_device_count} devices)`).join(', ')
-        message(result || 'No compatible White Noise device was found for this contact.', true)
+        const result = skippedSummary || 'No compatible White Noise devices were found for these contacts.'
+        message(result, true)
       } else {
-        message(`Invitation update submitted to MarmotApp; ${selected} compatible device${selected === 1 ? '' : 's'} selected.`)
+        message(`Invitation update submitted to MarmotApp for ${selectedMembers.length} member${selectedMembers.length === 1 ? '' : 's'} across ${selectedDevices} device${selectedDevices === 1 ? '' : 's'}.${skippedSummary ? ` Not included: ${skippedSummary}` : ''}`, false, skipped.length > 0)
       }
       await refreshGroups()
       return
     }
     if (contactAction === 'share') {
-      message('Sharing the contact card…')
-      outcome = await window.MarmotCompanion.shareContact(connection.client, activeGroup.id, $('contactAddress').value)
-    } else {
-      message('Finding their invitation and adding them to the group…')
-      outcome = await window.MarmotCompanion.inviteContact(connection.client, activeGroup.id, $('contactAddress').value, connection.relays)
-    }
+      message(`Sharing ${pubkeys.length} contact card${pubkeys.length === 1 ? '' : 's'}…`)
+      for (const pubkey of pubkeys) {
+        await window.MarmotCompanion.shareContact(connection.client, activeGroup.id, window.MarmotCompanion.encodeContactNpub(pubkey))
+      }
+    } else message(`Finding invitations for ${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'}…`)
     $('inviteForm').classList.add('hidden')
     $('contactAddress').value = ''
-    $('contactAddress').placeholder = 'Paste their profile address'
+    $('contactAddress').placeholder = 'Paste one or more profile addresses'
     if (contactAction === 'share') {
       await showMessages()
-      message('Contact shared.')
+      message(`${pubkeys.length} contact${pubkeys.length === 1 ? '' : 's'} shared.`)
       return
     }
-    const delivery = outcome?.kind === 'attempted' ? outcome.outcomes[0] : null
-    if (delivery?.kind === 'succeeded') message('An inbox relay accepted the invite.')
-    else message(delivery?.error || 'Invite delivery could not be confirmed.', true)
+    const outcomes = []
+    for (const pubkey of pubkeys) {
+      try {
+        const invite = await window.MarmotCompanion.inviteContact(connection.client, activeGroup.id, pubkey, connection.relays)
+        outcomes.push(...(invite?.kind === 'attempted' ? invite.outcomes : []))
+      } catch (error) {
+        outcomes.push({ kind: 'failed', error: error?.message || String(error) })
+      }
+    }
+    const accepted = outcomes.filter(item => item.kind === 'succeeded').length
+    const failed = outcomes.filter(item => item.kind !== 'succeeded').map(item => item.error).filter(Boolean)
+    if (accepted) message(`Inbox relays accepted ${accepted} of ${pubkeys.length} invitation${pubkeys.length === 1 ? '' : 's'}.${failed.length ? ` Could not confirm: ${failed.join('; ')}` : ''}`, false, failed.length > 0)
+    else message(failed.join('; ') || 'Invite delivery could not be confirmed.', true)
     await refreshGroups()
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }

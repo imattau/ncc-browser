@@ -264,7 +264,7 @@ test('shared group and messaging operations bind every Rust call to the session 
   operations.startDirectConversation('peer')
   operations.createGroup('name', 'description', 0, null)
   operations.sendText(group, 'text', [['p', 'peer']], 'reply')
-  operations.inviteMembers(group, ['peer'])
+  operations.inviteMembers(group, ['peer', 'second-peer'])
   operations.uploadMedia(group, [{ file_name: 'a.txt' }], 'caption', [])
 
   assert.deepEqual(calls, [
@@ -277,7 +277,7 @@ test('shared group and messaging operations bind every Rust call to the session 
     ['startDirectConversation', 'account-ref', 'peer'],
     ['createGroup', 'account-ref', 'name', 'description', 0, null],
     ['sendText', 'account-ref', 'group-id', 'text', [['p', 'peer']], 'reply'],
-    ['inviteGroupMembers', 'account-ref', 'group-id', ['peer']],
+    ['inviteGroupMembers', 'account-ref', 'group-id', ['peer', 'second-peer']],
     ['uploadMedia', 'account-ref', 'group-id', [{ file_name: 'a.txt' }], 'caption', []]
   ])
 })
