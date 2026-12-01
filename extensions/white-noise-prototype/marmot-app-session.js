@@ -65,12 +65,22 @@ export async function ensureMarmotAppAccount({
   publicKey,
   relays,
   resolveDiscoveryRelays,
+  getCurrentPublicKey,
   onStatus = () => {},
   onSnapshot = () => {}
 }) {
   if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')
   if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('The active account public key is unavailable.')
+  const assertActiveSigner = async () => {
+    if (typeof getCurrentPublicKey !== 'function') return
+    const current = await getCurrentPublicKey()
+    if (typeof current !== 'string' || current.toLowerCase() !== publicKey.toLowerCase()) {
+      throw new Error('The browser account changed during MarmotApp setup. Reconnect the active account and retry.')
+    }
+  }
+  await assertActiveSigner()
   const accounts = await marmot.listAccounts()
+  await assertActiveSigner()
   const account = accounts.find(item => String(item.account_id_hex || '').toLowerCase() === publicKey.toLowerCase())
   let accountRef
   let snapshot
@@ -80,26 +90,33 @@ export async function ensureMarmotAppAccount({
     if (account.unlinked) throw new Error('This device was removed from the Marmot account. Start a fresh device link from an already linked device.')
     onStatus('Restoring MarmotApp account…')
     await marmot.attachExternalSigner(publicKey)
+    await assertActiveSigner()
     snapshot = await marmot.onboardingSnapshot(accountRef)
   } else {
     onStatus('Starting MarmotApp onboarding…')
     discoveryRelays = await resolveDiscoveryRelays(publicKey, relays)
+    await assertActiveSigner()
     snapshot = await marmot.beginExternalSignerOnboarding(publicKey, {
       default_relays: relays,
       inbox_relays: relays,
       discovery_relays: discoveryRelays
     })
+    await assertActiveSigner()
     accountRef = snapshot.account_id_hex
   }
+  await assertActiveSigner()
   onSnapshot(accountRef, snapshot)
   if (snapshot && !snapshot.ready) {
     onStatus('Resuming MarmotApp onboarding…')
+    await assertActiveSigner()
     snapshot = await marmot.runOnboarding(accountRef)
+    await assertActiveSigner()
     if (!snapshot.ready && !snapshot.proposal) {
       discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
       const discoveryActionStep = (snapshot.steps || [])
         .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
       if (discoveryActionStep) {
+        await assertActiveSigner()
         snapshot = await marmot.onboardingAction(
           accountRef,
           'EditDiscoveryRelays',
@@ -108,10 +125,13 @@ export async function ensureMarmotAppAccount({
           snapshot.recovery_epoch,
           { discovery_relays: discoveryRelays }
         )
+        await assertActiveSigner()
       }
     }
+    await assertActiveSigner()
     onSnapshot(accountRef, snapshot)
   }
+  await assertActiveSigner()
   if (snapshot && !snapshot.ready) {
     const pending = (snapshot.steps || [])
       .filter(step => !['Passed', 'Skipped'].includes(step.status))
@@ -147,6 +167,7 @@ export async function connectMarmotAppAccount({
   publicKey,
   relays,
   resolveDiscoveryRelays,
+  getCurrentPublicKey,
   onStatus = () => {},
   onSnapshot = () => {},
   onAccountOperations = () => {},
@@ -156,6 +177,14 @@ export async function connectMarmotAppAccount({
   if (!Array.isArray(relays) || !relays.length) throw new Error('At least one messaging relay is required.')
   onStatus('Configuring MarmotApp relays…')
   await marmot.configureRelays(relays)
+  const assertActiveSigner = async () => {
+    if (typeof getCurrentPublicKey !== 'function') return
+    const current = await getCurrentPublicKey()
+    if (typeof current !== 'string' || current.toLowerCase() !== publicKey.toLowerCase()) {
+      throw new Error('The browser account changed during MarmotApp setup. Reconnect the active account and retry.')
+    }
+  }
+  await assertActiveSigner()
   onStatus('Setting up MarmotApp account…')
   let boundAccountRef = null
   let boundAccountOperations = null
@@ -164,6 +193,7 @@ export async function connectMarmotAppAccount({
     publicKey,
     relays,
     resolveDiscoveryRelays,
+    getCurrentPublicKey,
     onStatus,
     onSnapshot: (nextAccountRef, nextSnapshot) => {
       if (boundAccountRef !== nextAccountRef) {
@@ -174,12 +204,15 @@ export async function connectMarmotAppAccount({
       onSnapshot(nextAccountRef, nextSnapshot)
     }
   })
+  await assertActiveSigner()
   const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef)
   onAccountOperations(accountOperations)
   const accountState = await accountOperations.accountOverview()
+  await assertActiveSigner()
   let deviceLinkState = null
   try { deviceLinkState = await accountOperations.deviceLinkSnapshot() }
   catch (error) { onDeviceLinkError(error) }
+  await assertActiveSigner()
   return { accountRef, snapshot, accountState, deviceLinkState, accountOperations }
 }
 

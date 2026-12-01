@@ -490,8 +490,12 @@ account data to that public key, and restores private state before engine
 construction. The disposable NCC Browser run connected and reconnected this
 account-bound engine. The browser signer secret stays outside Rust.
 
-Remaining Phase 1 work is lifecycle verification with a controlled account:
-signer account changes during operations, cancellation and retry, profile
+Startup now re-reads the active browser signer during MarmotApp onboarding and
+after account/device-state loading; a changed signer aborts before the old
+account is exposed as the connected session. The connection failure path also
+clears any stale onboarding state. A focused test covers a signer switch during
+onboarding. Remaining Phase 1 work is lifecycle verification with a controlled
+account: signer changes in live operations, cancellation and retry, profile
 restart with non-empty encrypted state, and the same account on Android and
 NCC Browser. The empty disposable profile run does not prove data recovery or
 cross-device identity parity.

@@ -122,6 +122,35 @@ test('MarmotApp connection configures relays, completes onboarding, and loads ac
   ])
 })
 
+test('MarmotApp onboarding aborts before exposing a session when the active signer changes', async () => {
+  const publicKey = 'A'.repeat(64)
+  let currentPublicKey = publicKey
+  let accountCallbacks = 0
+  let snapshotCallbacks = 0
+  const marmot = {
+    configureRelays: async () => {},
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => {
+      currentPublicKey = 'B'.repeat(64)
+      return { account_id_hex: publicKey, ready: true, steps: [] }
+    },
+    accountOverview: async () => {
+      assert.fail('A stale account must not load its account state')
+    }
+  }
+  await assert.rejects(connectMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => ['wss://directory.example'],
+    getCurrentPublicKey: async () => currentPublicKey,
+    onAccountOperations: () => { accountCallbacks += 1 },
+    onSnapshot: () => { snapshotCallbacks += 1 }
+  }), /browser account changed during MarmotApp setup/)
+  assert.equal(accountCallbacks, 0)
+  assert.equal(snapshotCallbacks, 0)
+})
+
 test('incomplete MarmotApp onboarding still publishes its bound operations for retry', async () => {
   const publicKey = 'B'.repeat(64)
   const pending = { account_id_hex: publicKey, ready: false, proposal: null, revision: 3, recovery_epoch: 1, steps: [{ step: 'Profile', status: 'NeedsInput' }] }

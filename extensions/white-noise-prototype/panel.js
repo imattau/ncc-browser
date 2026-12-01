@@ -1293,6 +1293,7 @@ async function connect() {
   if (connection || connectionAttempt) return
   connectionAttempt = true
   marmotAccountError = null
+  let requestedPubkey = null
   try {
     await load()
     setStatus('Reading browser account…')
@@ -1305,10 +1306,12 @@ async function connect() {
     }))]
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
+    requestedPubkey = publicKey
     const account = await connectMarmotAppAccount({
       marmot: ncc.marmot,
       publicKey,
       relays,
+      getCurrentPublicKey: () => ncc.nostr.getPublicKey(),
       resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
       onStatus: setStatus,
       onAccountOperations: operations => { marmotAccountOperations = operations },
@@ -1379,6 +1382,19 @@ async function connect() {
     message('Account connected. Your encrypted chats and invitation inbox are ready.')
     void profileFor(runtime.pubkey)
   } catch (error) {
+    if (requestedPubkey) {
+      try {
+        const currentPubkey = await ncc.nostr.getPublicKey()
+        if (currentPubkey.toLowerCase() !== requestedPubkey.toLowerCase()) {
+          marmotAccountRef = null
+          marmotAccountOperations = null
+          marmotOnboardingSnapshot = null
+          marmotOnboardingPending = false
+          marmotDeviceState = null
+          marmotDeviceLinkState = null
+        }
+      } catch {}
+    }
     const setupNeedsReview = Boolean(marmotAccountRef && marmotOnboardingPending)
     setStatus(setupNeedsReview ? 'Account setup needs review' : 'Connection failed')
     marmotAccountError = error?.message || String(error)
