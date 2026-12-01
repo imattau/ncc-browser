@@ -1005,9 +1005,11 @@ codec test and backend-dispatch tests pass; live Rust policy mutation remains
 unverified while Dev's per-session browser-development grant is pending.
 Appearance now follows the pinned Android theme choices: System, Light, Dark,
 and AMOLED black. The selected mode is saved locally and applies immediately;
-theme variables cover both the prototype shell and the mobile UI layer. Live
-theme selection and contrast review at the supported sidebar width remain to
-be checked in Dev.
+theme variables cover both the prototype shell and the mobile UI layer. A
+focused regression test covers accepted modes, invalid-value fallback, and
+document-root application; the companion suite and optimized package build
+pass. Live theme selection and contrast review at the supported sidebar width
+remain to be checked in Dev.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,

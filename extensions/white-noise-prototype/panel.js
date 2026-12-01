@@ -7,6 +7,7 @@ import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDi
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outcome.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
+import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -23,10 +24,8 @@ function bytesToBase64(bytes) {
   }
   return btoa(binary)
 }
-const themeModes = new Set(['system', 'light', 'dark', 'amoled'])
 function applyThemeMode(mode) {
-  const normalized = themeModes.has(mode) ? mode : 'system'
-  document.documentElement.dataset.theme = normalized
+  const normalized = setDocumentThemeMode(document.documentElement, mode)
   const selector = $('themeMode')
   if (selector && selector.value !== normalized) selector.value = normalized
 }
@@ -3472,7 +3471,7 @@ $('confirmRestoreChats').addEventListener('click', () => {
 })
 $('settingsButton').addEventListener('click', showSettings)
 $('themeMode').addEventListener('change', async event => {
-  const mode = themeModes.has(event.currentTarget.value) ? event.currentTarget.value : 'system'
+  const mode = normalizeThemeMode(event.currentTarget.value)
   applyThemeMode(mode)
   await chrome.storage.local.set({ themeMode: mode })
 })
