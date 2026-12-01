@@ -1593,13 +1593,30 @@ read and answered without a page evaluation; all 44 automation tests and
 typecheck pass. Resume live onboarding using the new panel dialog tools; this
 implementation does not itself verify the Rust device-setup result.
 
-**Post-fix Dev retry (2026-12-01):** restarted the isolated Dev build after
-the dialog tooling change. Restart cleared the pending confirmation and the
-extension panel reopened normally. Reconnecting the disposable account remains
-at `Resuming MarmotApp onboarding…` across repeated reads; there is no pending
-browser dialog and the panel diagnostics are empty. Do not repeat the
-single-device action or count Device setup/Encryption keys as passed until the
-sidecar operation is diagnosed and a stable onboarding snapshot is visible.
+**Post-fix Dev onboarding recovery (2026-12-01):** the first retry appeared
+stalled, but process and profile-lease inspection found two NCC Dev Electron
+process groups using the same `/tmp/ncc-marmot-agent-account` profile. The older
+group owned `.marmot-runtime.lock`; the newer sidecar emitted `RuntimeBusy` and
+exited. Stopping the stale group released the lease, after which reconnect
+returned the persisted snapshot promptly. The disposable test account was at
+`SingleDevice: NeedsInput`, `single_device_acknowledged: false`, and KeyPackage
+pending—the previous click had not completed. The already selected
+ContinueAnyway action was run again through the new direct dialog tools. The
+resulting Settings snapshot showed Profile, Follows, Relays, InboxRelays,
+SingleDevice, and KeyPackage all passed; it reported no other installation and
+no linked devices, as expected for this standalone test account. Reconnecting
+after setup opened the Rust-backed session at 380 px, showed “Connected
+account” and “No chats yet,” and produced an empty renderer log. A second local
+agent identity in the profile independently remains at malformed kind-0
+metadata; its setup was not changed.
+
+The sidecar now also bounds automatic `run_onboarding` to 60 seconds, using
+MarmotApp's documented cancel-and-retry-safe operation, and returns a Settings
+retry message instead of waiting forever. Rust tests cover timeout and success.
+The timeout did not fire in the recovered single-owner Dev run; root cause of
+the original apparent stall was duplicate runtime ownership, not relay
+discovery. Do not count this standalone onboarding run as cross-device parity:
+the already-passed Android-paired identity gate remains separate.
 
 **Rust-only active account session (2026-12-01):** when MarmotApp account setup
 returns an account reference, the sidebar now selects a lightweight

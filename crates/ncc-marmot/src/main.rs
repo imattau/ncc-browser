@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, future::Future, sync::Arc, time::Duration};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use marmot_app::OnboardingOptions;
@@ -14,6 +14,7 @@ const MAX_COMPANION_MEDIA_BYTES: usize = 25 * 1024 * 1024;
 const MAX_COMPANION_MEDIA_BASE64_BYTES: usize = 36 * 1024 * 1024;
 const MAX_GROUP_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_GROUP_IMAGE_BASE64_BYTES: usize = 7 * 1024 * 1024;
+const ONBOARDING_RUN_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -650,7 +651,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 _ => {
                     return Err(
                         "poll vote cursor requires both after_voted_at and after_voter".into(),
-                    )
+                    );
                 }
             };
             let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
@@ -788,12 +789,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "run_onboarding" => {
             let account_ref = string_param(&params, "account_ref")?;
             let public_key = string_param(&params, "public_key")?;
-            serde_json::to_value(
-                host.run_onboarding(&account_ref, public_key)
-                    .await
-                    .map_err(display)?,
+            let snapshot = run_with_timeout(
+                host.run_onboarding(&account_ref, public_key),
+                ONBOARDING_RUN_TIMEOUT,
             )
-            .map_err(display)
+            .await?;
+            serde_json::to_value(snapshot).map_err(display)
         }
         "acknowledge_onboarding_single_device" => {
             let account_ref = string_param(&params, "account_ref")?;
@@ -860,4 +861,42 @@ fn string_param(params: &Value, name: &str) -> Result<String, String> {
 
 fn display(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+async fn run_with_timeout<F, T, E>(future: F, duration: Duration) -> Result<T, String>
+where
+    F: Future<Output = Result<T, E>>,
+    E: std::fmt::Display,
+{
+    tokio::time::timeout(duration, future)
+        .await
+        .map_err(|_| "MarmotApp onboarding check timed out; retry it from Settings.".to_owned())?
+        .map_err(display)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_with_timeout;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn onboarding_check_timeout_returns_a_retryable_error() {
+        let result = run_with_timeout(
+            std::future::pending::<Result<(), String>>(),
+            Duration::from_millis(1),
+        )
+        .await;
+        assert_eq!(
+            result.unwrap_err(),
+            "MarmotApp onboarding check timed out; retry it from Settings."
+        );
+    }
+
+    #[tokio::test]
+    async fn onboarding_check_preserves_a_completed_result() {
+        assert_eq!(
+            run_with_timeout(async { Ok::<_, String>(42) }, Duration::from_secs(1)).await,
+            Ok(42)
+        );
+    }
 }
