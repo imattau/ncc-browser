@@ -1122,6 +1122,13 @@ separate save link; video and image previews keep their existing renderers.
 This is an implementation step only; audio/video/file transfer and rendering
 still need live flow verification.
 
+MarmotApp message-retention filtering and refresh scheduling now share a small
+adapter over Rust's `retention_expires_at` projection. Expired rows are removed
+at the expiry boundary, and the conversation schedules its next refresh from
+the earliest future Rust-projected expiry. Focused tests cover boundary,
+missing-value, and earliest-expiry behavior; live expiry still needs a
+short-retention round trip in the paired account.
+
 Text and attachment sends now share one session operation, as does the
 post-failure history check. The Rust branch encodes bounded attachment files,
 clears each temporary byte buffer, and retains MarmotApp's per-relay

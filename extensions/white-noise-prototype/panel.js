@@ -9,6 +9,7 @@ import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outco
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
+import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -1818,16 +1819,16 @@ async function renderMessages(group) {
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
   const now = Math.floor(Date.now() / 1000)
   const history = fromMarmotApp
-    ? allHistory.filter(rumor => !Number.isSafeInteger(rumor.retention_expires_at) || rumor.retention_expires_at > now)
+    ? retainTimelineRows(allHistory, now)
     : retainedHistory(group.instance, allHistory)
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
   retentionRefreshTimeout = null
   const retention = fromMarmotApp ? 0 : Number(group.instance.snapshot.groupData?.messageRetention ?? 0n)
   if ((fromMarmotApp || (Number.isSafeInteger(retention) && retention > 0))) {
-    const nextExpiry = allHistory
-      .map(rumor => fromMarmotApp
-        ? (Number.isSafeInteger(rumor.retention_expires_at) ? rumor.retention_expires_at : Infinity)
-        : (Number.isSafeInteger(rumor.created_at) ? rumor.created_at + retention : Infinity))
+    const nextExpiry = fromMarmotApp
+      ? nextTimelineExpiry(allHistory, now)
+      : allHistory
+        .map(rumor => Number.isSafeInteger(rumor.created_at) ? rumor.created_at + retention : Infinity)
       .filter(expiration => expiration > now)
       .sort((left, right) => left - right)[0]
     if (Number.isFinite(nextExpiry)) {
