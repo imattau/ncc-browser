@@ -1338,6 +1338,14 @@ Backend-specific member mutations remain behind facade operations. Focused
 projection coverage verifies both backend shapes; live rendered parity remains
 part of the Dev-browser UI gate.
 
+Group settings now open one common form for both backends. It loads the same
+normalized group details, relay list, retention value, and shared image reader;
+the existing save operation dispatches metadata, relays, retention, and photo
+updates through the selected session backend. This removes the separate
+MarmotApp settings screen setup and avoids depending on a compatibility group
+instance to populate Rust-backed forms. The common form still needs a live
+380-pixel sidebar review in Dev.
+
 Saving Chat relays on an active MarmotApp session now also dispatches through
 the session facade. It retains the sidecar restart, signer reattachment,
 account-identity check, and rollback to the previous relay set; panel code no

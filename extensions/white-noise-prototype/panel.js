@@ -2613,7 +2613,7 @@ async function manageGroup(group, action) {
         await showGroupDetails(group)
         return
       } else if (action === 'rename') {
-        await openMarmotAppGroupSettings(group)
+        await openGroupSettings(group)
         return
       } else if (action === 'folder') {
         openFolderAssignment(group)
@@ -3005,42 +3005,16 @@ function retentionLabel(value) {
 }
 
 function openGroupSettings(group) {
-  $('groupSettingsView').dataset.returnView = $('groupDetailsView').classList.contains('hidden') ? '' : 'groupDetailsView'
-  if (isMarmotAppGroup(group)) {
-    void openMarmotAppGroupSettings(group).catch(error => message(error?.message || String(error), true))
-    return
-  }
-  $('groupSettingsForm').dataset.backend = 'legacy'
-  const currentRelays = group.instance.snapshot.groupData?.relays || []
-  const isAdmin = (group.instance.snapshot.groupData?.adminPubkeys || []).includes(connection.pubkey)
-  $('groupSettingsForm').dataset.originalRelays = JSON.stringify(currentRelays)
-  $('editGroupRelays').value = currentRelays.join('\n')
-  $('groupRelayEditor').classList.toggle('hidden', !isAdmin)
-  document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
-  $('editGroupRetention').parentElement.classList.remove('hidden')
-  $('editGroupName').value = group.instance.snapshot.groupData?.name || group.name
-  $('editGroupDescription').value = group.instance.snapshot.groupData?.description || ''
-  $('editGroupPhoto').value = ''
-  $('editGroupPhotoPreview').classList.add('hidden')
-  $('clearGroupPhoto').disabled = false
-  void loadGroupPhoto(group, $('editGroupPhotoPreview'))
-  const retention = String(group.instance.snapshot.groupData?.messageRetention ?? 0n)
-  const select = $('editGroupRetention')
-  if (![...select.options].some(option => option.value === retention)) {
-    const option = document.createElement('option')
-    option.value = retention
-    option.textContent = retentionLabel(BigInt(retention))
-    select.append(option)
-  }
-  select.value = retention
-  $('groupSettingsForm').dataset.groupId = group.idStr
-  openConversationSubview('groupSettingsView')
+  return renderGroupSettings(group).catch(error => message(error?.message || String(error), true))
 }
 
-async function openMarmotAppGroupSettings(group) {
-  const details = await connection.operations.groupDetails(group)
+async function renderGroupSettings(group) {
+  const session = connection
+  if (!session) return
+  $('groupSettingsView').dataset.returnView = $('groupDetailsView').classList.contains('hidden') ? '' : 'groupDetailsView'
+  const details = await session.operations.groupDetails(group)
+  if (connection !== session) return
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
-  $('groupSettingsForm').dataset.backend = 'marmot-app'
   $('groupSettingsForm').dataset.originalRelays = JSON.stringify(details.relays || [])
   $('editGroupRelays').value = (details.relays || []).join('\n')
   $('groupRelayEditor').classList.remove('hidden')
@@ -3048,20 +3022,21 @@ async function openMarmotAppGroupSettings(group) {
   $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
+  $('editGroupPhoto').value = ''
+  $('editGroupPhotoPreview').classList.add('hidden')
+  $('clearGroupPhoto').disabled = isMarmotAppGroup(group) && !details.image_present
   const retention = String(details.retention_seconds ?? 0)
-  if (![...$('editGroupRetention').options].some(option => option.value === retention)) {
+  const select = $('editGroupRetention')
+  if (![...select.options].some(option => option.value === retention)) {
     const option = document.createElement('option')
     option.value = retention
     option.textContent = retentionLabel(Number(retention))
-    $('editGroupRetention').append(option)
+    select.append(option)
   }
-  $('editGroupRetention').value = retention
-  $('editGroupPhoto').value = ''
-  $('editGroupPhotoPreview').classList.add('hidden')
-  $('clearGroupPhoto').disabled = !details.image_present
-  if (details.image_present) await loadMarmotAppGroupPhoto(group, $('editGroupPhotoPreview'), details)
+  select.value = retention
   $('groupSettingsForm').dataset.groupId = group.idStr
   openConversationSubview('groupSettingsView')
+  await loadGroupPhoto(group, $('editGroupPhotoPreview'))
 }
 
 async function loadGroupPhoto(group, image) {
