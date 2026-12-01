@@ -29,6 +29,20 @@ test('Marmot account onboarding operations stay bound to the selected account', 
   assert.throws(() => createMarmotAccountOperations(marmot, ''), /runtime is unavailable/)
 })
 
+test('group runtime classification follows the projected group capability', () => {
+  const rustOperations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot: {}, compatibility: {}
+  })
+  const compatibilityOperations = createMarmotUiOperations({ client: {} }, {
+    marmot: {}, compatibility: {}
+  })
+  assert.equal(rustOperations.isMarmotAppGroup({ marmotApp: true, idStr: 'rust-group' }), true)
+  assert.equal(rustOperations.isMarmotAppGroup({ instance: {}, idStr: 'compat-group' }), false)
+  assert.equal(compatibilityOperations.isMarmotAppGroup({ marmotApp: true, idStr: 'rust-group' }), true)
+  assert.equal(compatibilityOperations.isMarmotAppGroup({ instance: {}, idStr: 'compat-group' }), false)
+  assert.equal(rustOperations.isMarmotAppGroup(null), false)
+})
+
 test('account setup restores the matching signer and resumes onboarding through the session boundary', async () => {
   const calls = []
   const publicKey = 'A'.repeat(64)

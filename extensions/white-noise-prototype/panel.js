@@ -2893,8 +2893,7 @@ function retainedHistory(group, history) {
 }
 
 function isMarmotAppGroup(group) {
-  return Boolean(marmotAccountRef && marmotDeviceState?.available &&
-    (marmotDeviceState.group_ids || []).some(id => String(id).toLowerCase() === String(group?.idStr || '').toLowerCase()))
+  return Boolean(connection?.operations.isMarmotAppGroup(group))
 }
 
 function rumorIsRetained(group, rumor, now = Math.floor(Date.now() / 1000)) {

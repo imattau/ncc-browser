@@ -2265,6 +2265,15 @@ protocol and UI parity gates are listed in Phase 6.
 
 ## 6. Open questions this plan deliberately leaves open
 
+**Shared UI group capability progress (2026-12-01):** Rust-account group
+classification now comes from the normalized session operations using the
+projected chat's explicit `marmotApp` capability. The panel no longer scans a
+possibly stale account overview's group id list to decide which runtime owns a
+conversation. Compatibility chat projections remain unmarked and continue to
+use compatibility operations. This removes a panel-level dependency on
+account overview freshness; the remaining UI port and live regression gates
+are still required before Phase 8 is complete.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as

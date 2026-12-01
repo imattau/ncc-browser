@@ -221,6 +221,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
     return fallback()
   }
+  const isMarmotAppGroup = group => Boolean(group?.marmotApp)
   const downloadAttachment = async (group, rumor, attachmentIndex) => {
     if (!Number.isSafeInteger(attachmentIndex) || attachmentIndex < 0) throw new Error('The attachment index is invalid.')
     if (group?.marmotApp) {
@@ -242,6 +243,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
     return result.data
   }
   return Object.freeze({
+    isMarmotAppGroup,
     summarizeReactions(group, target, history) {
       return forGroup(group,
         () => summarizeMarmotReactions(target?.marmotReactions, session.pubkey),
