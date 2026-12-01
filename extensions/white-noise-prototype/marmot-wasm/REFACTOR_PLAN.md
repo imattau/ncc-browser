@@ -465,8 +465,19 @@ adapter are bundled as a separate asynchronous chunk and are loaded only when
 a fallback-only operation is requested. The package builder stages every
 hashed bundle chunk from its generated asset manifest, and the Rust-backed
 account startup no longer downloads or evaluates the MarmotTS runtime. The
-extension build passes; live clean-profile verification of fallback loading
-and active Rust startup remains required.
+extension build passes.
+
+**Rust startup with the lazy runtime in the isolated NCC Browser Dev profile
+(2026-12-01):** built the `.nccx` package, installed its runtime files in the
+throwaway `/tmp/ncc-marmot-agent-account` profile while preserving extension
+storage, and opened the panel at 380 px. The current panel and runtime bundle
+matched workspace sources. Connecting the existing disposable account showed
+`Relay session active` and `No chats yet`; the renderer log was empty. File
+access timestamps advanced for `panel-runtime.bundle.js` and its preload
+helper, while the lazy `marmot-entry` and `marmot-ts` chunks retained their
+build-time timestamps. This confirms the Rust-backed startup did not request
+the compatibility chunks. Fallback-triggered loading and populated Rust-group
+startup remain separate live checks.
 
 **MarmotApp sidebar integration (2026-12-01):** NCC now builds the pinned
 `marmot-app` Rust sidecar and exposes its account, onboarding, conversation,
