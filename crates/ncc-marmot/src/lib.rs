@@ -519,7 +519,38 @@ impl MarmotHost {
             "marmot_identity_hex": account_ref,
             "chat_count": chats.rows.len(),
             "group_ids": chats.rows.iter().map(|row| row.row.group_id_hex.clone()).collect::<Vec<_>>(),
-            "chats": chats.rows,
+            // Keep the sidebar's stable chat summary explicit. In addition to
+            // the row, include the selected preview needed by local smart
+            // folders (draft and pending-send) without fetching timelines or
+            // group rosters for every conversation.
+            "chats": chats.rows.into_iter().map(|chat| {
+                let preview = match &chat.preview {
+                    marmot_app::SelectedChatPreview::Draft(draft) => serde_json::json!({
+                        "kind": "draft",
+                        "text": draft.text,
+                        "attachment_count": draft.attachment_count,
+                        "attachment_kind": draft.attachment_kind,
+                    }),
+                    marmot_app::SelectedChatPreview::Message => serde_json::json!({"kind": "message"}),
+                    marmot_app::SelectedChatPreview::Invitation => serde_json::json!({"kind": "invitation"}),
+                    marmot_app::SelectedChatPreview::Empty => serde_json::json!({"kind": "empty"}),
+                };
+                let row = &chat.row;
+                serde_json::json!({
+                    "row": row,
+                    "presentation": chat.presentation,
+                    "preview": preview,
+                    "actions": chat.actions,
+                    "derived": {
+                        "unread": row.has_unread || row.manually_marked_unread || row.unread_count > 0,
+                        "mentions": row.has_unread_mention || row.unread_mention_count > 0,
+                        "pending_send": row.last_message.as_ref().is_some_and(|message| {
+                            !message.deleted && matches!(message.delivery_state, marmot_app::ChatListMessageDeliveryState::Pending)
+                        }),
+                        "has_draft": matches!(chat.preview, marmot_app::SelectedChatPreview::Draft(_)),
+                    }
+                })
+            }).collect::<Vec<_>>(),
             "devices": devices.into_iter().map(|device| serde_json::json!({
                 "slot_id_hex": device.slot_id_hex,
                 "is_this_device": device.is_this_device,

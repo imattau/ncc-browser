@@ -14,6 +14,9 @@ export function mountMobileFolderManagerView(parent, documentRef = globalThis.do
         <label><span>Title or description contains</span><input id="folderKeyword" maxlength="256" placeholder="Optional keyword"></label>
         <label><input id="folderIncludeAll" type="checkbox"><span>All chats</span></label>
         <label><input id="folderUnreadOnly" type="checkbox"><span>Unread chats</span></label>
+        <label><input id="folderMentionsOnly" type="checkbox"><span>Unread mentions</span></label>
+        <label><input id="folderDraftOnly" type="checkbox"><span>Chats with drafts</span></label>
+        <label><input id="folderPendingSendOnly" type="checkbox"><span>Chats with pending sends</span></label>
         <label><input id="folderGroupsOnly" type="checkbox"><span>Group chats</span></label>
         <label><input id="folderDirectChatsOnly" type="checkbox"><span>Direct chats</span></label>
         <label><input id="folderPinnedOnly" type="checkbox"><span>Pinned chats</span></label>

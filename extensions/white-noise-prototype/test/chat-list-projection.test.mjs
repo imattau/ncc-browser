@@ -30,9 +30,11 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
     row: {
       group_id_hex: 'aa', conversation_kind: 'group', member_count: 3,
       pending_confirmation: false, disbanding: false, archived: true,
-      pinned: false, muted: true, has_unread: true,
+      pinned: false, muted: true, has_unread: true, unread_mention: true,
       last_message: { message_id_hex: 'message', plaintext: 'Secret text', timeline_at: 5 }
-    }
+    },
+    preview: { kind: 'draft', text: 'draft text', attachment_count: 0 },
+    derived: { pending_send: true }
   }, { order: 2 }, 9)
   assert.equal(projection.idStr, 'aa')
   assert.equal(projection.name, 'Shared room')
@@ -41,6 +43,9 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
   assert.equal(projection.archived, true)
   assert.equal(projection.muted, true)
   assert.equal(projection.unread, true)
+  assert.equal(projection.unreadMentions, true)
+  assert.equal(projection.hasDraft, true)
+  assert.equal(projection.pendingSend, true)
   assert.equal(projection.order, 2)
   assert.equal(projection.instance, null)
   assert.equal(projectMarmotAppChat({ row: {} }, {}, 0), null)

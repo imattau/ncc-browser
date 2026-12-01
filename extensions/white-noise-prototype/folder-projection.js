@@ -34,9 +34,12 @@ export function normalizeFolderRule(raw) {
     directChatsOnly: raw.directChatsOnly === true,
     pinnedOnly: raw.pinnedOnly === true,
     archivedOnly: raw.archivedOnly === true,
-    includeMuted: raw.includeMuted === true
+    includeMuted: raw.includeMuted === true,
+    mentionsOnly: raw.mentionsOnly === true,
+    draftOnly: raw.draftOnly === true,
+    pendingSendOnly: raw.pendingSendOnly === true
   }
-  return rule.keyword || rule.includeAll || rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly
+  return rule.keyword || rule.includeAll || rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly
     ? rule
     : null
 }
@@ -65,6 +68,9 @@ export function folderRuleSummary(folder) {
   if (rule.directChatsOnly) labels.push('direct chats')
   if (rule.pinnedOnly) labels.push('pinned')
   if (rule.archivedOnly) labels.push('archived')
+  if (rule.mentionsOnly) labels.push('unread mentions')
+  if (rule.draftOnly) labels.push('drafts')
+  if (rule.pendingSendOnly) labels.push('pending sends')
   if (labels.length && !rule.includeMuted) labels.push('muted excluded')
   return labels.join(', ')
 }
@@ -74,7 +80,7 @@ export function chatMatchesFolderRule(folder, chat) {
   const rule = normalizeFolderRule(folder?.rule)
   if (!rule || typeof rule !== 'object') return false
   const keyword = String(rule.keyword || '').trim().toLowerCase()
-  const hasCategory = Boolean(rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly)
+  const hasCategory = Boolean(rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly)
   const automaticBase = Boolean(rule.includeAll || keyword || hasCategory)
   if (!automaticBase) return false
   if (!rule.includeMuted && chat.muted) return false
@@ -84,6 +90,9 @@ export function chatMatchesFolderRule(folder, chat) {
     if (!title.includes(keyword) && !description.includes(keyword)) return false
   }
   if (rule.unreadOnly && !chat.unread) return false
+  if (rule.mentionsOnly && !chat.unreadMentions) return false
+  if (rule.draftOnly && !chat.hasDraft) return false
+  if (rule.pendingSendOnly && !chat.pendingSend) return false
   const direct = chat.conversationKind === 'Direct' || chat.conversationKind === 'direct'
   const group = chat.conversationKind === 'Group' || chat.conversationKind === 'group'
   if (rule.groupsOnly && !group) return false

@@ -1339,8 +1339,8 @@ sort and hides empty folders unless configured visible. The editor also
 supports automatic title/description, unread, group/direct, pinned, archived,
 and muted filters, plus restoring missing Unread and Groups defaults. The
 existing All and Archived controls remain the other two built-in filters.
-Participant, mention, draft, and pending-send rules still need richer fields
-from the Rust chat projection before they can match Android's full rule set.
+Participant matching remains outstanding because it requires roster snapshots
+and unknown-roster handling.
 
 The branch package was installed through NCC Browser's normal update review in
 the isolated paired-account Dev profile. At 380 px, Manage opened the full-page
@@ -1411,17 +1411,26 @@ needs verification in the actual Dev sidebar.
 
 **Folder rule and default-filter parity (2026-12-02):** the mobile folder
 editor now saves account-local automatic filters for title/description,
-unread, group/direct type, pinned, archived, and muted chats. Manual folder
+unread, unread mentions, drafts, pending sends, group/direct type, pinned,
+archived, and muted chats. Manual folder
 assignments remain included alongside automatic matches, and folder counts
 show the combined membership. Existing accounts receive Unread and Groups
 defaults once; users can restore missing defaults later. The All and Archived
 controls provide the other built-in filters. Stored rules are normalized to
-known boolean/string fields and unknown chat types fail closed. Focused folder
-tests, the full companion suite, and packaged `.nccx` inspection pass. Android
-participant, mention, draft, and pending-send criteria remain unavailable
-because the current Rust chat projection does not provide those signals;
-live 380 px Dev review of filter editing, restored defaults, and persistence
-remains open.
+known boolean/string fields and unknown chat types fail closed. Rust's
+`PresentedChatRow` already carries unread mention counts, the selected draft
+preview, and last-message delivery state; the previous claim that these were
+missing from Rust was incorrect. `account_overview` now explicitly projects
+those as small derived fields, and the sidebar evaluates the matching rules.
+Pending-send membership includes Rust's last-message `Pending` delivery state
+and this browser's local retry outbox, but not MarmotApp's in-memory optimistic
+send reservations; that needs an account-level subscribed signal to match
+Android's `awaitingSendPreview`. Participant matching remains outstanding: it
+needs roster snapshots and tri-state handling while a roster is unknown,
+rather than loading every roster in the base overview. Focused chat/folder projection tests and
+`ODIN=/tmp/odin-dev-2026-10/odin cargo check -p ncc-marmot` pass. Live 380 px
+Dev review of filter editing, restored defaults, persistence, and participant
+matching remains open.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

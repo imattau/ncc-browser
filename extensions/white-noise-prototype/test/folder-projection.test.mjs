@@ -63,6 +63,13 @@ test('folder rules combine supported title and category filters, with manual ass
   assert.match(folderRuleSummary(folder), /title contains “release”, unread, groups, muted excluded/)
 })
 
+test('smart folder mention, draft, and pending-send criteria consume projected Rust signals', () => {
+  const folder = { id: 'attention', rule: { mentionsOnly: true, draftOnly: true, pendingSendOnly: true, includeMuted: true } }
+  assert.equal(chatMatchesFolderRule(folder, { unreadMentions: true, hasDraft: true, pendingSend: true }), true)
+  assert.equal(chatMatchesFolderRule(folder, { unreadMentions: true, hasDraft: true, pendingSend: false }), false)
+  assert.match(folderRuleSummary(folder), /unread mentions, drafts, pending sends/)
+})
+
 test('default unread and group filters restore only the missing templates', () => {
   const custom = { id: 'custom', name: 'Work' }
   const initial = restoreDefaultFolders([custom], { makeId: () => 'generated' })
@@ -84,6 +91,7 @@ test('folder rules discard unsupported shapes and non-boolean fields', () => {
   assert.equal(normalizeFolderRule({ unreadOnly: 'false', keyword: '  ' }), null)
   assert.deepEqual(normalizeFolderRule({ unreadOnly: true, includeMuted: 'true', unknown: true }), {
     keyword: '', includeAll: false, unreadOnly: true, groupsOnly: false,
-    directChatsOnly: false, pinnedOnly: false, archivedOnly: false, includeMuted: false
+    directChatsOnly: false, pinnedOnly: false, archivedOnly: false, includeMuted: false,
+    mentionsOnly: false, draftOnly: false, pendingSendOnly: false
   })
 })

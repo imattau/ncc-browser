@@ -45,6 +45,7 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
   if (!row?.group_id_hex) return null
   const state = localChatState(uiState)
   const last = row.last_message
+  const preview = chat.preview || {}
   return {
     id: row.group_id_hex,
     idStr: row.group_id_hex,
@@ -62,6 +63,9 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
     archived: Boolean(row.archived),
     pinned: Boolean(row.pinned),
     muted: Boolean(row.muted),
+    unreadMentions: Boolean(row.unread_mention || row.unread_mention_count > 0),
+    hasDraft: preview.kind === 'draft' || chat.derived?.has_draft === true,
+    pendingSend: chat.derived?.pending_send === true || last?.delivery_state === 'Pending' || last?.delivery_state === 'pending',
     order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder
   }
 }

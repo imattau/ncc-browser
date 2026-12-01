@@ -885,6 +885,9 @@ function openFolderEditor(folderId = null) {
   $('folderKeyword').value = typeof rule.keyword === 'string' ? rule.keyword : ''
   $('folderIncludeAll').checked = Boolean(rule.includeAll)
   $('folderUnreadOnly').checked = Boolean(rule.unreadOnly)
+  $('folderMentionsOnly').checked = Boolean(rule.mentionsOnly)
+  $('folderDraftOnly').checked = Boolean(rule.draftOnly)
+  $('folderPendingSendOnly').checked = Boolean(rule.pendingSendOnly)
   $('folderGroupsOnly').checked = Boolean(rule.groupsOnly)
   $('folderDirectChatsOnly').checked = Boolean(rule.directChatsOnly)
   $('folderPinnedOnly').checked = Boolean(rule.pinnedOnly)
@@ -1088,7 +1091,9 @@ async function loadGroups() {
     return [async () => {
       const key = `marmot:chat-ui:${current.pubkey}:${row.group_id_hex}`
       const saved = (await chrome.storage.local.get(key))[key] || {}
-      return projectMarmotAppChat(chat, saved, index)
+      const projected = projectMarmotAppChat(chat, saved, index)
+      projected.pendingSend = projected.pendingSend || outbox.pending(row.group_id_hex).length > 0
+      return projected
     }]
   }).map(load => load()))
   // The account may have been switched or disconnected while this was loading.
@@ -3619,6 +3624,9 @@ $('folderEditorForm').addEventListener('submit', async event => {
     keyword: $('folderKeyword').value.trim().slice(0, 256),
     includeAll: $('folderIncludeAll').checked,
     unreadOnly: $('folderUnreadOnly').checked,
+    mentionsOnly: $('folderMentionsOnly').checked,
+    draftOnly: $('folderDraftOnly').checked,
+    pendingSendOnly: $('folderPendingSendOnly').checked,
     groupsOnly: $('folderGroupsOnly').checked,
     directChatsOnly: $('folderDirectChatsOnly').checked,
     pinnedOnly: $('folderPinnedOnly').checked,
