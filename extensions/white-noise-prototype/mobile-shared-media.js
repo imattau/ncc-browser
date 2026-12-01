@@ -1,4 +1,60 @@
 /** Render mobile-style shared media sections/cards; account, download, and navigation logic is injected. */
+export function mountMobileSharedMediaView(parent, documentRef = globalThis.document) {
+  parent.replaceChildren()
+  const view = documentRef.createElement('section')
+  view.id = 'sharedMediaView'
+  view.className = 'shared-media-view conversation-subview hidden'
+  view.setAttribute('role', 'region')
+  view.setAttribute('aria-labelledby', 'sharedMediaTitle')
+  view.tabIndex = -1
+
+  const heading = documentRef.createElement('header')
+  heading.className = 'view-heading'
+  const back = documentRef.createElement('button')
+  back.id = 'closeSharedMedia'
+  back.className = 'icon-button'
+  back.type = 'button'
+  back.setAttribute('aria-label', 'Back')
+  back.title = 'Back'
+  back.textContent = '←'
+  const title = documentRef.createElement('h1')
+  title.id = 'sharedMediaTitle'
+  title.textContent = 'Shared media'
+  heading.append(back, title)
+
+  const filters = documentRef.createElement('div')
+  filters.id = 'sharedMediaFilters'
+  filters.className = 'shared-media-filters'
+  filters.setAttribute('role', 'tablist')
+  filters.setAttribute('aria-label', 'Shared media categories')
+  for (const [category, label, selected] of [
+    ['Image', 'Photos', true], ['Video', 'Videos', false], ['Audio', 'Audio', false],
+    ['File', 'Files', false], ['Any', 'Links', false]
+  ]) {
+    const tab = documentRef.createElement('button')
+    tab.type = 'button'
+    tab.setAttribute('role', 'tab')
+    tab.dataset.mediaFilter = category
+    tab.setAttribute('aria-selected', String(selected))
+    tab.tabIndex = selected ? 0 : -1
+    tab.textContent = label
+    filters.append(tab)
+  }
+
+  const list = documentRef.createElement('div')
+  list.id = 'sharedMediaList'
+  list.className = 'shared-media-list'
+  list.setAttribute('aria-live', 'polite')
+  const loadMore = documentRef.createElement('button')
+  loadMore.id = 'loadMoreSharedMedia'
+  loadMore.type = 'button'
+  loadMore.className = 'secondary hidden'
+  loadMore.textContent = 'Load more'
+  view.append(heading, filters, list, loadMore)
+  parent.append(view)
+  return { view, back, title, filters, list, loadMore }
+}
+
 export function renderMobileSharedMediaItems(list, items, category, { createCard, documentRef = globalThis.document } = {}) {
   list.replaceChildren()
   if (!items.length) {

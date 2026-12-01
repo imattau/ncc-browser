@@ -1192,9 +1192,10 @@ The packaged `.nccx` build and wasm codec check passed with the locally cached
 settings form module and group details module are included. The active Dev
 browser MCP endpoint still returns HTTP 401, so this change has not yet been
 visually exercised in the live sidebar.
-**Shared media update (2026-12-02):** month-grouped media sections, empty and
-loaded states, media cards, and preview controls now render through
-`mobile-shared-media.js`. The sidebar injects decryption/download and
+**Shared media update (2026-12-02):** the complete shared-media destination
+shell, category tabs, loading list, and load-more control now mount from
+`mobile-shared-media.js`, alongside its month-grouped sections, empty and
+loaded states, media cards, and preview controls. The sidebar injects decryption/download and
 conversation-jump callbacks; account fencing, Rust reads, URL caching, and
 timeline navigation stay in the host layer.
 **Invitation review update (2026-12-02):** the mobile invitation review

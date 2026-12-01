@@ -24,7 +24,7 @@ import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
-import { createMobileSharedMediaCard, renderMobileSharedMediaItems } from './mobile-shared-media.js'
+import { createMobileSharedMediaCard, mountMobileSharedMediaView, renderMobileSharedMediaItems } from './mobile-shared-media.js'
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
@@ -70,6 +70,7 @@ mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
 mountMobileChatHomeScreens($('chatHomeScreensMount'))
 mountMobileConversationHeader($('conversationHeaderMount'))
+mountMobileSharedMediaView($('sharedMediaViewMount'))
 mountMobileChatSettings($('chatSettingsMount'))
 mountMobileAccountSettings($('accountSettingsMount'))
 mountMobileRecoverySettings($('recoverySettingsMount'))
