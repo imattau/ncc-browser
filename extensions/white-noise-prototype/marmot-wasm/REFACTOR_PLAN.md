@@ -2327,6 +2327,13 @@ facade validates again before dispatch so alternate callers cannot trigger the
 Rust-only late rejection or send larger batches through WASM. Focused tests
 cover selection budgeting and both backend send boundaries.
 
+**Companion regression suite coverage (2026-12-01):** the package's standard
+`npm test` command now includes the focused member-search, multi-recipient
+selection, and shared attachment-budget tests added during the sidebar port.
+These refactor regressions will run with the existing companion session,
+projection, protocol, and relay suite rather than requiring a separate manual
+command.
+
 **Fresh missing-profile editor follow-up (2026-12-01):** on a newly generated
 local test identity, discovery-relay search changed Profile from
 `RetryableFailure · Discovery Incomplete` to `NeedsInput · Missing`, as
