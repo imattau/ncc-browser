@@ -1478,6 +1478,22 @@ remains a live verification gate; the no-kind-0-then-published sequence is
 covered at the retry-adapter boundary but has not yet been exercised in the
 real browser with relay-published metadata.
 
+**Dev-browser missing-profile recovery (2026-12-01):** on the isolated
+`/tmp/ncc-marmot-agent-account` profile, the account initially had no readable
+kind-0 event and MarmotApp reported `Profile: NeedsInput · Missing`. The
+account-owned profile editor was used to review and publish disposable
+metadata. A read-only relay query confirmed the resulting kind-0 event on
+`wss://relay.ditto.pub`; retrying profile discovery then changed Profile to
+Passed in the live onboarding snapshot. Follow list remains
+`Needs Input · Missing` because this disposable account has not published a
+kind-3 event, so successful follow-list import is still unverified. The normal
+Profile/Follows proposal already displays the fields being approved; the
+sidebar now avoids a redundant second browser confirmation after its explicit
+review-and-approve button. Inconclusive relay proposals retain their additional
+risk confirmation, as do other proposal types. This run verifies actual
+publish-then-retry profile discovery in the NCC Browser Dev build, not kind-3
+import or cross-device onboarding parity.
+
 **Malformed-profile retry diagnostic (2026-12-01):** in the isolated
 `/tmp/ncc-marmot-agent-account` dev profile, MarmotApp reported
 `Profile: NeedsInput · Malformed` with later setup steps pending. Running
