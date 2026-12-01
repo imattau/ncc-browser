@@ -249,17 +249,31 @@ function message(text, error = false, warning = false) {
 async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStatus')) {
   target.replaceChildren()
   target.classList.add('hidden')
-  if (!connection || !group?.marmotApp || !connection.operations.inviteDeliveries) return
-  const [deliveries, pending] = await Promise.all([
-    connection.operations.inviteDeliveries(group),
-    connection.operations.pendingWelcomeDeliveries()
+  const session = connection
+  if (!session || !group?.marmotApp || !session.operations.inviteDeliveries) return
+  const [deliveriesResult, pendingResult] = await Promise.allSettled([
+    session.operations.inviteDeliveries(group),
+    session.operations.pendingWelcomeDeliveries()
   ])
+  if (connection !== session) return
+  const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
+  const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
   const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
   const retryable = (Array.isArray(pending) ? pending : []).filter(item => item.group_id_hex === group.idStr)
-  if (!groupDeliveries.length && !retryable.length) return
+  if (!groupDeliveries.length && !retryable.length && deliveriesResult.status === 'fulfilled' && pendingResult.status === 'fulfilled') return
   const heading = document.createElement('strong')
   heading.textContent = 'Invitation delivery'
   target.append(heading)
+  if (deliveriesResult.status === 'rejected') {
+    const row = document.createElement('p')
+    row.textContent = `Delivery history could not be loaded: ${deliveriesResult.reason?.message || String(deliveriesResult.reason)}`
+    target.append(row)
+  }
+  if (pendingResult.status === 'rejected') {
+    const row = document.createElement('p')
+    row.textContent = `Queued Welcome status could not be checked: ${pendingResult.reason?.message || String(pendingResult.reason)}`
+    target.append(row)
+  }
   for (const delivery of groupDeliveries) {
     const row = document.createElement('p')
     row.textContent = `${formatPubkey(delivery.recipient_hex)} · ${inviteDeliveryStateLabel(delivery.state, delivery)}`
@@ -271,6 +285,7 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
     const button = document.createElement('button')
     button.type = 'button'
     button.dataset.retryWelcomeId = item.message_id_hex
+    button.dataset.retryWelcomeGroupId = group.idStr
     button.textContent = 'Retry Welcome'
     row.append(document.createTextNode(' '), button)
     target.append(row)
@@ -280,14 +295,18 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
 
 document.addEventListener('click', async event => {
   const button = event.target.closest('button[data-retry-welcome-id]')
-  if (!button || !connection || !activeGroup) return
+  const session = connection
+  const group = activeGroup
+  if (!button || !session || !group || button.dataset.retryWelcomeGroupId !== group.idStr) return
   button.disabled = true
   try {
-    await connection.operations.redeliverWelcome(button.dataset.retryWelcomeId)
-    await refreshInviteDeliveryStatus(activeGroup)
+    await session.operations.redeliverWelcome(button.dataset.retryWelcomeId)
+    if (connection !== session || activeGroup !== group) return
+    await refreshInviteDeliveryStatus(group)
+    if (connection !== session || activeGroup !== group) return
     message('Welcome retry submitted. Relay acceptance still does not confirm recipient receipt or joining.')
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session && activeGroup === group) message(error?.message || String(error), true)
   } finally {
     if (button.isConnected) button.disabled = false
   }

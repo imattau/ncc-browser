@@ -2611,6 +2611,14 @@ pending-confirmation group after the Welcome reached its inbox relay, then verif
 receipt, explicit acceptance, and the corresponding linked roster before closing
 the multi-device identity/invitation gate.
 
+**Invitation status resilience update (2026-12-02):** the sidebar now loads
+delivery history and queued-Welcome retry state independently, so a failure in
+one query does not hide results from the other. Retry actions retain the
+initiating MarmotApp session and group, ignore stale completion after an
+account or group switch, and avoid showing an error in a newly selected
+conversation. This improves status/retry behavior but does not close the live
+Welcome receipt and acceptance gate below.
+
 The receive-side UI loop was checked: while connected, the sidebar long-polls
 MarmotApp runtime updates and refreshes both chat rows and pending invitations;
 it also refreshes both lists every 60 seconds as a fallback. This rules out a
