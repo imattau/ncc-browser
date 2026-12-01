@@ -30,6 +30,7 @@ import { mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
 import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-contact-choice.js'
+import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -49,6 +50,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+mountMobileGroupMenu($('groupMenu'))
 const inviteReviewElements = mountMobileInviteReview($('inviteReviewView'))
 const pollCreateUi = mountMobilePollCreateForm($('pollFormMount'))
 mountMobileCreateGroupForm($('createGroupFormMount'))
@@ -3085,32 +3087,14 @@ async function requestLeaveGroup(group) {
 }
 
 function updateGroupMenu(group) {
-  const sharedMedia = $('groupMenu').querySelector('[data-group-action="shared-media"]')
-  if (sharedMedia) sharedMedia.classList.remove('hidden')
-  const labels = {
-    pin: group.pinned ? 'Unpin chat' : 'Pin chat',
-    mute: group.muted ? 'Unmute notifications' : 'Mute notifications',
-    unread: group.unread ? 'Mark as read' : 'Mark as unread',
-    archive: group.archived ? 'Restore chat' : 'Archive chat'
-  }
-  for (const [action, label] of Object.entries(labels)) {
-    const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
-    if (button) button.textContent = label
-  }
-  for (const action of ['clear']) {
-    const button = $('groupMenu').querySelector(`[data-group-action="${action}"]`)
-    if (button) button.classList.toggle('hidden', isMarmotAppGroup(group))
-  }
-  const rename = $('groupMenu').querySelector('[data-group-action="rename"]')
-  if (rename) {
-    rename.classList.toggle('hidden', isMarmotAppGroup(group))
-    if (isMarmotAppGroup(group)) {
-      void connection.operations.groupDetails(group).then(details => {
-        if (activeGroup === group && !$('groupMenu').classList.contains('hidden')) {
-          rename.classList.toggle('hidden', !details.self_is_admin)
-        }
-      }).catch(error => console.debug('[white-noise] group menu capabilities unavailable:', error?.message || error))
-    }
+  const isMarmotApp = isMarmotAppGroup(group)
+  renderMobileGroupMenu($('groupMenu'), group, { isMarmotApp })
+  if (isMarmotApp) {
+    void connection.operations.groupDetails(group).then(details => {
+      if (activeGroup === group && !$('groupMenu').classList.contains('hidden')) {
+        renderMobileGroupMenu($('groupMenu'), group, { isMarmotApp, canRename: details.self_is_admin })
+      }
+    }).catch(error => console.debug('[white-noise] group menu capabilities unavailable:', error?.message || error))
   }
 }
 
