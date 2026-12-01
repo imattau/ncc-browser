@@ -520,6 +520,13 @@ latest attempt could read the extension panel, but Dev automation clicks did
 not change its state even for the panel's Close control, so account reconnect
 and live invite verification could not proceed in that run.
 
+The compatibility invite loop now retains and summarizes each MarmotTS
+`welcomeDelivery` result instead of dropping it when only the WASM
+`attempted.outcomes` shape is present. It reports relay acceptance, pending
+delivery, and per-recipient errors, and explicitly avoids claiming receipt or
+joining. Focused tests cover delivery-state and failure summaries; live
+multi-member Welcome publication and acceptance remain open.
+
 **Runtime relay selection (2026-12-01):** the MarmotApp sidecar now accepts a
 permission-gated relay configuration request from the companion. It validates
 the selected relay allowlist, restarts the sidecar with the new set, and rolls

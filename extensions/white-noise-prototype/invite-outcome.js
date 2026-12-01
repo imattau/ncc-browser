@@ -44,3 +44,34 @@ export function inviteDeliveryStateLabel(state, delivery) {
   if (stateName === 'cancelled') return `Welcome was cancelled (${String(state?.cancelled?.reason || 'unknown').replaceAll('_', ' ')}).`
   return 'Welcome delivery status is not available.'
 }
+
+export function summarizeCompatibilityInvites(outcomes, formatPubkey = value => String(value || '')) {
+  const lines = []
+  let accepted = 0
+  let failed = 0
+  for (const item of outcomes) {
+    const account = formatPubkey(item.account)
+    if (item.kind === 'succeeded') {
+      accepted += 1
+      lines.push(`${account}: Welcome accepted by an inbox relay; recipient receipt or joining is unconfirmed.`)
+    } else if (item.kind === 'delivery') {
+      const state = typeof item.delivery?.state === 'string'
+        ? item.delivery.state
+        : Object.keys(item.delivery?.state || {})[0]
+      const label = inviteDeliveryStateLabel(item.delivery?.state, item.delivery)
+      if (state === 'relay_accepted') accepted += 1
+      else if (state === 'undeliverable' || state === 'cancelled') failed += 1
+      lines.push(`${account}: ${label}`)
+    } else {
+      failed += 1
+      lines.push(`${account}: ${item.error || 'Invitation delivery could not be confirmed.'}`)
+    }
+  }
+  return {
+    text: lines.join(' '),
+    accepted,
+    failed,
+    error: accepted === 0 && failed > 0,
+    warning: outcomes.some(item => item.kind === 'delivery') && (accepted > 0 || failed === 0)
+  }
+}

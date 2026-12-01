@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { inviteDeliveryStateLabel, summarizeMemberInvites } from '../invite-outcome.js'
+import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from '../invite-outcome.js'
 
 const outcomes = [
   { account_id_hex: 'a'.repeat(64), status: 'selected', selected_device_count: 2 },
@@ -48,4 +48,30 @@ test('explains why a Welcome remains pending and preserves retry status', () => 
     'Welcome delivery is pending (relays unreachable).')
   assert.equal(inviteDeliveryStateLabel('waiting', {}),
     'The group update is waiting to confirm before the Welcome can be sent.')
+})
+
+test('summarizes compatibility relay acceptance per recipient without claiming they joined', () => {
+  const summary = summarizeCompatibilityInvites([
+    { kind: 'delivery', account: 'a'.repeat(64), delivery: { state: 'relay_accepted', accepted_device_count: 1, device_count: 1 } },
+    { kind: 'delivery', account: 'b'.repeat(64), delivery: { state: { sending: { last_problem: 'relays_unreachable' } }, accepted_device_count: 0, device_count: 1 } }
+  ], format)
+  assert.deepEqual(summary, {
+    text: 'aaaa: Inbox relay accepted a Welcome for 1 of 1 device. This does not confirm the recipient received or joined. bbbb: Welcome delivery is pending (relays unreachable).',
+    accepted: 1,
+    failed: 0,
+    error: false,
+    warning: true
+  })
+})
+
+test('preserves per-recipient compatibility failures and uses an error when none were accepted', () => {
+  assert.deepEqual(summarizeCompatibilityInvites([
+    { kind: 'failed', account: 'a'.repeat(64), error: 'No usable key package.' }
+  ], format), {
+    text: 'aaaa: No usable key package.',
+    accepted: 0,
+    failed: 1,
+    error: true,
+    warning: false
+  })
 })

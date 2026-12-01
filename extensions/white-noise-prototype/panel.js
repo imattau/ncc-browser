@@ -5,7 +5,7 @@ import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache
 import { applyMarmotAppRelayChange, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
-import { inviteDeliveryStateLabel, summarizeMemberInvites } from './invite-outcome.js'
+import { inviteDeliveryStateLabel, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
@@ -4431,15 +4431,20 @@ $('inviteForm').addEventListener('submit', async event => {
     for (const pubkey of pubkeys) {
       try {
         const invite = await window.MarmotCompanion.inviteContact(connection.client, activeGroup.id, pubkey, connection.relays)
-        outcomes.push(...(invite?.kind === 'attempted' ? invite.outcomes : []))
+        if (invite?.kind === 'attempted') {
+          if (invite.outcomes.length) outcomes.push(...invite.outcomes.map(item => ({ ...item, account: pubkey })))
+          else outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation outcome was empty.' })
+        } else if (invite && typeof invite === 'object') {
+          outcomes.push({ kind: 'delivery', account: pubkey, delivery: invite })
+        } else {
+          outcomes.push({ kind: 'failed', account: pubkey, error: 'Invitation delivery status is not available.' })
+        }
       } catch (error) {
-        outcomes.push({ kind: 'failed', error: error?.message || String(error) })
+        outcomes.push({ kind: 'failed', account: pubkey, error: error?.message || String(error) })
       }
     }
-    const accepted = outcomes.filter(item => item.kind === 'succeeded').length
-    const failed = outcomes.filter(item => item.kind !== 'succeeded').map(item => item.error).filter(Boolean)
-    if (accepted) message(`Inbox relays accepted ${accepted} of ${pubkeys.length} invitation${pubkeys.length === 1 ? '' : 's'}.${failed.length ? ` Could not confirm: ${failed.join('; ')}` : ''}`, false, failed.length > 0)
-    else message(failed.join('; ') || 'Invite delivery could not be confirmed.', true)
+    const summary = summarizeCompatibilityInvites(outcomes, formatPubkey)
+    message(summary.text || 'Invite delivery could not be confirmed.', summary.error, summary.warning)
     await refreshGroups()
   } catch (error) { message(error?.message || String(error), true) }
   finally { button.disabled = false }
