@@ -205,6 +205,7 @@ describe('outbox', () => {
 class Node {
   className = ''
   text = ''
+  dataset: Record<string, string> = {}
   parent: Node | null = null
   children: Node[] = []
   /** Times this node was put into a document position. */

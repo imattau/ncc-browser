@@ -352,9 +352,11 @@ describe('the White Noise package included with the app', () => {
 
   it('ships only runtime files', () => {
     expect(readZip(readFileSync(packagePath)).map((entry) => entry.name).sort()).toEqual([
+      'account-discovery-relays.js',
       'clipboard-files.js',
       'icon.svg',
       'manifest.json',
+      'marmot-app-session.js',
       'marmot-wasm/marmot_wasm.js',
       'marmot-wasm/marmot_wasm_bg.wasm',
       'marmot.bundle.js',
@@ -362,6 +364,7 @@ describe('the White Noise package included with the app', () => {
       'panel.css',
       'panel.html',
       'panel.js',
+      'profile-cache.js',
       'timeline-presentation.js'
     ])
   })
