@@ -1866,11 +1866,9 @@ function updateMessageSelectionToolbar() {
   const singleCommittedSelection = selectedCount === 1 && !pendingIds.has(selected[0]?.id)
   $('selectedMessageCount').textContent = `${selectedCount} selected`
   $('copySelectedMessages').disabled = selectedCount === 0 || selected.some(rumor => !visibleChatContent(rumor.content).trim())
-  const canForwardText = selectedCount > 0 && selected.every(rumor =>
-    rumor.kind === 9 && !rumor.sticker && !(rumor.tags || []).some(tag => ['imeta', '_media_pending'].includes(tag[0])) &&
-    visibleChatContent(rumor.content).trim())
-  $('forwardSelectedMessages').classList.toggle('hidden', !canForwardText)
-  $('forwardSelectedMessages').disabled = !canForwardText
+  const canForward = selectedCount > 0 && selected.every(rumor => forwardableMessage(rumor))
+  $('forwardSelectedMessages').classList.toggle('hidden', !canForward)
+  $('forwardSelectedMessages').disabled = !canForward
   $('infoSelectedMessage').classList.toggle('hidden', !singleCommittedSelection)
   $('infoSelectedMessage').disabled = !singleCommittedSelection
   const canSaveAttachments = selectedCount > 0 && selected.every(rumor => !pendingIds.has(rumor.id) &&
@@ -1886,6 +1884,23 @@ function updateMessageSelectionToolbar() {
 
 function selectedMessages() {
   return [...selectableMessages.values()].filter(rumor => selectedMessageIds.has(rumor.id))
+}
+
+function forwardableMessage(rumor) {
+  if (rumor?.kind !== 9 || rumor.sticker) return null
+  const tags = rumor.tags || []
+  if (tags.some(tag => ['_media_pending', 'view_once', 'view-once'].includes(tag[0]) || ['view_once', 'view-once'].includes(tag[1]))) return null
+  const outcomes = getMediaAttachmentOutcomes(tags)
+  if (outcomes.some(outcome => outcome.kind !== 'accepted')) return null
+  const attachments = outcomes.filter(outcome => outcome.kind === 'accepted')
+  const pendingIds = new Set(outbox.pending(activeGroup?.idStr || '').map(entry => entry.rumorId).filter(Boolean))
+  if (attachments.length && pendingIds.has(rumor.id)) return null
+  const expiry = Number(rumor.retention_expires_at)
+  if (attachments.length && Number.isFinite(expiry) && expiry > 0 && expiry <= Math.floor(Date.now() / 1000)) return null
+  const text = visibleChatContent(rumor.content).trim()
+  if (attachments.length && attachments.length <= 10) return { kind: 'media', rumor, text, attachments }
+  if (!attachments.length && text) return { kind: 'text', rumor, text, attachments: [] }
+  return null
 }
 
 function enterMessageSelection() {
@@ -2028,11 +2043,12 @@ async function copySelectedMessageId() {
 
 function openForwardSelectedMessages() {
   const selected = selectedMessages()
-  if (!selected.length || selected.some(rumor => rumor.kind !== 9 || rumor.sticker ||
-      (rumor.tags || []).some(tag => ['imeta', '_media_pending'].includes(tag[0])) || !visibleChatContent(rumor.content).trim())) return
+  const messages = selected.map(forwardableMessage)
+  if (!selected.length || messages.some(item => !item)) return
   const sourceSession = connection
   const sourceGroup = activeGroup
   const targets = groups.filter(group => group.idStr !== sourceGroup?.idStr && !group.archived)
+  forwardSelectionSnapshot = { session: sourceSession, group: sourceGroup, messages, outcomes: [] }
   const list = $('forwardTargetList')
   list.replaceChildren()
   if (!targets.length) {
@@ -2056,7 +2072,8 @@ function openForwardSelectedMessages() {
     }
   }
   $('confirmForwardSelectedMessages').dataset.sourceGroupId = sourceGroup?.idStr || ''
-  forwardSelectionSnapshot = { session: sourceSession, group: sourceGroup, messages: selected.map(rumor => ({ id: rumor.id, text: visibleChatContent(rumor.content).trim() })) }
+  $('forwardSelectedMessagesStatus').textContent = ''
+  $('confirmForwardSelectedMessages').textContent = 'Forward'
   openModal('forwardSelectedMessagesDialog')
 }
 
@@ -2072,23 +2089,42 @@ async function sendForwardedMessages() {
   forwardSelectionSending = true
   $('cancelForwardSelectedMessages').disabled = true
   let outcomes = []
+  let keepOpen = false
   try {
     if (connection !== snapshot.session || activeGroup !== snapshot.group) throw new Error('The account or source chat changed.')
-    outcomes = await snapshot.session.operations.forwardTextMessages(
+    outcomes = await snapshot.session.operations.forwardMessages(
       snapshot.group,
       selectedTargets,
-      snapshot.messages.map(item => item.text),
-      () => connection === snapshot.session && activeGroup === snapshot.group
+      snapshot.messages,
+      () => connection === snapshot.session && activeGroup === snapshot.group,
+      snapshot.outcomes || []
     )
+    snapshot.outcomes = outcomes
+    keepOpen = connection === snapshot.session && activeGroup === snapshot.group && outcomes.some(outcome => !outcome.complete)
   } catch (error) {
-    outcomes = selectedTargets.map(target => ({ groupId: target.idStr, saved: 0, complete: false, error: error?.message || String(error) }))
+    outcomes = selectedTargets.map(target => {
+      const previous = snapshot.outcomes?.find(item => String(item.groupId).toLowerCase() === String(target.idStr).toLowerCase())
+      const saved = Number.isSafeInteger(previous?.saved) ? previous.saved : 0
+      return { groupId: target.idStr, saved, complete: saved === snapshot.messages.length, error: error?.message || String(error) }
+    })
+    snapshot.outcomes = outcomes
+    keepOpen = connection === snapshot.session && activeGroup === snapshot.group
   } finally {
     forwardSelectionSending = false
     $('cancelForwardSelectedMessages').disabled = false
     button.disabled = false
-    button.textContent = 'Forward'
-    closeModal('forwardSelectedMessagesDialog')
-    forwardSelectionSnapshot = null
+    if (keepOpen) {
+      button.textContent = 'Retry failed'
+      $('forwardSelectedMessagesStatus').textContent = outcomes.map(outcome => {
+        const target = groups.find(group => group.idStr === outcome.groupId)
+        return `${target?.name || 'Chat'}: ${outcome.complete ? 'complete' : `${outcome.saved} saved; ${outcome.error || 'incomplete'}`}`
+      }).join(' · ')
+    } else {
+      button.textContent = 'Forward'
+      closeModal('forwardSelectedMessagesDialog')
+      forwardSelectionSnapshot = null
+      $('forwardSelectedMessagesStatus').textContent = ''
+    }
   }
   if (connection !== snapshot.session || activeGroup !== snapshot.group) return
   const submittedMessages = outcomes.reduce((total, outcome) => total + outcome.saved, 0)
@@ -2102,6 +2138,8 @@ async function sendForwardedMessages() {
   if (completed.length === selectedTargets.length) {
     exitMessageSelection()
     message(`${submittedMessages} forwarded message${submittedMessages === 1 ? '' : 's'} saved to ${completed.length} chat${completed.length === 1 ? '' : 's'}.`)
+  } else if (keepOpen) {
+    message('Some destinations did not finish. Retry failed chats here; completed chats will not receive duplicates.', true)
   } else {
     const failures = outcomes.filter(outcome => !outcome.complete).map(outcome => {
       const target = groups.find(group => group.idStr === outcome.groupId)

@@ -370,8 +370,9 @@
     <div id="forwardSelectedMessagesDialog" class="modal-backdrop hidden">
       <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="forwardSelectedMessagesTitle" tabindex="-1">
         <h2 id="forwardSelectedMessagesTitle">Forward messages</h2>
-        <p class="field-hint">Choose one or more chats. Forwarded text does not include the original sender or chat.</p>
+        <p class="field-hint">Choose one or more chats. Messages and attachments are copied without the original sender or chat.</p>
         <div id="forwardTargetList" class="forward-target-list"></div>
+        <p id="forwardSelectedMessagesStatus" class="field-hint" role="status" aria-live="polite"></p>
         <div class="invite-actions"><button id="cancelForwardSelectedMessages" type="button" class="secondary">Cancel</button><button id="confirmForwardSelectedMessages" type="button" class="primary">Forward</button></div>
       </section>
     </div>

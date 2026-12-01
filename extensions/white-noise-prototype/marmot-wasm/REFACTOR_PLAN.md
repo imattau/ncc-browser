@@ -1220,20 +1220,32 @@ choose multiple destination chats, preserves source order, omits sender and
 source-chat attribution, and sends through the account-bound shared session
 operation. Partial destination failures are reported, and the UI refreshes
 after any saved sends. Media messages and non-message records are not offered
-to this text-only forward path; full media forwarding still requires the
-MarmotApp attachment-materialization and retry operation. Live sidebar
-interaction remains part of the Dev gate.
+to this text-only forward path. Media selection now captures accepted
+attachments, materializes each source once through the session facade, and
+sends fresh encrypted copies to selected chats with the original caption.
+Pending, expired, malformed, view-once, and sticker messages are blocked.
+Forwarding stops on account/chat changes and clears temporary plaintext byte
+buffers after fan-out. Per-target outcomes preserve successful earlier sends
+if a later send fails; the open forward sheet can retry from each destination's
+first unsent message without duplicating completed sends. Retry state is held
+only in the current sidebar session, rather than Android's durable retry queue.
+The focused session test verifies one-time source materialization, partial
+destination retry without duplicate completed sends, metadata preservation, and
+plaintext-buffer clearing. The companion test suite and `.nccx` package build
+pass. Live media forwarding and retry behavior remain Dev gates.
 The shared timeline projection now carries the Rust sticker marker, and the
 selection rules suppress Info, Reply, and Save for pending local sends while
 blocking stickers and pending-media content from the forward path. Pending
 local text sends remain forwardable, matching the pinned mobile eligibility
 rules.
 
-Destination validation, active-session checks, backend dispatch, ordered
-submission, and per-chat outcomes now live in `forwardTextMessages` on the
-shared operations facade; the panel only gathers the selection and presents
-results. Both the Rust-backed and compatibility send implementations are
-reached through the facade's existing `sendMessage` operation.
+Destination validation, active-session checks, media materialization, backend
+dispatch, ordered submission, and per-chat outcomes now live in
+`forwardMessages` on the shared operations facade; the panel only gathers the
+selection and presents results. Both the Rust-backed and compatibility send
+implementations are reached through the facade's existing `sendMessage`
+operation. `forwardTextMessages` remains as the text-only compatibility helper
+for existing callers.
 
 The selection toolbar wraps at narrow widths to keep its actions reachable.
 The full root `npm run build` now passes: NCC Search and Site Publisher build,

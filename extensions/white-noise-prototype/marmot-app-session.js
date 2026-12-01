@@ -675,6 +675,78 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       }
       return outcomes
     },
+    async forwardMessages(sourceGroup, targets, messages, isCurrent = () => true, previousOutcomes = []) {
+      if (!sourceGroup?.idStr || !Array.isArray(targets) || !targets.length) throw new Error('Choose at least one destination chat.')
+      if (typeof isCurrent !== 'function') throw new Error('The forwarding session guard is invalid.')
+      if (!Array.isArray(messages) || !messages.length || messages.some(item =>
+        item?.kind !== 'text' && (item?.kind !== 'media' || !item.rumor || !Array.isArray(item.attachments) || !item.attachments.length))) {
+        throw new Error('The selected messages cannot be forwarded.')
+      }
+      const sourceId = String(sourceGroup.idStr).toLowerCase()
+      const seen = new Set()
+      for (const target of targets) {
+        const id = String(target?.idStr || '').toLowerCase()
+        if (!id || id === sourceId || seen.has(id)) throw new Error('Forward destinations must be distinct chats other than the source.')
+        seen.add(id)
+      }
+
+      // Materialize media once before fan-out so every target receives the same
+      // bytes and one unavailable source cannot produce an incomplete batch.
+      const prepared = []
+      const buffers = []
+      try {
+        for (const item of messages) {
+          if (!isCurrent()) throw new Error('The account or source chat changed.')
+          if (item.kind === 'text') {
+            if (typeof item.text !== 'string' || !item.text.trim()) throw new Error('The selected messages cannot be forwarded as text.')
+            prepared.push({ kind: 'text', text: item.text })
+            continue
+          }
+          const expiry = Number(item.rumor.retention_expires_at)
+          if (Number.isFinite(expiry) && expiry > 0 && expiry <= Math.floor(Date.now() / 1000)) throw new Error('A selected attachment has expired.')
+          if (item.attachments.length > 10) throw new Error('A message has too many attachments to forward.')
+          const files = []
+          let totalBytes = 0
+          for (const outcome of item.attachments) {
+            if (!outcome || !Number.isSafeInteger(outcome.attachmentIndex) || !outcome.attachment) throw new Error('A selected attachment is malformed.')
+            if (!isCurrent()) throw new Error('The account or source chat changed.')
+            const data = await this.downloadAttachment(sourceGroup, item.rumor, outcome.attachmentIndex)
+            if (!(data instanceof Uint8Array) && !(data instanceof ArrayBuffer)) throw new Error('A selected attachment could not be decrypted.')
+            const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
+            buffers.push(bytes)
+            totalBytes += bytes.byteLength
+            if (bytes.byteLength > 25 * 1024 * 1024 || totalBytes > 25 * 1024 * 1024) throw new Error('A message is too large to forward (maximum 25 MB).')
+            const attachment = outcome.attachment
+            const file = new Blob([bytes.slice()], { type: attachment.mediaType || 'application/octet-stream' })
+            Object.defineProperty(file, 'name', { value: attachment.filename })
+            files.push(file)
+          }
+          prepared.push({ kind: 'media', text: item.text || '', files })
+        }
+
+        const outcomes = []
+        for (const target of targets) {
+          const prior = previousOutcomes.find(item => String(item?.groupId || '').toLowerCase() === String(target.idStr).toLowerCase())
+          let saved = Number.isSafeInteger(prior?.saved) ? Math.max(0, Math.min(messages.length, prior.saved)) : 0
+          let error = null
+          for (const item of prepared.slice(saved)) {
+            if (!isCurrent()) { error = 'The account or source chat changed.'; break }
+            try {
+              const result = await this.sendMessage(target, item.text, null, item.files || [])
+              if (!result?.saved) throw new Error('The runtime could not confirm that the forwarded message was saved.')
+              saved += 1
+            } catch (failure) {
+              error = failure?.message || String(failure)
+              break
+            }
+          }
+          outcomes.push({ groupId: target.idStr, saved, complete: saved === prepared.length, error })
+        }
+        return outcomes
+      } finally {
+        for (const bytes of buffers) bytes.fill(0)
+      }
+    },
     containsMessage(group, messageId) {
       return forGroup(group,
         async () => {

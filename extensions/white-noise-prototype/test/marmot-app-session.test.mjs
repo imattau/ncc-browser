@@ -1113,3 +1113,47 @@ test('compatibility member removal dispatches through the common operation and a
     ['handoff', client, group.id, 'successor-pubkey']
   ])
 })
+
+test('media forwarding materializes once, sends fresh copies per destination, and clears plaintext bytes', async () => {
+  const calls = []
+  const decoded = []
+  const sent = []
+  let targetTwoAttempts = 0
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      downloadMedia: async (...args) => { calls.push(['download', ...args]); return { plaintext_base64: 'encoded' } },
+      uploadMedia: async (...args) => {
+        calls.push(['upload', args[1], args[2]])
+        if (args[1] === 'target-two' && targetTwoAttempts++ === 0) throw new Error('temporary upload failure')
+        sent.push(args[2])
+        return { sent: { message_ids: [`sent-${args[1]}`] } }
+      }
+    },
+    compatibility: {},
+    encodeBase64: bytes => [...bytes],
+    decodeBase64: () => {
+      const bytes = new Uint8Array([3, 4, 5])
+      decoded.push(bytes)
+      return bytes
+    }
+  })
+  const sourceGroup = { idStr: 'source-group', marmotApp: true }
+  const rumor = { id: 'source-message', source_epoch: 8, tags: [['imeta', 'url https://media.example/file']] }
+  const message = {
+    kind: 'media', rumor, text: 'caption',
+    attachments: [{ kind: 'accepted', attachmentIndex: 0, attachment: { filename: 'voice.ogg', mediaType: 'audio/ogg' } }]
+  }
+
+  const targets = [{ idStr: 'target-one', marmotApp: true }, { idStr: 'target-two', marmotApp: true }]
+  const outcomes = await operations.forwardMessages(sourceGroup, targets, [message])
+  assert.deepEqual(outcomes.map(item => [item.saved, item.complete]), [[1, true], [0, false]])
+  const retried = await operations.forwardMessages(sourceGroup, targets, [message], () => true, outcomes)
+
+  assert.deepEqual(retried.map(item => [item.saved, item.complete]), [[1, true], [1, true]])
+  assert.equal(calls.filter(([kind]) => kind === 'download').length, 2)
+  assert.deepEqual(sent.map(items => items[0].plaintext_base64), [[3, 4, 5], [3, 4, 5]])
+  assert.ok(sent.every(items => items[0].file_name === 'voice.ogg' && items[0].media_type === 'audio/ogg'))
+  assert.ok(decoded.every(bytes => bytes.every(byte => byte === 0)))
+  assert.equal(calls.filter(([kind, groupId]) => kind === 'upload' && groupId === 'target-one').length, 1)
+})
