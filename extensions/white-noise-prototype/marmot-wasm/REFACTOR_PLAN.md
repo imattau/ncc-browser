@@ -1400,6 +1400,13 @@ combines those compatibility results with the MarmotApp chat projection, while
 backend-specific reads stay inside the adapter. Focused coverage verifies the
 legacy dispatch and empty results for a Rust-only session.
 
+Compatibility group and history event subscriptions now also live behind the
+session facade. The panel retains only refresh, unread, and desktop-notification
+behavior; it keeps the returned cleanup handles and removes all listeners when
+disconnecting. Callbacks are scoped to the originating client so late events
+cannot update another account's sidebar. Focused tests verify listener removal;
+live reconnect and notification behavior remains part of the Dev gate.
+
 Compatibility group-change watching and invitation refresh subscriptions now
 also belong to the session facade. The panel receives one cleanup function and
 guards refresh callbacks against a replaced connection; changing accounts

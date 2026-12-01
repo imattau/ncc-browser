@@ -115,7 +115,7 @@ const notifiedEventIds = new Set()
 let groups = []
 let activeGroup = null
 let groupMenuTrigger = null
-const observedGroupInstances = new WeakSet()
+const groupInstanceStops = new Map()
 let liveConnection = null
 let groupWatchStop = null
 let selectedRelays = defaults.relays
@@ -956,24 +956,28 @@ async function loadGroups() {
   const loaded = await current.operations.compatibilityGroups()
   const loadedGroups = await Promise.all(loaded.map(async group => {
     const history = retainedHistory(group, await current.operations.compatibilityHistory(group))
-    if (!observedGroupInstances.has(group)) {
-      observedGroupInstances.add(group)
-      group.on('changed', () => void refreshGroups())
+    if (!groupInstanceStops.has(group)) {
+      const isCurrentSession = () => connection?.client === current.client
       const historyChanged = () => {
+        if (!isCurrentSession()) return
         void refreshGroups()
         if (activeGroup?.idStr === group.idStr) void showMessages()
       }
-      group.history.on('removed', historyChanged)
-      group.history.on('cleared', historyChanged)
-      group.history.on('rumor', rumor => {
-        if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && rumorIsRetained(group, rumor)) {
-          void setChatUiState(group.idStr, { unread: true })
-          if (rumor.pubkey !== connection?.pubkey) void notifyIncomingMessage(rumor, group)
+      const stop = current.operations.watchCompatibilityGroup(group, {
+        onChange: historyChanged,
+        onHistoryChange: historyChanged,
+        onRumor: rumor => {
+          if (!isCurrentSession()) return
+          if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && rumorIsRetained(group, rumor)) {
+            void setChatUiState(group.idStr, { unread: true }, current)
+            if (rumor.pubkey !== current.pubkey) void notifyIncomingMessage(rumor, group, current)
+          }
+          historyChanged()
         }
-        historyChanged()
       })
+      groupInstanceStops.set(group, stop)
     }
-    const key = `marmot:chat-ui:${connection.pubkey}:${group.idStr}`
+    const key = `marmot:chat-ui:${current.pubkey}:${group.idStr}`
     const uiState = (await chrome.storage.local.get(key))[key] || {}
     return projectCompatibilityChat(group, history, uiState, loaded.indexOf(group))
   }))
@@ -994,13 +998,14 @@ async function loadGroups() {
   renderGroups($('search').value)
 }
 
-function notifyIncomingMessage(rumor, group) {
+function notifyIncomingMessage(rumor, group, session = connection) {
   if (!desktopNotifications || !rumor?.id || notifiedEventIds.has(rumor.id)) return
   if (activeGroup?.idStr === group.idStr) return
   notifiedEventIds.add(rumor.id)
   if (notifiedEventIds.size > 500) notifiedEventIds.delete(notifiedEventIds.values().next().value)
-  const key = `marmot:chat-ui:${connection.pubkey}:${group.idStr}`
+  const key = `marmot:chat-ui:${session.pubkey}:${group.idStr}`
   void chrome.storage.local.get(key).then(saved => {
+    if (connection?.client !== session?.client) return
     if (saved[key]?.muted) return
     return chrome.notifications.create({ title: 'White Noise', message: 'New encrypted message' })
   }).catch(error => console.debug('[white-noise] notification unavailable:', error?.message || error))
@@ -1774,6 +1779,8 @@ function useBlossomServers(session) {
 async function disconnectCurrentAccount() {
   groupWatchStop?.()
   groupWatchStop = null
+  for (const stop of groupInstanceStops.values()) stop()
+  groupInstanceStops.clear()
   liveConnection?.unsubscribe()
   connection?.inviteListener?.unsubscribe()
   liveConnection = null

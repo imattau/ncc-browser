@@ -347,6 +347,48 @@ test('compatibility watchers and invitation events are owned and cleaned up by t
   assert.equal(events.size, 0)
 })
 
+test('compatibility group history listeners are removed together by the session facade', () => {
+  const calls = []
+  const makeEmitter = label => {
+    const listeners = new Map()
+    return {
+      listeners,
+      on(event, listener) { listeners.set(event, listener); calls.push(['on', label, event]) },
+      off(event, listener) {
+        assert.equal(listeners.get(event), listener)
+        listeners.delete(event)
+        calls.push(['off', label, event])
+      }
+    }
+  }
+  const group = makeEmitter('group')
+  group.history = makeEmitter('history')
+  const client = { backend: 'marmot-ts' }
+  const operations = createMarmotUiOperations({ client }, { marmot: {}, compatibility: {} })
+  const callbacks = {
+    onChange() {},
+    onHistoryChange() {},
+    onRumor() {}
+  }
+  const stop = operations.watchCompatibilityGroup(group, callbacks)
+  assert.deepEqual(calls, [
+    ['on', 'group', 'changed'],
+    ['on', 'history', 'removed'],
+    ['on', 'history', 'cleared'],
+    ['on', 'history', 'rumor']
+  ])
+  stop()
+  stop()
+  assert.deepEqual(calls.slice(4), [
+    ['off', 'history', 'rumor'],
+    ['off', 'history', 'cleared'],
+    ['off', 'history', 'removed'],
+    ['off', 'group', 'changed']
+  ])
+  assert.equal(group.listeners.size, 0)
+  assert.equal(group.history.listeners.size, 0)
+})
+
 test('compatibility relay changes plan admin access and report per-group outcomes', async () => {
   const calls = []
   const group = { id: new Uint8Array([4]), name: 'Editable' }

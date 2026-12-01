@@ -225,6 +225,32 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
       if (!instance) throw new Error('The compatibility group is unavailable.')
       return compatibility.history(instance)
     },
+    watchCompatibilityGroup(group, { onChange, onHistoryChange, onRumor }) {
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const instance = group?.instance || group
+      if (!instance?.history || [onChange, onHistoryChange, onRumor].some(callback => typeof callback !== 'function')) {
+        throw new TypeError('A compatibility group and event callbacks are required.')
+      }
+      const subscriptions = []
+      const subscribe = (emitter, event, listener) => {
+        if (typeof emitter?.on !== 'function') return
+        emitter.on(event, listener)
+        subscriptions.push(() => {
+          if (typeof emitter.off === 'function') emitter.off(event, listener)
+          else emitter.removeListener?.(event, listener)
+        })
+      }
+      subscribe(instance, 'changed', onChange)
+      subscribe(instance.history, 'removed', onHistoryChange)
+      subscribe(instance.history, 'cleared', onHistoryChange)
+      subscribe(instance.history, 'rumor', onRumor)
+      let stopped = false
+      return () => {
+        if (stopped) return
+        stopped = true
+        for (const unsubscribe of subscriptions.splice(0).reverse()) unsubscribe()
+      }
+    },
     compatibilityInvites() {
       if (!session.client || !compatibility) return []
       return compatibility.getInvites(session.client)
