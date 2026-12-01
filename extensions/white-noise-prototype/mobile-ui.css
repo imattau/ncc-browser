@@ -614,6 +614,47 @@ textarea:focus {
   justify-self: start;
 }
 
+.message-selection-toolbar {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--wn-outline-variant);
+  background: var(--wn-surface-container);
+}
+
+.message-selection-toolbar strong {
+  flex: 1;
+  font-size: 13px;
+}
+
+.message-selection-toolbar .secondary {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+
+.message-selection-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--wn-on-surface-variant);
+  font-size: 11px;
+}
+
+.message-selection-control input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--wn-primary);
+}
+
+.message-bubble.message-selected {
+  outline: 2px solid var(--wn-primary);
+  outline-offset: 2px;
+}
+
 .notice,
 .attachment-warning {
   border-color: color-mix(in srgb, var(--wn-warning) 55%, var(--wn-outline-variant));

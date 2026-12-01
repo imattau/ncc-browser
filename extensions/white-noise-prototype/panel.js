@@ -43,6 +43,9 @@ function base64ToBytes(value) {
 const modalReturnFocus = new WeakMap()
 let groupSettingsDiscardResolve = null
 let reactionDetailsState = null
+let messageSelectionMode = false
+const selectedMessageIds = new Set()
+let selectableMessages = new Map()
 const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
 function modalFocusables(modal) {
@@ -806,7 +809,7 @@ function updateLatestMessagesButton() {
   if (!button) return
   const list = $('messageList')
   const isAwayFromLatest = list.scrollHeight - list.scrollTop - list.clientHeight >= 80
-  button.classList.toggle('hidden', !activeGroup || !isAwayFromLatest || Boolean($('messageSearch').value.trim()))
+  button.classList.toggle('hidden', messageSelectionMode || !activeGroup || !isAwayFromLatest || Boolean($('messageSearch').value.trim()))
 }
 const refreshInvites = coalesce(() => timed('invitations', loadInvites), 150)
 
@@ -1677,6 +1680,7 @@ async function disconnectCurrentAccount() {
   }
   groupRefreshTimer = inviteRefreshTimer = signerWatchTimer = null
   connection = null
+  exitMessageSelection(false)
   marmotAccountRef = null
   marmotDeviceState = null
   marmotDeviceLinkState = null
@@ -1787,10 +1791,16 @@ async function renderMessages(group) {
   const list = $('messageList')
   const chat = `${session.pubkey}:${group.idStr}`
   if (renderedChat !== chat) {
+    if (messageSelectionMode) exitMessageSelection(false)
     renderedChat = chat
     messageRows.clear()
     followLatest = true
   }
+  selectableMessages = new Map(history
+    .filter(rumor => rumor.kind === 9 && !rumor.deleted && !rumor.invalidated)
+    .map(rumor => [rumor.id, rumor]))
+  for (const id of [...selectedMessageIds]) if (!selectableMessages.has(id)) selectedMessageIds.delete(id)
+  updateMessageSelectionToolbar()
   const query = $('messageSearch').value.trim().toLowerCase()
   const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || getMediaAttachments(rumor.tags || []).some(item => item.filename.toLowerCase().includes(query)))
   const sending = new Set(outbox.pending(group.idStr).map(entry => entry.rumorId).filter(Boolean))
@@ -1828,6 +1838,74 @@ async function renderMessages(group) {
   messageRows.sync(items)
   if (followLatest) list.scrollTop = list.scrollHeight
   updateLatestMessagesButton()
+}
+
+function updateMessageSelectionToolbar() {
+  const selected = selectedMessages()
+  const selectedCount = selected.length
+  $('selectedMessageCount').textContent = `${selectedCount} selected`
+  $('copySelectedMessages').disabled = selectedCount === 0 || selected.some(rumor => !visibleChatContent(rumor.content).trim())
+  $('replyToSelectedMessage').classList.toggle('hidden', selectedCount !== 1)
+  $('replyToSelectedMessage').disabled = selectedCount !== 1
+  $('messageSelectionToolbar').classList.toggle('hidden', !messageSelectionMode)
+  $('conversationHeader').classList.toggle('hidden', messageSelectionMode)
+  updateLatestMessagesButton()
+}
+
+function selectedMessages() {
+  return [...selectableMessages.values()].filter(rumor => selectedMessageIds.has(rumor.id))
+}
+
+function enterMessageSelection() {
+  if (!activeGroup) return
+  closeComposerMenu()
+  $('messageSearch').value = ''
+  $('chatSearch').classList.add('hidden')
+  $('openMessageSearch').setAttribute('aria-expanded', 'false')
+  selectedMessageIds.clear()
+  messageSelectionMode = true
+  updateMessageSelectionToolbar()
+  $('exitMessageSelection').focus()
+  void showMessages()
+}
+
+function exitMessageSelection(refresh = true) {
+  messageSelectionMode = false
+  selectedMessageIds.clear()
+  selectableMessages = new Map()
+  for (const row of $('messageList').querySelectorAll('[aria-selected]')) row.removeAttribute('aria-selected')
+  for (const row of $('messageList').querySelectorAll('.message-selected')) row.classList.remove('message-selected')
+  updateMessageSelectionToolbar()
+  if (connection && !$('conversationView').classList.contains('hidden')) $('plusButton').focus()
+  if (refresh && activeGroup) void showMessages()
+}
+
+async function copySelectedMessages() {
+  const messages = selectedMessages()
+  if (!messages.length) return
+  const contents = messages.map(rumor => visibleChatContent(rumor.content).trim())
+  if (contents.some(content => !content)) {
+    message('One or more selected messages have no copyable text.', true)
+    return
+  }
+  const text = contents.join('\n\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    exitMessageSelection()
+    message(messages.length === 1 ? 'Message copied.' : `${messages.length} messages copied.`)
+  } catch (error) {
+    message(error?.message || 'Could not copy the selected messages.', true)
+  }
+}
+
+function replyToSelectedMessage() {
+  if (selectedMessageIds.size !== 1) return
+  const id = selectedMessageIds.values().next().value
+  const rumor = selectableMessages.get(id)
+  if (!rumor) return
+  exitMessageSelection(false)
+  selectReplyTarget(rumor)
+  void showMessages()
 }
 
 async function loadOlderTimeline(group) {
@@ -2183,6 +2261,26 @@ function timePart(createdAt) {
 
 function messageItem(rumor, history, group, { startsRun = true, showName = false, showAvatar = false } = {}) {
   const parts = showName || showAvatar ? [authorPart(rumor.pubkey, { showName, showAvatar })] : []
+  if (messageSelectionMode && rumor.kind === 9 && !rumor.deleted && !rumor.invalidated) {
+    parts.unshift({ name: 'selection', signature: 'selectable', render: (wrapper, row) => {
+      const label = document.createElement('label')
+      label.className = 'message-selection-control'
+      const checkbox = document.createElement('input')
+      checkbox.type = 'checkbox'
+      checkbox.checked = selectedMessageIds.has(rumor.id)
+      checkbox.setAttribute('aria-label', `Select message from ${formatPubkey(rumor.pubkey)}`)
+      row.setAttribute('aria-selected', String(checkbox.checked))
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) selectedMessageIds.add(rumor.id)
+        else selectedMessageIds.delete(rumor.id)
+        row.classList.toggle('message-selected', checkbox.checked)
+        row.setAttribute('aria-selected', String(checkbox.checked))
+        updateMessageSelectionToolbar()
+      })
+      label.append(checkbox)
+      wrapper.append(label)
+    } })
+  }
   if (rumor.kind === 1068) {
     const pollView = projectPollView(rumor, history, connection.pubkey)
     parts.push({ name: 'poll', signature: pollView.signature, render: wrapper => renderPoll(wrapper, rumor, group, pollView) })
@@ -2242,7 +2340,7 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
   }
   return {
     key: rumor.id,
-    className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}${startsRun ? '' : ' message-grouped'}`,
+    className: `message-bubble ${rumor.pubkey === connection.pubkey ? 'own-message' : 'received-message'}${startsRun ? '' : ' message-grouped'}${selectedMessageIds.has(rumor.id) ? ' message-selected' : ''}`,
     parts
   }
 }
@@ -3693,6 +3791,11 @@ document.addEventListener('keydown', event => {
     }
     return
   }
+  if (event.key === 'Escape' && messageSelectionMode) {
+    event.preventDefault()
+    exitMessageSelection()
+    return
+  }
   if (event.key === 'Escape' && $('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
     if (!$('groupSettingsView').classList.contains('hidden')) closeGroupSettings()
@@ -4224,6 +4327,10 @@ $('plusButton').addEventListener('click', async () => {
 $('composerMenu').addEventListener('keydown', event => {
   handleMenuKeydown(event, $('composerMenu'), closeComposerMenu, true)
 })
+$('selectMessagesButton').addEventListener('click', enterMessageSelection)
+$('exitMessageSelection').addEventListener('click', () => exitMessageSelection())
+$('copySelectedMessages').addEventListener('click', () => void copySelectedMessages())
+$('replyToSelectedMessage').addEventListener('click', replyToSelectedMessage)
 $('inviteContactButton').addEventListener('click', () => {
   closeComposerMenu()
   contactAction = 'invite'

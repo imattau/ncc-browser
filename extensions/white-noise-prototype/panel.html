@@ -53,7 +53,13 @@
       <footer><span class="lock">▣</span> End-to-end encrypted chats</footer>
     </section>
     <section id="conversationView" class="hidden">
-      <div class="view-heading"><button id="backConversation" class="icon-button" aria-label="Back">←</button><h1 id="conversationTitle">Encrypted group</h1><button id="openMessageSearch" class="icon-button" aria-label="Search messages" title="Search messages" aria-controls="chatSearch" aria-expanded="false">⌕</button><button id="groupActions" class="icon-button" aria-label="Group options" aria-haspopup="menu" aria-expanded="false">⋯</button></div>
+      <div id="messageSelectionToolbar" class="message-selection-toolbar hidden" role="toolbar" aria-label="Selected messages">
+        <button id="exitMessageSelection" class="icon-button" type="button" aria-label="Cancel message selection">×</button>
+        <strong id="selectedMessageCount" aria-live="polite">0 selected</strong>
+        <button id="copySelectedMessages" class="secondary" type="button" disabled>Copy</button>
+        <button id="replyToSelectedMessage" class="secondary hidden" type="button" disabled>Reply</button>
+      </div>
+      <div id="conversationHeader" class="view-heading"><button id="backConversation" class="icon-button" aria-label="Back">←</button><h1 id="conversationTitle">Encrypted group</h1><button id="openMessageSearch" class="icon-button" aria-label="Search messages" title="Search messages" aria-controls="chatSearch" aria-expanded="false">⌕</button><button id="groupActions" class="icon-button" aria-label="Group options" aria-haspopup="menu" aria-expanded="false">⋯</button></div>
       <button id="latestMessagesButton" class="latest-messages-button hidden" type="button">Latest messages ↓</button>
       <div id="chatSearch" class="chat-search hidden"><input id="messageSearch" type="search" placeholder="Search this chat" aria-label="Search this chat"><button id="clearMessageSearch" class="icon-button" aria-label="Clear search">×</button></div>
       <section id="sharedMediaView" class="shared-media-view conversation-subview hidden" role="region" aria-labelledby="sharedMediaTitle" tabindex="-1">
@@ -99,6 +105,7 @@
           <button id="addMediaButton" class="menu-item" role="menuitem"><span>▧</span><span><strong>Photos &amp; videos</strong><small>Choose from your photo library</small></span></button>
           <button id="addFileButton" class="menu-item" role="menuitem"><span>▤</span><span><strong>Document</strong><small>Choose a file to send</small></span></button>
           <button id="createPollButton" class="menu-item" role="menuitem"><span>☷</span><span><strong>Create poll</strong><small>Single or multiple choice</small></span></button>
+          <button id="selectMessagesButton" class="menu-item" role="menuitem"><span>☑</span><span><strong>Select messages</strong><small>Copy or reply to selected messages</small></span></button>
           <p id="mediaUnavailableHint" class="composer-menu-hint hidden">This group’s settings allow text only.</p>
         </div>
         <input id="attachmentInput" type="file" multiple hidden>

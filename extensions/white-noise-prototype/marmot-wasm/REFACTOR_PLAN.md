@@ -1186,6 +1186,13 @@ projection tests cover reactor identity. The full companion suite, panel
 syntax check, and optimized package build pass; live rendered detail behavior
 remains part of the Dev UI review.
 
+The composer menu now offers message selection mode. It shows a live selection
+count, accessible per-message checkboxes, Copy for selected text, and Reply
+when exactly one supported message is selected. The selection bar replaces
+the normal conversation header and Escape or Cancel exits the mode. The
+sidebar exposes only actions backed by its current operations; populated
+selection behavior remains part of the Dev UI review.
+
 MarmotApp attachment downloads now keep per-item outcomes: if one Rust media
 read fails, successfully downloaded siblings remain available and the UI can
 report the unavailable item without discarding the rest of the batch. Audio
