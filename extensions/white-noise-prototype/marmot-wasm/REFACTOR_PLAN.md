@@ -1260,6 +1260,10 @@ owns the chosen admin keys and invite submission.
 state, button labeling, and preview visibility now belong to the mobile group
 settings module. The shell supplies photo loading and continues to validate,
 encrypt, and submit image bytes through the Rust-backed media path.
+**Forward message flow update (2026-12-02):** the target-selection screen,
+search filtering, empty state, and retry-status surface now render through
+`mobile-forward-messages.js`. The shell retains source-message snapshots,
+account fencing, retry policy, and Rust-backed forwarding.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

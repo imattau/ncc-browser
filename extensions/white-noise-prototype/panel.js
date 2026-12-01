@@ -39,6 +39,7 @@ import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './m
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
+import { mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -58,6 +59,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+const forwardMessagesUi = mountMobileForwardMessages($('forwardSelectedMessagesMount'))
 mountMobileChatSettings($('chatSettingsMount'))
 mountMobileAccountSettings($('accountSettingsMount'))
 mountMobileRecoverySettings($('recoverySettingsMount'))
@@ -2081,28 +2083,7 @@ function openForwardSelectedMessages() {
   const sourceGroup = activeGroup
   const targets = groups.filter(group => group.idStr !== sourceGroup?.idStr && !group.archived)
   forwardSelectionSnapshot = { session: sourceSession, group: sourceGroup, messages, outcomes: [] }
-  const list = $('forwardTargetList')
-  list.replaceChildren()
-  $('forwardTargetSearch').value = ''
-  $('forwardTargetEmpty').classList.toggle('hidden', Boolean(targets.length))
-  $('forwardTargetEmpty').textContent = targets.length ? '' : 'No other chats are available.'
-  if (!targets.length) {
-    $('confirmForwardSelectedMessages').disabled = true
-  } else {
-    $('confirmForwardSelectedMessages').disabled = false
-    for (const target of targets) {
-      const label = document.createElement('label')
-      label.className = 'forward-target-choice'
-      const checkbox = document.createElement('input')
-      checkbox.type = 'checkbox'
-      checkbox.value = target.idStr
-      const name = document.createElement('span')
-      name.textContent = target.name || 'Encrypted group'
-      label.dataset.searchText = String(target.name || 'Encrypted group').toLocaleLowerCase()
-      label.append(checkbox, name)
-      list.append(label)
-    }
-  }
+  renderMobileForwardTargets(forwardMessagesUi, targets)
   $('confirmForwardSelectedMessages').dataset.sourceGroupId = sourceGroup?.idStr || ''
   $('forwardSelectedMessagesStatus').textContent = ''
   $('confirmForwardSelectedMessages').textContent = 'Forward'
@@ -2111,16 +2092,7 @@ function openForwardSelectedMessages() {
 }
 
 function filterForwardTargets(query = '') {
-  const term = query.trim().toLocaleLowerCase()
-  let visible = 0
-  for (const row of $('forwardTargetList').querySelectorAll('.forward-target-choice')) {
-    const matches = !term || row.dataset.searchText.includes(term)
-    row.classList.toggle('hidden', !matches)
-    if (matches) visible += 1
-  }
-  const hasTargets = $('forwardTargetList').querySelector('.forward-target-choice') !== null
-  $('forwardTargetEmpty').classList.toggle('hidden', visible > 0)
-  if (!visible) $('forwardTargetEmpty').textContent = hasTargets ? 'No chats match this search.' : 'No other chats are available.'
+  filterMobileForwardTargets(forwardMessagesUi, query)
 }
 
 let forwardSelectionSnapshot = null

@@ -111,16 +111,7 @@
         <div id="pollFormMount"></div>
       </section>
       <section id="forwardSelectedMessagesView" class="forward-message-view conversation-subview hidden" role="region" aria-labelledby="forwardSelectedMessagesTitle" tabindex="-1">
-        <header class="view-heading"><button id="cancelForwardSelectedMessages" type="button" class="icon-button" aria-label="Close forwarding">×</button><h1 id="forwardSelectedMessagesTitle">Forward messages</h1></header>
-        <div class="forward-message-body">
-          <p class="field-hint">Choose one or more chats. Messages and attachments are copied without the original sender or chat.</p>
-          <label for="forwardTargetSearch">Search chats</label>
-          <input id="forwardTargetSearch" type="search" placeholder="Search chats" autocomplete="off">
-          <div id="forwardTargetList" class="forward-target-list"></div>
-          <p id="forwardTargetEmpty" class="field-hint hidden"></p>
-          <p id="forwardSelectedMessagesStatus" class="field-hint" role="status" aria-live="polite"></p>
-          <div class="invite-actions"><button id="confirmForwardSelectedMessages" type="button" class="primary" disabled>Forward</button></div>
-        </div>
+        <div id="forwardSelectedMessagesMount"></div>
       </section>
     </section>
     <div id="groupMenu" class="group-menu hidden" role="menu" aria-label="Chat options">
