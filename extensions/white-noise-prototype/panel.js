@@ -2762,7 +2762,7 @@ async function manageGroup(group, action) {
         else await markMarmotChatRead(group)
       } else if (action === 'leave') {
         if (!confirm(`Leave “${group.name}”? MarmotApp will submit the request to the group. If you are an admin, the request may be blocked when you are the last active admin.`)) return
-        const result = await connection.operations.chatAction(group.idStr, 'leave')
+        const result = await connection.operations.leaveGroup(group)
         if (activeGroup?.idStr === group.idStr) {
           activeGroup = null
           $('conversationView').classList.add('hidden')
@@ -2837,7 +2837,7 @@ async function manageGroup(group, action) {
     } else if (action === 'rename') {
       const name = prompt('New group name', group.name)?.trim()
       if (!name) return
-      await window.MarmotCompanion.renameGroup(connection.client, group.id, name)
+      await connection.operations.renameGroup(group, name)
       await refreshGroups()
       message('Group renamed.')
     } else if (action === 'archive' || action === 'restore') {
@@ -2875,7 +2875,7 @@ async function manageGroup(group, action) {
           : `Leave “${group.name}”? The group engine will publish your removal request.`
         : `Leave “${group.name}”? Its chat data will be removed from this device after the request is delivered.`
       if (!confirm(confirmation)) return
-      const leaveResult = await window.MarmotCompanion.leaveGroup(connection.client, group.id)
+      const leaveResult = await connection.operations.leaveGroup(group)
       drafts.delete(group.idStr)
       if (composerChatId === group.idStr) composerChatId = null
       if (activeGroup?.idStr === group.idStr) {

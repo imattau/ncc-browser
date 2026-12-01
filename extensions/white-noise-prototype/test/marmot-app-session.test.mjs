@@ -92,6 +92,50 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   ])
 })
 
+test('shared group rename preserves the Rust group description and delegates compatibility groups', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async (...args) => { calls.push(['details', ...args]); return { description: 'Keep this description' } },
+      updateGroupProfile: async (...args) => { calls.push(['profile', ...args]); return 'rust-result' }
+    },
+    compatibility: { renameGroup: async (...args) => { calls.push(['compat', ...args]); return 'compat-result' } }
+  })
+  const rustGroup = { marmotApp: true, idStr: 'rust-group' }
+  const compatibilityGroup = { id: new Uint8Array([1, 2]), idStr: 'compat-group' }
+  const client = { backend: 'marmot-wasm' }
+  session.client = client
+
+  assert.equal(await operations.renameGroup(rustGroup, '  New Rust name  '), 'rust-result')
+  assert.equal(await operations.renameGroup(compatibilityGroup, 'New compatibility name'), 'compat-result')
+  assert.deepEqual(calls, [
+    ['details', 'account-ref', 'rust-group'],
+    ['profile', 'account-ref', 'rust-group', 'New Rust name', 'Keep this description'],
+    ['compat', client, compatibilityGroup.id, 'New compatibility name']
+  ])
+})
+
+test('shared leave action dispatches through the account-bound runtime for either backend', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: { chatAction: async (...args) => { calls.push(['rust', ...args]); return { accept_disposition: 'accepted_pending' } } },
+    compatibility: { leaveGroup: async (...args) => { calls.push(['compat', ...args]); return { variant: 'LeaveRequested' } } }
+  })
+  const rustGroup = { marmotApp: true, idStr: 'rust-group' }
+  const compatibilityGroup = { id: new Uint8Array([3, 4]), idStr: 'compat-group' }
+  const client = { backend: 'marmot-wasm' }
+  session.client = client
+
+  assert.deepEqual(await operations.leaveGroup(rustGroup), { accept_disposition: 'accepted_pending' })
+  assert.deepEqual(await operations.leaveGroup(compatibilityGroup), { variant: 'LeaveRequested' })
+  assert.deepEqual(calls, [
+    ['rust', 'account-ref', 'rust-group', 'leave'],
+    ['compat', client, compatibilityGroup.id]
+  ])
+})
+
 test('shared reaction action binds add and remove to the MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

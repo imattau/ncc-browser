@@ -66,6 +66,19 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.groupDetails(session.accountRef, group.idStr)
     },
+    renameGroup(group, name) {
+      return forGroup(group,
+        async () => {
+          const details = await marmot.groupDetails(session.accountRef, group.idStr)
+          return marmot.updateGroupProfile(session.accountRef, group.idStr, name.trim(), details.description || '')
+        },
+        () => compatibility.renameGroup(session.client, group.id, name))
+    },
+    leaveGroup(group) {
+      return forGroup(group,
+        () => marmot.chatAction(session.accountRef, group.idStr, 'leave'),
+        () => compatibility.leaveGroup(session.client, group.id))
+    },
     chatAction(groupId, action, value, lastMessageId) {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.chatAction(session.accountRef, groupId, action, value, lastMessageId)

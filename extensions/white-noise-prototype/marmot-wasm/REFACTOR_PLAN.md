@@ -962,6 +962,11 @@ actions, arrow/Home/End keys move between them, Escape restores focus, and Tab
 leaves the menu without trapping sidebar navigation. MarmotApp chats keep invite
 and contact actions available; media actions are shown only when the Rust
 group-details projection enables encrypted media.
+Chat-menu rename and leave now use the shared account operations facade for
+both MarmotApp and compatibility sessions; the Rust rename reads and preserves
+the current description. Focused session tests cover backend dispatch for both
+actions. This narrows backend-specific behavior in the panel shell but does not
+complete the Phase 8 UI cutover.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,
