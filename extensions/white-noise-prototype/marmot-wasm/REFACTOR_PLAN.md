@@ -1217,6 +1217,18 @@ and content mount now come from the same mobile module. The group editor page,
 poll creation page, and forward-message destination shells also mount from
 their corresponding mobile form/flow modules instead of static `panel.html`;
 the sidebar retains their navigation state and operation handlers.
+
+**Sidebar mount lifecycle fix (2026-12-02):** live inspection of the prior
+Dev panel exposed a blank sidebar after opening New group, followed by a
+missing account-header mount on reload. The screen template was mounted into
+`mainView` with `replaceChildren`, which removed the separately mounted
+account header and existing subviews/slots. The fix mounts the mobile home
+screens into `mainView` with append semantics and removes the obsolete nested
+mount slot. It is committed as `477d1b0` and pushed to the working branch;
+the focused Rust WASM codec suite passes (5/5). The 0.1.17 package still needs
+installation and a fresh Dev renderer session to verify account restoration,
+the New group form, and return navigation. Multi-member Welcome delivery and
+acceptance remain an independent open Phase 6/8 gate.
 **Group settings form update (2026-12-02):** the sidebar now mounts the
 mobile-style group editor from `mobile-group-settings.js` rather than keeping a
 second static form definition in `panel.html`. Stable field IDs preserve the
