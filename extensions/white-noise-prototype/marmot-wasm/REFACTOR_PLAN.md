@@ -35,6 +35,45 @@ verification. The isolated Dev browser MCP now has a pending Agent Control
 request for `browser://development`. Multi-member Welcome
 delivery/acceptance remains open.
 
+**Multi-member Welcome verified (2026-12-02):** reproduced the full flow live
+in an isolated worktree, not in the automation-only Dev MCP profile above:
+built the extension and `ncc-marmot` sidecar fresh, ran two real throwaway
+accounts in two separate NCC Browser instances against the real
+`relay.eu.whitenoise.chat`/`relay.us.whitenoise.chat` relays, had one invite
+the other into a group, and confirmed the invitee's panel showed the pending
+invitation. Getting there surfaced and fixed a bridge bug unrelated to
+Welcome itself: `ncc.marmot.*` calls were failing outright with
+`unknown Marmot host method` because the extension bridge never stripped the
+`marmot.` prefix before forwarding to the `ncc-marmot` sidecar's dispatch
+table, which matches bare method names (`src/main/marmot/service.ts`). With
+that fixed, invite → Welcome delivery → `chatAction(..., 'accept_invite')` →
+two-member group (`member_count: 2`, both pubkeys present via
+`groupDetails`) → a real plaintext message sent by one account and received
+by the other all completed successfully. This closes the "multi-member
+Welcome delivery/acceptance remains open" item above for the single-group,
+two-account case; the broader multi-member matrix (3+ members, relay
+recovery during an invite, administration races) is not covered by this one
+run.
+
+**Relay-connectivity root cause identified (2026-12-02):** the "Automation-only
+logs identify Node `AggregateError: ETIMEDOUT` (with a nested `ENETUNREACH`)"
+finding recorded below under "Inbox report diagnosis" is not an `ncc-browser`
+bug. The automation session that produced it was a Codex sandbox with
+`CODEX_SANDBOX_NETWORK_DISABLED=1` and a `"network":"restricted"` permission
+profile -- that process has no network path out at all, to any host, over
+IPv4 or IPv6, which is exactly the dual-stack-failure shape of that error.
+Reviewing `RelayPool`/`createRelayWebSocket` (`src/main/relay/`) for a
+code-level fix (forcing IPv4, adding retries) turned up nothing to fix: the
+connection never leaves the sandboxed process, so no amount of client-side
+retry or address-family forcing changes the outcome. The same relay hosts,
+same filters, connect and return events normally from an environment with
+real network access (confirmed directly with a plain `ws` connection, and via
+the live two-account Welcome run above). Treat this specific diagnostic
+finding as closed; it does not indicate a defect in the relay bridge code.
+Any *future* automation run still needs real network egress to the White
+Noise relay hosts to produce meaningful live-flow evidence -- a sandboxed,
+network-disabled profile cannot, no matter what the extension code does.
+
 **Relay query bridge update (2026-12-02):** one-shot companion relay requests
 now use `ncc.nostr.requestEvents` through the main-process RelayPool instead of
 opening sockets in the sidebar renderer. The extension host performs relay
@@ -1971,6 +2010,39 @@ the Rust retry. This lets an account whose profile event was published after
 initial discovery recover its displayed profile without reconnecting. The
 companion suite (43 tests), `node --check panel.js`, and root TypeScript checks
 pass; live onboarding retry remains part of the pending NCC Browser flow gate.
+
+**Two live-found bugs fixed (2026-12-02):** verifying the ported screens in a
+real NCC Browser instance (isolated worktree, two live accounts) surfaced two
+real defects that static review and the existing test suite had missed:
+- `panel.js` called `marmotPresentationTitle()` at the MarmotApp invite card
+  and its review dialog without importing it from `chat-list-projection.js`,
+  where it's defined and exported. Every MarmotApp-backed invitation or chat
+  row that needed it threw `ReferenceError: marmotPresentationTitle is not
+  defined`, visible to the user as that literal error string in place of the
+  connection status message. Fixed by adding the missing import.
+- `#conversationView.conversation-subview-open > :not(.conversation-subview)`
+  (`mobile-ui.css`) hides every direct child of the conversation view except
+  the active subview, on the assumption that a subview's root element is
+  itself that direct child -- true for `#inviteForm` historically. The mounts
+  for group details, shared media, group settings, invite form, poll
+  creation, and forward-messages each wrap their real `.conversation-subview`
+  element in an extra `<div id="...ViewMount">`, which the rule's `:not()`
+  caught too, so every one of those screens rendered as an empty 0x0 box.
+  Fixed in CSS only (`:not(.conversation-subview):not(:has(.conversation-subview))`)
+  rather than by adding the class to the wrapper divs, which was tried first
+  and found to collide with `openConversationSubview()`'s own "close every
+  `.conversation-subview` direct child" loop -- that loop would then also
+  match and hide the wrappers, with no corresponding show step to un-hide
+  them again.
+Both fixes verified live (not just read): Group details, Shared media, the
+invite-member form, and Create poll each went from a blank screen to their
+real, populated layout afterward. Neither fix touched `panel.js`'s open/close
+logic or `panel.html`'s markup, to avoid conflicting with in-progress
+extraction work on those files. This is one data point, not a full audit --
+other not-yet-exercised screens in this same wrapper-mount family may have
+the same latent issue until each is actually clicked through in a live
+browser, which the Exit criteria below already calls for but which most
+individual extraction commits have not yet done.
 
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
