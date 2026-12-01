@@ -1156,7 +1156,9 @@ message field. Draft text, reply target, and attachment objects remain in the
 sidebar session; the component receives display data and per-file remove and
 cancel callbacks. The composer action menu now mounts its mobile-style action
 rows from the same UI layer, while the shell retains its keyboard controller,
-permission checks, and command handlers.
+permission checks, and command handlers. The message field now grows with the
+draft up to its styled height limit, then scrolls internally; restoring a saved
+draft or clearing after send recalculates its height.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional

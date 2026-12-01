@@ -17,6 +17,7 @@ import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
 import { mountMobileComposerMenu } from './mobile-composer-menu.js'
+import { mountMobileComposerField } from './mobile-composer-field.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -37,6 +38,7 @@ const previousDefaults = [
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
 mountMobileComposerMenu($('composerMenu'))
+const composerField = mountMobileComposerField($('composerFieldMount'))
 const composerShelf = mountMobileComposerShelf({
   parent: $('composerWrap'),
   before: $('composerWrap').querySelector('.composer'),
@@ -216,6 +218,7 @@ function showDraft(chatId) {
   composerChatId = chatId
   const draft = drafts.get(chatId)
   $('composer').value = draft?.text || ''
+  composerField.resize()
   pendingAttachments = draft?.attachments || []
   renderPendingAttachments()
   if (draft?.reply) selectReplyTarget(draft.reply)
@@ -242,6 +245,7 @@ function forgetDrafts() {
   drafts.clear()
   composerChatId = null
   $('composer').value = ''
+  composerField.resize()
   pendingAttachments = []
   renderPendingAttachments()
   clearReplyTarget()
@@ -510,6 +514,7 @@ function clearReplyTarget() {
   replyTarget = null
   composerShelf.setReply(null)
   $('composer').placeholder = 'Message'
+  $('composer').setAttribute('aria-label', 'Message')
 }
 
 function selectReplyTarget(rumor) {
@@ -522,6 +527,7 @@ function selectReplyTarget(rumor) {
     text: preview || (attachments.length ? attachments.map(item => item.filename).join(', ') : 'Message')
   })
   $('composer').placeholder = 'Reply'
+  $('composer').setAttribute('aria-label', `Reply to ${author}`)
   $('composer').focus()
 }
 
@@ -5204,6 +5210,7 @@ $('sendButton').addEventListener('click', () => {
   const chat = activeGroup
   outbox.submit(chat.idStr, { text, reply: replyTarget, attachments: [...pendingAttachments], group: chat, session: connection })
   $('composer').value = ''
+  composerField.resize()
   pendingAttachments = []
   renderPendingAttachments()
   clearReplyTarget()
