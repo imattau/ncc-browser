@@ -3512,6 +3512,8 @@ $('manageNotificationsButton').addEventListener('click', () => openSettingsSubvi
 $('closeNotificationSettings').addEventListener('click', closeSettingsSubview)
 $('openAppearanceSettings').addEventListener('click', () => openSettingsSubview('appearanceSettingsView', 'openAppearanceSettings'))
 $('closeAppearanceSettings').addEventListener('click', closeSettingsSubview)
+$('openChatSettings').addEventListener('click', () => openSettingsSubview('chatSettingsView', 'openChatSettings'))
+$('closeChatSettings').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
 $('groupActions').addEventListener('click', () => {
   if (!activeGroup) return

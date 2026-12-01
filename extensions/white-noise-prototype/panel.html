@@ -172,17 +172,9 @@
       </section>
       <section class="settings-group" aria-labelledby="chatSettingsTitle">
         <h2 id="chatSettingsTitle">Chats</h2>
-        <div class="settings-card settings-card-form">
-          <label for="relayInput">Chat relays</label>
-          <textarea id="relayInput" rows="3" placeholder="wss://relay.example"></textarea>
-          <div class="field-hint">One address per line. Saved on this device; White Noise relays are used as backups.</div>
-          <div class="settings-separator"></div>
-          <label for="keyPackageEncoding">Invitation compatibility</label>
-          <select id="keyPackageEncoding" class="settings-select">
-            <option value="framed">Recommended (current White Noise version)</option>
-            <option value="mdk08-raw">Legacy (older White Noise versions)</option>
-          </select>
-          <div class="field-hint">Use Legacy only when inviting someone on an older White Noise version.</div>
+        <div class="settings-card">
+          <div class="settings-row"><span class="settings-icon" aria-hidden="true">☷</span><div class="settings-copy"><strong>Chat network</strong><small>Choose relay connections and invitation compatibility.</small></div></div>
+          <button id="openChatSettings" type="button" class="secondary settings-action">Open chat settings</button>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="recoverySettingsTitle">
@@ -208,7 +200,6 @@
           <p class="field-hint">Media uploads try each saved server. Downloads move to the next server if one fails.</p>
         </div>
       </section>
-      <button id="saveButton" class="primary full settings-save">Save settings</button>
       <section id="mutedChatsView" class="settings-subview hidden" role="region" aria-labelledby="mutedChatsTitle" tabindex="-1">
         <div class="view-heading"><button id="closeMutedChats" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="mutedChatsTitle">Muted chats</h1><p>Notifications</p></div></div>
         <p class="field-hint">Muting is local to this browser installation. Unmute a chat here or from its chat options.</p>
@@ -257,6 +248,25 @@
             <div id="themeModeHint" class="field-hint">Changes apply immediately and are saved on this device.</div>
           </div>
         </section>
+      </section>
+      <section id="chatSettingsView" class="settings-subview hidden" role="region" aria-labelledby="chatSettingsPageTitle" tabindex="-1">
+        <div class="view-heading"><button id="closeChatSettings" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="chatSettingsPageTitle">Chat settings</h1><p>Relays and invitations</p></div></div>
+        <section class="settings-group" aria-labelledby="chatNetworkTitle">
+          <h2 id="chatNetworkTitle">Chat network</h2>
+          <div class="settings-card settings-card-form">
+            <label for="relayInput">Chat relays</label>
+            <textarea id="relayInput" rows="3" placeholder="wss://relay.example"></textarea>
+            <div class="field-hint">One address per line. Saved on this device; White Noise relays are used as backups.</div>
+            <div class="settings-separator"></div>
+            <label for="keyPackageEncoding">Invitation compatibility</label>
+            <select id="keyPackageEncoding" class="settings-select">
+              <option value="framed">Recommended (current White Noise version)</option>
+              <option value="mdk08-raw">Legacy (older White Noise versions)</option>
+            </select>
+            <div class="field-hint">Use Legacy only when inviting someone on an older White Noise version.</div>
+          </div>
+        </section>
+        <button id="saveButton" class="primary full settings-save">Save chat settings</button>
       </section>
     </section>
     <div id="restoreChatsDialog" class="modal-backdrop hidden">
