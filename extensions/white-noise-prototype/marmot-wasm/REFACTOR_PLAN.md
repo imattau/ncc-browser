@@ -1137,10 +1137,13 @@ playback check remains pending Dev access.
 
 Preview downloads now capture the initiating account and group before the
 asynchronous fetch starts. A late result is cached under that original
-conversation key and installed only while the same account and gallery are
-still active, avoiding cross-account cache contamination after a fast account
-or chat switch. Panel syntax, whitespace checks, and the full companion suite
-pass; this race guard still needs live Dev exercise alongside gallery playback.
+conversation key only while the initiating session is still current; if the
+account disconnects or changes during the fetch, the returned bytes are
+zeroed and discarded before creating an object URL. A preview is installed
+only while the same session and gallery remain active, avoiding cross-account
+cache contamination after a fast account or chat switch. Panel syntax,
+whitespace checks, and the full companion suite pass; this race guard still
+needs live Dev exercise alongside gallery playback.
 
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore
