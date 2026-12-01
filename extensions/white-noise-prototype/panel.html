@@ -50,38 +50,7 @@
     <div id="adminHandoffDialog" class="modal-backdrop hidden">
     </div>
     <div id="folderAssignmentDialogMount"></div>
-    <div id="editorDiscardDialog" class="modal-backdrop hidden">
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editorDiscardTitle" aria-describedby="editorDiscardDescription" tabindex="-1">
-        <h2 id="editorDiscardTitle">Discard changes?</h2>
-        <p id="editorDiscardDescription">Your unsaved changes will be lost.</p>
-        <div class="invite-actions">
-          <button id="keepEditorChanges" type="button" class="secondary">Keep editing</button>
-          <button id="discardEditorChanges" type="button" class="danger-action">Discard</button>
-        </div>
-      </section>
-    </div>
-    <div id="sidebarActionConfirmDialog" class="modal-backdrop hidden">
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sidebarConfirmTitle" aria-describedby="sidebarConfirmMessage" tabindex="-1">
-        <h2 id="sidebarConfirmTitle">Confirm action</h2>
-        <p id="sidebarConfirmMessage" class="field-hint"></p>
-        <div class="invite-actions"><button id="cancelSidebarActionConfirm" type="button" class="secondary">Cancel</button><button id="confirmSidebarAction" type="button" class="primary">Confirm</button></div>
-      </section>
-    </div>
-    <div id="reactionDetailsDialog" class="modal-backdrop hidden">
-      <section class="modal-card reaction-details-card" role="dialog" aria-modal="true" aria-labelledby="reactionDetailsTitle" tabindex="-1">
-        <h2 id="reactionDetailsTitle">Reactions</h2>
-        <div id="reactionDetailFilters" class="reaction-detail-filters" role="group" aria-label="Filter by reaction"></div>
-        <div id="reactionDetailPeople" class="reaction-detail-people" aria-live="polite"></div>
-        <div class="invite-actions"><button id="closeReactionDetails" type="button" class="secondary">Done</button></div>
-      </section>
-    </div>
-    <div id="selectedMessageInfoDialog" class="modal-backdrop hidden">
-      <section class="modal-card selected-message-info-card" role="dialog" aria-modal="true" aria-labelledby="selectedMessageInfoTitle" tabindex="-1">
-        <h2 id="selectedMessageInfoTitle">Message details</h2>
-        <div class="selected-message-info-content"><p id="selectedMessageInfoText"></p><p class="field-hint"><strong>From</strong><span id="selectedMessageInfoSender"></span></p><p class="field-hint"><strong id="selectedMessageInfoTimeLabel">Sent</strong><time id="selectedMessageInfoTime"></time></p><p id="selectedMessageInfoExpiryRow" class="field-hint hidden"><strong>Disappears</strong><time id="selectedMessageInfoExpiry"></time></p><p class="field-hint"><strong>Message ID</strong><code id="selectedMessageInfoId"></code></p></div>
-        <div class="invite-actions"><button id="copySelectedMessageId" type="button" class="secondary">Copy ID</button><button id="closeSelectedMessageInfo" type="button" class="primary">Done</button></div>
-      </section>
-    </div>
+    <div id="mobileDialogsMount"></div>
     <p id="message" class="message" role="status"></p>
     <section id="inviteDeliveryStatus" class="invite-delivery-status hidden" aria-live="polite" aria-label="Invitation delivery status"></section>
   </main>

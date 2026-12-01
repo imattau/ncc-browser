@@ -1375,6 +1375,14 @@ continues to populate account folders and handle the session-fenced save. The
 static duplicate was removed from `panel.html`, and focused component coverage
 checks dialog semantics, labels, and submit/cancel controls. Live assignment
 verification in the sidebar remains part of the pending Dev UI pass.
+
+**Shared sidebar dialog extraction (2026-12-02):** the editor-discard,
+account-fenced action-confirmation, reaction-details, and selected-message-info
+dialogs now mount from `mobile-dialogs.js`; their operation handlers and live
+content remain in the sidebar shell. The equivalent static markup was removed
+from `panel.html`. A focused test checks dialog semantics, accessible labels,
+live regions, action controls, and message-time elements. Live 380 px dialog
+review remains part of the pending Dev UI pass.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
