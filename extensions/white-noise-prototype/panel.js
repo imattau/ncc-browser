@@ -4672,12 +4672,10 @@ async function openContactsPicker(purpose = 'chat') {
   $('contactsPickerTitle').textContent = purpose === 'invite' ? 'Choose a member to invite' : 'New chat'
   if (mainView.classList.contains('main-subview-open')) closeMainSubview()
   if (purpose === 'invite') {
-    // The contact picker lives in mainView. Reveal it while temporarily hiding the
-    // conversation, then restore the active chat when the picker is closed.
     $('conversationView').classList.add('hidden')
     mainView.classList.remove('hidden')
   }
-  $('contactsPicker').classList.remove('hidden')
+  openMainSubview('contactsPicker', 'newChat')
   $('useSelectedInviteContacts').classList.toggle('hidden', purpose !== 'invite')
   $('useSelectedInviteContacts').disabled = true
   $('directAddressForm').classList.toggle('hidden', purpose === 'invite')
@@ -4703,7 +4701,7 @@ async function openContactsPicker(purpose = 'chat') {
   await loadContacts(false)
 }
 function closeContactsPicker() {
-  $('contactsPicker').classList.add('hidden')
+  closeMainSubview()
   if (contactPickerPurpose === 'invite' && activeGroup) {
     mainView.classList.add('hidden')
     $('conversationView').classList.remove('hidden')
@@ -4860,7 +4858,7 @@ async function startDirectChat(address, name, button = null) {
     return members.length === 2 && members.includes(connection.pubkey) && members.includes(pubkey)
   })
   if (existing) {
-    $('contactsPicker').classList.add('hidden')
+    closeContactsPicker()
     await openGroup(existing)
     return
   }
@@ -4869,7 +4867,7 @@ async function startDirectChat(address, name, button = null) {
   try {
     message(`Starting an encrypted chat with ${name}.`)
     const groupId = (await connection.operations.startDirectConversation(pubkey, name, connection.relays)).group_id_hex
-    $('contactsPicker').classList.add('hidden')
+    closeContactsPicker()
     await refreshGroups()
     const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
     if (entry) await openGroup(entry)

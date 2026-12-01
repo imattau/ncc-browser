@@ -95,6 +95,14 @@ footer {
 .create-group-view .create-group > .field-hint { margin: 0; }
 .create-group-view .create-group > .invite-actions { position: sticky; bottom: calc(-1 * var(--wn-space-4)); margin-top: auto; padding: var(--wn-space-3) 0 var(--wn-space-4); background: var(--wn-background); }
 .create-group-view .create-group > .invite-actions > .primary { width: 100%; }
+.contacts-picker { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--wn-background); box-shadow: none; }
+.contacts-picker > .view-heading { flex: 0 0 auto; margin: 0; padding: 0 var(--wn-space-4); border-bottom: 1px solid var(--wn-outline-variant); }
+.contacts-picker > .contacts-picker-tools { max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-2) var(--wn-space-4); }
+.contacts-picker > .contacts-picker-tools:first-of-type { padding-top: var(--wn-space-4); }
+.contacts-picker-tools input { min-height: 42px; }
+.contacts-picker > .contacts-list { flex: 1; min-height: 0; max-height: none; max-width: 560px; width: 100%; margin: 0 auto; padding: 0 var(--wn-space-3); overflow-y: auto; }
+.contacts-picker > #useSelectedInviteContacts { flex: 0 0 auto; width: min(100% - 32px, 528px); margin: var(--wn-space-3) auto var(--wn-space-4); }
+.contacts-picker > .direct-address-form { flex: 0 0 auto; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-3) var(--wn-space-4) var(--wn-space-4); }
 
 .search,
 .chat-search input,
