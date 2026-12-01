@@ -34,6 +34,20 @@ timeouts while the direct live query succeeds. The remaining discrepancy is
 specific to the Electron host's network path and is still under investigation.
 Multi-member Welcome delivery/acceptance remains open.
 
+**Rust KeyPackage validation update (2026-12-02):** the wasm engine binding
+now exposes `key_package_metadata_json`, backed by MDK's
+`cgka_engine::key_package_metadata`. Before the wasm invite intent reaches
+`cgka-engine`, the adapter passes the transported KeyPackage through this
+binding; MDK decodes the MLS message, validates its signature and account
+identity proof against the package's own ciphersuite, and checks the declared
+protocol profile. This removes MarmotTS's account-proof validator from the
+engine invite boundary. MarmotTS still parses/builds the invite intent and
+encodes newly published kind-30443 events, so this is an incremental binding
+integration rather than removal of the JS protocol dependency. The wasm release
+build, `wasm-bindgen` generation, sidebar package build, typecheck, and
+invite-focused tests pass. Live multi-member Welcome delivery and acceptance
+remain unverified.
+
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
 (`b2037171456ae5725de69a65aac5491040287f5d`). `marmot-app` does not compile
@@ -357,9 +371,10 @@ reference points for the native sidecar route.
   open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter still uses its KeyPackage event
-  codec and account-proof validator at bootstrap; profile, routing, image,
-  component-list, retention, and encrypted-media policy codecs now come from
-  Rust MDK or extension-owned code (see the inventory below).
+  codec and invite-intent parser; MDK now validates inbound KeyPackages at the
+  engine boundary. Profile, routing, image, component-list, retention, and
+  encrypted-media policy codecs now come from Rust MDK or extension-owned
+  code (see the inventory below).
 
 ### What `marmot-entry.js` actually uses from `marmot-ts` (the real surface area)
 
@@ -374,7 +389,7 @@ adapter. The wasm/legacy split is more useful than counting imports alone:
 | Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve the legacy path. The wasm path owns encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
 | Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve legacy invites and proposals. The wasm path translates invite, removal, admin, and metadata actions into lower-level engine intents. |
 | Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve legacy sends. The wasm path builds and validates application rumors in extension-owned code and submits `AppMessage` intents. |
-| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. MarmotTS still provides the canonical kind-30443 KeyPackage event helper and proof validator used at wasm bootstrap; those imports remain to be removed or replaced. |
+| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. MarmotTS still provides the canonical kind-30443 KeyPackage event helper and invite-intent parser. The wasm invite path additionally validates transported packages with MDK's `key_package_metadata`; the standalone MarmotTS proof-validator import has been removed. |
 | Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
 
 The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,
