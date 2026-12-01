@@ -101,6 +101,17 @@ footer {
 .contacts-picker > .contacts-picker-tools:first-of-type { padding-top: var(--wn-space-4); }
 .contacts-picker-tools input { min-height: 42px; }
 .contacts-picker > .contacts-list { flex: 1; min-height: 0; max-height: none; max-width: 560px; width: 100%; margin: 0 auto; padding: 0 var(--wn-space-3); overflow-y: auto; }
+.selected-invite-review { flex: 1; min-height: 0; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }
+.selected-invite-review h2 { margin: 0 0 var(--wn-space-1); font-size: 16px; }
+.selected-invite-review > p { margin: 0 0 var(--wn-space-3); color: var(--wn-on-surface-variant); font-size: 13px; }
+.selected-invite-row { display: flex; align-items: center; gap: var(--wn-space-2); padding: var(--wn-space-2) 0; border-bottom: 1px solid var(--wn-outline-variant); }
+.selected-invite-row .chat-avatar { flex: 0 0 auto; width: 36px; height: 36px; }
+.selected-invite-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.selected-invite-copy strong, .selected-invite-copy code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selected-invite-copy code { color: var(--wn-on-surface-variant); font-size: 11px; }
+.selected-invite-admin { display: flex; align-items: center; gap: 6px; color: var(--wn-on-surface-variant); font-size: 12px; }
+.selected-invite-admin input { width: 18px; height: 18px; accent-color: var(--wn-primary); }
+.selected-invite-row .text-button { flex: 0 0 auto; }
 .contacts-picker > #useSelectedInviteContacts { flex: 0 0 auto; width: min(100% - 32px, 528px); margin: var(--wn-space-3) auto var(--wn-space-4); }
 .contacts-picker > .direct-address-form { flex: 0 0 auto; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-3) var(--wn-space-4) var(--wn-space-4); }
 

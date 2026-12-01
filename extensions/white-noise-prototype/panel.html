@@ -55,7 +55,8 @@
         <div class="contacts-picker-tools"><input id="contactSearch" type="search" placeholder="Search contacts" aria-label="Search contacts"><button id="refreshContacts" class="secondary" type="button">Refresh</button></div>
         <div class="contacts-picker-tools"><button id="searchRelayProfiles" class="secondary" type="button">Find profiles on relays</button><span id="relayProfileSearchStatus" class="field-hint" aria-live="polite"></span></div>
         <div id="contactsList" class="contacts-list" aria-live="polite"></div>
-        <button id="useSelectedInviteContacts" type="button" class="primary full hidden" disabled>Use selected members</button>
+        <section id="selectedInviteReview" class="selected-invite-review hidden" aria-label="Review selected members"></section>
+        <button id="useSelectedInviteContacts" type="button" class="primary full hidden" disabled>Review selected members</button>
         <form id="directAddressForm" class="direct-address-form"><input id="directAddress" autocomplete="off" placeholder="Or enter an npub" aria-label="Contact npub"><button class="secondary" type="submit">Start chat</button></form>
       </section>
       <div id="chatList" class="chat-list">

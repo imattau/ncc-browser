@@ -2310,6 +2310,16 @@ deduplicates keys case-insensitively; focused tests cover that handoff. Relay
 profile search now adds non-followed candidates when configured relays support
 NIP-50; initial-admin selection is described separately below.
 
+**Sidebar contact and member review destinations (2026-12-01):** contact
+selection now opens as a full sidebar page, including when it is launched from
+an active conversation. Group invitation selection has a second review step
+that lists each selected member, allows removal, and lets MarmotApp group admins
+choose invitees who should receive initial admin status before transferring
+the selection back into the invitation draft. Back and Escape return from the
+review step to candidate selection, then return to the originating page with
+focus restored. The companion suite and optimized package build pass; live
+380-pixel review remains pending Dev access.
+
 **Invitation outcome review progress (2026-12-01):** the group invite route now
 stays open after submission and renders one result row per Rust recipient or
 compatibility delivery attempt. Rust device selection is labeled as selection

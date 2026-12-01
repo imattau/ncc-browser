@@ -4278,7 +4278,11 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape' && !$('contactsPicker').classList.contains('hidden')) {
     event.preventDefault()
-    closeContactsPicker()
+    if (inviteSelectionReviewOpen) {
+      inviteSelectionReviewOpen = false
+      renderContactPickerStep()
+      $('contactSearch').focus()
+    } else closeContactsPicker()
     return
   }
   if (event.key === 'Escape' && $('conversationView').classList.contains('conversation-subview-open')) {
@@ -4628,6 +4632,7 @@ $('newChatMenu').addEventListener('keydown', event => {
 let contactPickerPurpose = 'chat'
 let contactsPickerReturnFocus = null
 let contactAvatarObserver = null
+let inviteSelectionReviewOpen = false
 let inviteGroupMemberIds = []
 const inviteInitialAdminPubkeys = new Set()
 function renderInitialAdminChoices() {
@@ -4665,6 +4670,7 @@ function renderInitialAdminChoices() {
 }
 async function openContactsPicker(purpose = 'chat') {
   contactPickerPurpose = purpose
+  inviteSelectionReviewOpen = false
   relayProfileEntries = []
   $('relayProfileSearchStatus').textContent = ''
   if (purpose === 'invite') selectedInviteContacts.clear()
@@ -4679,7 +4685,8 @@ async function openContactsPicker(purpose = 'chat') {
   $('useSelectedInviteContacts').classList.toggle('hidden', purpose !== 'invite')
   $('useSelectedInviteContacts').disabled = true
   $('directAddressForm').classList.toggle('hidden', purpose === 'invite')
-  $('useSelectedInviteContacts').textContent = 'Use selected members'
+  $('useSelectedInviteContacts').textContent = 'Review selected members'
+  renderContactPickerStep()
   inviteGroupMemberIds = []
   if (purpose === 'invite' && activeGroup && connection) {
     const session = connection
@@ -4702,6 +4709,7 @@ async function openContactsPicker(purpose = 'chat') {
 }
 function closeContactsPicker() {
   closeMainSubview()
+  inviteSelectionReviewOpen = false
   if (contactPickerPurpose === 'invite' && activeGroup) {
     mainView.classList.add('hidden')
     $('conversationView').classList.remove('hidden')
@@ -4709,6 +4717,86 @@ function closeContactsPicker() {
   const returnFocus = contactsPickerReturnFocus
   contactsPickerReturnFocus = null
   if (returnFocus?.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
+}
+function renderContactPickerStep() {
+  const reviewing = contactPickerPurpose === 'invite' && inviteSelectionReviewOpen
+  $('contactsPickerTitle').textContent = reviewing
+    ? 'Review members'
+    : contactPickerPurpose === 'invite' ? 'Choose members to invite' : 'New chat'
+  $('closeContactsPicker').setAttribute('aria-label', reviewing ? 'Back to member selection' : 'Back')
+  for (const tools of $('contactsPicker').querySelectorAll('.contacts-picker-tools')) {
+    tools.classList.toggle('hidden', reviewing)
+  }
+  $('contactsList').classList.toggle('hidden', reviewing)
+  $('directAddressForm').classList.toggle('hidden', contactPickerPurpose === 'invite' || reviewing)
+  $('selectedInviteReview').classList.toggle('hidden', !reviewing)
+  const action = $('useSelectedInviteContacts')
+  action.classList.toggle('hidden', contactPickerPurpose !== 'invite' || selectedInviteContacts.size === 0)
+  action.disabled = selectedInviteContacts.size === 0
+  const count = selectedInviteContacts.size
+  action.textContent = reviewing
+    ? `Use ${count} selected member${count === 1 ? '' : 's'}`
+    : `Review ${count} selected member${count === 1 ? '' : 's'}`
+  if (reviewing) renderSelectedInviteReview()
+}
+function renderSelectedInviteReview() {
+  const target = $('selectedInviteReview')
+  target.replaceChildren()
+  const heading = document.createElement('h2')
+  heading.textContent = 'Selected members'
+  const hint = document.createElement('p')
+  hint.textContent = isMarmotAppGroup(activeGroup)
+    ? 'Remove anyone you do not want to invite. Choose initial admins for the group.'
+    : 'Remove anyone you do not want to invite.'
+  target.append(heading, hint)
+  const contacts = [...contactEntries, ...relayProfileEntries]
+  for (const pubkey of selectedInviteContacts.values()) {
+    const key = pubkey.toLowerCase()
+    const contact = contacts.find(item => String(item.pubkey || '').toLowerCase() === key)
+    const profile = knownProfile(pubkey)
+    const name = contact?.displayName?.trim() || contact?.name?.trim() || profile?.name || shortPubkey(pubkey)
+    const row = document.createElement('div')
+    row.className = 'selected-invite-row'
+    const avatar = document.createElement('span')
+    avatar.className = 'chat-avatar'
+    setAvatar(avatar, profile, name.slice(0, 1).toUpperCase() || '•')
+    const copy = document.createElement('span')
+    copy.className = 'selected-invite-copy'
+    const label = document.createElement('strong')
+    label.textContent = name
+    const address = document.createElement('code')
+    address.textContent = formatPubkey(pubkey)
+    copy.append(label, address)
+    row.append(avatar, copy)
+    if (isMarmotAppGroup(activeGroup)) {
+      const adminLabel = document.createElement('label')
+      adminLabel.className = 'selected-invite-admin'
+      const admin = document.createElement('input')
+      admin.type = 'checkbox'
+      admin.checked = inviteInitialAdminPubkeys.has(key)
+      admin.setAttribute('aria-label', `Make ${name} an initial admin`)
+      admin.addEventListener('change', () => {
+        if (admin.checked) inviteInitialAdminPubkeys.add(key)
+        else inviteInitialAdminPubkeys.delete(key)
+      })
+      const adminText = document.createElement('span')
+      adminText.textContent = 'Admin'
+      adminLabel.append(admin, adminText)
+      row.append(adminLabel)
+    }
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.className = 'text-button'
+    remove.textContent = 'Remove'
+    remove.setAttribute('aria-label', `Remove ${name} from selected members`)
+    remove.addEventListener('click', () => {
+      selectedInviteContacts.delete(key)
+      inviteInitialAdminPubkeys.delete(key)
+      renderContactPickerStep()
+    })
+    row.append(remove)
+    target.append(row)
+  }
 }
 let contactEntries = []
 let relayProfileEntries = []
@@ -4827,8 +4915,7 @@ function renderContactChoices(query = '') {
         const key = contact.pubkey.toLowerCase()
         if (selectedInviteContacts.has(key)) selectedInviteContacts.delete(key)
         else selectedInviteContacts.set(key, contact.pubkey)
-        $('useSelectedInviteContacts').disabled = selectedInviteContacts.size === 0
-        $('useSelectedInviteContacts').textContent = `Use ${selectedInviteContacts.size} selected member${selectedInviteContacts.size === 1 ? '' : 's'}`
+        renderContactPickerStep()
         renderContactChoices($('contactSearch').value)
       } else {
         void startDirectChat(contact.pubkey, name, button)
@@ -4838,6 +4925,13 @@ function renderContactChoices(query = '') {
   }
 }
 $('useSelectedInviteContacts').addEventListener('click', () => {
+  if (!inviteSelectionReviewOpen) {
+    if (!selectedInviteContacts.size) return
+    inviteSelectionReviewOpen = true
+    renderContactPickerStep()
+    $('contactsPicker').focus()
+    return
+  }
   const selected = [...selectedInviteContacts.values()]
   if (!selected.length) return
   $('contactAddress').value = mergeInviteSelections($('contactAddress').value, selected)
@@ -4878,7 +4972,13 @@ async function startDirectChat(address, name, button = null) {
     if (button) button.disabled = false
   }
 }
-$('closeContactsPicker').addEventListener('click', closeContactsPicker)
+$('closeContactsPicker').addEventListener('click', () => {
+  if (inviteSelectionReviewOpen) {
+    inviteSelectionReviewOpen = false
+    renderContactPickerStep()
+    $('contactSearch').focus()
+  } else closeContactsPicker()
+})
 $('refreshContacts').addEventListener('click', () => void loadContacts(true))
 $('contactSearch').addEventListener('input', event => renderContactChoices(event.target.value))
 $('directAddressForm').addEventListener('submit', event => {
