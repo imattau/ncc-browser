@@ -13,10 +13,13 @@ messages, invitations, and implemented group operations. The wasm path passes
 a real Chrome IndexedDB hydration test and has connected in an NCC Browser dev
 build, but remains a compatibility fallback rather than a complete replacement.
 `marmot-ts` still supplies legacy-only features. The same-account Android/NCC
-device-link, identity, roster, and one-group history gate has passed; populated
-real-browser flows for relay recovery, multi-member invitations,
-administration, and media remain open. Everything below is organized as
-phases with explicit go/no-go decision points, not a schedule with dates.
+device-link, identity, roster, and one-group history gate has passed. Live Rust
+sidebar coverage now includes populated group details, reactions, polls, a text
+attachment, and group-photo write/read/clear synchronized to the linked Android
+device. Relay recovery, multi-member invitations/Welcome, member-administration
+mutations, other attachment types, and restart with non-empty encrypted state
+remain open. Everything below is organized as phases with explicit go/no-go
+decision points, not a schedule with dates.
 
 **Implementation update (2026-11-30):** Phase 0 was investigated against
 the exact MDK revision already pinned by this crate
@@ -324,9 +327,11 @@ reference points for the native sidecar route.
   builds enable Binaryen `wasm-opt`. Phase 6 verified installation and account
   bootstrap in NCC Browser; populated group and message flows remain.
 - The account mirror encryption/hydration path now runs against real
-  `indexedDB` in headless Chrome. Phase 6 still needs same-account
-  cross-device identity verification and populated group, invite, conversation,
-  administration, and media flows.
+  `indexedDB` in headless Chrome. The same-account cross-device identity, roster,
+  and one-group history gate passed (§8). Populated Rust group details,
+  reactions, polls, one text attachment, and group-photo write/read/clear have
+  live coverage; relay recovery, multi-member invite/Welcome, member
+  administration, other attachment types, and non-empty restart remain open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter still uses its KeyPackage event
   codec and account-proof validator at bootstrap; profile, routing, image,
@@ -598,8 +603,9 @@ and the panel reported an active relay session. This confirmed that the host
 preserves the manifest's `'wasm-unsafe-eval'` declaration and that JS-to-WASM
 integer conversion works in the current package. Reloading the test extension
 also reconnected from the persisted account state and hydrated the empty local
-store. The profile has no groups, so group/message hydration and single-group
-invite, message, group-administration, and media flows remain unverified. The
+store. This early bootstrap profile had no groups, so at that stage
+group/message hydration and single-group invite, message, group-administration,
+and media flows remained unverified. The
 live run exposed a `Map`/array mismatch in
 WASM invitation enumeration; that is fixed, and the latest package now
 connects, refreshes the empty invitation store, and reports no renderer errors.
@@ -684,11 +690,10 @@ installed `panel.js` hash matches the branch source. The current-source panel
 connected to the paired disposable account and rendered its populated Rust
 group at 380 px.
 
-**Required cross-device identity gate:** install the same controlled test
-account in a White Noise Android emulator and NCC Browser. Verify that both
-clients report the same Nostr public key and the same Marmot identity. Run this
-before Phase 7 cutover; the current disposable browser profile is not enough
-to satisfy it. The emulator toolchain and AVD are downloaded inside this
+**Initial cross-device identity attempt (2026-12-01):** the first run installed
+the same controlled test account in a White Noise Android emulator and NCC
+Browser, but did not complete relay setup or connect the desktop profile. The
+emulator toolchain and AVD are downloaded inside this
 repository's `.android-toolchain` folder. The repo-local `.android-toolchain` AVD
 `ncc-api-37-x86_64` is now booted with software emulation (`/dev/kvm` is
 absent), and the pinned White Noise Dev `devPlayDebug` APK is installed. The
@@ -697,9 +702,9 @@ setup, but relay discovery stopped with a `nos.lol` timeout and offers retry
 or suggested relay changes; no Marmot identity was captured. The NCC Browser
 automation endpoint still returns HTTP 401 because the clean profile has no
 Agent Control identity (`automation.json` reports zero agents). The emulator
-prerequisite is satisfied; the same-account gate remains pending until relay
-setup completes and the disposable desktop profile connects so both Marmot
-identities can be compared. The emulator was then retried without accepting
+prerequisite was satisfied, but the same-account gate was still pending until
+relay setup completed and the disposable desktop profile connected so both
+Marmot identities could be compared. The emulator was then retried without accepting
 account changes; the same discovery timeout recurred. White Noise proposed
 adding `wss://relay.us.whitenoise.chat` as a read/write relay. The change was
 not saved because it persists to the account and can affect other Nostr apps.
@@ -748,8 +753,9 @@ shared Android emulator is running White Noise Dev signed in to the matching
 npub (`npub1lujavpt…7segt3qk`); its Account → Devices page reports that no
 devices are linked. This confirms same Nostr account and the desktop MarmotApp
 identity's current mapping, but Android does not display a Marmot account ID
-on that page, so the required cross-device Marmot identity comparison remains
-unproven. Device linking and synced group history also remain unverified.
+on that page, so at that stage the cross-device Marmot identity comparison,
+device link, and synced group history remained unverified. The subsequent
+paired-device gate is recorded below.
 
 **Paired-device identity and history gate (2026-12-01):** completed that
 comparison through MarmotApp's actual device-link flow. Android White Noise
@@ -763,9 +769,11 @@ and `Bring available chat history` enabled, the Android chat list then showed
 `NCC Rust refactor test 2026-12` with its latest-message preview, and opening it
 showed the same labeled test message in its timeline. This verifies same-account
 Marmot device pairing, one populated group's history sync to Android, and the
-linked roster on both clients. The remaining Phase 6 gates—relay interruption and
-recovery, multi-member invitation/Welcome, administration, media, and restart
-with non-empty encrypted state—remain open.
+linked roster on both clients. At that point, the remaining Phase 6 gates—relay
+interruption and recovery, multi-member invitation/Welcome, administration,
+media, and restart with non-empty encrypted state—remained open. The later
+group-photo write/read/clear check is recorded in §8; the other gates remain
+open.
 
 **Inbox compatibility watcher follow-up (2026-12-01):** the paired-device
 run's renderer log showed the wasm compatibility watcher rejecting an addressed
@@ -845,8 +853,9 @@ component so later updates have a negotiated slot. The populated-group photo
 wire format now has regression coverage against MarmotTS's canonical
 encoder/decoder and encryption helpers, including signed Blossom upload
 authorization. MarmotApp-backed groups use MDK's Rust image upload, download,
-and clear operations instead. Both photo paths still need live verification
-in a populated group.
+and clear operations instead. The live MarmotApp group-image path is now
+verified in a populated paired group; the compatibility/wasm image path still
+needs live verification.
 Group/admin/folder/poll/recovery dialogs now use named modal semantics, move
 focus into the active dialog, contain keyboard tab movement, close on Escape,
 and restore focus when dismissed.
@@ -857,13 +866,12 @@ and contact actions available; media actions are shown only when the Rust
 group-details projection enables encrypted media.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
-indeterminate label. The built `.nccx` was installed in an isolated NCC Browser
-development profile and opened at the supported 380 px sidebar width. The
-disposable account connected and the invitation refresh completed without
-renderer errors. The latest package reconnected after a dev-app restart with
-zero renderer errors. This profile has no group history, so populated list,
-conversation, invite, and group-photo flows remain unverified. This is a
-foundation, not the completed UI migration.
+indeterminate label. An initial clean profile verified package installation,
+connection, invitation refresh, and restart at the supported 380 px sidebar
+width, but had no group history. Populated group, conversation, file, poll,
+reaction, and MarmotApp group-photo coverage was added in later paired-profile
+follow-ups below. Compatibility image behavior, broader attachment types,
+administration, invitation/Welcome, and relay recovery remain separate gates.
 
 The WASM-backed invitation review now identifies the authenticated inviter
 using their fetched profile name when available, with a formatted public-key
@@ -874,7 +882,7 @@ Account settings now have an expandable identity comparison section showing
 the full Nostr public key and the Rust engine's stable Marmot `self_id()` as
 selectable public identifiers. This gives the required Android/browser
 identity-parity check a direct, comparable value on the browser side; the
-cross-device check itself is still pending. The compact chat header stays
+cross-device gate later passed (see §8). The compact chat header stays
 unchanged until the user opens this secondary account detail.
 
 MarmotApp account onboarding now exposes each Rust-reported setup step and
@@ -1429,18 +1437,22 @@ invalidates both the cached metadata result and any in-flight profile request.
 Superseded lookups cannot repopulate the cache when they finish late, and the
 post-retry lookup therefore queries again after MarmotApp retries discovery.
 The retry/invalidate/requery sequence is encapsulated in the profile adapter;
-focused tests exercise a delayed old response, account-scoped cache behavior,
-and retry ordering. Three focused cache tests and the full companion suite pass
-(46 tests total), as does
-`node --check panel.js`. The companion package file list includes the new
-helper. The full package script's wasm rebuild did not complete here: the first
-attempt could not write Cargo's read-only home; moving Cargo state under `/tmp`
-then exhausted the task's temporary-disk quota before wasm-bindgen finished.
-The temporary cache/target created for that attempt were removed. A staged
-package using the repository's previously built wasm assets passed `ncc-ext
-validate` and `ncc-ext pack` with the new helper included. Rebuilding wasm in
-this constrained environment and the missing-kind-0 then published-kind-0
-browser scenario remain verification gates.
+focused tests exercise a delayed old success, a delayed old failure,
+account-scoped cache behavior, and retry ordering. Four focused cache tests and
+the full companion suite pass (47 tests total), as does `node --check panel.js`.
+The package build now completes with the wasm-bindgen and Binaryen tools
+available: it regenerated the WASM assets, passed codec parity, and produced
+the current `.nccx`. The missing-kind-0 then published-kind-0 browser scenario
+remains a verification gate.
+
+**Malformed-profile retry diagnostic (2026-12-01):** in the isolated
+`/tmp/ncc-marmot-agent-account` dev profile, MarmotApp reported
+`Profile: NeedsInput · Malformed` with later setup steps pending. Running
+`Retry profile discovery` returned the account to a setup-ready state but left
+the profile malformed. Opening `Set profile metadata` showed empty editable
+fields; no metadata was published. The renderer log had no errors. This
+confirms the retry action runs, but it is not evidence for the missing-kind-0
+or publish-then-retry scenarios; those remain open.
 
 **Rust-only active account session (2026-12-01):** when MarmotApp account setup
 returns an account reference, the sidebar now selects a lightweight
@@ -1481,14 +1493,31 @@ its existing message history. Android does not expose a separate textual
 Marmot identity value, so the matching link code, accepted account link,
 rosters, and synchronized group/history are the runtime interoperability
 evidence. This gate does not cover multi-member invitations, relay recovery,
-administration, or media. `/dev/kvm` is absent, so the emulator uses software
-emulation. To
+administration, or the broader attachment-media matrix. A later paired-device
+group-photo write/read/clear check is recorded below. `/dev/kvm` is absent, so
+the emulator uses software emulation. To
 inspect the mobile implementation and runtime pin, I cloned the
 Phase 8 source revision
 [`marmot-protocol/whitenoise-android`](https://github.com/marmot-protocol/whitenoise-android)
 (`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30`) and the full
 [`marmot-protocol/mdk`](https://github.com/marmot-protocol/mdk) history and
 did the equivalent check by reading real code on both sides.
+
+### MarmotApp group-photo round trip across linked devices (2026-12-01)
+
+Using the current bundled companion in `/tmp/ncc-marmot-parity-clean-03`, the
+paired NCC Browser profile opened `NCC Rust refactor test 2026-12` at 380 px.
+Group details reported one account member, two devices, and encrypted media
+enabled. The settings form selected a generated 1×1 PNG specifically through
+the `editGroupPhoto` file input, submitted it through MarmotApp, then reopened
+the form. The Rust details/download path rendered the red image preview. On the
+linked Android emulator, the group header showed the same red avatar and the
+conversation recorded `You changed the group avatar`. The photo was then
+removed through the same Rust settings flow; Android returned to the default
+group initial. This verifies MarmotApp image upload, readback/decryption, clear,
+and update propagation to the linked device. Renderer logs contained no errors;
+only slow chat/invitation refresh warnings. It does not verify the separate
+compatibility/wasm image path or other attachment types.
 
 ### MDK pins: compatibility engine is close; production runtime differs
 
@@ -1579,7 +1608,7 @@ protocol and UI parity gates are listed in Phase 6.
   CSP relaxation at all, and does the review process for that browser's
   extension store treat a 6-7MB wasm binary differently from the current
   all-JS bundle? (Phase 5 — worth checking before architecting around it.)
-- Cross-device identity parity: required verification for Phase 6 using the
-  same controlled account in Android and NCC Browser. Full linked-device group
-  synchronization/account-device management remains separate upstream work;
-  identity parity does not claim that capability.
+- Full linked-device group synchronization and account-device management
+  beyond the paired-device roster and selected one-group history/photo checks
+  remain separate upstream work; the Phase 6 identity/roster/history gate has
+  passed.
