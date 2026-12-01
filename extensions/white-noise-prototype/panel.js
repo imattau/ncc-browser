@@ -3071,6 +3071,14 @@ async function showMarmotAppGroupDetails(group) {
     edit.addEventListener('click', () => openGroupSettings(group))
     content.append(edit)
   }
+  if (details.self_is_admin && !details.media_enabled) {
+    const enable = document.createElement('button')
+    enable.type = 'button'
+    enable.className = 'secondary full'
+    enable.textContent = 'Enable encrypted photos and files'
+    enable.addEventListener('click', () => void enableGroupMedia(group))
+    content.append(enable)
+  }
   const memberHeading = document.createElement('h3')
   memberHeading.textContent = 'Members'
   content.append(memberHeading)
@@ -3294,11 +3302,15 @@ async function enableGroupMedia(group) {
   const servers = connection.blossomServers || []
   if (!confirm(`Enable encrypted media for “${group.name}”? Files are encrypted before upload to ${servers.join(', ')}. Server operators can see upload metadata and network requests, but not file contents.`)) return
   try {
-    await window.MarmotCompanion.enableGroupMedia(connection.client, group.id, servers)
+    const result = await connection.operations.enableGroupMedia(group, servers)
     await refreshGroups()
     const updated = groups.find(item => item.idStr === group.idStr)
     if (updated) showGroupDetails(updated)
-    message('Encrypted media enabled for this group.')
+    message(result?.accept_disposition === 'completion_unknown'
+      ? 'The encrypted media policy may not have propagated. Check the group before retrying.'
+      : result?.accept_disposition === 'accepted_pending'
+        ? 'Encrypted media policy queued; relay delivery is pending.'
+        : 'Encrypted media enabled for this group.', result?.accept_disposition === 'completion_unknown')
   } catch (error) { message(error?.message || String(error), true) }
 }
 

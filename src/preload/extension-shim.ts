@@ -339,6 +339,9 @@ export const EXTENSION_SHIM = String.raw`
     updateGroupRelays: function (accountRef, groupIdHex, relays) {
       return bridge.invoke('marmot.update_group_relays', [{ account_ref: accountRef, group_id_hex: groupIdHex, relays: relays }])
     },
+    enableGroupMedia: function (accountRef, groupIdHex, servers) {
+      return bridge.invoke('marmot.enable_group_media', [{ account_ref: accountRef, group_id_hex: groupIdHex, servers: servers }])
+    },
     updateGroupProfile: function (accountRef, groupIdHex, name, description) {
       return bridge.invoke('marmot.update_group_profile', [{ account_ref: accountRef, group_id_hex: groupIdHex, name: name, description: description }])
     },

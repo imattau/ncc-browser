@@ -6,7 +6,8 @@
 use std::{fmt, future::Future, path::Path, pin::Pin};
 
 use cgka_traits::app_components::{
-    encode_nostr_routing_v1, NostrRoutingV1, NOSTR_ROUTING_COMPONENT_ID,
+    encode_encrypted_media_policy_v2, encode_nostr_routing_v1, EncryptedMediaPolicyV2,
+    NostrRoutingV1, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID,
 };
 use cgka_traits::GroupId;
 use marmot_account::{AccountHome, AccountHomeError};
@@ -20,6 +21,7 @@ use marmot_app::{
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
+use url::Url;
 use tokio::sync::{mpsc, oneshot};
 use transport_nostr_peeler::{MarmotNostrSigner, MarmotSignerError, SignerFuture};
 
@@ -53,6 +55,21 @@ fn group_routing_component_data(
         })?;
     let routing = NostrRoutingV1::new(transport_id, relays).map_err(AppError::InvalidNostrRouting)?;
     encode_nostr_routing_v1(&routing).map_err(AppError::InvalidNostrRouting)
+}
+
+fn group_encrypted_media_component_data(servers: Vec<String>) -> Result<Vec<u8>, AppError> {
+    for server in &servers {
+        let url = Url::parse(server.trim())
+            .map_err(|error| AppError::InvalidEncryptedMedia(error.to_string()))?;
+        if url.scheme() != "https" {
+            return Err(AppError::InvalidEncryptedMedia(
+                "encrypted media Blossom endpoints must use HTTPS".into(),
+            ));
+        }
+    }
+    let policy = EncryptedMediaPolicyV2::blossom_default(servers)
+        .map_err(AppError::InvalidEncryptedMedia)?;
+    encode_encrypted_media_policy_v2(&policy).map_err(AppError::InvalidEncryptedMedia)
 }
 
 pub type HostFuture<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
@@ -647,6 +664,39 @@ impl MarmotHost {
                 account_ref,
                 &group_id,
                 NOSTR_ROUTING_COMPONENT_ID,
+                component,
+            )
+            .await
+    }
+
+    pub async fn enable_group_media(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        servers: Vec<String>,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let roster = self.runtime.group_roster(account_ref, &group_id).await?;
+        if !roster.members.iter().any(|member| member.is_self && member.is_admin) {
+            return Err(AppError::InvalidEncryptedMedia(
+                "only an active group admin can enable encrypted media".into(),
+            ));
+        }
+        let snapshot = self
+            .runtime
+            .group_conversation_snapshot(account_ref, &group_id)
+            .await?;
+        if snapshot.group.encrypted_media.required {
+            return Err(AppError::InvalidEncryptedMedia(
+                "encrypted media is already enabled for this group".into(),
+            ));
+        }
+        let component = group_encrypted_media_component_data(servers)?;
+        self.runtime
+            .update_app_component(
+                account_ref,
+                &group_id,
+                GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
                 component,
             )
             .await
@@ -1408,6 +1458,24 @@ mod group_relay_tests {
         );
         assert!(group_routing_component_data(&hex::encode(id), vec!["https://relay.example".into()]).is_err());
         assert!(group_routing_component_data("abcd", vec!["wss://relay.example".into()]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod group_encrypted_media_tests {
+    use super::group_encrypted_media_component_data;
+    use cgka_traits::app_components::{decode_encrypted_media_policy_v2, EncryptedMediaPolicyV2};
+
+    #[test]
+    fn enable_media_encodes_a_validated_blossom_v2_policy() {
+        let servers = vec!["https://media.example".into(), "https://backup.example/".into()];
+        let encoded = group_encrypted_media_component_data(servers.clone()).unwrap();
+        assert_eq!(
+            decode_encrypted_media_policy_v2(&encoded).unwrap(),
+            EncryptedMediaPolicyV2::blossom_default(servers).unwrap()
+        );
+        assert!(group_encrypted_media_component_data(vec!["http://media.example".into()]).is_err());
+        assert!(group_encrypted_media_component_data(Vec::new()).is_err());
     }
 }
 

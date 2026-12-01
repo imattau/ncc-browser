@@ -565,6 +565,7 @@ export class ExtensionService {
       case 'marmot.timeline_messages':
       case 'marmot.group_details':
       case 'marmot.update_group_relays':
+      case 'marmot.enable_group_media':
       case 'marmot.update_group_profile':
       case 'marmot.update_message_retention':
       case 'marmot.remove_group_member':

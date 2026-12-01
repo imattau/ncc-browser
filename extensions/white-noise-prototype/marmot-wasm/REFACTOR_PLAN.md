@@ -997,6 +997,12 @@ The group editor now saves relay changes, photos, profile fields, and retention
 through one session operation for either backend. The panel validates the form
 once; the compatibility photo bytes are cleared after upload, and Rust send
 dispositions remain visible to the UI. Focused facade tests cover both routes.
+Group details also offer `Enable encrypted photos and files` to Rust-backed
+admins when the policy is absent. The sidecar verifies active admin status and
+encodes the HTTPS Blossom v2 policy with MDK's codec before the component
+update; compatibility and Rust actions now share the same UI operation. The
+codec test and backend-dispatch tests pass; live Rust policy mutation remains
+unverified while Dev's per-session browser-development grant is pending.
 Account connection announces signer, WASM, storage, MLS-restore, relay, and
 chat-loading stages through a polite status region instead of a single
 indeterminate label. An initial clean profile verified package installation,

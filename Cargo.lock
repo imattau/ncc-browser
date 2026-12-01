@@ -4318,6 +4318,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "transport-nostr-peeler",
+ "url",
 ]
 
 [[package]]

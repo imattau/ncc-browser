@@ -303,22 +303,32 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
   const relays = ['wss://relay.example', 'wss://relay2.example']
   const rustSession = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const rustOperations = createMarmotUiOperations(rustSession, {
-    marmot: { updateGroupRelays: async (...args) => { calls.push(['rust', ...args]); return 'rust-result' } },
+    marmot: {
+      updateGroupRelays: async (...args) => { calls.push(['rust', ...args]); return 'rust-result' },
+      enableGroupMedia: async (...args) => { calls.push(['rust-media', ...args]); return 'rust-media-result' }
+    },
     compatibility: {}
   })
   const rustGroup = { marmotApp: true, idStr: 'rust-group' }
   assert.equal(await rustOperations.updateGroupRelays(rustGroup, relays), 'rust-result')
+  assert.equal(await rustOperations.enableGroupMedia(rustGroup, ['https://blossom.example']), 'rust-media-result')
 
   const client = { backend: 'marmot-wasm' }
   const legacyGroup = { id: new Uint8Array([7, 8]), idStr: 'legacy-group' }
   const compatibilityOperations = createMarmotUiOperations({ client }, {
     marmot: {},
-    compatibility: { updateGroupRelays: async (...args) => { calls.push(['compatibility', ...args]); return 'compat-result' } }
+    compatibility: {
+      updateGroupRelays: async (...args) => { calls.push(['compatibility', ...args]); return 'compat-result' },
+      enableGroupMedia: async (...args) => { calls.push(['compatibility-media', ...args]); return 'compat-media-result' }
+    }
   })
   assert.equal(await compatibilityOperations.updateGroupRelays(legacyGroup, relays), 'compat-result')
+  assert.equal(await compatibilityOperations.enableGroupMedia(legacyGroup, ['https://blossom.example']), 'compat-media-result')
   assert.deepEqual(calls, [
     ['rust', 'account-ref', 'rust-group', relays],
-    ['compatibility', client, legacyGroup.id, relays]
+    ['rust-media', 'account-ref', 'rust-group', ['https://blossom.example']],
+    ['compatibility', client, legacyGroup.id, relays],
+    ['compatibility-media', client, legacyGroup.id, ['https://blossom.example']]
   ])
 })
 

@@ -738,6 +738,28 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "enable_group_media" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let servers = params
+                .get("servers")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "servers must be an array of HTTPS Blossom URLs".to_owned())?
+                .iter()
+                .map(|server| {
+                    server
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "servers must be an array of HTTPS Blossom URLs".to_owned())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            serde_json::to_value(
+                host.enable_group_media(&account_ref, &group_id_hex, servers)
+                    .await
+                    .map_err(display)?
+            )
+            .map_err(display)
+        }
         "update_group_profile" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

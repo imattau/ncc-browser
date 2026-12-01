@@ -75,6 +75,11 @@ export function createMarmotUiOperations(session, { marmot, compatibility, decod
         () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays),
         () => compatibility.updateGroupRelays(session.client, group.id, relays))
     },
+    enableGroupMedia(group, servers) {
+      return forGroup(group,
+        () => marmot.enableGroupMedia(session.accountRef, group.idStr, servers),
+        () => compatibility.enableGroupMedia(session.client, group.id, servers))
+    },
     renameGroup(group, name) {
       return forGroup(group,
         async () => {
