@@ -1114,11 +1114,12 @@ and Escape returning to the conversation. Its category tabs support arrow,
 Home, and End keyboard navigation, and selecting a media item returns to its
 source message. This matches the mobile page-navigation contract while keeping
 MarmotApp's Rust timeline and encrypted download operations as the data layer.
-The gallery remains MarmotApp-only: compatibility history has no stable cursor
-or source-message paging contract, so enabling it there would break source
-navigation for older media. Compatibility gallery parity remains open until
-that history adapter can page and navigate to source messages. New-chat,
-group-options, and composer menus now share one keyboard-navigation handler
+At the time of this initial port, the gallery was MarmotApp-only because
+compatibility history lacked a stable cursor and source-message paging
+contract. The compatibility adapter has since gained composite cursor paging,
+category filtering, older-source navigation, and attachment-index-aware
+previews, as recorded below. New-chat, group-options, and composer menus now
+share one keyboard-navigation handler
 for arrow, Home, End, Escape, focus restoration, and Tab traversal; full
 companion tests and the packaged build pass for this UI refactor.
 Compatibility history now also has a session-owned composite `(created_at, id)`
@@ -1144,6 +1145,10 @@ only while the same session and gallery remain active, avoiding cross-account
 cache contamination after a fast account or chat switch. Panel syntax,
 whitespace checks, and the full companion suite pass; this race guard still
 needs live Dev exercise alongside gallery playback.
+
+The optimized extension package also builds successfully with this gallery
+and session-race handling in place. The remaining gallery gate is live
+populated compatibility browsing and playback in the Dev profile.
 
 Poll creation now follows the same full-page conversation navigation pattern
 instead of a modal. Back and Escape return to the conversation and restore
