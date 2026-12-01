@@ -1,0 +1,54 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { marmotPresentationTitle, projectCompatibilityChat, projectMarmotAppChat } from '../chat-list-projection.js'
+
+test('compatibility chat projection presents latest message, member count, and local state', () => {
+  const group = {
+    idStr: '01ab', status: 'active',
+    snapshot: { id: new Uint8Array([1]), epoch: 12n, members: ['a', 'b'], groupData: { name: 'Room' } }
+  }
+  const history = [
+    { id: 'poll', kind: 1068, content: 'Lunch?', created_at: 10 },
+    { id: 'old', kind: 9, content: 'Earlier', created_at: 9 }
+  ]
+  const projection = projectCompatibilityChat(group, history, { pinned: true, folderId: 'friends' }, 4)
+  assert.equal(projection.id, group.snapshot.id)
+  assert.equal(projection.idStr, '01ab')
+  assert.equal(projection.name, 'Room')
+  assert.equal(projection.memberCount, 2)
+  assert.equal(projection.epoch, '12')
+  assert.equal(projection.last.id, 'poll')
+  assert.equal(projection.last.content, 'Poll: Lunch?')
+  assert.equal(projection.pinned, true)
+  assert.equal(projection.folderId, 'friends')
+  assert.equal(projection.order, 4)
+})
+
+test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat state', () => {
+  const projection = projectMarmotAppChat({
+    presentation: { title: { Literal: 'Shared room' } },
+    row: {
+      group_id_hex: 'aa', conversation_kind: 'group', member_count: 3,
+      pending_confirmation: false, disbanding: false, archived: true,
+      pinned: false, muted: true, has_unread: true,
+      last_message: { message_id_hex: 'message', plaintext: 'Secret text', timeline_at: 5 }
+    }
+  }, { order: 2 }, 9)
+  assert.equal(projection.idStr, 'aa')
+  assert.equal(projection.name, 'Shared room')
+  assert.equal(projection.memberCountStable, true)
+  assert.equal(projection.last.content, 'Secret text')
+  assert.equal(projection.archived, true)
+  assert.equal(projection.muted, true)
+  assert.equal(projection.unread, true)
+  assert.equal(projection.order, 2)
+  assert.equal(projection.instance, null)
+  assert.equal(projectMarmotAppChat({ row: {} }, {}, 0), null)
+})
+
+test('MarmotApp titles accept known structured Rust variants and safe fallbacks', () => {
+  assert.equal(marmotPresentationTitle('Title'), 'Title')
+  assert.equal(marmotPresentationTitle({ literal: 'lower' }), 'lower')
+  assert.equal(marmotPresentationTitle({ UnnamedGroup: {} }), 'Group')
+  assert.equal(marmotPresentationTitle({ unknown: true }), '')
+})

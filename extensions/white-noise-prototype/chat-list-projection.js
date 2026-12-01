@@ -1,0 +1,64 @@
+function localChatState(uiState = {}) {
+  return {
+    archived: Boolean(uiState.archived),
+    pinned: Boolean(uiState.pinned),
+    muted: Boolean(uiState.muted),
+    unread: Boolean(uiState.unread),
+    folderId: typeof uiState.folderId === 'string' ? uiState.folderId : null,
+    order: Number.isFinite(uiState.order) ? uiState.order : 0
+  }
+}
+
+export function projectCompatibilityChat(group, history, uiState, fallbackOrder = 0) {
+  const state = localChatState(uiState)
+  const lastMessage = history.find(rumor => rumor.kind === 9 || rumor.kind === 1068)
+  const preview = lastMessage?.kind === 1068
+    ? `Poll: ${lastMessage.content}`
+    : lastMessage?.content.startsWith('nostr:') ? 'Shared a contact' : lastMessage?.content
+  return {
+    id: group.snapshot.id,
+    idStr: group.idStr,
+    name: group.snapshot.groupData?.name || 'Encrypted group',
+    memberCount: group.snapshot.members?.length,
+    memberCountStable: Array.isArray(group.snapshot.members),
+    epoch: String(group.snapshot.epoch ?? '—'),
+    status: group.status || 'active',
+    instance: group,
+    last: lastMessage ? { ...lastMessage, content: preview } : null,
+    ...state,
+    order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder
+  }
+}
+
+export function marmotPresentationTitle(value) {
+  if (typeof value === 'string') return value
+  if (value && typeof value.Literal === 'string') return value.Literal
+  if (value && typeof value.literal === 'string') return value.literal
+  if (value && typeof value.UnnamedGroup === 'object') return 'Group'
+  return ''
+}
+
+export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
+  const row = chat?.row
+  if (!row?.group_id_hex) return null
+  const state = localChatState(uiState)
+  const last = row.last_message
+  return {
+    id: row.group_id_hex,
+    idStr: row.group_id_hex,
+    name: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group',
+    conversationKind: row.conversation_kind,
+    memberCount: Number.isSafeInteger(row.member_count) ? row.member_count : undefined,
+    memberCountStable: Number.isSafeInteger(row.member_count),
+    status: row.disbanding ? 'leaving' : row.pending_confirmation ? 'pending confirmation' : 'active',
+    instance: null,
+    marmotApp: true,
+    last: last ? { id: last.message_id_hex, content: last.deleted ? 'Message deleted' : last.plaintext, created_at: last.timeline_at } : null,
+    ...state,
+    unread: Boolean(row.has_unread),
+    archived: Boolean(row.archived),
+    pinned: Boolean(row.pinned),
+    muted: Boolean(row.muted),
+    order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder
+  }
+}

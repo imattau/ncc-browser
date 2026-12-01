@@ -10,6 +10,7 @@ import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
+import { projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
@@ -826,9 +827,7 @@ async function loadGroups() {
     }
     const key = `marmot:chat-ui:${connection.pubkey}:${group.idStr}`
     const uiState = (await chrome.storage.local.get(key))[key] || {}
-    const lastChatMessage = history.find(rumor => rumor.kind === 9 || rumor.kind === 1068)
-    const preview = lastChatMessage?.kind === 1068 ? `Poll: ${lastChatMessage.content}` : lastChatMessage?.content.startsWith('nostr:') ? 'Shared a contact' : lastChatMessage?.content
-    return { id: group.snapshot.id, idStr: group.idStr, name: group.snapshot.groupData?.name || 'Encrypted group', memberCount: group.snapshot.members?.length, memberCountStable: Array.isArray(group.snapshot.members), epoch: String(group.snapshot.epoch ?? '—'), status: group.status || 'active', instance: group, last: lastChatMessage ? { ...lastChatMessage, content: preview } : null, archived: Boolean(uiState.archived), pinned: Boolean(uiState.pinned), muted: Boolean(uiState.muted), unread: Boolean(uiState.unread), folderId: typeof uiState.folderId === 'string' ? uiState.folderId : null, order: Number.isFinite(uiState.order) ? uiState.order : loaded.indexOf(group) }
+    return projectCompatibilityChat(group, history, uiState, loaded.indexOf(group))
   }))
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
@@ -838,39 +837,13 @@ async function loadGroups() {
     return [async () => {
       const key = `marmot:chat-ui:${current.pubkey}:${row.group_id_hex}`
       const saved = (await chrome.storage.local.get(key))[key] || {}
-      const last = row.last_message
-      return {
-        id: row.group_id_hex,
-        idStr: row.group_id_hex,
-        name: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group',
-        conversationKind: row.conversation_kind,
-        memberCount: Number.isSafeInteger(row.member_count) ? row.member_count : undefined,
-        memberCountStable: Number.isSafeInteger(row.member_count),
-        status: row.disbanding ? 'leaving' : row.pending_confirmation ? 'pending confirmation' : 'active',
-        instance: null,
-        marmotApp: true,
-        last: last ? { id: last.message_id_hex, content: last.deleted ? 'Message deleted' : last.plaintext, created_at: last.timeline_at } : null,
-        archived: Boolean(row.archived),
-        pinned: Boolean(row.pinned),
-        muted: Boolean(row.muted),
-        unread: Boolean(row.has_unread),
-        folderId: typeof saved.folderId === 'string' ? saved.folderId : null,
-        order: Number.isFinite(saved.order) ? saved.order : index
-      }
+      return projectMarmotAppChat(chat, saved, index)
     }]
   }).map(load => load()))
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
   groups = [...runtimeGroups, ...loadedGroups]
   renderGroups($('search').value)
-}
-
-function marmotPresentationTitle(value) {
-  if (typeof value === 'string') return value
-  if (value && typeof value.Literal === 'string') return value.Literal
-  if (value && typeof value.literal === 'string') return value.literal
-  if (value && typeof value.UnnamedGroup === 'object') return 'Group'
-  return ''
 }
 
 function notifyIncomingMessage(rumor, group) {

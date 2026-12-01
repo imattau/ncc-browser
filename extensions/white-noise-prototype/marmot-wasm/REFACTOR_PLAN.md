@@ -1273,6 +1273,14 @@ connected account, and reject a restore request for a different account. The
 panel captures the operation before disconnecting for restore; focused tests
 cover account binding. A live Blossom/vault round trip remains unverified.
 
+The chat list's compatibility and MarmotApp row mappings now live in a focused
+projection adapter instead of separate inline object construction in the
+panel. Both sources produce the shared card shape for title, latest-message
+preview, member count, lifecycle state, ordering, and local display state.
+Focused tests cover both source shapes and structured Rust titles. This is a
+data-shape step toward the mobile UI cutover, not evidence of full screen or
+interaction parity.
+
 Focused verification for this addition: `node --check` and TypeScript checks
 passed; `cargo fmt -p ncc-marmot -- --check` passed; all six native Marmot
 sidecar tests and the release build passed; `npm test -- --run
