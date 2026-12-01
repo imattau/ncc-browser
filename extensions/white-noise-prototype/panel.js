@@ -1712,8 +1712,8 @@ async function publishKeyPackage() {
 async function renderMessages(group) {
   const session = connection
   if (!session) return
-  const fromMarmotApp = isMarmotAppGroup(group)
   const runtimePage = await session.operations.timelinePage(group, { limit: 200 })
+  const fromMarmotApp = runtimePage.backend === 'marmot-app'
   const timelineKey = fromMarmotApp ? `${marmotAccountRef}:${group.idStr.toLowerCase()}` : null
   const timelineState = timelineKey ? (marmotTimelineState.get(timelineKey) || { older: [], hasMoreBefore: false, loading: false }) : null
   if (timelineState && runtimePage) {
@@ -1723,30 +1723,21 @@ async function renderMessages(group) {
   }
   const seenTimelineIds = new Set()
   const runtimeRows = runtimePage
+    && fromMarmotApp
     ? [...(timelineState?.older || []), ...runtimePage.messages].filter(row => {
       if (seenTimelineIds.has(row.message_id_hex)) return false
       seenTimelineIds.add(row.message_id_hex)
       return true
     })
     : null
-  const allHistory = runtimeRows
-    ? runtimeRows.map(projectMarmotTimelineRow)
-    : await session.operations.compatibilityHistory(group.instance)
+  const allHistory = runtimeRows ? runtimeRows.map(projectMarmotTimelineRow) : runtimePage.messages
   // The chat or account may have changed while the history was loading.
   if (connection !== session || activeGroup?.idStr !== group.idStr) return
   const now = Math.floor(Date.now() / 1000)
-  const history = fromMarmotApp
-    ? retainTimelineRows(allHistory, now)
-    : retainedHistory(group.instance, allHistory)
+  const history = retainTimelineRows(allHistory, now)
   if (retentionRefreshTimeout) clearTimeout(retentionRefreshTimeout)
   retentionRefreshTimeout = null
-  const retention = fromMarmotApp ? 0 : Number(group.instance.snapshot.groupData?.messageRetention ?? 0n)
-  const nextRetentionExpiry = fromMarmotApp
-      ? nextTimelineExpiry(allHistory, now)
-      : (Number.isSafeInteger(retention) && retention > 0 ? allHistory
-        .map(rumor => Number.isSafeInteger(rumor.created_at) ? rumor.created_at + retention : Infinity)
-        .filter(expiration => expiration > now)
-        .sort((left, right) => left - right)[0] : Infinity)
+  const nextRetentionExpiry = nextTimelineExpiry(allHistory, now)
   const nextPollClose = nextPollClosingTime(allHistory, now)
   const nextExpiry = Math.min(nextRetentionExpiry, nextPollClose)
   if (Number.isFinite(nextExpiry)) {

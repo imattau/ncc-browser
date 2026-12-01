@@ -598,9 +598,31 @@ export function createMarmotUiOperations(session, { marmot, compatibility, encod
         async () => (await compatibility.history(group.instance)).some(rumor => rumor.id === messageId))
     },
     timelinePage(group, page) {
-      if (!group?.marmotApp) return null
-      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.timelineMessages(session.accountRef, group.idStr, page)
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.timelineMessages(session.accountRef, group.idStr, page).then(result => ({
+          ...result,
+          backend: 'marmot-app'
+        }))
+      }
+      if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
+      const instance = group?.instance || group
+      if (!instance) throw new Error('The compatibility group is unavailable.')
+      return compatibility.history(instance).then(messages => {
+        const retentionSeconds = Number(instance.snapshot?.groupData?.messageRetention ?? 0n)
+        const retainedMessages = messages.map(message => ({
+          ...message,
+          retention_expires_at: Number.isSafeInteger(retentionSeconds) && retentionSeconds > 0 && Number.isSafeInteger(message.created_at)
+            ? message.created_at + retentionSeconds
+            : undefined
+        }))
+        return {
+          backend: 'compatibility',
+          messages: retainedMessages,
+          has_more_before: false,
+          retention_seconds: retentionSeconds
+        }
+      })
     },
     pollVotes(group, pollId, cursor, limit) {
       if (!group?.marmotApp) throw new Error('Paginated poll votes require an account-backed group.')

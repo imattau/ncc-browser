@@ -831,7 +831,7 @@ test('timeline and media reads bind Rust requests to the active account', async 
     decodeBase64: value => new Uint8Array([value.length])
   })
 
-  assert.deepEqual(await operations.timelinePage(group, options), { messages: [] })
+  assert.deepEqual(await operations.timelinePage(group, options), { messages: [], backend: 'marmot-app' })
   assert.deepEqual(await operations.pollVotes(group, 'poll-id', { voted_at: 12, voter: 'pubkey' }, 100), { votes: [] })
   const results = await operations.downloadAttachments(group, rumor, [{ attachmentIndex: 1, attachment }])
   assert.deepEqual(results, [{ status: 'ready', attachment, data: new Uint8Array([7]) }])
@@ -872,7 +872,11 @@ test('timeline and attachment reads preserve the compatibility client contract',
   const client = { backend: 'marmot-wasm' }
   const mediaTransport = { type: 'test' }
   const session = { client, mediaTransport }
-  const group = { id: new Uint8Array([8]) }
+  const group = {
+    id: new Uint8Array([8]),
+    instance: { snapshot: { groupData: { messageRetention: 3600n } } }
+  }
+  const history = [{ id: 'event-id', created_at: 100, content: 'hello' }]
   const rumor = { id: 'event-id' }
   const outcomes = [{ attachmentIndex: 0, attachment: { filename: 'file' } }]
   const expected = [{ status: 'ready', data: new Uint8Array([1]) }]
@@ -880,11 +884,20 @@ test('timeline and attachment reads preserve the compatibility client contract',
   const operations = createMarmotUiOperations(session, {
     marmot: {},
     compatibility: {
+      history: async instance => {
+        assert.equal(instance, group.instance)
+        return history
+      },
       downloadMedia: async (...args) => { received = args; return expected }
     }
   })
 
-  assert.equal(await operations.timelinePage(group, { limit: 50 }), null)
+  assert.deepEqual(await operations.timelinePage(group, { limit: 50 }), {
+    backend: 'compatibility',
+    messages: [{ ...history[0], retention_expires_at: 3700 }],
+    has_more_before: false,
+    retention_seconds: 3600
+  })
   assert.equal(await operations.downloadAttachments(group, rumor, outcomes), expected)
   assert.deepEqual(received, [client, group.id, rumor, mediaTransport])
 })

@@ -1360,6 +1360,13 @@ continues to expose removal but rejects unsupported role changes. Confirmation,
 refresh, and delivery messaging are shared, while MDK remains authoritative
 for admin policy such as last-active-admin rules.
 
+Conversation loading now uses one normalized `timelinePage` operation for
+both backends. The facade supplies compatibility history with projected
+retention-expiry timestamps and marks MarmotApp pages for cursor handling; the
+message renderer no longer reads the compatibility group's retention settings
+or chooses a backend-specific history source. Both paths now share filtering,
+expiry scheduling, search, sender grouping, and message-row rendering.
+
 Saving Chat relays on an active MarmotApp session now also dispatches through
 the session facade. It retains the sidecar restart, signer reattachment,
 account-identity check, and rollback to the previous relay set; panel code no
