@@ -2149,6 +2149,15 @@ the recipient still has no pending invitation, and no matching join/error
 event was observed during the reconnect/check window. Whether that relay held
 this specific Welcome remains open.
 
+**Recipient inbox check refresh (2026-12-01):** the Settings inbox check now
+refreshes the account overview alongside relay health and updates the pending
+MarmotApp invitation list. Its result distinguishes a relay that answered
+from an invitation the runtime has recorded, and explicitly says that a check
+cannot recover a Welcome the runtime has not received. The native runtime
+owns inbox reconciliation; no duplicate browser-side kind-1059 ingestion was
+added. The second-recipient delivery/acceptance gate still requires live Dev
+verification and remains open.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same

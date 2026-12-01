@@ -3259,8 +3259,14 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
   button.disabled = true
   status.textContent = 'Checking this account’s invitation inbox relays…'
   try {
-    const health = await session.operations.checkAccountRelays()
+    const [health, overview] = await Promise.all([
+      session.operations.checkAccountRelays(),
+      session.operations.accountOverview()
+    ])
     if (connection !== session || marmotAccountRef !== accountRef) return
+    marmotDeviceState = overview
+    pendingMarmotInvites = (overview.chats || []).filter(chat => chat.row?.pending_confirmation)
+    renderInvites()
     const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
     const relayName = value => {
       try { return new URL(value).hostname || String(value) }
@@ -3268,9 +3274,12 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
     }
     const summary = inboxRows.map(row => `${relayName(row.url)}: ${String(row.state || 'Unknown').replace(/([a-z])([A-Z])/g, '$1 $2')}`).join('; ')
     const warnings = (health.warnings || []).map(warning => warning.kind).filter(Boolean)
-    status.textContent = inboxRows.length
+    const inboxMessage = inboxRows.length
       ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}. A healthy reply confirms the relay answered, not that it stored this invitation.`
       : 'No inbox relays are configured for this account.'
+    status.textContent = pendingMarmotInvites.length
+      ? `${inboxMessage} ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
+      : `${inboxMessage} No pending invitation is currently recorded by MarmotApp. Checking again refreshes account state; it cannot recover a Welcome the runtime has not received.`
   } catch (error) {
     if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
   } finally {
