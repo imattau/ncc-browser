@@ -489,8 +489,8 @@ reference points for the native sidecar route.
   and one-group history gate passed (§8). Populated Rust group details,
   reactions, polls, one text attachment, group-photo write/read/clear, and
 populated-profile restart have live coverage; relay recovery, Android
-multi-member invite parity, admin transfer and last-admin rejection, and other
-attachment types remain open.
+multi-member invite parity, admin transfer, and other attachment types remain
+open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter uses MDK validation and
   extension-owned KeyPackage publication and invite adapters. Profile, routing, image,
@@ -780,8 +780,8 @@ MarmotApp-backed chats now expose group leave through the Rust runtime as
 well. The sidebar asks for confirmation, closes the active conversation, and
 reports whether MarmotApp queued the request or could not confirm completion;
 the runtime remains responsible for membership rules such as the last-active-
-admin guard. Rust leave behavior and last-admin rejection remain open live
-verification gates.
+admin guard. The last-admin rejection was verified live on 2026-12-02 below;
+successful leave and admin handoff remain open live verification gates.
 
 MarmotApp-backed group settings now edit the message-retention component via
 Rust `update_message_retention`, alongside profile and image changes. Admin
@@ -789,6 +789,14 @@ authorization and component publication remain in MDK. The sidebar filters
 Rust timeline rows using MDK's `retention_expires_at` projection and schedules
 a refresh for the next projected expiry. Live retention mutation is verified
 below; actual message expiry behavior still needs live verification.
+
+**Last-active-admin leave guard (2026-12-02):** in the populated disposable
+two-member MarmotApp group, the sole admin confirmed `Leave group`. The Rust
+runtime rejected the request with `commit would deplete group admins`; the
+conversation remained available afterward. This verifies the runtime guard and
+that the panel surfaces its rejection without deleting the local conversation.
+A successful leave with another active admin, and the leave handoff flow, remain
+separate verification cases.
 
 **Rust retention mutation on the live sidebar (2026-12-01):** using the
 onboarded disposable `d57…` Dev account, created a one-member group named
