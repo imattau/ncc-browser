@@ -82,11 +82,19 @@ export function createProfileLookupCache({
 }
 
 /** Retry Rust discovery, then query profile metadata again using a fresh request. */
-export async function retryProfileDiscovery({ lookupCache, pubkey, retry }) {
+export async function retryProfileDiscovery({ lookupCache, pubkey, retry, isCurrent = () => true }) {
   lookupCache.invalidate(pubkey)
   const onboarding = await retry()
+  if (!isCurrent()) {
+    lookupCache.invalidate(pubkey)
+    return { onboarding: null, profile: null, stale: true }
+  }
   lookupCache.invalidate(pubkey)
   const profile = await lookupCache.get(pubkey)
+  if (!isCurrent()) {
+    lookupCache.invalidate(pubkey)
+    return { onboarding: null, profile: null, stale: true }
+  }
   // A missing kind-0 event must not become a sticky null cache entry after
   // Rust onboarding has been retried; a later UI refresh can query again.
   if (!profile) lookupCache.invalidate(pubkey)

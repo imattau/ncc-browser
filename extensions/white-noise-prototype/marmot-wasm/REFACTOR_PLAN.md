@@ -4626,6 +4626,21 @@ lookup source set used by member resolution. The targeted Rust test passes
 with Odin `dev-2026-10-nightly:84bc3fc`; it does not replace the still-open
 multi-recipient Welcome and message-fanout Dev gate.
 
+**Onboarding retry account-switch fencing (2026-12-03):** a Profile discovery
+retry now checks that the initiating account reference and Rust operation set
+still own the result both after MarmotApp discovery and after the follow-up
+kind-0 lookup. If the account changes, it invalidates any old-account cache
+entry and suppresses the stale profile, onboarding snapshot, and error. The
+same operation-identity fence now protects other onboarding actions and their
+post-completion overview refresh. Pending MarmotApp onboarding now retains a
+temporary read-only profile lookup context, so Retry performs the fresh kind-0
+query even though the chat session is not connected yet. The context is
+cleared on cancel, successful session connection, disconnect, and signer
+mismatch. Eleven focused profile-cache tests pass, including account changes
+during both asynchronous stages; `panel.js` passes syntax checking. Companion
+0.1.25 packaging and all five WASM codec checks pass. This protects account
+switching locally; live onboarding remains part of the Dev release gate.
+
 **Bounded live-relay event deduplication (2026-12-03):** long-lived sidebar
 relay subscriptions previously retained every observed event ID for the entire
 subscription lifetime. `relay-live.js` now keeps only the most recent 16,384

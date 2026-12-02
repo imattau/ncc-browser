@@ -69,6 +69,34 @@ test('profile retry completes Rust discovery before starting a fresh metadata lo
   assert.deepEqual(cache.getCached('account'), { name: 'published later' })
 })
 
+test('profile retry can query through pending onboarding relays before a chat session exists', async () => {
+  const connection = null
+  const onboardingProfileContext = {
+    pubkey: 'account',
+    relays: ['wss://relay.example']
+  }
+  const requests = []
+  const cache = createProfileLookupCache({
+    getConnection: () => connection || onboardingProfileContext,
+    async requestProfile(pubkey, context) {
+      requests.push([pubkey, context])
+      return { name: 'Pending account profile' }
+    }
+  })
+
+  const result = await retryProfileDiscovery({
+    lookupCache: cache,
+    pubkey: 'account',
+    retry: async () => ({ ready: false })
+  })
+
+  assert.deepEqual(result, {
+    onboarding: { ready: false },
+    profile: { name: 'Pending account profile' }
+  })
+  assert.deepEqual(requests, [['account', onboardingProfileContext]])
+})
+
 test('a missing kind-0 profile can appear before retry and be imported on the fresh lookup', async () => {
   let published = false
   let requestCount = 0
@@ -155,6 +183,50 @@ test('profile retry leaves a transient relay failure uncached for another attemp
   assert.equal(cache.has('account'), false)
   assert.deepEqual(await cache.get('account'), { name: 'Recovered profile' })
   assert.equal(requestCount, 2)
+})
+
+test('profile retry stops before the fresh lookup when the onboarding account changes', async () => {
+  let active = true
+  let requestCount = 0
+  const cache = createProfileLookupCache({
+    getConnection: () => ({ relays: ['wss://relay.example'] }),
+    requestProfile: async () => { requestCount += 1; return { name: 'Wrong account' } }
+  })
+
+  const result = await retryProfileDiscovery({
+    lookupCache: cache,
+    pubkey: 'account-a',
+    isCurrent: () => active,
+    async retry() {
+      active = false
+      return { ready: false }
+    }
+  })
+
+  assert.deepEqual(result, { onboarding: null, profile: null, stale: true })
+  assert.equal(requestCount, 0, 'stale onboarding must not start a profile lookup')
+  assert.equal(cache.has('account-a'), false)
+})
+
+test('profile retry discards a lookup result if the onboarding account changes in flight', async () => {
+  let active = true
+  const cache = createProfileLookupCache({
+    getConnection: () => ({ relays: ['wss://relay.example'] }),
+    async requestProfile() {
+      active = false
+      return { name: 'Wrong account' }
+    }
+  })
+
+  const result = await retryProfileDiscovery({
+    lookupCache: cache,
+    pubkey: 'account-a',
+    isCurrent: () => active,
+    retry: async () => ({ ready: false })
+  })
+
+  assert.deepEqual(result, { onboarding: null, profile: null, stale: true })
+  assert.equal(cache.has('account-a'), false)
 })
 
 test('profile lookup errors from a superseded request are ignored', async () => {

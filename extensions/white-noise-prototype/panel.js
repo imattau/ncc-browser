@@ -222,8 +222,9 @@ let folders = []
 let nativeSmartFolderMatchIds = new Map()
 let selectedFolderId = 'all'
 let folderEditor = null
+let onboardingProfileContext = null
 const profiles = createProfileLookupCache({
-  getConnection: () => connection,
+  getConnection: () => connection || onboardingProfileContext,
   requestProfile: (pubkey, current) => ncc.nostr.getProfile(pubkey, current.relays),
   onProfile: (pubkey, profile, current) => {
     if (pubkey === current.pubkey) renderAccountProfile(profile)
@@ -1335,6 +1336,7 @@ async function connect() {
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
     requestedPubkey = publicKey
+    onboardingProfileContext = { pubkey: publicKey, relays: fallbackRelays }
     const account = await connectMarmotAppAccount({
       marmot: ncc.marmot,
       publicKey,
@@ -1387,6 +1389,7 @@ async function connect() {
         encodeBase64: bytesToBase64
       })
     }
+    onboardingProfileContext = null
     document.body.dataset.backend = runtime.backend
     updateComposerAvailability()
     liveConnection = runtime.live
@@ -1414,6 +1417,7 @@ async function connect() {
       try {
         const currentPubkey = await ncc.nostr.getPublicKey()
         if (currentPubkey.toLowerCase() !== requestedPubkey.toLowerCase()) {
+          onboardingProfileContext = null
           marmotAccountRef = null
           marmotAccountOperations = null
           marmotOnboardingSnapshot = null
@@ -1423,6 +1427,7 @@ async function connect() {
         }
       } catch {}
     }
+    if (!marmotOnboardingPending) onboardingProfileContext = null
     const setupNeedsReview = Boolean(marmotAccountRef && marmotOnboardingPending)
     setStatus(setupNeedsReview ? 'Account setup needs review' : 'Connection failed')
     marmotAccountError = error?.message || String(error)
@@ -1567,6 +1572,7 @@ async function disconnectCurrentAccount() {
   }
   groupRefreshTimer = inviteRefreshTimer = signerWatchTimer = null
   connection = null
+  onboardingProfileContext = null
   nativeSmartFolderMatchIds = new Map()
   exitMessageSelection(false)
   marmotAccountRef = null
@@ -3992,6 +3998,8 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
     marmotAccountRef = null
     marmotAccountOperations = null
     marmotOnboardingSnapshot = null
+    onboardingProfileContext = null
+    profiles.clear()
     renderMarmotDeviceStatus()
     message('MarmotApp account setup cancelled.')
   } catch (error) {
@@ -4023,6 +4031,8 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   const accountRef = marmotAccountRef
   const retryingProfileDiscovery = action === 'Retry' && step === 'Profile'
   const accountOperations = marmotAccountOperations
+  const isCurrentOnboarding = () =>
+    marmotAccountRef === accountRef && marmotAccountOperations === accountOperations
   const confirmOnboardingAction = async options => {
     if (!await confirmSidebarAction(options)) return false
     if (marmotAccountRef !== accountRef || marmotOnboardingSnapshot?.revision !== revision) {
@@ -4057,31 +4067,43 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   marmotAccountError = null
   renderMarmotDeviceStatus()
   try {
-    if (retryingProfileDiscovery && connection) {
+    if (retryingProfileDiscovery) {
       const result = await retryProfileDiscovery({
         lookupCache: profiles,
-        pubkey: connection.pubkey,
+        pubkey: accountRef,
+        isCurrent: isCurrentOnboarding,
         retry: () => accountOperations.onboardingAction(
           action, step, revision, marmotOnboardingSnapshot.recovery_epoch
         )
       })
+      if (result.stale || !isCurrentOnboarding()) return
       marmotOnboardingSnapshot = result.onboarding
       if (result.profile) renderAccountProfile(result.profile)
     } else {
-      marmotOnboardingSnapshot = await accountOperations.onboardingAction(
+      const snapshot = await accountOperations.onboardingAction(
         action, step, revision, marmotOnboardingSnapshot.recovery_epoch
       )
+      if (!isCurrentOnboarding()) return
+      marmotOnboardingSnapshot = snapshot
     }
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     if (marmotOnboardingPending) {
       message(action.startsWith('Use') || action.startsWith('Remove') ? 'Relay repair preview updated. Review it before approving.' : 'Account setup updated. Review the remaining steps in Settings.', true)
     } else {
-      marmotDeviceState = await accountOperations.accountOverview()
+      const accountState = await accountOperations.accountOverview()
+      if (!isCurrentOnboarding()) return
+      marmotDeviceState = accountState
       message('MarmotApp account setup is complete. Connect the account to load chats.')
     }
   } catch (error) {
+    if (!isCurrentOnboarding()) return
     marmotAccountError = error?.message || String(error)
-    try { marmotOnboardingSnapshot = await accountOperations.onboardingSnapshot() } catch {}
+    try {
+      const snapshot = await accountOperations.onboardingSnapshot()
+      if (!isCurrentOnboarding()) return
+      marmotOnboardingSnapshot = snapshot
+    } catch {}
+    if (!isCurrentOnboarding()) return
     marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
     message(marmotAccountError, true)
   } finally {
