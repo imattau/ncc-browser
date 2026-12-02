@@ -3478,6 +3478,15 @@ connect. Neither direct EOSE nor a successful relay report identifies a
 specific Welcome or proves MarmotApp processed/accepted it; delivery and
 acceptance remain open.
 
+**Live RelayPool reachability check (2026-12-02):** reran the repository's
+opt-in `test/relay-pool-live.test.ts` against
+`wss://relay.us.whitenoise.chat` from the current checkout. The relay-accepted
+kind-1059 `queryAuthReport` reachability test passed. The recipient-addressed
+case was skipped because no `NCC_SYNC_PUBKEY` was supplied. This confirms the
+RelayPool can reach the relay from the test runner; it does not reproduce the
+Electron app's timeout or verify addressed events, Welcome processing, or
+acceptance.
+
 **Dev sidebar inspection retry (2026-12-02):** rebuilt and relaunched the
 isolated clean profile with `NCC_AUTOMATION`, browser-control auto-approval,
 the registered disposable agent, and the refreshed local extension directory.
