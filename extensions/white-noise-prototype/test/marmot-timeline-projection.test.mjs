@@ -13,6 +13,7 @@ test('timeline rows preserve the common conversation and media message shape', (
     id: '01ab', pubkey: 'pubkey', kind: 1068, content: 'Lunch?',
     tags: [['option', '0', 'Soup']], created_at: 123, source_epoch: 7,
     retention_expires_at: 456, sticker: null, deleted: false, invalidated: false,
+    invalidationStatus: null,
     marmotReactions: { by_emoji: { '👍': ['pubkey'] } }, marmotPoll: { participants: 1 }
   })
 })
@@ -23,6 +24,15 @@ test('timeline rows default optional tags, reactions, and poll projections', () 
   }), {
     id: '02', pubkey: 'pubkey', kind: 9, content: 'Hi', tags: [],
     created_at: 10, source_epoch: undefined, sticker: '👋', retention_expires_at: undefined,
-    deleted: undefined, invalidated: false, marmotReactions: null, marmotPoll: null
+    deleted: undefined, invalidated: false, invalidationStatus: null, marmotReactions: null, marmotPoll: null
   })
+})
+
+test('timeline projection preserves local failed-publish status for its recovery action', () => {
+  const projected = projectMarmotTimelineRow({
+    message_id_hex: 'failed', sender: 'pubkey', kind: 9, plaintext: 'Not sent', timeline_at: 10,
+    invalidation_status: 'local_publish_failed'
+  })
+  assert.equal(projected.invalidated, true)
+  assert.equal(projected.invalidationStatus, 'local_publish_failed')
 })

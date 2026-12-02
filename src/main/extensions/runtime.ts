@@ -558,6 +558,7 @@ export class ExtensionService {
       case 'marmot.create_poll':
       case 'marmot.cast_poll_vote':
       case 'marmot.delete_message':
+      case 'marmot.discard_failed_send':
       case 'marmot.react_to_message':
       case 'marmot.unreact_from_message':
       case 'marmot.poll_votes':

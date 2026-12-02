@@ -1375,6 +1375,29 @@ impl MarmotHost {
             .await
     }
 
+    pub async fn discard_failed_send(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        message_id_hex: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let result = self
+            .runtime
+            .discard_failed_send(account_ref, &group_id, message_id_hex)
+            .await?;
+        let outcome = match result.outcome {
+            marmot_app::DiscardFailedSendOutcome::Discarded => "discarded",
+            marmot_app::DiscardFailedSendOutcome::StillSending => "still_sending",
+            marmot_app::DiscardFailedSendOutcome::NotFailedSend => "not_failed_send",
+        };
+        Ok(serde_json::json!({
+            "outcome": outcome,
+            "media_ciphertext_sha256": result.media_ciphertext_sha256,
+            "erasure_pending": result.erasure_pending,
+        }))
+    }
+
     pub async fn react_to_message(
         &self,
         account_ref: &str,

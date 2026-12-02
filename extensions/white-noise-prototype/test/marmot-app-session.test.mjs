@@ -1176,6 +1176,17 @@ test('message deletion is account scoped and requires a MarmotApp group', async 
   assert.throws(() => operations.deleteMessage({ idStr: 'compat-group' }, { id: 'message-id' }), /account-backed group/)
 })
 
+test('failed-send discard is account scoped and requires a MarmotApp group', async () => {
+  const calls = []
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot: { discardFailedSend: async (...args) => { calls.push(args); return { outcome: 'discarded' } } },
+    compatibility: {}
+  })
+  assert.deepEqual(await operations.discardFailedSend({ marmotApp: true, idStr: 'group-hex' }, { id: 'message-id' }), { outcome: 'discarded' })
+  assert.deepEqual(calls, [['account-ref', 'group-hex', 'message-id']])
+  assert.throws(() => operations.discardFailedSend({ idStr: 'compat-group' }, { id: 'message-id' }), /account-backed group/)
+})
+
 test('shared leave plan and action normalize outcomes across the account and compatibility runtimes', async () => {
   const calls = []
   const ownPubkey = 'a'.repeat(64)
@@ -1344,7 +1355,7 @@ test('timeline and media reads bind Rust requests to the active account', async 
     messages: [{
       id: 'event-id', pubkey: 'sender-key', kind: 9, content: 'hello', tags: [['t', 'test']],
       created_at: 123, source_epoch: 4, sticker: null, retention_expires_at: 456, deleted: undefined,
-      invalidated: false, marmotReactions: null, marmotPoll: null, timeline_at: 123, message_id_hex: 'event-id'
+      invalidated: false, invalidationStatus: null, marmotReactions: null, marmotPoll: null, timeline_at: 123, message_id_hex: 'event-id'
     }],
     has_more_before: true
   })

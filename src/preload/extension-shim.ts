@@ -307,6 +307,9 @@ export const EXTENSION_SHIM = String.raw`
     deleteMessage: function (accountRef, groupIdHex, targetMessageId) {
       return bridge.invoke('marmot.delete_message', [{ account_ref: accountRef, group_id_hex: groupIdHex, target_message_id: targetMessageId }])
     },
+    discardFailedSend: function (accountRef, groupIdHex, messageIdHex) {
+      return bridge.invoke('marmot.discard_failed_send', [{ account_ref: accountRef, group_id_hex: groupIdHex, message_id_hex: messageIdHex }])
+    },
     reactToMessage: function (accountRef, groupIdHex, targetMessageId, emoji) {
       return bridge.invoke('marmot.react_to_message', [{ account_ref: accountRef, group_id_hex: groupIdHex, target_message_id: targetMessageId, emoji: emoji }])
     },

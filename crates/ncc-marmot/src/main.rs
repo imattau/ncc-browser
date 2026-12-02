@@ -638,6 +638,17 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "discard_failed_send" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            let message_id_hex = string_param(&params, "message_id_hex")?;
+            serde_json::to_value(
+                host.discard_failed_send(&account_ref, &group_id_hex, &message_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "react_to_message" | "unreact_from_message" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

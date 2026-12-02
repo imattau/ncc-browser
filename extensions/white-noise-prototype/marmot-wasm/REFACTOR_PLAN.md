@@ -1400,6 +1400,16 @@ discard, and compatibility-backend deletion still require separate APIs and
 parity work. Focused tests cover the account/group boundary and toolbar policy;
 live relay propagation remains part of the open Phase 8 verification.
 
+**Failed local send discard (2026-12-02):** exposed MarmotApp's
+`discard_failed_send` outcome through the native sidecar and account session.
+Only timeline rows carrying the explicit `local_publish_failed` status show a
+discard action. The UI confirms the local erasure, preserves the Rust outcomes
+for `still_sending` and `not_failed_send`, and purges cached decrypted media
+when Rust reports a successful secure discard. This does not use a group
+tombstone and publishes nothing. Focused session coverage and native sidecar
+compilation pass; live error/retry behavior remains under the Phase 7 and 8
+verification gates.
+
 ### Phase 8 — Port the mobile UI into the extension sidebar
 Replace the prototype panel's independently built interaction layer with the
 current White Noise mobile UI implementation, adapted to the extension

@@ -1150,6 +1150,13 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (typeof messageId !== 'string' || !messageId.trim()) throw new Error('A message ID is required for deletion.')
       return marmot.deleteMessage(session.accountRef, group.idStr, messageId)
     },
+    discardFailedSend(group, message) {
+      if (!group?.marmotApp) throw new Error('Discarding a failed send requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      const messageId = typeof message === 'string' ? message : message?.id
+      if (typeof messageId !== 'string' || !messageId.trim()) throw new Error('A message ID is required to discard the failed send.')
+      return marmot.discardFailedSend(session.accountRef, group.idStr, messageId)
+    },
     downloadAttachments(group, rumor, outcomes) {
       return forGroup(group,
         () => Promise.all(outcomes.map(async outcome => {

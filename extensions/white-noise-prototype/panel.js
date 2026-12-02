@@ -2186,6 +2186,7 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
     renderContactCard,
     visibleChatContent,
     isUnconfirmed: id => unconfirmed.has(id),
+    onDiscardFailedSend: (rumor, group) => void discardFailedSend(rumor, group),
     selectReplyTarget,
     getMediaAttachmentOutcomes,
     renderAttachments,
@@ -2196,6 +2197,41 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
 
 function reactionSummaryFor(target, history, group) {
   return connection.operations.summarizeReactions(group, target, history)
+}
+
+async function discardFailedSend(rumor, group) {
+  const session = connection
+  if (!session || !group?.marmotApp || rumor?.invalidationStatus !== 'local_publish_failed') return
+  const confirmed = await confirmSidebarAction({
+    title: 'Discard failed message?',
+    message: 'This removes the failed message and its encrypted media from this device. Nothing will be sent to the group.',
+    confirmLabel: 'Discard message',
+    destructive: true
+  })
+  if (!confirmed || connection !== session || activeGroup !== group) return
+  try {
+    const result = await session.operations.discardFailedSend(group, rumor)
+    if (connection !== session || activeGroup !== group) return
+    if (result?.outcome === 'discarded') {
+      for (const hash of result.media_ciphertext_sha256 || []) {
+        for (const [key, cached] of mediaUrlCache) {
+          if (cached.attachment?.ciphertextSha256 !== hash) continue
+          URL.revokeObjectURL(cached.url)
+          mediaUrlCache.delete(key)
+          mediaUrlCacheBytes -= cached.size
+        }
+      }
+      await showMessages()
+      message(result.erasure_pending ? 'Failed message discarded; secure storage cleanup will retry on the next deletion.' : 'Failed message discarded from this device.')
+    } else if (result?.outcome === 'still_sending') {
+      message('This group still has a send in progress. Wait for it to settle, then try again.', true)
+    } else {
+      message('This message is no longer a locally failed send. Refreshing the conversation.', true)
+      await showMessages()
+    }
+  } catch (error) {
+    message(error?.message || 'Could not discard the failed message.', true)
+  }
 }
 
 function movePendingToComposer(entry) {
