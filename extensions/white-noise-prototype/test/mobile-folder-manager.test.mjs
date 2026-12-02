@@ -71,6 +71,20 @@ test('folder manager counts automatic matches and exposes Restore defaults only 
   assert.deepEqual(calls, [restore])
 })
 
+test('folder manager uses complete native smart-folder IDs and includes manual assignments', () => {
+  const parent = new ElementStub('div')
+  const folders = [{ id: 'native', name: 'Unread', rule: { smartFilter: { version: 1 } } }]
+  const chats = [
+    { id: 'loaded-match', unread: true },
+    { id: 'manual-only', folderId: 'native', unread: false }
+  ]
+  renderMobileFolderManagerList(parent, folders, chats, {
+    documentRef,
+    nativeSmartFolderMatchIds: new Map([['native', new Set(['loaded-match', 'not-loaded'])]])
+  })
+  assert.equal(parent.children[0].children[0].children[1].textContent, '3 chats')
+})
+
 test('folder manager summarizes participant rules with a singular label', () => {
   const parent = new ElementStub('div')
   const participant = 'a'.repeat(64)

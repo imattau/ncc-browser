@@ -224,6 +224,7 @@ const selectedInviteContacts = new Map()
 let replyTarget = null
 let retentionRefreshTimeout = null
 let folders = []
+let nativeSmartFolderMatchIds = new Map()
 let selectedFolderId = 'all'
 let folderEditor = null
 let folderEditorAdvanced = false
@@ -938,6 +939,7 @@ function closeFolderEditor() {
 
 function renderFolderManager() {
   renderMobileFolderManagerList($('folderManagerList'), folders, groups, {
+    nativeSmartFolderMatchIds,
     onEdit: openFolderEditor,
     onDelete: (folderId, button) => void deleteFolder(folderId, button),
     onRestoreDefaults: (button) => void restoreFolderDefaults(button),
@@ -1108,6 +1110,7 @@ async function loadGroups() {
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
   const nativeFolderMatches = new Map()
+  nativeSmartFolderMatchIds = nativeFolderMatches
   if (current.operations.smartFolderChatIds) {
     for (const folder of folders) {
       const filter = normalizeFolderRule(folder.rule)?.smartFilter
@@ -1867,6 +1870,7 @@ async function disconnectCurrentAccount() {
   }
   groupRefreshTimer = inviteRefreshTimer = signerWatchTimer = null
   connection = null
+  nativeSmartFolderMatchIds = new Map()
   exitMessageSelection(false)
   marmotAccountRef = null
   marmotAccountOperations = null
@@ -3818,7 +3822,7 @@ $('folderEditorForm').addEventListener('submit', async event => {
   $('folderManagerTitle').textContent = 'Chat folders'
   $('folderManagerSubtitle').textContent = 'Organize your chats'
   submit.disabled = false
-  if (rule.participantPubkeys.length || smartFolderFilterReferences(rule.smartFilter, 'PARTICIPANTS')) {
+  if (rule.participantPubkeys.length || smartFolderFilterReferences(rule.smartFilter, 'PARTICIPANTS') || rule.smartFilter) {
     await refreshGroups()
     if (connection !== session) return
   }

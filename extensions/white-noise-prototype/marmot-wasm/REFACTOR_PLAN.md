@@ -1044,6 +1044,15 @@ connections failed with `ETIMEDOUT`/`ENETUNREACH`; therefore the live
 SQL-backed matching operation could not be exercised against a populated
 account. That populated live-query gate remains open.
 
+**Smart-folder match counts (2026-12-02):** the mobile-style folder manager
+now counts the complete Rust ID set for SQL-compatible smart filters, unions
+loaded compatibility matches and manual folder assignments, and drops
+duplicates. A changed advanced filter triggers a chat/query refresh before the
+manager rerenders. Title/participant-rule counts still depend on loaded rows
+until MDK exposes equivalent title/roster query conditions. Focused manager
+tests and the full companion suite pass; the refreshed package builds and
+validates successfully.
+
 **Sidebar UI follow-up (2026-11-30):** the chat row now keeps the group title
 and latest-message preview together, with timestamp and unread state trailing;
 member count no longer displaces the preview. Empty active chats show “No
@@ -2964,8 +2973,10 @@ renderer logged no errors. Supported advanced conditions now delegate folder
 membership to MarmotKit's SQL select-all query across active and archived
 views. Title and participant conditions still use loaded presentation and
 roster evidence because their Android semantics are not represented by the
-native query conditions. The editor does not yet expose Android's full dynamic
-match counts, and live Dev verification of the SQL-backed path remains open.
+native query conditions. Folder-manager counts now use the complete native ID
+set for eligible filters and projected rows for title/participant fallback;
+that fallback can still undercount chats outside the loaded projection. Live
+Dev verification of the SQL-backed path remains open.
 
 **Account overview facade progress (2026-12-02):** chat and invitation refresh
 now ask the session facade for an account overview when that runtime provides

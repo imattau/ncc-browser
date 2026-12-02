@@ -92,6 +92,7 @@ export function renderMobileFolderManagerList(parent, folders, chats, {
   onDelete = () => {},
   onRestoreDefaults = () => {},
   missingDefaults = false,
+  nativeSmartFolderMatchIds = new Map(),
   documentRef = globalThis.document
 } = {}) {
   parent.replaceChildren()
@@ -109,7 +110,14 @@ export function renderMobileFolderManagerList(parent, folders, chats, {
     copy.className = 'folder-manager-copy'
     const name = documentRef.createElement('strong')
     name.textContent = folder.name
-    const count = chats.filter(chat => chatMatchesFolder(folder, chat)).length
+    const localMatches = chats.filter(chat => chatMatchesFolder(folder, chat))
+    const nativeIds = nativeSmartFolderMatchIds.get(folder.id)
+    const count = nativeIds instanceof Set
+      ? new Set([
+        ...nativeIds,
+        ...localMatches.map((chat, index) => String(chat.idStr || chat.id || chat.row?.group_id_hex || `row:${index}`).toLowerCase())
+      ]).size
+      : localMatches.length
     const summary = documentRef.createElement('small')
     const rules = folderRuleSummary(folder)
     summary.textContent = `${count} ${count === 1 ? 'chat' : 'chats'}${folder.description ? ` · ${folder.description}` : ''}${rules ? ` · Filters: ${rules}` : ''}`
