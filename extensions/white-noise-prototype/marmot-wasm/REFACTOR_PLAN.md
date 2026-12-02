@@ -3889,6 +3889,15 @@ directly. Recovery metadata and retry behavior stay behind the session facade,
 and the UI reports a backend-neutral failure message. Focused coverage checks
 compatibility quarantine metadata, retry dispatch, and unavailable recovery.
 
+**Packaged Dev build after recovery and retention changes (2026-12-02):**
+`npm run companion:package` completed, including all five WASM codec tests, and
+`npm run marmot:build` staged the release sidecar. The clean source Dev process
+built its Electron main/preload and started the renderer server, but
+`cua-driver list_windows` returned no NCC Browser windows after launch (the
+process also reported a Wayland/Vulkan compatibility warning). This attempt
+provides build/package evidence only, not live UI verification. Its temporary
+profile and the Odin archive/compiler were removed afterward.
+
 **Native recovery RPC verification (2026-12-02):** downloaded the official
 Odin `dev-2026-10` Linux archive required by the pinned MDK, verified its
 published SHA-256, then ran `cargo test -p ncc-marmot --lib` (11 passed) and
