@@ -1473,12 +1473,15 @@ textarea:focus {
 .chat-list{padding:0 14px 88px}
 .chat-row{min-height:82px;gap:12px;padding:11px 0;border-radius:0;border-bottom:1px solid color-mix(in srgb,var(--wn-outline-variant) 40%,transparent)}
 .chat-row:hover{background:transparent}
+.chat-swipe-shell{border-radius:0}
+.chat-swipe-shell>.chat-row{background:transparent}
 .chat-avatar{width:54px;height:54px;border-radius:50%;background:var(--wn-surface-container);font-size:21px}
 .chat-copy strong{font-size:16px}
 .chat-copy small,.chat-copy .last-message{font-size:13px}
 .empty{border:0;border-radius:0;background:transparent;box-shadow:none}
 .primary,.secondary{border-radius:var(--wn-corner-full);box-shadow:none}
 .primary{border-color:transparent}
+.empty .primary{background:transparent;color:var(--wn-on-surface-variant);border-color:transparent}
 .secondary{border-color:transparent;background:var(--wn-surface-container)}
 .message-bubble{border:0;border-radius:16px;background:var(--wn-surface-container);box-shadow:none}
 .chat-home-header .search{border:0;border-radius:var(--wn-corner-medium);background:transparent}

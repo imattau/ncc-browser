@@ -14,7 +14,7 @@ export function projectCompatibilityChat(group, history, uiState, fallbackOrder 
   const lastMessage = history.find(rumor => rumor.kind === 9 || rumor.kind === 1068)
   const preview = lastMessage?.kind === 1068
     ? `Poll: ${lastMessage.content}`
-    : lastMessage?.content.startsWith('nostr:') ? 'Shared a contact' : lastMessage?.content
+    : lastMessage?.content.startsWith('nostr:') ? 'Shared a contact' : marmotChatPreview(lastMessage?.content)
   return {
     id: group.snapshot.id,
     idStr: group.idStr,
@@ -42,6 +42,34 @@ export function marmotPresentationTitle(value) {
   return ''
 }
 
+/** Prefer the display text from a recognized Rust group-system event over its wire JSON. */
+export function marmotChatPreview(value) {
+  if (typeof value !== 'string') return ''
+  try {
+    const event = JSON.parse(value)
+    if (event?.v !== 1 || typeof event.system_type !== 'string') return value
+    const knownTypes = new Set([
+      'member_added', 'member_removed', 'member_left', 'admin_added', 'admin_removed',
+      'group_renamed', 'group_avatar_changed', 'disappearing_timer_changed', 'group_disbanded'
+    ])
+    if (!knownTypes.has(event.system_type)) return value
+    if (typeof event.text === 'string' && event.text.trim()) return event.text.trim().slice(0, 120)
+    return ({
+      member_added: 'Member added',
+      member_removed: 'Member removed',
+      member_left: 'Member left',
+      admin_added: 'Admin added',
+      admin_removed: 'Admin removed',
+      group_renamed: 'Group renamed',
+      group_avatar_changed: 'Group photo changed',
+      disappearing_timer_changed: 'Message timer changed',
+      group_disbanded: 'Group disbanded'
+    })[event.system_type]
+  } catch {
+    return value
+  }
+}
+
 export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
   const row = chat?.row
   if (!row?.group_id_hex) return null
@@ -62,7 +90,7 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
     marmotApp: true,
     last: last ? {
       id: last.message_id_hex,
-      content: last.deleted ? 'Message deleted' : last.plaintext,
+      content: last.deleted ? 'Message deleted' : marmotChatPreview(last.plaintext),
       created_at: last.timeline_at,
       deliveryState: String(last.delivery_state || '').toLowerCase()
     } : null,

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasOptimisticPendingSend, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from '../chat-list-projection.js'
+import { hasOptimisticPendingSend, marmotChatPreview, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from '../chat-list-projection.js'
 
 test('compatibility chat projection presents latest message, member count, and local state', () => {
   const group = {
@@ -23,6 +23,15 @@ test('compatibility chat projection presents latest message, member count, and l
   assert.equal(projection.folderId, 'friends')
   assert.equal(projection.order, 4)
   assert.equal(projection.retentionSeconds, 3600)
+})
+
+test('compatibility chat projection also hides Rust group-system wire JSON', () => {
+  const systemEvent = JSON.stringify({ v: 1, system_type: 'member_added', text: 'Member added', data: {} })
+  const projection = projectCompatibilityChat({
+    idStr: '02',
+    snapshot: { id: new Uint8Array([2]), members: [], groupData: { name: 'Room' } }
+  }, [{ id: 'event', kind: 9, content: systemEvent }], {}, 0)
+  assert.equal(projection.last.content, 'Member added')
 })
 
 test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat state', () => {
@@ -98,4 +107,12 @@ test('MarmotApp titles accept known structured Rust variants and safe fallbacks'
   assert.equal(marmotPresentationTitle({ literal: 'lower' }), 'lower')
   assert.equal(marmotPresentationTitle({ UnnamedGroup: {} }), 'Group')
   assert.equal(marmotPresentationTitle({ unknown: true }), '')
+})
+
+test('MarmotApp chat previews show group-system text instead of its wire JSON', () => {
+  const wire = JSON.stringify({ v: 1, system_type: 'member_added', text: 'Member added', data: {} })
+  assert.equal(marmotChatPreview(wire), 'Member added')
+  assert.equal(marmotChatPreview(JSON.stringify({ v: 1, system_type: 'group_disbanded', data: {} })), 'Group disbanded')
+  assert.equal(marmotChatPreview('{"system_type":"unknown"}'), '{"system_type":"unknown"}')
+  assert.equal(marmotChatPreview('A normal message'), 'A normal message')
 })

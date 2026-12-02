@@ -5005,3 +5005,34 @@ those changes, but the isolated Dev automation endpoint is no longer available
 and a fresh screenshot comparison at the supported narrow sidebar width has
 not been captured. Keep this visual release check open until the rebuilt Dev
 package is launched and both screens are inspected live.
+
+**Narrow-sidebar chat-row parity (2026-12-03):** the live 380px Dev screenshot
+showed that the shared mobile chat-row component was still wrapped in a black
+rounded surface, and a Marmot group-system event appeared as raw JSON in the
+preview. The swipe wrapper now preserves the flat row with a separator, and
+both Rust-account and compatibility projections display a recognized system
+event's text (for example, “Member added”) rather than its wire envelope. The
+empty Chats state no longer uses a high-contrast filled white action; its
+optional invitation action is text-only. Focused projection and style tests and
+the full companion suite pass. After restarting Dev with the rebuilt unpacked
+extension, the populated Groups screen showed flat rows and human-readable
+previews. The Settings screenshot showed the filled grouped hierarchy matching
+the supplied mobile reference. Settings, the populated Groups view, and the
+empty Chats view were inspected live at 380px; this disposable profile has no
+direct conversation for a populated Chats screenshot.
+The focused projection/style tests, full companion suite, and root
+`npm run build` pass; the root build includes the packaged extension, five
+WASM codec checks, MarmotApp sidecar, typechecks, and production desktop bundle.
+
+**Relay-location discrepancy reproduced after a clean Dev restart (2026-12-03):**
+the recipient's current kind-10002 list names EU and US, and its kind-10050
+list names EU. The sender's persisted directory cache also contained those
+same relay lists. Separate public queries answered on both White Noise relays,
+but found both list events and both Welcome event IDs only on US; EU returned
+no matching kind-1059 events. MarmotApp recorded each Welcome as accepted on
+one relay. Since the observed recipient inbox route is EU and the accepted
+Welcome is visible on US only, receipt is still unproven. The NIP-59 gift-wrap
+timestamp is randomized, so its age relative to the delivery record alone is
+not evidence of stale Welcome reuse. Investigate the Rust transport's selected
+publish endpoint and relay acknowledgement before repeating recipient
+acceptance and message fanout.
