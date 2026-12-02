@@ -4523,3 +4523,12 @@ remain visible for that account. Leave and admin-handoff errors/results also
 stop updating the sidebar after an account switch. Syntax checks, the full
 companion suite, and production build pass. Live group mutation and outcome
 verification remain open in the desktop release gate.
+
+**Timeline and chat-action session fencing (2026-12-03):** opening a group now
+keeps timeline and unread mutations on its captured runtime and stops if the
+account or selected chat changes during rendering. Poll votes, reactions,
+bulk deletion, Rust-backed and compatibility chat-menu mutations, group-member
+changes, encrypted-media enablement, and group details now apply the same stale
+result checks before refreshing or reporting completion. Syntax checks, the
+full companion suite, and production build pass; live timeline and menu review
+remains part of the open desktop gate.

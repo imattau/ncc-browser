@@ -1818,6 +1818,7 @@ async function deleteSelectedMessages() {
     }
     try {
       const outcome = await session.operations.deleteMessage(group, rumor)
+      if (connection !== session || activeGroup !== group) return
       dispositions.push(outcome?.accept_disposition || 'unknown')
       submitted += 1
     } catch (error) {
@@ -1825,8 +1826,10 @@ async function deleteSelectedMessages() {
       break
     }
   }
+  if (connection !== session || activeGroup !== group) return
   exitMessageSelection(false)
   await showMessages()
+  if (connection !== session || activeGroup !== group) return
   if (failure) {
     message(`${submitted} deletion request${submitted === 1 ? '' : 's'} submitted; the next request failed: ${failure?.message || 'unknown error'}.`, true)
   } else {
@@ -2394,17 +2397,18 @@ function renderReactionDetails() {
     onRemove: async (selected, remove) => {
       const session = connection
       if (!session) return
+      const group = state.group
       remove.disabled = true
       try {
-        await session.operations.toggleReaction(state.group, state.target, selected.emoji, true)
-        if (connection !== session) return
+        await session.operations.toggleReaction(group, state.target, selected.emoji, true)
+        if (connection !== session || activeGroup !== group || reactionDetailsState !== state) return
         reactionDetailsState = null
         closeModal('reactionDetailsDialog')
         await showMessages()
-        message('Reaction removed.')
+        if (connection === session && activeGroup === group) message('Reaction removed.')
       } catch (error) {
-        remove.disabled = false
-        message(error?.message || String(error), true)
+        if (remove.isConnected) remove.disabled = false
+        if (connection === session && activeGroup === group && reactionDetailsState === state) message(error?.message || String(error), true)
       }
     },
   })
@@ -2420,16 +2424,20 @@ function closeReactionDetails() {
 }
 
 async function sendReaction(target, emoji, group, control) {
+  const session = connection
+  if (!session) return
   control.disabled = true
   try {
     const removing = reactionSummaryFor(target, [], group).some(reaction => reaction.emoji === emoji && reaction.reacted)
-    const action = await connection.operations.toggleReaction(group, target, emoji, removing)
+    const action = await session.operations.toggleReaction(group, target, emoji, removing)
+    if (connection !== session || activeGroup !== group) return
     await showMessages()
-    control.disabled = false
-    message(action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
+    if (connection === session && activeGroup === group) message(action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
   } catch (error) {
-    control.disabled = false
-    message(error?.message || String(error), true)
+    if (control.isConnected) control.disabled = false
+    if (connection === session && activeGroup === group) message(error?.message || String(error), true)
+  } finally {
+    if (control.isConnected) control.disabled = false
   }
 }
 
@@ -2466,7 +2474,8 @@ function renderContactCard(row, rumor) {
 }
 
 function renderPoll(row, poll, group, view) {
-  const owner = `${connection?.pubkey || ''}:${group.idStr || group.id}:${poll.id}`
+  const session = connection
+  const owner = `${session?.pubkey || ''}:${group.idStr || group.id}:${poll.id}`
   if (pollVotesState?.owner === owner && pollVotesState.signature !== (view.signature || '')) {
     pollVotesState.signature = view.signature || ''
     pollVotesState.view = view
@@ -2474,14 +2483,17 @@ function renderPoll(row, poll, group, view) {
   }
   renderMobilePollCard(row, poll, view, {
     onVote: async next => {
-      await connection.operations.castPollVote(group, poll.id, next)
+      await session.operations.castPollVote(group, poll.id, next)
+      if (connection !== session || activeGroup !== group) return
       await showMessages()
-      message('Vote sent.')
+      if (connection === session && activeGroup === group) message('Vote sent.')
     },
     onViewVotes: () => openPollVotes(group, poll, view),
-    pubkey: connection.pubkey,
+    pubkey: session.pubkey,
     formatPubkey,
-    onError: error => message(error, true)
+    onError: error => {
+      if (connection === session && activeGroup === group) message(error, true)
+    }
   })
 }
 
@@ -2569,6 +2581,8 @@ $('clearMessageSearch').addEventListener('click', () => {
 })
 
 async function openGroup(group) {
+  const session = connection
+  if (!session) return
   if (pollVotesState && pollVotesState.group !== group) closePollVotes()
   if (group.recoveryRequired) {
     closeConversationSubview()
@@ -2578,6 +2592,7 @@ async function openGroup(group) {
     mainView.classList.add('hidden')
     updateComposerAvailability()
     await showGroupDetails(group)
+    if (connection !== session || activeGroup !== group) return
     return
   }
   closeConversationSubview()
@@ -2585,10 +2600,10 @@ async function openGroup(group) {
   activeGroup = group
   showDraft(group.idStr)
   followLatest = true
-  if (isMarmotAppGroup(group) && group.memberCountStable !== true && group.conversationKind !== 'Direct') {
+  if (session.operations.isMarmotAppGroup(group) && group.memberCountStable !== true && group.conversationKind !== 'Direct') {
     const selectedGroup = group
-    void connection.operations.groupDetails(group).then(details => {
-      if (activeGroup !== selectedGroup || !Number.isSafeInteger(details.member_count)) return
+    void session.operations.groupDetails(group).then(details => {
+      if (connection !== session || activeGroup !== selectedGroup || !Number.isSafeInteger(details.member_count)) return
       selectedGroup.memberCount = details.member_count
       selectedGroup.memberCountStable = true
       void showMessages()
@@ -2604,11 +2619,15 @@ async function openGroup(group) {
   mainView.classList.add('hidden')
   updateComposerAvailability()
   await showMessages()
-  await connection.operations.updateUnread(group, false)
+  if (connection !== session || activeGroup !== group) return
+  await session.operations.updateUnread(group, false)
+  if (connection !== session || activeGroup !== group) return
   await refreshGroups()
 }
 
 async function manageGroup(group, action) {
+  const session = connection
+  if (!session) return
   closeGroupMenu()
   if (action === 'leave') {
     await requestLeaveGroup(group)
@@ -2618,10 +2637,11 @@ async function manageGroup(group, action) {
     await showSharedMedia(group)
     return
   }
-  if (isMarmotAppGroup(group)) {
+  if (session.operations.isMarmotAppGroup(group)) {
     try {
       if (action === 'details') {
         if ($('conversationView').classList.contains('hidden')) await openGroup(group)
+        if (connection !== session || activeGroup !== group) return
         await showGroupDetails(group)
         return
       } else if (action === 'rename') {
@@ -2638,20 +2658,22 @@ async function manageGroup(group, action) {
         const other = peers[index + (action === 'move-up' ? -1 : 1)]
         if (!other) return
         await Promise.all([
-          setChatUiState(group.idStr, { order: other.order }),
-          setChatUiState(other.idStr, { order: group.order })
+          setChatUiState(group.idStr, { order: other.order }, session),
+          setChatUiState(other.idStr, { order: group.order }, session)
         ])
+        if (connection !== session) return
         await refreshGroups()
+        if (connection !== session) return
         message('Chat order updated.')
         return
       } else if (action === 'pin' || action === 'mute' || action === 'archive') {
-        await connection.operations.chatAction(group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
+        await session.operations.chatAction(group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
+        if (connection !== session) return
       } else if (action === 'unread') {
         const shouldMarkUnread = !group.unread
-        await connection.operations.updateUnread(group, shouldMarkUnread)
+        await session.operations.updateUnread(group, shouldMarkUnread)
+        if (connection !== session) return
       } else if (action === 'delete') {
-        const session = connection
-        if (!session) return
         const confirmed = await confirmSidebarAction({
           title: 'Delete local chat data?',
           message: `Delete the messages stored on this device for “${group.name}”? Your MLS membership remains active.`,
@@ -2680,15 +2702,17 @@ async function manageGroup(group, action) {
         return
       }
       await refreshGroups()
+      if (connection !== session) return
       message(action === 'pin' ? (group.pinned ? 'Chat unpinned.' : 'Chat pinned.')
         : action === 'mute' ? (group.muted ? 'Notifications unmuted.' : 'Notifications muted.')
           : action === 'archive' ? (group.archived ? 'Chat restored.' : 'Chat archived.')
             : group.unread ? 'Chat marked read.' : 'Chat marked unread.')
-    } catch (error) { message(error?.message || String(error), true) }
+    } catch (error) { if (connection === session) message(error?.message || String(error), true) }
     return
   }
   if (action === 'details') {
     if ($('conversationView').classList.contains('hidden')) await openGroup(group)
+    if (connection !== session || activeGroup !== group) return
     showGroupDetails(group)
     return
   }
@@ -2700,8 +2724,10 @@ async function manageGroup(group, action) {
     if (action === 'pin' || action === 'mute' || action === 'unread') {
       const field = action === 'pin' ? 'pinned' : action === 'mute' ? 'muted' : 'unread'
       const value = !group[field]
-      await setChatUiState(group.idStr, { [field]: value })
+      await setChatUiState(group.idStr, { [field]: value }, session)
+      if (connection !== session) return
       await refreshGroups()
+      if (connection !== session) return
       message(field === 'pinned'
         ? (value ? 'Chat pinned.' : 'Chat unpinned.')
         : field === 'muted'
@@ -2715,21 +2741,23 @@ async function manageGroup(group, action) {
       const other = peers[index + (action === 'move-up' ? -1 : 1)]
       if (!other) return
       await Promise.all([
-        setChatUiState(group.idStr, { order: other.order }),
-        setChatUiState(other.idStr, { order: group.order })
+        setChatUiState(group.idStr, { order: other.order }, session),
+        setChatUiState(other.idStr, { order: group.order }, session)
       ])
+      if (connection !== session) return
       await refreshGroups()
+      if (connection !== session) return
       message('Chat order updated.')
     } else if (action === 'rename') {
       await openGroupSettings(group)
     } else if (action === 'archive' || action === 'restore') {
       const shouldArchive = action === 'archive' && !group.archived
-      await setChatUiState(group.idStr, { archived: shouldArchive })
+      await setChatUiState(group.idStr, { archived: shouldArchive }, session)
+      if (connection !== session) return
       await refreshGroups()
+      if (connection !== session) return
       message(shouldArchive ? 'Chat archived.' : 'Chat restored.')
     } else if (action === 'clear') {
-      const session = connection
-      if (!session) return
       const confirmed = await confirmSidebarAction({
         title: 'Clear message history?',
         message: `Clear the local message history for “${group.name}”? This cannot be undone.`,
@@ -2746,10 +2774,9 @@ async function manageGroup(group, action) {
       await refreshGroups()
       if (connection !== session) return
       if (activeGroup?.idStr === group.idStr) await showMessages()
+      if (connection !== session) return
       message('Local message history cleared.')
     } else if (action === 'delete') {
-      const session = connection
-      if (!session) return
       const confirmed = await confirmSidebarAction({
         title: 'Delete local chat data?',
         message: `Delete “${group.name}” from this device? This only removes local chat data.`,
@@ -2773,7 +2800,7 @@ async function manageGroup(group, action) {
       message('Local chat data deleted from this device.')
     }
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   }
 }
 
@@ -2875,7 +2902,10 @@ async function setChatUiState(groupId, patch, session = connection) {
 }
 
 function showGroupDetails(group) {
-  return renderGroupDetails(group).catch(error => message(error?.message || String(error), true))
+  const session = connection
+  return renderGroupDetails(group).catch(error => {
+    if (connection === session) message(error?.message || String(error), true)
+  })
 }
 
 async function renderGroupDetails(group) {
@@ -3075,13 +3105,13 @@ async function enableGroupMedia(group) {
     await refreshGroups()
     if (connection !== session) return
     const updated = groups.find(item => item.idStr === group.idStr)
-    if (updated) showGroupDetails(updated)
+    if (updated && activeGroup?.idStr === group.idStr && !$('groupDetailsView').classList.contains('hidden')) showGroupDetails(updated)
     message(result?.accept_disposition === 'completion_unknown'
       ? 'The encrypted media policy may not have propagated. Check the group before retrying.'
       : result?.accept_disposition === 'accepted_pending'
         ? 'Encrypted media policy queued; relay delivery is pending.'
         : 'Encrypted media enabled for this group.', result?.accept_disposition === 'completion_unknown')
-  } catch (error) { message(error?.message || String(error), true) }
+  } catch (error) { if (connection === session) message(error?.message || String(error), true) }
 }
 
 function renderPendingAttachments() {
@@ -3107,6 +3137,8 @@ function formatBytes(size) {
 }
 
 async function updateGroupMember(group, member, action, isAdmin) {
+  const session = connection
+  if (!session) return
   const memberId = typeof member === 'string' ? member : member?.member_id_hex
   if (!memberId) return
   const updateKey = `${group.idStr}:${memberId}`.toLowerCase()
@@ -3121,8 +3153,6 @@ async function updateGroupMember(group, member, action, isAdmin) {
         ? `Give ${name} admin access to “${group.name}”?`
         : `Remove ${name}'s admin access from “${group.name}”?`
       : `Remove ${name} from “${group.name}”? They will lose access to future group messages.`
-    const session = connection
-    if (!session) return
     const confirmCopy = action === 'remove'
       ? { title: 'Remove member?', confirmLabel: 'Remove member', destructive: true }
       : isAdmin
@@ -3139,7 +3169,10 @@ async function updateGroupMember(group, member, action, isAdmin) {
       await refreshGroups()
       if (connection !== session) return
       const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
-      if (refreshed) await showGroupDetails(refreshed)
+      if (refreshed && activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase() && !$('groupDetailsView').classList.contains('hidden')) {
+        await showGroupDetails(refreshed)
+        if (connection !== session) return
+      }
       message(result?.accept_disposition === 'completion_unknown'
         ? 'The group could not confirm this member update. Check the group before retrying.'
         : result?.accept_disposition === 'accepted_pending'
@@ -3147,7 +3180,7 @@ async function updateGroupMember(group, member, action, isAdmin) {
           : action === 'remove' ? 'Member removal submitted.' : 'Admin role updated.',
       result?.accept_disposition === 'completion_unknown')
     } catch (error) {
-      message(error?.message || String(error), true)
+      if (connection === session) message(error?.message || String(error), true)
     }
   } finally {
     pendingGroupMemberUpdates.delete(updateKey)
