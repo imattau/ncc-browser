@@ -44,7 +44,7 @@ import { renderMobileMessageAttachments, appendMobileAttachmentPreview } from '.
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
-import { mountMobileContactPicker, renderMobileContactChoices, renderMobileContactPickerStep } from './mobile-contact-picker.js'
+import { mountMobileContactPicker, renderMobileContactChoices, renderMobileContactPickerStep, renderMobileContactLoading, renderMobileContactFailure } from './mobile-contact-picker.js'
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
@@ -4027,22 +4027,14 @@ let contactEntries = []
 let relayProfileEntries = []
 async function loadContacts(refresh) {
   const list = $('contactsList')
-  list.replaceChildren()
-  const loading = document.createElement('div')
-  loading.className = 'contacts-empty'
-  loading.textContent = refresh ? 'Refreshing contacts…' : 'Loading contacts…'
-  list.append(loading)
+  renderMobileContactLoading(list, refresh)
   try {
     let state = refresh ? await ncc.contacts.refresh() : await ncc.contacts.state()
     if (!state?.list) state = await ncc.contacts.refresh()
     contactEntries = Array.isArray(state?.list?.contacts) ? state.list.contacts : []
     renderContactChoices($('contactSearch').value)
   } catch (error) {
-    list.replaceChildren()
-    const empty = document.createElement('div')
-    empty.className = 'contacts-empty'
-    empty.textContent = error?.message || 'Contacts could not be loaded.'
-    list.append(empty)
+    renderMobileContactFailure(list, error)
   }
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { renderMobileContactChoices, renderMobileContactPickerStep } from '../mobile-contact-picker.js'
+import { renderMobileContactChoices, renderMobileContactFailure, renderMobileContactLoading, renderMobileContactPickerStep } from '../mobile-contact-picker.js'
 
 class Stub {
   constructor() {
@@ -99,4 +99,16 @@ test('contact choices explain ineligible invite matches and empty contact lists'
     purpose: 'chat', documentRef: { createElement: () => new Stub() },
   })
   assert.match(list.children[0].textContent, /Follow someone or enter their npub/)
+})
+
+test('contact picker loading and failure states use the mobile empty-state component', () => {
+  const list = new Stub()
+  const documentRef = { createElement: () => new Stub() }
+
+  renderMobileContactLoading(list, false, documentRef)
+  assert.equal(list.children[0].textContent, 'Loading contacts…')
+  renderMobileContactLoading(list, true, documentRef)
+  assert.equal(list.children[0].textContent, 'Refreshing contacts…')
+  renderMobileContactFailure(list, new Error('Host contacts service is offline.'), documentRef)
+  assert.equal(list.children[0].textContent, 'Host contacts service is offline.')
 })

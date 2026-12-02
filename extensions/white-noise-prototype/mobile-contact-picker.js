@@ -107,6 +107,15 @@ export function renderMobileContactPickerStep({ page, title, back, tools, list, 
   return page
 }
 
+/** Show picker loading and failure states with the same mobile empty-state treatment. */
+export function renderMobileContactLoading(list, refreshing = false, documentRef = globalThis.document) {
+  renderMobileContactEmpty(list, refreshing ? 'Refreshing contacts…' : 'Loading contacts…', documentRef)
+}
+
+export function renderMobileContactFailure(list, error, documentRef = globalThis.document) {
+  renderMobileContactEmpty(list, error?.message || 'Contacts could not be loaded.', documentRef)
+}
+
 /** Render filtered contact and relay-profile candidates; search and actions are injected. */
 export function renderMobileContactChoices(list, {
   contacts = [],

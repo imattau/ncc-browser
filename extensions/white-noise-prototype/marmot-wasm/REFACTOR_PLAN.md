@@ -3086,6 +3086,9 @@ formatters, lazy-avatar observation, and chat/invite callbacks. Tests cover
 deduplication, filtering, selected state, and both no-results explanations.
 Contact refresh, profile discovery, roster eligibility, and selection mutation
 remain shell/session responsibilities.
+Contact loading, refreshing, and failure states now use that same module's
+mobile empty-state component; the shell retains the asynchronous contact read
+and refresh fallback. Focused coverage checks the three picker states.
 
 **Muted-chat settings component extraction (2026-12-02):** the chat settings
 module now owns muted-chat sorting, empty copy, and row/button construction.
