@@ -1431,8 +1431,8 @@ textarea:focus {
 .chat-home-header .search{border:0;border-radius:50%;background:transparent}
 .chat-home-header .search:focus-within{border:0}
 /* Match White Noise's dark home/settings surfaces: charcoal canvas, black rows. */
-:root[data-theme="dark"]{--bg:#171717;--surface:#000;--line:#343434;--soft:#000;--bubble:#000;--wn-background:#171717;--wn-surface:#000;--wn-surface-bright:#101010;--wn-surface-container:#000;--wn-outline-variant:#343434}
-@media(prefers-color-scheme:dark){:root[data-theme="system"]{--bg:#171717;--surface:#000;--line:#343434;--soft:#000;--bubble:#000;--wn-background:#171717;--wn-surface:#000;--wn-surface-bright:#101010;--wn-surface-container:#000;--wn-outline-variant:#343434}}
+:root[data-theme="dark"]{--bg:#171717;--surface:#000;--line:#343434;--soft:#000;--bubble:#000;--wn-background:#171717;--wn-surface:#000;--wn-surface-bright:#262626;--wn-surface-container:#000;--wn-outline-variant:#343434}
+@media(prefers-color-scheme:dark){:root[data-theme="system"]{--bg:#171717;--surface:#000;--line:#343434;--soft:#000;--bubble:#000;--wn-background:#171717;--wn-surface:#000;--wn-surface-bright:#262626;--wn-surface-container:#000;--wn-outline-variant:#343434}}
 .chat-home-header{grid-template-columns:1fr auto}
 .chat-home-header>.account{grid-column:1;min-width:0;padding:0}
 .chat-home-header>.search{grid-column:2}

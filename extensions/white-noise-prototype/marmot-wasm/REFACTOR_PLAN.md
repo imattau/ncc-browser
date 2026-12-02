@@ -4891,3 +4891,11 @@ covers radio-item keyboard navigation. A chat-home markup regression check
 also asserts exactly three view tabs, the icon-triggered folder menu, and no
 persistent folder chips. Both focused UI tests pass; the full companion
 `npm test` and root `npm run build` pass after the keyboard fix.
+
+**Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
+screens use a `#171717` canvas, black settings/chat surfaces, and a raised
+`#262626` selection/compose surface. The sidebar's explicit Dark and
+system-dark palettes now use those same roles; AMOLED remains pure black. A
+theme regression test locks the three palettes. The full companion suite and
+root desktop build pass with the updated CSS. Fresh Dev screenshot comparison
+remains open with the other live sidebar checks.
