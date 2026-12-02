@@ -96,7 +96,11 @@ export function folderRuleSummary(folder) {
 export function chatMatchesFolderRule(folder, chat) {
   const rule = normalizeFolderRule(folder?.rule)
   if (!rule || typeof rule !== 'object') return false
-  if (rule.smartFilter) return smartFolderFilterMatches(rule.smartFilter, chat)
+  if (rule.smartFilter) {
+    const native = chat.smartFolderMatches?.[folder.id]
+    if (typeof native === 'boolean') return native
+    return smartFolderFilterMatches(rule.smartFilter, chat)
+  }
   const keyword = String(rule.keyword || '').trim().toLowerCase()
   const hasCategory = Boolean(rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly)
   const participantMatch = participantRuleMatches(rule, chat.memberPubkeys)

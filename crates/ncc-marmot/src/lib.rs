@@ -13,17 +13,17 @@ use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppCreateGroupOptions, AppError,
-    AppInitialGroupImage, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime,
-    MediaDownloadResult, MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingAction,
-    OnboardingOptions, OnboardingSnapshot, OnboardingStep, RuntimeEventsSubscription,
-    TimelineAttachmentType, TimelineMessageQuery, TimelinePage, TimelinePagination,
-    UserProfileMetadata,
+    AppInitialGroupImage, ChatListCondition, ChatListFilter, ChatListView, ChatListViewQuery,
+    MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime, MediaDownloadResult,
+    MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingAction, OnboardingOptions,
+    OnboardingSnapshot, OnboardingStep, RuntimeEventsSubscription, TimelineAttachmentType,
+    TimelineMessageQuery, TimelinePage, TimelinePagination, UserProfileMetadata,
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
-use url::Url;
 use tokio::sync::{mpsc, oneshot};
 use transport_nostr_peeler::{MarmotNostrSigner, MarmotSignerError, SignerFuture};
+use url::Url;
 
 static NEXT_SIGNER_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -43,6 +43,162 @@ fn parse_timeline_attachment_type(value: Option<&str>) -> Result<TimelineAttachm
     }
 }
 
+fn compile_smart_folder_node(
+    node: &serde_json::Value,
+    depth: usize,
+    count: &mut usize,
+) -> Result<ChatListFilter, AppError> {
+    if depth > 4 || *count >= 64 {
+        return Err(AppError::Storage(
+            cgka_traits::storage::StorageError::Backend(
+                "smart-folder filter exceeds limits".into(),
+            ),
+        ));
+    }
+    *count += 1;
+    let invalid = || {
+        AppError::Storage(cgka_traits::storage::StorageError::Backend(
+            "invalid or unsupported smart-folder filter".into(),
+        ))
+    };
+    let negated = node
+        .get("not")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(invalid)?;
+    let filter = match node.get("kind").and_then(serde_json::Value::as_str) {
+        Some("group") => {
+            let all = node
+                .get("all")
+                .and_then(serde_json::Value::as_bool)
+                .ok_or_else(invalid)?;
+            let children = node
+                .get("children")
+                .and_then(serde_json::Value::as_array)
+                .ok_or_else(invalid)?;
+            if children.is_empty() || children.len() > 64 {
+                return Err(invalid());
+            }
+            let compiled = children
+                .iter()
+                .map(|child| compile_smart_folder_node(child, depth + 1, count))
+                .collect::<Result<Vec<_>, _>>()?;
+            if all {
+                ChatListFilter::All(compiled)
+            } else {
+                ChatListFilter::Any(compiled)
+            }
+        }
+        Some("condition") => {
+            let field = node
+                .get("field")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(invalid)?;
+            let mode = node
+                .get("mode")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(invalid)?;
+            let values = node
+                .get("values")
+                .and_then(serde_json::Value::as_array)
+                .ok_or_else(invalid)?;
+            if values.len() > 64 {
+                return Err(invalid());
+            }
+            let condition = match field {
+                "UNREAD" if matches!(mode, "PRESENT" | "NONE") => ChatListCondition::Unread,
+                "MENTIONS" if matches!(mode, "PRESENT" | "NONE") => ChatListCondition::Mention,
+                "DRAFT" if matches!(mode, "PRESENT" | "NONE") => ChatListCondition::HasDraft,
+                "PENDING_SEND" if matches!(mode, "PRESENT" | "NONE") => {
+                    ChatListCondition::PendingSend
+                }
+                "MUTED" if matches!(mode, "PRESENT" | "NONE") => ChatListCondition::Muted,
+                "ARCHIVED" if matches!(mode, "PRESENT" | "NONE") => ChatListCondition::Archived,
+                "PINNED" if matches!(mode, "PRESENT" | "NONE") => ChatListCondition::Pinned,
+                "TYPE" if mode == "DIRECT" => ChatListCondition::Direct,
+                "TYPE" if mode == "GROUP" => ChatListCondition::Group,
+                "ACCEPTED" => {
+                    let accepted = if mode == "NONE" {
+                        ChatListFilter::Any(vec![
+                            ChatListFilter::Condition(ChatListCondition::PendingInvite),
+                            ChatListFilter::Condition(ChatListCondition::Left),
+                            ChatListFilter::Condition(ChatListCondition::PendingLeave),
+                            ChatListFilter::Condition(ChatListCondition::Disbanding),
+                        ])
+                    } else if mode == "PRESENT" {
+                        ChatListFilter::All(vec![
+                            ChatListFilter::Not(Box::new(ChatListFilter::Condition(
+                                ChatListCondition::PendingInvite,
+                            ))),
+                            ChatListFilter::Not(Box::new(ChatListFilter::Condition(
+                                ChatListCondition::Left,
+                            ))),
+                            ChatListFilter::Not(Box::new(ChatListFilter::Condition(
+                                ChatListCondition::PendingLeave,
+                            ))),
+                            ChatListFilter::Not(Box::new(ChatListFilter::Condition(
+                                ChatListCondition::Disbanding,
+                            ))),
+                        ])
+                    } else {
+                        return Err(invalid());
+                    };
+                    if !values.is_empty() {
+                        return Err(invalid());
+                    }
+                    return Ok(if negated {
+                        ChatListFilter::Not(Box::new(accepted))
+                    } else {
+                        accepted
+                    });
+                }
+                "TITLE" | "PARTICIPANTS" => {
+                    return Err(AppError::Storage(
+                        cgka_traits::storage::StorageError::Backend(
+                            "smart-folder filter requires loaded sidebar data".into(),
+                        ),
+                    ))
+                }
+                _ => return Err(invalid()),
+            };
+            if !values.is_empty()
+                || !matches!(mode, "PRESENT" | "NONE" | "DIRECT" | "GROUP")
+                || (field != "TYPE" && matches!(mode, "DIRECT" | "GROUP"))
+                || (field == "TYPE" && matches!(mode, "PRESENT" | "NONE"))
+            {
+                return Err(invalid());
+            }
+            if mode == "NONE" {
+                ChatListFilter::Not(Box::new(ChatListFilter::Condition(condition)))
+            } else {
+                ChatListFilter::Condition(condition)
+            }
+        }
+        _ => return Err(invalid()),
+    };
+    Ok(if negated {
+        ChatListFilter::Not(Box::new(filter))
+    } else {
+        filter
+    })
+}
+
+fn compile_smart_folder_filter(value: &serde_json::Value) -> Result<ChatListFilter, AppError> {
+    if value.get("version").and_then(serde_json::Value::as_u64) != Some(1)
+        || value
+            .get("root")
+            .and_then(|root| root.get("kind"))
+            .and_then(serde_json::Value::as_str)
+            != Some("group")
+    {
+        return Err(AppError::Storage(
+            cgka_traits::storage::StorageError::Backend(
+                "invalid smart-folder filter version or root".into(),
+            ),
+        ));
+    }
+    compile_smart_folder_node(&value["root"], 0, &mut 0)
+}
+
 fn group_routing_component_data(
     nostr_group_id_hex: &str,
     relays: Vec<String>,
@@ -53,7 +209,8 @@ fn group_routing_component_data(
         .map_err(|_| {
             AppError::InvalidNostrRouting("the current group transport id must be 32 bytes".into())
         })?;
-    let routing = NostrRoutingV1::new(transport_id, relays).map_err(AppError::InvalidNostrRouting)?;
+    let routing =
+        NostrRoutingV1::new(transport_id, relays).map_err(AppError::InvalidNostrRouting)?;
     encode_nostr_routing_v1(&routing).map_err(AppError::InvalidNostrRouting)
 }
 
@@ -677,10 +834,41 @@ impl MarmotHost {
         account_ref: &str,
         group_ids_hex: &[String],
     ) -> Result<Vec<marmot_app::AppGroupMemberIds>, AppError> {
-        let ids = group_ids_hex.iter()
+        let ids = group_ids_hex
+            .iter()
             .map(|value| hex::decode(value).map(GroupId::new))
             .collect::<Result<Vec<_>, _>>()?;
         self.runtime.group_member_ids_page(account_ref, &ids).await
+    }
+
+    pub async fn smart_folder_chat_ids(
+        &self,
+        account_ref: &str,
+        filter: &serde_json::Value,
+    ) -> Result<Vec<String>, AppError> {
+        let filter = compile_smart_folder_filter(filter)?;
+        let mut ids = self
+            .runtime
+            .chat_list_ids(
+                account_ref,
+                ChatListViewQuery {
+                    view: ChatListView::Chats,
+                    filter: Some(filter.clone()),
+                },
+            )
+            .await?;
+        ids.extend(
+            self.runtime
+                .chat_list_ids(
+                    account_ref,
+                    ChatListViewQuery {
+                        view: ChatListView::Archived,
+                        filter: Some(filter),
+                    },
+                )
+                .await?,
+        );
+        Ok(ids)
     }
 
     pub async fn update_group_relays(
@@ -691,7 +879,11 @@ impl MarmotHost {
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
         let roster = self.runtime.group_roster(account_ref, &group_id).await?;
-        if !roster.members.iter().any(|member| member.is_self && member.is_admin) {
+        if !roster
+            .members
+            .iter()
+            .any(|member| member.is_self && member.is_admin)
+        {
             return Err(AppError::InvalidNostrRouting(
                 "only an active group admin can change the shared relay list".into(),
             ));
@@ -700,10 +892,8 @@ impl MarmotHost {
             .runtime
             .group_conversation_snapshot(account_ref, &group_id)
             .await?;
-        let component = group_routing_component_data(
-            &snapshot.group.nostr_routing.nostr_group_id_hex,
-            relays,
-        )?;
+        let component =
+            group_routing_component_data(&snapshot.group.nostr_routing.nostr_group_id_hex, relays)?;
         self.runtime
             .update_app_component(
                 account_ref,
@@ -722,7 +912,11 @@ impl MarmotHost {
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
         let roster = self.runtime.group_roster(account_ref, &group_id).await?;
-        if !roster.members.iter().any(|member| member.is_self && member.is_admin) {
+        if !roster
+            .members
+            .iter()
+            .any(|member| member.is_self && member.is_admin)
+        {
             return Err(AppError::InvalidEncryptedMedia(
                 "only an active group admin can enable encrypted media".into(),
             ));
@@ -1229,11 +1423,16 @@ impl MarmotHost {
     ) -> Result<marmot_app::AccountRelayListStatus, AppError> {
         let relays = self.runtime.account_inbox_relays(account_ref)?;
         if relays.is_empty() {
-            return Err(AppError::Storage(cgka_traits::storage::StorageError::Backend(
-                "No Inbox relays are configured for this account".to_owned(),
-            )));
+            return Err(AppError::Storage(
+                cgka_traits::storage::StorageError::Backend(
+                    "No Inbox relays are configured for this account".to_owned(),
+                ),
+            ));
         }
-        let endpoints = relays.into_iter().map(TransportEndpoint).collect::<Vec<_>>();
+        let endpoints = relays
+            .into_iter()
+            .map(TransportEndpoint)
+            .collect::<Vec<_>>();
         self.runtime
             .set_account_inbox_relays(account_ref, endpoints.clone(), endpoints)
             .await
@@ -1530,7 +1729,11 @@ mod group_relay_tests {
             )
             .unwrap()
         );
-        assert!(group_routing_component_data(&hex::encode(id), vec!["https://relay.example".into()]).is_err());
+        assert!(group_routing_component_data(
+            &hex::encode(id),
+            vec!["https://relay.example".into()]
+        )
+        .is_err());
         assert!(group_routing_component_data("abcd", vec!["wss://relay.example".into()]).is_err());
     }
 }
@@ -1542,7 +1745,10 @@ mod group_encrypted_media_tests {
 
     #[test]
     fn enable_media_encodes_a_validated_blossom_v2_policy() {
-        let servers = vec!["https://media.example".into(), "https://backup.example/".into()];
+        let servers = vec![
+            "https://media.example".into(),
+            "https://backup.example/".into(),
+        ];
         let encoded = group_encrypted_media_component_data(servers.clone()).unwrap();
         assert_eq!(
             decode_encrypted_media_policy_v2(&encoded).unwrap(),

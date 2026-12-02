@@ -339,6 +339,9 @@ export const EXTENSION_SHIM = String.raw`
     groupMemberIdsPage: function (accountRef, groupIdsHex) {
       return bridge.invoke('marmot.group_member_ids_page', [{ account_ref: accountRef, group_ids_hex: groupIdsHex }])
     },
+    smartFolderChatIds: function (accountRef, filter) {
+      return bridge.invoke('marmot.smart_folder_chat_ids', [{ account_ref: accountRef, filter: filter }])
+    },
     updateGroupRelays: function (accountRef, groupIdHex, relays) {
       return bridge.invoke('marmot.update_group_relays', [{ account_ref: accountRef, group_id_hex: groupIdHex, relays: relays }])
     },

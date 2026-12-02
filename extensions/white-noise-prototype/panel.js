@@ -13,7 +13,7 @@ import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
-import { smartFolderFilterReferences } from './smart-folder-filter.js'
+import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
@@ -1107,6 +1107,21 @@ async function loadGroups() {
   }))
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
+  const nativeFolderMatches = new Map()
+  if (current.operations.smartFolderChatIds) {
+    for (const folder of folders) {
+      const filter = normalizeFolderRule(folder.rule)?.smartFilter
+      if (!filter || !smartFolderFilterCanUseRustQuery(filter)) continue
+      try {
+        const ids = await current.operations.smartFolderChatIds(filter)
+        if (Array.isArray(ids)) nativeFolderMatches.set(folder.id, new Set(ids.map(id => String(id).toLowerCase())))
+      } catch (error) {
+        // Keep matching through the projected row when Rust says its query
+        // projection is still preparing; the next refresh retries the query.
+        console.warn('[white-noise] native smart-folder query deferred', error?.message || error)
+      }
+    }
+  }
   const runtimeGroups = await Promise.all(runtimeChats.flatMap((chat, index) => {
     const row = chat.row
     if (!row?.group_id_hex || legacyIds.has(String(row.group_id_hex).toLowerCase())) return []
@@ -1115,6 +1130,7 @@ async function loadGroups() {
       const saved = (await chrome.storage.local.get(key))[key] || {}
       const projected = projectMarmotAppChat(chat, saved, index)
       projected.pendingSend = projected.pendingSend || outbox.pending(row.group_id_hex).length > 0
+      projected.smartFolderMatches = Object.fromEntries([...nativeFolderMatches].map(([folderId, ids]) => [folderId, ids.has(String(row.group_id_hex).toLowerCase())]))
       return projected
     }]
   }).map(load => load()))

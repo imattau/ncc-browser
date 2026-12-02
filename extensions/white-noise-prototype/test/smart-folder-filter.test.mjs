@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chatMatchesFolderRule, folderRuleSummary, normalizeFolderRule } from '../folder-projection.js'
-import { normalizeSmartFolderFilter, smartFolderFilterMatches, smartFolderFilterReferences, smartFolderFilterSummary } from '../smart-folder-filter.js'
+import { normalizeSmartFolderFilter, smartFolderFilterCanUseRustQuery, smartFolderFilterMatches, smartFolderFilterReferences, smartFolderFilterSummary } from '../smart-folder-filter.js'
 import { mountSmartFolderTreeEditor } from '../smart-folder-editor.js'
 
 const group = (children, { all = true, not = false } = {}) => ({ kind: 'group', all, not, children })
@@ -73,6 +73,14 @@ test('advanced filter reference lookup covers nested groups', () => {
   assert.equal(smartFolderFilterReferences(tree, 'PARTICIPANTS'), true)
   assert.equal(smartFolderFilterReferences(tree, 'TITLE'), false)
   assert.match(smartFolderFilterSummary(tree), /all of \(all of \(any of 1 selected people\)\)/)
+})
+
+test('native Rust smart-folder queries exclude title and participant semantics', () => {
+  assert.equal(smartFolderFilterCanUseRustQuery(filter(group([condition('UNREAD'), condition('TYPE', 'GROUP')]))), true)
+  assert.equal(smartFolderFilterCanUseRustQuery(filter(group([condition('TITLE', 'CONTAINS', ['release'])]))), false)
+  assert.equal(smartFolderFilterCanUseRustQuery(filter(group([condition('PARTICIPANTS', 'ANY_OF', ['a'.repeat(64)])]))), false)
+  const folder = { id: 'native', rule: { smartFilter: filter(group([condition('UNREAD')])) } }
+  assert.equal(chatMatchesFolderRule(folder, { unread: false, smartFolderMatches: { native: true } }), true)
 })
 
 test('sidebar tree editor builds, edits, and serializes a bounded condition tree', () => {

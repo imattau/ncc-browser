@@ -298,6 +298,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.groupMemberIdsPage(session.accountRef, groupIdsHex)
     },
+    smartFolderChatIds(filter) {
+      if (!session.accountRef || !marmot || typeof marmot.smartFolderChatIds !== 'function') return null
+      return marmot.smartFolderChatIds(session.accountRef, filter)
+    },
     waitForUpdate() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.waitForUpdate()

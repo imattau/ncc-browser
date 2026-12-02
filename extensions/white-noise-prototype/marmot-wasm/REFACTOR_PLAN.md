@@ -1017,6 +1017,20 @@ the WASM package. The fresh package run passed that parity suite and produced
 `resources/extensions/white-noise-companion.nccx` (3.8 MB); the existing
 companion test suite also passes locally.
 
+**Advanced smart-folder query integration (2026-12-02):** the pinned MDK
+`MarmotAppRuntime::chat_list_ids` API is now exposed through the NCC sidecar as
+`smart_folder_chat_ids`. Android v1 nested rules that use unread, mentions,
+draft, pending send, muted, archived, accepted, pinned, and direct/group
+conditions compile to native SQL filters and return complete chat ID sets over
+both active and archived views. The sidebar applies these IDs to MarmotApp
+chat projections, while title and participant rules continue using loaded
+presentation/roster evidence. Query preparation errors leave the projected
+fallback in place for the next refresh. Companion tests pass, Rust formatting
+and diff checks pass; `cargo check -p ncc-marmot` currently stops before this
+crate compiles because this environment has no Odin executable, required by
+the pinned MDK `marmot-markdown` build script. Live Dev verification remains
+open.
+
 **Sidebar UI follow-up (2026-11-30):** the chat row now keeps the group title
 and latest-message preview together, with timestamp and unread state trailing;
 member count no longer displaces the preview. Empty active chats show “No

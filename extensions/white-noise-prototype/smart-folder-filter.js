@@ -60,6 +60,16 @@ export function smartFolderFilterReferences(filter, field) {
   return references(normalized.root)
 }
 
+/** Rust's native chat-list query does not include Android title or participant semantics. */
+export function smartFolderFilterCanUseRustQuery(filter) {
+  const normalized = normalizeSmartFolderFilter(filter)
+  if (!normalized) return false
+  const supported = node => node.kind === 'group'
+    ? node.children.every(supported)
+    : node.field !== 'TITLE' && node.field !== 'PARTICIPANTS'
+  return supported(normalized.root)
+}
+
 export function smartFolderFilterSummary(filter) {
   const normalized = normalizeSmartFolderFilter(filter)
   if (!normalized) return ''

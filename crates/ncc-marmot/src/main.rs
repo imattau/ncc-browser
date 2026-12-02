@@ -732,13 +732,36 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         }
         "group_member_ids_page" => {
             let account_ref = string_param(&params, "account_ref")?;
-            let group_ids = params.get("group_ids_hex").and_then(Value::as_array)
+            let group_ids = params
+                .get("group_ids_hex")
+                .and_then(Value::as_array)
                 .ok_or_else(|| "group_ids_hex must be an array".to_owned())?
-                .iter().map(|value| value.as_str().map(str::to_owned)
-                    .ok_or_else(|| "group ids must be strings".to_owned()))
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "group ids must be strings".to_owned())
+                })
                 .collect::<Result<Vec<_>, _>>()?;
-            serde_json::to_value(host.group_member_ids_page(&account_ref, &group_ids).await.map_err(display)?)
-                .map_err(display)
+            serde_json::to_value(
+                host.group_member_ids_page(&account_ref, &group_ids)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "smart_folder_chat_ids" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let filter = params
+                .get("filter")
+                .ok_or_else(|| "filter is required".to_owned())?;
+            serde_json::to_value(
+                host.smart_folder_chat_ids(&account_ref, filter)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
         }
         "update_group_relays" => {
             let account_ref = string_param(&params, "account_ref")?;
@@ -780,7 +803,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             serde_json::to_value(
                 host.enable_group_media(&account_ref, &group_id_hex, servers)
                     .await
-                    .map_err(display)?
+                    .map_err(display)?,
             )
             .map_err(display)
         }
@@ -867,9 +890,14 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                         .collect()
                 })
                 .unwrap_or_default();
-            host.invite_group_members(&account_ref, &group_id_hex, member_ids_hex, initial_admin_ids_hex)
-                .await
-                .map_err(display)
+            host.invite_group_members(
+                &account_ref,
+                &group_id_hex,
+                member_ids_hex,
+                initial_admin_ids_hex,
+            )
+            .await
+            .map_err(display)
         }
         "group_invite_deliveries" => {
             let account_ref = string_param(&params, "account_ref")?;
