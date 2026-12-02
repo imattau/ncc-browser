@@ -4704,3 +4704,12 @@ request could overwrite onboarding state after a same-account runtime swap.
 Focused races cover the exact request payload and operation replacement; the
 full companion suite passes with the check wired into `npm test`. Live Dev
 onboarding remains a release gate.
+
+**Fail-closed member invite summaries (2026-12-03):** an invite operation with
+no confirmed selected recipient could previously produce a successful
+“submitted for 0 members” summary. The summary now requires at least one
+confirmed selection and otherwise reports an error with a check-delivery
+prompt. Unknown Rust recipient statuses no longer claim the invite was not
+submitted; their detail directs the user to inspect delivery status. All ten
+focused invite-outcome tests pass. Distinct-account Welcome acceptance and
+message fanout remain live release gates.

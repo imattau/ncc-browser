@@ -9,9 +9,11 @@ export function summarizeMemberInvites(outcome, formatPubkey = value => String(v
     return account ? `${account}: ${status}` : status
   }).join('; ')
 
-  if (!outcome?.operation) {
+  if (!outcome?.operation || memberOutcomes.length === 0 || selected.length === 0) {
     return {
-      text: skippedSummary || 'No compatible White Noise devices were found for these contacts.',
+      text: skippedSummary || (memberOutcomes.length
+        ? 'MarmotApp returned no confirmed invitation recipients. Check invitation delivery before retrying.'
+        : 'MarmotApp did not report invitation recipients. Check invitation delivery before retrying.'),
       error: true,
       warning: false,
       selectedMembers: selected.length,
@@ -62,7 +64,7 @@ function memberInviteFailureDetail(status) {
     incompatible_key_package: 'No invitation was submitted. The available device does not support this group configuration.',
     incomplete: 'No invitation was submitted because member discovery did not finish. Check your relay connection and retry.'
   }
-  return details[status] || 'No invitation was submitted for this contact.'
+  return details[status] || 'MarmotApp returned an unrecognized recipient status. Check invitation delivery before retrying.'
 }
 
 export function inviteDeliveryStateLabel(state, delivery) {

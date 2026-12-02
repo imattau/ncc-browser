@@ -52,7 +52,7 @@ test('gives per-status next steps for Rust member readiness failures', () => {
     'No invitation was submitted. The available KeyPackage could not be validated. Ask the contact to refresh account setup, then retry.',
     'No invitation was submitted. The available device does not support this group configuration.',
     'No invitation was submitted because member discovery did not finish. Check your relay connection and retry.',
-    'No invitation was submitted for this contact.'
+    'MarmotApp returned an unrecognized recipient status. Check invitation delivery before retrying.'
   ])
 })
 
@@ -68,8 +68,29 @@ test('reports each unresolved member when MarmotApp could not create an invite o
 })
 
 test('uses a clear fallback if the runtime returns no per-member outcomes', () => {
-  assert.equal(summarizeMemberInvites({ operation: null }).text,
-    'No compatible White Noise devices were found for these contacts.')
+  assert.deepEqual(summarizeMemberInvites({ operation: null }), {
+    text: 'MarmotApp did not report invitation recipients. Check invitation delivery before retrying.',
+    error: true,
+    warning: false,
+    selectedMembers: 0,
+    selectedDevices: 0,
+    skippedMembers: 0
+  })
+})
+
+test('does not report a submitted invitation when no recipient selection is confirmed', () => {
+  const summary = summarizeMemberInvites({
+    operation: 'committed',
+    member_outcomes: [{ account_id_hex: 'd'.repeat(64), status: 'future_status' }]
+  }, format)
+  assert.deepEqual(summary, {
+    text: 'dddd: future status',
+    error: true,
+    warning: false,
+    selectedMembers: 0,
+    selectedDevices: 0,
+    skippedMembers: 1
+  })
 })
 
 test('distinguishes relay acceptance from recipient receipt or joining', () => {
