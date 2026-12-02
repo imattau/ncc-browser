@@ -157,6 +157,32 @@ test('account setup rejects a resumed snapshot for another signer before exposin
   assert.equal(exposed, 1)
 })
 
+test('account setup rejects an onboarding-action snapshot for another signer before exposing it', async () => {
+  const publicKey = 'A'.repeat(64)
+  const pending = {
+    account_id_hex: publicKey,
+    ready: false,
+    proposal: null,
+    revision: 1,
+    recovery_epoch: null,
+    steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }]
+  }
+  let exposed = 0
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot: {
+      listAccounts: async () => [],
+      beginExternalSignerOnboarding: async () => pending,
+      runOnboarding: async () => pending,
+      onboardingAction: async () => ({ account_id_hex: 'B'.repeat(64), ready: true, steps: [] })
+    },
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => ['wss://directory.example'],
+    onSnapshot: () => { exposed += 1 }
+  }), /account reference that does not match the active browser signer/)
+  assert.equal(exposed, 1)
+})
+
 test('account setup rejects an account already unlinked from this device', async () => {
   await assert.rejects(ensureMarmotAppAccount({
     marmot: { listAccounts: async () => [{ account_id_hex: 'account', unlinked: true }] },
