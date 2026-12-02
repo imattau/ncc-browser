@@ -545,12 +545,8 @@ impl MarmotHost {
         // metadata published away from the operational relays can still be
         // resolved for invitations. These remain directory reads; account and
         // group sync continue to use the operational relay configuration.
-        let mut directory_relays = relays.clone();
-        for relay in &config.deployment.discovery_indexer_relays {
-            if !directory_relays.contains(relay) {
-                directory_relays.push(relay.clone());
-            }
-        }
+        let directory_relays =
+            directory_read_relays(&relays, &config.deployment.discovery_indexer_relays);
         config = config.with_directory_relay_urls(directory_relays);
         let app = MarmotApp::try_with_relays_and_account_home_and_config(
             root,
@@ -1813,6 +1809,45 @@ impl MarmotHost {
             .account_setup()
             .cancel_onboarding(account_ref)
             .await
+    }
+}
+
+fn directory_read_relays(operational: &[String], discovery_indexers: &[String]) -> Vec<String> {
+    let mut relays = operational.to_vec();
+    for relay in discovery_indexers {
+        if !relays.contains(relay) {
+            relays.push(relay.clone());
+        }
+    }
+    relays
+}
+
+#[cfg(test)]
+mod directory_read_relay_tests {
+    use super::directory_read_relays;
+
+    #[test]
+    fn directory_reads_keep_operational_relays_and_add_unique_indexers() {
+        let operational = vec![
+            "wss://relay.eu.whitenoise.chat".to_owned(),
+            "wss://relay.us.whitenoise.chat".to_owned(),
+        ];
+        let indexers = vec![
+            "wss://relay.ditto.pub".to_owned(),
+            "wss://relay.primal.net".to_owned(),
+            "wss://relay.ditto.pub".to_owned(),
+            "wss://relay.us.whitenoise.chat".to_owned(),
+        ];
+
+        assert_eq!(
+            directory_read_relays(&operational, &indexers),
+            [
+                "wss://relay.eu.whitenoise.chat",
+                "wss://relay.us.whitenoise.chat",
+                "wss://relay.ditto.pub",
+                "wss://relay.primal.net",
+            ]
+        );
     }
 }
 
