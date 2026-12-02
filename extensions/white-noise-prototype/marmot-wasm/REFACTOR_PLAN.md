@@ -1376,7 +1376,9 @@ settings component.
 screen now disable during a retry or mutation, matching the other onboarding
 actions. The delegated edit handler also rejects clicks while an operation is
 in flight, so a stale or synthetic event cannot open or fetch an editor against
-an onboarding snapshot that is changing.
+an onboarding snapshot that is changing. A focused component test checks that
+both profile Retry and EditProfile controls are disabled during the operation;
+the physical-/tmp Dev run confirmed the concurrent editor click is rejected.
 **Chat-row component update (2026-12-02):** the mobile-style list row now has
 its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks
