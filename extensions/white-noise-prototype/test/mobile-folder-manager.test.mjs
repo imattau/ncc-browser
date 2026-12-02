@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mountMobileFolderAssignmentDialog, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
+import { createMobileFolderEditor, mountMobileFolderAssignmentDialog, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
 import { parseFolderParticipantInput } from '../folder-participant-input.js'
 
 class ElementStub {
@@ -18,13 +18,62 @@ class ElementStub {
   setAttribute(name, value) { this.attributes[name] = value }
   addEventListener(name, callback) { this.listeners[name] = callback }
   click() { this.listeners.click?.() }
+  focus() { this.focused = true }
   classList = {
+    add: name => this.classes.add(name),
+    remove: name => this.classes.delete(name),
     toggle: (name, enabled) => enabled ? this.classes.add(name) : this.classes.delete(name),
     contains: name => this.classes.has(name),
   }
 }
 
 const documentRef = { createElement: tagName => new ElementStub(tagName) }
+
+test('mobile folder editor projects basic and advanced form state', () => {
+  const ids = [
+    'folderManagerList', 'createFolderButton', 'folderEditorForm', 'folderManagerTitle',
+    'folderManagerSubtitle', 'folderRuleEditor', 'smartFolderEditorSection', 'toggleFolderRuleMode',
+    'folderName', 'folderDescription', 'folderSort', 'folderShowWhenEmpty', 'folderKeyword',
+    'folderIncludeAll', 'folderUnreadOnly', 'folderMentionsOnly', 'folderDraftOnly',
+    'folderPendingSendOnly', 'folderGroupsOnly', 'folderDirectChatsOnly', 'folderPinnedOnly',
+    'folderArchivedOnly', 'folderIncludeMuted', 'folderParticipants', 'folderParticipantMode',
+    'folderParticipantNot'
+  ]
+  const elements = new Map(ids.map(id => [id, new ElementStub('field')]))
+  const root = { querySelector: selector => elements.get(selector.slice(1)) || null }
+  const filterCalls = []
+  const editor = createMobileFolderEditor(root, {
+    smartFolderTreeUi: { setFilter: value => filterCalls.push(value) },
+    normalizeRule: rule => ({ smartFilter: rule.smartFilter || null })
+  })
+
+  editor.open({
+    name: 'Team', description: 'People', sort: 'name', showWhenEmpty: true,
+    rule: { keyword: 'project', includeAll: true, participantPubkeys: ['aa', 'bb'], participantMode: 'ALL_OF', participantNot: true }
+  })
+  assert.equal(elements.get('folderManagerTitle').textContent, 'Edit folder')
+  assert.equal(elements.get('folderName').value, 'Team')
+  assert.equal(elements.get('folderKeyword').value, 'project')
+  assert.equal(elements.get('folderParticipants').value, 'aa\nbb')
+  assert.equal(elements.get('folderParticipantMode').value, 'ALL_OF')
+  assert.equal(elements.get('folderName').focused, true)
+  assert.equal(editor.advanced, false)
+
+  const filter = { version: 1, root: { kind: 'group', all: true, not: false, children: [] } }
+  editor.open({ name: 'Advanced', rule: { smartFilter: filter } })
+  assert.equal(editor.advanced, true)
+  assert.deepEqual(filterCalls, [null, filter])
+  assert.equal(elements.get('folderRuleEditor').classList.contains('hidden'), true)
+  assert.equal(elements.get('smartFolderEditorSection').classList.contains('hidden'), false)
+  assert.equal(elements.get('toggleFolderRuleMode').textContent, 'Use basic filters')
+
+  editor.setAdvanced(false)
+  editor.close()
+  assert.equal(elements.get('folderEditorForm').classList.contains('hidden'), true)
+  assert.equal(elements.get('folderManagerList').classList.contains('hidden'), false)
+  assert.equal(elements.get('folderManagerTitle').textContent, 'Chat folders')
+  assert.equal(elements.get('toggleFolderRuleMode').attributes['aria-expanded'], 'false')
+})
 
 test('folder manager renders account data and routes row actions to the shell', () => {
   const parent = new ElementStub('div')

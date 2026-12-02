@@ -51,7 +51,7 @@ import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
-import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
+import { createMobileFolderEditor, mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { createMobileModalController, handleMobileModalKeydown, mountMobileSidebarDialogs } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
@@ -91,6 +91,10 @@ const chatGestureSettings = mountMobileChatGestureSettings($('settingsView'))
 mountMobileChatHomeScreens($('mainView'))
 mountMobileFolderManagerView($('mainView'))
 const smartFolderTreeUi = mountSmartFolderTreeEditor($('smartFolderTreeEditor'), { decodeAddress: decodeContactNpub })
+const folderEditorUi = createMobileFolderEditor($('folderManagerView'), {
+  smartFolderTreeUi,
+  normalizeRule: normalizeFolderRule
+})
 mountMobileFolderAssignmentDialog($('folderAssignmentDialogMount'))
 mountMobileSidebarDialogs($('mobileDialogsMount'))
 mountMobileConversationHeader($('conversationHeaderMount'))
@@ -213,7 +217,6 @@ let folders = []
 let nativeSmartFolderMatchIds = new Map()
 let selectedFolderId = 'all'
 let folderEditor = null
-let folderEditorAdvanced = false
 const profiles = createProfileLookupCache({
   getConnection: () => connection,
   requestProfile: (pubkey, current) => ncc.nostr.getProfile(pubkey, current.relays),
@@ -802,57 +805,18 @@ async function saveFolders(session = connection, folderRows = folders) {
   await chrome.storage.local.set({ [key]: folderRows })
 }
 
-function renderFolderRuleMode() {
-  $('folderRuleEditor').classList.toggle('hidden', folderEditorAdvanced)
-  $('smartFolderEditorSection').classList.toggle('hidden', !folderEditorAdvanced)
-  $('toggleFolderRuleMode').textContent = folderEditorAdvanced ? 'Use basic filters' : 'Use advanced filters'
-  $('toggleFolderRuleMode').setAttribute('aria-expanded', String(folderEditorAdvanced))
-}
-
 function openFolderEditor(folderId = null) {
   const folder = folderId ? folders.find(item => item.id === folderId) : null
   if (folderId && !folder) return
   folderEditor = { folderId, session: connection, returnFocus: folderId ? $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(folderId)}"]`) : $('createFolderButton') }
-  $('folderManagerTitle').textContent = folder ? 'Edit folder' : 'New folder'
-  $('folderManagerSubtitle').textContent = folder ? (folder.name || 'Chat folder') : 'Choose a name and how chats appear'
-  $('folderManagerList').classList.add('hidden')
-  $('createFolderButton').classList.add('hidden')
-  $('folderEditorForm').classList.remove('hidden')
-  $('folderName').value = folder?.name || ''
-  $('folderDescription').value = folder?.description || ''
-  $('folderSort').value = ['recent', 'name', 'unread'].includes(folder?.sort) ? folder.sort : 'recent'
-  $('folderShowWhenEmpty').checked = Boolean(folder?.showWhenEmpty)
-  const rule = folder?.rule || {}
-  const advancedFilter = normalizeFolderRule(rule)?.smartFilter || null
-  folderEditorAdvanced = Boolean(advancedFilter)
-  smartFolderTreeUi.setFilter(advancedFilter)
-  renderFolderRuleMode()
-  $('folderKeyword').value = typeof rule.keyword === 'string' ? rule.keyword : ''
-  $('folderIncludeAll').checked = Boolean(rule.includeAll)
-  $('folderUnreadOnly').checked = Boolean(rule.unreadOnly)
-  $('folderMentionsOnly').checked = Boolean(rule.mentionsOnly)
-  $('folderDraftOnly').checked = Boolean(rule.draftOnly)
-  $('folderPendingSendOnly').checked = Boolean(rule.pendingSendOnly)
-  $('folderGroupsOnly').checked = Boolean(rule.groupsOnly)
-  $('folderDirectChatsOnly').checked = Boolean(rule.directChatsOnly)
-  $('folderPinnedOnly').checked = Boolean(rule.pinnedOnly)
-  $('folderArchivedOnly').checked = Boolean(rule.archivedOnly)
-  $('folderIncludeMuted').checked = Boolean(rule.includeMuted)
-  $('folderParticipants').value = Array.isArray(rule.participantPubkeys) ? rule.participantPubkeys.join('\n') : ''
-  $('folderParticipantMode').value = ['ANY_OF', 'ALL_OF', 'EXCLUDES'].includes(rule.participantMode) ? rule.participantMode : 'ANY_OF'
-  $('folderParticipantNot').checked = Boolean(rule.participantNot)
-  $('folderName').focus()
+  folderEditorUi.open(folder)
 }
 
 function closeFolderEditor() {
   if (!folderEditor) return
   const { folderId, returnFocus } = folderEditor
   folderEditor = null
-  $('folderEditorForm').classList.add('hidden')
-  $('folderManagerList').classList.remove('hidden')
-  $('createFolderButton').classList.remove('hidden')
-  $('folderManagerTitle').textContent = 'Chat folders'
-  $('folderManagerSubtitle').textContent = 'Organize your chats'
+  folderEditorUi.close()
   renderFolderManager()
   const target = returnFocus?.isConnected
     ? returnFocus
@@ -3318,7 +3282,7 @@ $('groupMenu').addEventListener('click', event => {
 $('createFolderButton').addEventListener('click', () => openFolderEditor())
 $('toggleFolderRuleMode').addEventListener('click', () => {
   void (async () => {
-    const nextAdvanced = !folderEditorAdvanced
+    const nextAdvanced = !folderEditorUi.advanced
     const confirmed = await confirmSidebarAction({
       title: nextAdvanced ? 'Use advanced filters?' : 'Use basic filters?',
       message: nextAdvanced
@@ -3328,9 +3292,7 @@ $('toggleFolderRuleMode').addEventListener('click', () => {
       destructive: true
     })
     if (!confirmed || !folderEditor) return
-    folderEditorAdvanced = nextAdvanced
-    if (nextAdvanced) smartFolderTreeUi.setFilter(null)
-    renderFolderRuleMode()
+    folderEditorUi.setAdvanced(nextAdvanced, { resetTree: nextAdvanced })
   })()
 })
 $('cancelFolderEdit').addEventListener('click', () => closeFolderEditor())
@@ -3353,7 +3315,7 @@ $('folderEditorForm').addEventListener('submit', async event => {
   }
   let participantPubkeys = []
   let advancedFilter = null
-  if (folderEditorAdvanced) {
+  if (folderEditorUi.advanced) {
     try { advancedFilter = smartFolderTreeUi.getFilter() }
     catch (error) {
       message(error?.message || String(error), true)

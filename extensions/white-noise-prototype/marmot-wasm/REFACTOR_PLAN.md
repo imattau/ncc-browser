@@ -4085,3 +4085,11 @@ The component preserves the five standard choices and adds a readable option
 for a duration returned by Rust that is not in the preset list; the shell only
 passes the account-backed value. Focused coverage checks standard, custom, and
 unset durations.
+
+**Folder editor component completion (2026-12-02):** the mobile folder manager
+now owns folder-form field projection, advanced/basic visibility and state,
+and form open/close presentation. The panel still owns account/session fencing,
+confirmation before replacing filter modes, validation, persistence, and save
+behavior. Focused editor tests, the full companion suite, root TypeScript checks,
+and the companion Vite production build pass. The rebuilt Dev UI still needs a
+visible-window run to verify the form at sidebar width.

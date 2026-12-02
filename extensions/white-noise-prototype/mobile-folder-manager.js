@@ -1,5 +1,75 @@
 import { chatMatchesFolder, folderRuleSummary } from './folder-projection.js'
 
+/** Own the mobile folder editor's basic/advanced form projection. */
+export function createMobileFolderEditor(root, { smartFolderTreeUi, normalizeRule } = {}) {
+  if (!root || typeof root.querySelector !== 'function') throw new TypeError('A mobile folder editor root is required.')
+  const field = id => {
+    const element = root.querySelector(`#${id}`)
+    if (!element) throw new Error(`The mobile folder editor is missing ${id}.`)
+    return element
+  }
+  const folderManagerList = field('folderManagerList')
+  const createButton = field('createFolderButton')
+  const form = field('folderEditorForm')
+  const title = field('folderManagerTitle')
+  const subtitle = field('folderManagerSubtitle')
+  const ruleEditor = field('folderRuleEditor')
+  const advancedSection = field('smartFolderEditorSection')
+  const modeButton = field('toggleFolderRuleMode')
+  let advanced = false
+
+  const setAdvanced = (value, { resetTree = false } = {}) => {
+    advanced = Boolean(value)
+    ruleEditor.classList.toggle('hidden', advanced)
+    advancedSection.classList.toggle('hidden', !advanced)
+    modeButton.textContent = advanced ? 'Use basic filters' : 'Use advanced filters'
+    modeButton.setAttribute('aria-expanded', String(advanced))
+    if (resetTree) smartFolderTreeUi?.setFilter(null)
+  }
+
+  return Object.freeze({
+    get advanced() { return advanced },
+    open(folder = null) {
+      title.textContent = folder ? 'Edit folder' : 'New folder'
+      subtitle.textContent = folder ? (folder.name || 'Chat folder') : 'Choose a name and how chats appear'
+      folderManagerList.classList.add('hidden')
+      createButton.classList.add('hidden')
+      form.classList.remove('hidden')
+      field('folderName').value = folder?.name || ''
+      field('folderDescription').value = folder?.description || ''
+      field('folderSort').value = ['recent', 'name', 'unread'].includes(folder?.sort) ? folder.sort : 'recent'
+      field('folderShowWhenEmpty').checked = Boolean(folder?.showWhenEmpty)
+      const rule = folder?.rule || {}
+      const advancedFilter = normalizeRule?.(rule)?.smartFilter || null
+      setAdvanced(Boolean(advancedFilter))
+      smartFolderTreeUi?.setFilter(advancedFilter)
+      field('folderKeyword').value = typeof rule.keyword === 'string' ? rule.keyword : ''
+      field('folderIncludeAll').checked = Boolean(rule.includeAll)
+      field('folderUnreadOnly').checked = Boolean(rule.unreadOnly)
+      field('folderMentionsOnly').checked = Boolean(rule.mentionsOnly)
+      field('folderDraftOnly').checked = Boolean(rule.draftOnly)
+      field('folderPendingSendOnly').checked = Boolean(rule.pendingSendOnly)
+      field('folderGroupsOnly').checked = Boolean(rule.groupsOnly)
+      field('folderDirectChatsOnly').checked = Boolean(rule.directChatsOnly)
+      field('folderPinnedOnly').checked = Boolean(rule.pinnedOnly)
+      field('folderArchivedOnly').checked = Boolean(rule.archivedOnly)
+      field('folderIncludeMuted').checked = Boolean(rule.includeMuted)
+      field('folderParticipants').value = Array.isArray(rule.participantPubkeys) ? rule.participantPubkeys.join('\n') : ''
+      field('folderParticipantMode').value = ['ANY_OF', 'ALL_OF', 'EXCLUDES'].includes(rule.participantMode) ? rule.participantMode : 'ANY_OF'
+      field('folderParticipantNot').checked = Boolean(rule.participantNot)
+      field('folderName').focus()
+    },
+    setAdvanced,
+    close() {
+      form.classList.add('hidden')
+      folderManagerList.classList.remove('hidden')
+      createButton.classList.remove('hidden')
+      title.textContent = 'Chat folders'
+      subtitle.textContent = 'Organize your chats'
+    }
+  })
+}
+
 /** Mount the mobile-style chat-folder management destination. */
 export function mountMobileFolderManagerView(parent, documentRef = globalThis.document) {
   const template = documentRef.createElement('template')
