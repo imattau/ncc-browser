@@ -225,7 +225,63 @@ test('MarmotApp connection configures relays, completes onboarding, and loads ac
   assert.deepEqual(calls.at(-1), ['snapshot', publicKey])
   assert.equal(snapshots.length, 1)
   assert.deepEqual(calls.find(call => call[0] === 'begin'), [
-    'begin', publicKey, { default_relays: relays, inbox_relays: relays, discovery_relays: ['wss://directory.example'] }
+    'begin', publicKey, {
+      default_relays: relays,
+      inbox_relays: relays,
+      discovery_relays: ['wss://directory.example'],
+      create_missing_inbox_list: true,
+      pass_device_notice_when_none_found: true
+    }
+  ])
+})
+
+test('account setup silently applies the selected messaging and inbox relays', async () => {
+  const publicKey = 'A'.repeat(64)
+  const relayList = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const initial = {
+    account_id_hex: publicKey,
+    ready: false,
+    proposal: null,
+    revision: 1,
+    recovery_epoch: null,
+    steps: [{ step: 'Relays', status: 'NeedsInput', actions: ['EditRelays'] }]
+  }
+  const proposal = {
+    ...initial,
+    revision: 2,
+    proposal: {
+      step: 'Relays', revision: 2, inconclusive: false,
+      read_relays: relayList.map(value => `${value}/`),
+      write_relays: relayList.map(value => `${value}/`)
+    },
+    steps: [{ step: 'Relays', status: 'NeedsInput', actions: ['ApproveRepair', 'CancelRepair'] }]
+  }
+  const ready = { account_id_hex: publicKey, ready: true, proposal: null, steps: [] }
+  const calls = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => initial,
+    runOnboarding: async () => initial,
+    onboardingAction: async (...args) => {
+      calls.push(args)
+      return args[1] === 'EditRelays' ? proposal : ready
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: relayList,
+    relayReadRelays: relayList,
+    relayWriteRelays: relayList,
+    inboxRelays: relayList,
+    resolveDiscoveryRelays: async () => relayList
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls, [
+    [publicKey, 'EditRelays', 'Relays', 1, null, { read_relays: relayList, write_relays: relayList }],
+    [publicKey, 'ApproveRepair', 'Relays', 2, null]
   ])
 })
 
@@ -276,7 +332,7 @@ test('incomplete MarmotApp onboarding still publishes its bound operations for r
     relays: ['wss://relay.example'],
     resolveDiscoveryRelays: async () => ['wss://directory.example'],
     onAccountOperations: value => { operations = value }
-  }), /needs attention/)
+  }), /Secure account setup did not finish/)
   assert.ok(operations)
   assert.equal(snapshotCalls, 0)
   assert.deepEqual(await operations.onboardingSnapshot(), pending)

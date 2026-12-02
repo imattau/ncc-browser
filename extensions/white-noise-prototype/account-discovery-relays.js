@@ -11,15 +11,15 @@ function normalizeRelay(value) {
   }
 }
 
-/** Use reachable NCC read relays to discover the connected account's Nostr records. */
+/** Use the account's selected relays and reachable NCC read relays for discovery. */
 export async function resolveAccountDiscoveryRelays(nostr, pubkey, fallbackRelays) {
   const fallback = [...new Set((fallbackRelays || []).map(normalizeRelay).filter(Boolean))]
   let configured
   try { configured = await nostr.getRelays() } catch { return fallback }
 
-  const candidates = [...new Set(Object.entries(configured || {})
+  const candidates = [...new Set([...fallback, ...Object.entries(configured || {})
     .filter(([, access]) => access?.read === true)
-    .map(([relay]) => normalizeRelay(relay))
+    .map(([relay]) => normalizeRelay(relay))]
     .filter(Boolean))]
     .slice(0, MAX_ACCOUNT_DISCOVERY_RELAYS)
   if (!candidates.length) return fallback

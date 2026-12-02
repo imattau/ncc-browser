@@ -1,6 +1,7 @@
-import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub, recovery } from './panel-runtime.bundle.js'
+import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub, recovery, verifyEvent } from './panel-runtime.bundle.js'
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
+import { resolveAccountOnboardingRelays } from './account-onboarding-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
 import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey } from './timeline-presentation.js'
@@ -675,7 +676,11 @@ async function load() {
   $('marmotDeviceLink').classList.toggle('hidden', !connection || !marmotAccountRef)
   renderDeviceLinkState()
   renderMarmotDeviceStatus()
-  renderMobileAccountConnectButtons(document, { connected: Boolean(connection), connecting: connectionAttempt })
+  renderMobileAccountConnectButtons(document, {
+    connected: Boolean(connection),
+    connecting: connectionAttempt,
+    onboardingPending: marmotOnboardingPending
+  })
   if (connection) setStatus('Relay session active', true)
   else setStatus('Not connected')
   renderGroups()
@@ -806,6 +811,12 @@ function renderGroups(filter = '') {
   $('chatTabGroups').classList.toggle('selected', showGroupChats && !archivedScope)
   $('toggleArchived').classList.toggle('selected', archivedScope)
   if (!matching.length) {
+    if (connectionAttempt || (!connection && marmotAccountRef && marmotOnboardingPending)) {
+      renderMobileChatList(list, matching, {
+        emptyState: { title: 'Setting up your secure account…', progress: true }
+      })
+      return
+    }
     const automaticFolder = Boolean(selectedFolder?.rule)
     const title = query ? 'No chats match your search' : selectedFolderId !== 'all' ? automaticFolder ? 'No chats match this folder' : 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
     const description = query ? 'Try a different name.' : selectedFolderId !== 'all' ? automaticFolder ? 'Chats that match this folder’s filters will appear here.' : 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
@@ -1383,20 +1394,35 @@ async function connect() {
     await load()
     setStatus('Reading browser account…')
     const configured = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
-    if (!configured.length) throw new Error('Add at least one relay in Settings first.')
-    const relays = [...new Set(configured.map(value => {
+    const savedSettings = await chrome.storage.local.get({ relaysConfigured: false })
+    const preferredRelays = savedSettings.relaysConfigured ? configured : defaults.relays
+    const configuredRelays = [...new Set(preferredRelays.map(value => {
       const url = new URL(value)
       if (url.protocol !== 'wss:' || !['relay.eu.whitenoise.chat', 'relay.us.whitenoise.chat', 'relay.damus.io', 'relay.primal.net', 'relay.ditto.pub', 'nos.lol'].includes(url.hostname) || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error(`Relay host is not permitted by this prototype: ${url.hostname}`)
       return url.toString().replace(/\/$/, '')
     }))]
-    const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
     requestedPubkey = publicKey
+    await chrome.storage.local.set({ onboardingSignerPubkey: publicKey })
+    setStatus('Finding account relays…')
+    const accountRelays = await resolveAccountOnboardingRelays(
+      ncc.nostr,
+      publicKey,
+      configuredRelays,
+      defaults.relays,
+      verifyEvent
+    )
+    const relays = accountRelays.relays
+    const inboxRelays = accountRelays.inboxRelays
+    const fallbackRelays = withWhiteNoiseFallbacks(relays)
     onboardingProfileContext = { pubkey: publicKey, relays: fallbackRelays }
     const account = await connectMarmotAppAccount({
       marmot: ncc.marmot,
       publicKey,
       relays,
+      relayReadRelays: accountRelays.readRelays,
+      relayWriteRelays: accountRelays.writeRelays,
+      inboxRelays,
       getCurrentPublicKey: () => ncc.nostr.getPublicKey(),
       resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
       onStatus: setStatus,
@@ -1465,6 +1491,7 @@ async function connect() {
     if (signerWatchTimer) clearInterval(signerWatchTimer)
     signerWatchTimer = setInterval(() => { void checkActiveSigner() }, 5000)
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
+    await chrome.storage.local.remove('onboardingSignerPubkey')
     setStatus(`Connected · ${relays.length} relays`, true)
     message('Account connected. Your encrypted chats and invitation inbox are ready.')
     void profileFor(runtime.pubkey)
@@ -1484,10 +1511,15 @@ async function connect() {
       } catch {}
     }
     if (!marmotOnboardingPending) onboardingProfileContext = null
-    const setupNeedsReview = Boolean(marmotAccountRef && marmotOnboardingPending)
-    setStatus(setupNeedsReview ? 'Account setup needs review' : 'Connection failed')
-    marmotAccountError = error?.message || String(error)
-    message(error?.message || String(error), true)
+    const setupContinuing = Boolean(marmotAccountRef && marmotOnboardingPending)
+    setStatus(setupContinuing ? 'Setting up your secure account…' : 'Connection failed')
+    marmotAccountError = setupContinuing ? null : error?.message || String(error)
+    if (setupContinuing && requestedPubkey) {
+      await chrome.storage.local.set({ onboardingSignerPubkey: requestedPubkey })
+    } else {
+      await chrome.storage.local.remove('onboardingSignerPubkey')
+    }
+    if (!setupContinuing) message(error?.message || String(error), true)
   } finally {
     connectionAttempt = false
     await load()
@@ -1521,7 +1553,11 @@ async function watchMarmotAppUpdates(session) {
 function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
-  renderMobileAccountConnectButtons(document, { connected: Boolean(connection), connecting: connectionAttempt })
+  renderMobileAccountConnectButtons(document, {
+    connected: Boolean(connection),
+    connecting: connectionAttempt,
+    onboardingPending: marmotOnboardingPending
+  })
   const inboxCheckButton = $('checkInboxRelaysButton')
   const inboxRepublishButton = $('republishInboxRelaysButton')
   const inboxCheckStatus = $('inboxRelayHealth')
@@ -1541,23 +1577,21 @@ function renderMarmotDeviceStatus() {
   const steps = $('marmotOnboardingSteps')
   const actionsTarget = $('marmotOnboardingActions')
   const proposalTarget = $('marmotOnboardingProposal')
-  const hasSetup = Boolean(marmotAccountRef && marmotOnboardingSnapshot)
+  const hasSetup = Boolean(marmotAccountRef && marmotOnboardingPending)
   proposalTarget.replaceChildren()
-  proposalTarget.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
+  proposalTarget.classList.add('hidden')
   renderMobileOnboardingStatus(steps, actionsTarget, marmotOnboardingSnapshot, {
-    hasSetup,
-    showActions: Boolean(marmotOnboardingPending && marmotAccountRef && !connectionAttempt),
-    connectionAttempt
+    hasSetup
   })
-  if (hasSetup) renderMobileOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
   renderLinkedDevices()
   const cancelSetup = $('cancelMarmotSetup')
-  cancelSetup.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
-  cancelSetup.disabled = connectionAttempt
+  cancelSetup.classList.add('hidden')
   renderMobileAccountDeviceSummary(target, {
     accountRef: marmotAccountRef,
     accountError: marmotAccountError,
     deviceState: marmotDeviceState,
+    connecting: connectionAttempt,
+    onboardingPending: marmotOnboardingPending
   })
 }
 
@@ -4991,8 +5025,10 @@ createMobileChatSearch({
   onQuery: query => renderGroups(query)
 })
 async function initialize() {
-  const { connectedSignerPubkey } = await chrome.storage.local.get('connectedSignerPubkey')
-  if (connectedSignerPubkey) await connect()
+  const { connectedSignerPubkey, onboardingSignerPubkey } = await chrome.storage.local.get([
+    'connectedSignerPubkey', 'onboardingSignerPubkey'
+  ])
+  if (connectedSignerPubkey || onboardingSignerPubkey) await connect()
   else await load()
 }
 

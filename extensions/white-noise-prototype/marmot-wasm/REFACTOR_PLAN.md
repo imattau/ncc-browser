@@ -4942,3 +4942,24 @@ system-dark palettes now use those same roles; AMOLED remains pure black. A
 theme regression test locks the three palettes. The full companion suite and
 root desktop build pass with the updated CSS. Fresh Dev screenshot comparison
 remains open with the other live sidebar checks.
+
+**Quiet account onboarding and relay defaults (2026-12-03):** account
+connection now presents one generic progress state while MarmotApp handles
+setup. Profile and follow-list discovery are opportunistic and automatically
+skipped when no usable event is available; profile discovery remains retryable
+after connection. The resolver verifies the account's kind-10002 messaging
+relay list and kind-10050 inbox list when available, preserving read/write
+roles. If either list is absent or cannot be read, it falls back to configured
+or default White Noise relays, including for the inbox. The selected lists are
+passed separately into MarmotApp onboarding. Step details, repair proposals,
+and setup actions remain hidden while connecting, and an interrupted pending
+setup is resumed on startup with the same progress-only UI. Focused tests cover
+relay event verification/fallback, automatic optional skips and relay setup,
+and progress-only rendering; the companion suite and root `npm run build`
+pass. An isolated disposable Dev run against a profile with no published
+kind-0/kind-3 completed optional skips, messaging/inbox relay setup, device
+setup, and KeyPackage setup, and showed only the generic progress line while
+pending. Fresh Dev screenshot verification of the final package and a restart
+of that exact profile remain to be repeated because the automation endpoint
+from that run is no longer available. The two-distinct-account invitation and
+fanout gate remains open as recorded above.

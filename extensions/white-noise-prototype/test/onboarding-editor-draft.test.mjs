@@ -15,6 +15,8 @@ class ElementStub {
     this.dataset = {}
     this.attributes = {}
     this.value = ''
+    this.classes = new Set()
+    this.classList = { toggle: (name, enabled) => enabled ? this.classes.add(name) : this.classes.delete(name) }
   }
   append(...children) { this.children.push(...children) }
   prepend(...children) { this.children.unshift(...children) }
@@ -228,7 +230,7 @@ test('mobile device-link cards render comparison codes and preserve shell action
 test('mobile account summary explains connection, unavailable state, and linked devices', () => {
   const target = new ElementStub('p')
   renderMobileAccountDeviceSummary(target, { accountRef: null })
-  assert.match(target.textContent, /appear here after connecting/)
+  assert.match(target.textContent, /sync encrypted chats and invitations/)
   renderMobileAccountDeviceSummary(target, { accountRef: 'account', deviceState: { available: false, error: 'offline' } })
   assert.match(target.textContent, /could not be loaded: offline/)
   renderMobileAccountDeviceSummary(target, {
@@ -237,7 +239,7 @@ test('mobile account summary explains connection, unavailable state, and linked 
       { label: 'Desktop', is_this_device: true }, { platform: 'Android' },
     ] },
   })
-  assert.equal(target.textContent, 'MarmotApp runtime: 3 conversations. Linked devices (2): Desktop (this device), Android')
+  assert.equal(target.textContent, '3 encrypted conversations. Linked devices (2): Desktop (this device), Android')
 })
 
 test('scoped linked-device refresh merges only a valid roster and retains prior account state on failure', () => {

@@ -7,10 +7,8 @@ class Stub {
   constructor(tagName) {
     this.tagName = tagName
     this.children = []
-    this.dataset = {}
     this.attributes = {}
-    this.textContent = ''
-    this.classList = { toggle() {} }
+    this.classList = { toggle() {}, add() {}, remove() {} }
   }
   replaceChildren(...children) { this.children = [...children] }
   append(...children) { this.children.push(...children) }
@@ -19,80 +17,36 @@ class Stub {
 
 const documentRef = { createElement: tagName => new Stub(tagName) }
 
-test('onboarding retry and edit actions are disabled while an account action is running', () => {
+test('onboarding exposes one live progress indication without step details or actions', () => {
   const steps = new Stub('ol')
   const actions = new Stub('div')
-  const snapshot = {
+  renderMobileOnboardingStatus(steps, actions, {
     revision: 4,
-    steps: [{
-      step: 'Profile',
-      status: 'NeedsInput',
-      findings: [{ issue: 'Missing' }],
-      actions: ['Retry', 'EditProfile']
-    }]
-  }
-
-  renderMobileOnboardingStatus(steps, actions, snapshot, {
-    hasSetup: true,
-    showActions: true,
-    connectionAttempt: true,
-    documentRef
-  })
+    ready: false,
+    steps: [
+      { step: 'Profile', status: 'NeedsInput', findings: [{ issue: 'Missing' }], actions: ['Retry', 'EditProfile'] },
+      { step: 'Follows', status: 'NeedsInput', findings: [{ issue: 'Missing' }], actions: ['Retry', 'EditFollows'] }
+    ]
+  }, { hasSetup: true, documentRef })
 
   assert.equal(steps.attributes['aria-live'], 'polite')
   assert.equal(steps.attributes['aria-atomic'], 'false')
   assert.equal(actions.attributes['aria-live'], 'polite')
   assert.equal(actions.attributes['aria-atomic'], 'false')
-  const buttons = actions.children.filter(child => child.tagName === 'button')
-  assert.deepEqual(buttons.map(button => button.textContent), [
-    'Retry profile discovery',
-    'Set profile metadata'
-  ])
-  assert.ok(buttons.every(button => button.disabled))
+  assert.equal(steps.children.length, 1)
+  assert.equal(steps.children[0].textContent, 'Setting up your secure account…')
+  assert.deepEqual(actions.children, [])
 })
 
-test('missing follow metadata explains kind-3 retry and reviewed manual entry', () => {
-  const steps = new Stub('ol')
-  const actions = new Stub('div')
-  renderMobileOnboardingStatus(steps, actions, {
-    revision: 5,
-    steps: [{
-      step: 'Follows',
-      status: 'NeedsInput',
-      findings: [{ issue: 'Missing' }],
-      actions: ['Retry', 'EditFollows']
-    }]
-  }, { hasSetup: true, showActions: true, documentRef })
-
-  const note = actions.children.find(child => child.tagName === 'p')
-  assert.match(note.textContent, /kind 3/)
-  assert.match(note.textContent, /retry discovery/)
-  assert.match(note.textContent, /nothing is published until you approve/i)
-  const buttons = actions.children.filter(child => child.tagName === 'button')
-  assert.deepEqual(buttons.map(button => button.textContent), [
-    'Retry this setup check', 'Edit follow list'
-  ])
-})
-
-test('incomplete discovery is distinct from a missing profile or follow event', () => {
-  for (const step of ['Profile', 'Follows']) {
+test('completed or absent onboarding hides the progress indication', () => {
+  for (const [snapshot, hasSetup] of [
+    [{ ready: true, steps: [] }, true],
+    [null, false]
+  ]) {
     const steps = new Stub('ol')
     const actions = new Stub('div')
-    renderMobileOnboardingStatus(steps, actions, {
-      revision: 6,
-      steps: [{
-        step,
-        status: 'RetryableFailure',
-        findings: [{ issue: 'DiscoveryIncomplete' }],
-        actions: ['Retry', 'EditDiscoveryRelays']
-      }]
-    }, { hasSetup: true, showActions: true, documentRef })
-
-    const note = actions.children.find(child => child.tagName === 'p')
-    assert.match(note.textContent, /could not finish checking/)
-    assert.match(note.textContent, /does not mean the event is missing/)
-    assert.match(note.textContent, /change the discovery relays/)
-    assert.match(note.textContent, /no account metadata is changed or published/i)
-    assert.doesNotMatch(note.textContent, /No Nostr (profile|follow list)/)
+    renderMobileOnboardingStatus(steps, actions, snapshot, { hasSetup, documentRef })
+    assert.deepEqual(steps.children, [])
+    assert.deepEqual(actions.children, [])
   }
 })

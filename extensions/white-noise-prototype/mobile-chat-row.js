@@ -105,18 +105,27 @@ export function createMobileChatEmptyState({
   documentRef = globalThis.document,
   title,
   description,
+  progress = false,
   actionLabel,
   onAction
 } = {}) {
-  if (!documentRef || typeof title !== 'string' || typeof description !== 'string') {
-    throw new TypeError('A document, title, and description are required for the empty state.')
+  if (!documentRef || typeof title !== 'string' || (!progress && typeof description !== 'string')) {
+    throw new TypeError('A document and title are required for the empty state, with a description unless it is progress.')
   }
-  const empty = createElement(documentRef, 'div', 'empty')
-  empty.append(
-    createElement(documentRef, 'div', 'empty-icon', '◌'),
-    createElement(documentRef, 'strong', '', title),
-    createElement(documentRef, 'p', '', description)
-  )
+  const empty = createElement(documentRef, 'div', `empty${progress ? ' empty-progress' : ''}`)
+  if (progress) {
+    empty.setAttribute('role', 'status')
+    empty.setAttribute('aria-live', 'polite')
+    const spinner = createElement(documentRef, 'span', 'progress-spinner', '◌')
+    spinner.setAttribute('aria-hidden', 'true')
+    empty.append(spinner, createElement(documentRef, 'strong', '', title))
+  } else {
+    empty.append(
+      createElement(documentRef, 'div', 'empty-icon', '◌'),
+      createElement(documentRef, 'strong', '', title),
+      createElement(documentRef, 'p', '', description)
+    )
+  }
   if (actionLabel && typeof onAction === 'function') {
     const button = createElement(documentRef, 'button', 'primary', actionLabel)
     button.type = 'button'

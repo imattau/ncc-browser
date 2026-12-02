@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools'
+import { resolveAccountOnboardingRelays } from '../account-onboarding-relays.js'
+
+const defaults = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+
+test('account onboarding defaults messaging and inbox to White Noise relays when no lists exist', async () => {
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport() { return { events: [], answered: 1, asked: 1, unanswered: [] } }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, 'a'.repeat(64), defaults, defaults)
+
+  assert.deepEqual(result, {
+    relays: defaults,
+    readRelays: defaults,
+    writeRelays: defaults,
+    inboxRelays: defaults,
+    messagingKnown: false,
+    inboxKnown: false
+  })
+})
+
+test('account onboarding preserves verified NIP-65 roles and inbox relays', async () => {
+  const secretKey = generateSecretKey()
+  const pubkey = getPublicKey(secretKey)
+  const messaging = finalizeEvent({
+    kind: 10002,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [
+      ['r', 'wss://read.example', 'read'],
+      ['r', 'wss://write.example', 'write'],
+      ['r', 'wss://both.example']
+    ],
+    content: ''
+  }, secretKey)
+  const inbox = finalizeEvent({
+    kind: 10050,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [['relay', 'wss://inbox.example']],
+    content: ''
+  }, secretKey)
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport(_relays, filter) {
+      return { events: filter.kinds[0] === 10002 ? [messaging] : [inbox], answered: 1, asked: 1, unanswered: [] }
+    }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, pubkey, defaults, defaults, verifyEvent)
+
+  assert.deepEqual(result, {
+    relays: ['wss://read.example', 'wss://both.example', 'wss://write.example'],
+    readRelays: ['wss://read.example', 'wss://both.example'],
+    writeRelays: ['wss://write.example', 'wss://both.example'],
+    inboxRelays: ['wss://inbox.example'],
+    messagingKnown: true,
+    inboxKnown: true
+  })
+})

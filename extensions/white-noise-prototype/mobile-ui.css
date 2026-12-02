@@ -459,6 +459,31 @@ textarea:focus {
   color: var(--wn-on-surface);
 }
 
+.empty.empty-progress {
+  display: flex;
+  min-height: 112px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: var(--wn-space-5);
+  color: var(--wn-on-surface-variant);
+  text-align: center;
+}
+
+.progress-spinner {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  place-items: center;
+  color: var(--wn-on-surface-variant);
+  animation: wn-progress-turn 1.1s linear infinite;
+}
+
+@keyframes wn-progress-turn {
+  to { transform: rotate(360deg); }
+}
+
 .message-list {
   padding: var(--wn-space-4);
 }
@@ -1021,6 +1046,29 @@ textarea:focus {
 .onboarding-steps li[data-status="needsinput"] {
   color: var(--wn-error);
 }
+
+.account-setup-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 12px;
+  color: var(--wn-on-surface-variant);
+  font-size: 14px;
+}
+
+.account-setup-progress::before {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  border: 2px solid var(--wn-outline-variant);
+  border-top-color: var(--wn-on-surface);
+  border-radius: 50%;
+  content: "";
+  animation: account-setup-spin 0.9s linear infinite;
+}
+
+#marmotDeviceStatus.account-setup-progress { margin: 10px 0; }
+@keyframes account-setup-spin { to { transform: rotate(360deg); } }
 
 .onboarding-steps strong {
   color: var(--wn-on-surface);

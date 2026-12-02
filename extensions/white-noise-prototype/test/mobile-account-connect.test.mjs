@@ -23,15 +23,27 @@ function createDocument() {
   return { buttons, getElementById: id => buttons.get(id) || null }
 }
 
-test('both account entry points show a disabled connecting state during onboarding', () => {
+test('both account entry points show a disabled setup state while connecting', () => {
   const documentRef = createDocument()
   renderMobileAccountConnectButtons(documentRef, { connected: false, connecting: true })
 
   for (const button of documentRef.buttons.values()) {
     assert.equal(button.disabled, true)
-    assert.equal(button.textContent, 'Connecting…')
+    assert.equal(button.textContent, 'Setting up…')
     assert.equal(button.attributes.get('aria-busy'), 'true')
     assert.equal(button.classes.has('hidden'), false)
+  }
+})
+
+test('pending onboarding hides account entry points and keeps them marked busy', () => {
+  const documentRef = createDocument()
+  renderMobileAccountConnectButtons(documentRef, { connected: false, connecting: false, onboardingPending: true })
+
+  for (const button of documentRef.buttons.values()) {
+    assert.equal(button.disabled, true)
+    assert.equal(button.textContent, 'Setting up…')
+    assert.equal(button.attributes.get('aria-busy'), 'true')
+    assert.equal(button.classes.has('hidden'), true)
   }
 })
 

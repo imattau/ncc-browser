@@ -1,0 +1,87 @@
+const MAX_RELAY_COUNT = 8
+const MAX_LOOKUP_RELAY_COUNT = 12
+
+function normalizeRelay(value) {
+  if (typeof value !== 'string') return null
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'wss:' || url.username || url.password || url.hash) return null
+    return url.toString().replace(/\/$/, '')
+  } catch {
+    return null
+  }
+}
+
+function uniqueRelays(values) {
+  return [...new Set((values || []).map(normalizeRelay).filter(Boolean))].slice(0, MAX_RELAY_COUNT)
+}
+
+function newestEvent(events, kind, pubkey, verify) {
+  return (events || [])
+    .filter(event => {
+      if (event?.kind !== kind || typeof event.pubkey !== 'string' || event.pubkey.toLowerCase() !== pubkey.toLowerCase()) return false
+      try { return typeof verify === 'function' && verify(event) } catch { return false }
+    })
+    .sort((left, right) => right.created_at - left.created_at || left.id.localeCompare(right.id))[0] || null
+}
+
+function relaysFromEvent(event, tagName) {
+  return uniqueRelays((event?.tags || [])
+    .filter(tag => tag?.[0] === tagName)
+    .map(tag => tag?.[1]))
+}
+
+function messagingRelaysFromEvent(event, fallback) {
+  if (!event) return { relays: fallback, readRelays: fallback, writeRelays: fallback }
+  const readRelays = uniqueRelays((event.tags || [])
+    .filter(tag => tag?.[0] === 'r' && tag?.[1] && tag?.[2] !== 'write')
+    .map(tag => tag[1]))
+  const writeRelays = uniqueRelays((event.tags || [])
+    .filter(tag => tag?.[0] === 'r' && tag?.[1] && tag?.[2] !== 'read')
+    .map(tag => tag[1]))
+  const relays = uniqueRelays([...readRelays, ...writeRelays])
+  return {
+    relays: relays.length ? relays : fallback,
+    readRelays: readRelays.length ? readRelays : relays,
+    writeRelays: writeRelays.length ? writeRelays : relays
+  }
+}
+
+/** Resolve the account's NIP-65 messaging relays and NIP-17 inbox relays. */
+export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRelays, defaultRelays, verify) {
+  const safeDefaults = uniqueRelays(defaultRelays)
+  const safeFallback = uniqueRelays(fallbackRelays)
+  const fallback = safeFallback.length ? safeFallback : safeDefaults
+  const fallbackMessaging = { relays: fallback, readRelays: fallback, writeRelays: fallback }
+  if (!nostr || typeof nostr.getRelays !== 'function' || typeof nostr.requestEventsReport !== 'function') {
+    return { ...fallbackMessaging, inboxRelays: fallback, messagingKnown: false, inboxKnown: false }
+  }
+
+  let configured
+  try { configured = await nostr.getRelays() } catch {
+    return { ...fallbackMessaging, inboxRelays: fallback, messagingKnown: false, inboxKnown: false }
+  }
+  const sources = [...new Set([...fallback, ...Object.entries(configured || {})
+    .filter(([, access]) => access?.read === true)
+    .map(([relay]) => normalizeRelay(relay))]
+    .filter(Boolean))]
+    .slice(0, MAX_LOOKUP_RELAY_COUNT)
+  if (!sources.length) return { ...fallbackMessaging, inboxRelays: fallback, messagingKnown: false, inboxKnown: false }
+
+  const reports = await Promise.allSettled(sources.flatMap(relay => [10002, 10050].map(kind =>
+    nostr.requestEventsReport([relay], { kinds: [kind], authors: [pubkey], limit: 10 })
+  )))
+  const events = reports.flatMap(result => result.status === 'fulfilled' && Array.isArray(result.value?.events)
+    ? result.value.events
+    : [])
+  const messagingEvent = newestEvent(events, 10002, pubkey, verify)
+  const inboxEvent = newestEvent(events, 10050, pubkey, verify)
+  const messaging = messagingRelaysFromEvent(messagingEvent, fallback)
+  const inbox = relaysFromEvent(inboxEvent, 'relay')
+  return {
+    ...messaging,
+    inboxRelays: inbox.length ? inbox : messaging.relays,
+    messagingKnown: Boolean(messagingEvent),
+    inboxKnown: Boolean(inboxEvent && inbox.length)
+  }
+}

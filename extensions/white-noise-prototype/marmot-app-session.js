@@ -9,6 +9,15 @@ const bytesToHex = value => typeof value === 'string'
   ? value
   : [...value].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
 
+function sameRelaySelection(actual, expected) {
+  const normalize = values => (values || []).map(value => {
+    try { return new URL(value).toString().replace(/\/$/, '').toLowerCase() } catch { return '' }
+  }).filter(Boolean).sort()
+  const left = normalize(actual)
+  const right = normalize(expected)
+  return left.length === right.length && left.every((relay, index) => relay === right[index])
+}
+
 function projectSharedMediaItems(messages, category) {
   const items = []
   for (const rumor of messages || []) {
@@ -65,6 +74,9 @@ export async function ensureMarmotAppAccount({
   marmot,
   publicKey,
   relays,
+  relayReadRelays = relays,
+  relayWriteRelays = relays,
+  inboxRelays = relays,
   resolveDiscoveryRelays,
   getCurrentPublicKey,
   onStatus = () => {},
@@ -105,8 +117,10 @@ export async function ensureMarmotAppAccount({
     await assertActiveSigner()
     snapshot = await marmot.beginExternalSignerOnboarding(publicKey, {
       default_relays: relays,
-      inbox_relays: relays,
-      discovery_relays: discoveryRelays
+      inbox_relays: inboxRelays,
+      discovery_relays: discoveryRelays,
+      create_missing_inbox_list: true,
+      pass_device_notice_when_none_found: true
     })
     await assertActiveSigner()
     accountRef = snapshot.account_id_hex
@@ -142,13 +156,113 @@ export async function ensureMarmotAppAccount({
     await assertActiveSigner()
     onSnapshot(accountRef, snapshot)
   }
+  for (let attempt = 0; snapshot && !snapshot.ready && attempt < 6; attempt += 1) {
+    const pendingProposal = snapshot.proposal
+    if (pendingProposal && ['Relays', 'InboxRelays'].includes(pendingProposal.step)) {
+      const expected = pendingProposal.step === 'Relays'
+        ? { read_relays: relayReadRelays, write_relays: relayWriteRelays }
+        : { read_relays: inboxRelays, write_relays: [] }
+      const proposalStep = (snapshot.steps || []).find(item => item.step === pendingProposal.step)
+      const matches = !pendingProposal.inconclusive &&
+        sameRelaySelection(pendingProposal.read_relays, expected.read_relays) &&
+        sameRelaySelection(pendingProposal.write_relays, expected.write_relays)
+      if (matches && proposalStep?.actions?.includes('ApproveRepair')) {
+        onStatus('Setting up secure messaging…')
+        await assertActiveSigner()
+        snapshot = await marmot.onboardingAction(
+          accountRef,
+          'ApproveRepair',
+          pendingProposal.step,
+          pendingProposal.revision,
+          snapshot.recovery_epoch
+        )
+        await assertActiveSigner()
+        assertSnapshotAccount(snapshot)
+        onSnapshot(accountRef, snapshot)
+        snapshot = await marmot.runOnboarding(accountRef)
+        await assertActiveSigner()
+        assertSnapshotAccount(snapshot)
+        onSnapshot(accountRef, snapshot)
+        continue
+      }
+      if (proposalStep?.actions?.includes('CancelRepair')) {
+        await assertActiveSigner()
+        snapshot = await marmot.onboardingAction(
+          accountRef,
+          'CancelRepair',
+          pendingProposal.step,
+          snapshot.revision,
+          snapshot.recovery_epoch
+        )
+        await assertActiveSigner()
+        assertSnapshotAccount(snapshot)
+        onSnapshot(accountRef, snapshot)
+        continue
+      }
+      break
+    }
+    const actionable = (snapshot.steps || []).find(item =>
+      !['Passed', 'Skipped', 'Pending'].includes(item.status) && Array.isArray(item.actions)
+    )
+    const step = actionable?.step
+    const actions = actionable?.actions || []
+    const selectedRelayLists = step === 'Relays'
+      ? { read_relays: relayReadRelays, write_relays: relayWriteRelays }
+      : step === 'InboxRelays'
+        ? { read_relays: inboxRelays, write_relays: [] }
+        : null
+    const action = ['Profile', 'Follows'].includes(step) && actions.includes('ContinueWithout')
+      ? 'ContinueWithout'
+      : step === 'SingleDevice' && actions.includes('ContinueAnyway')
+        ? 'ContinueAnyway'
+        : selectedRelayLists && actions.includes('EditRelays')
+          ? 'EditRelays'
+          : null
+    if (!action) break
+    onStatus('Setting up secure messaging…')
+    await assertActiveSigner()
+    snapshot = await marmot.onboardingAction(
+      accountRef,
+      action,
+      step,
+      snapshot.revision,
+      snapshot.recovery_epoch,
+      action === 'EditRelays' ? selectedRelayLists : undefined
+    )
+    await assertActiveSigner()
+    assertSnapshotAccount(snapshot)
+    onSnapshot(accountRef, snapshot)
+    if (action === 'EditRelays') {
+      const proposal = snapshot.proposal
+      const proposalStep = (snapshot.steps || []).find(item => item.step === step)
+      const matchesSelectedRelays = proposal?.step === step && !proposal.inconclusive &&
+        sameRelaySelection(proposal.read_relays, selectedRelayLists.read_relays) &&
+        sameRelaySelection(proposal.write_relays, selectedRelayLists.write_relays) &&
+        proposalStep?.actions?.includes('ApproveRepair')
+      if (!matchesSelectedRelays) break
+      onStatus('Setting up secure messaging…')
+      await assertActiveSigner()
+      snapshot = await marmot.onboardingAction(
+        accountRef,
+        'ApproveRepair',
+        step,
+        proposal.revision,
+        snapshot.recovery_epoch
+      )
+      await assertActiveSigner()
+      assertSnapshotAccount(snapshot)
+      onSnapshot(accountRef, snapshot)
+    }
+    if (!snapshot.ready) {
+      snapshot = await marmot.runOnboarding(accountRef)
+      await assertActiveSigner()
+      assertSnapshotAccount(snapshot)
+      onSnapshot(accountRef, snapshot)
+    }
+  }
   await assertActiveSigner()
   if (snapshot && !snapshot.ready) {
-    const pending = (snapshot.steps || [])
-      .filter(step => !['Passed', 'Skipped'].includes(step.status))
-      .map(step => `${step.step}: ${step.status}`)
-    const detail = pending.length ? pending.join(' · ') : 'More setup is required.'
-    throw new Error(`MarmotApp account setup needs attention. ${detail}. Open Settings to review the available actions.`)
+    throw new Error('Secure account setup did not finish. Try connecting again.')
   }
   return { accountRef, snapshot }
 }
@@ -179,6 +293,9 @@ export async function connectMarmotAppAccount({
   marmot,
   publicKey,
   relays,
+  relayReadRelays = relays,
+  relayWriteRelays = relays,
+  inboxRelays = relays,
   resolveDiscoveryRelays,
   getCurrentPublicKey,
   onStatus = () => {},
@@ -205,6 +322,9 @@ export async function connectMarmotAppAccount({
     marmot,
     publicKey,
     relays,
+    relayReadRelays,
+    relayWriteRelays,
+    inboxRelays,
     resolveDiscoveryRelays,
     getCurrentPublicKey,
     onStatus,
