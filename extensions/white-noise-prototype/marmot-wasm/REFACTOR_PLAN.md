@@ -4878,5 +4878,7 @@ narrow width as part of the remaining visual parity review. Folder choices are
 radio menu items, and the shared keyboard handler now includes them in
 Arrow/Home/End navigation; Escape returns focus to the folder trigger and Tab
 closes the popup without consuming normal focus movement. A regression test
-covers radio-item keyboard navigation. The full companion `npm test` and root
-`npm run build` pass after this accessibility fix.
+covers radio-item keyboard navigation. A chat-home markup regression check
+also asserts exactly three view tabs, the icon-triggered folder menu, and no
+persistent folder chips. Both focused UI tests pass; the full companion
+`npm test` and root `npm run build` pass after the keyboard fix.

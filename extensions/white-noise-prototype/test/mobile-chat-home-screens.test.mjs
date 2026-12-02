@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { renderMobileChatList } from '../mobile-chat-home-screens.js'
+import { mountMobileChatHomeScreens, renderMobileChatList } from '../mobile-chat-home-screens.js'
 
 class ElementStub {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.textContent = '' }
@@ -41,4 +41,20 @@ test('chat list uses mobile empty-state copy and injected action', () => {
   assert.equal(empty.children[2].textContent, 'Connect an account.')
   empty.children[3].listeners.click()
   assert.equal(action, 1)
+})
+
+test('chat home keeps folder choices behind the icon menu', () => {
+  const template = { content: {}, innerHTML: '' }
+  const parent = new ElementStub('main')
+  mountMobileChatHomeScreens(parent, { createElement: tag => {
+    assert.equal(tag, 'template')
+    return template
+  } })
+
+  const views = template.innerHTML.match(/<button[^>]+role="tab"/g) || []
+  assert.equal(views.length, 3)
+  assert.match(template.innerHTML, /id="manageFolders"[^>]+aria-haspopup="menu"/)
+  assert.match(template.innerHTML, /id="folderBar" class="folder-bar hidden"[^>]+role="menu"/)
+  assert.doesNotMatch(template.innerHTML, /folder-chip|folder-menu-item/)
+  assert.deepEqual(parent.children, [template.content])
 })
