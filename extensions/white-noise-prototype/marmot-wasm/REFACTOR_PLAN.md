@@ -4293,8 +4293,12 @@ directory read set as operational relays plus the White Noise deployment's
 discovery indexers, using MarmotApp's `with_directory_relay_urls` API. It
 leaves account/group transport on the operational relay set. `cargo check
 -p ncc-marmot --locked` and the complete `npm run build` pass with pinned Odin
-dev-2026-10. Live batch-invite verification remains open: the Dev app is
-running against the disposable sender profile, but its automation call is
-waiting for the user's browser-development access approval. After approval,
-repeat the same two-recipient invite and verify both Welcome acceptance and
-post-invite message fanout before closing this gate.
+dev-2026-10. Live batch-invite verification remains open. The user denied the
+Dev browser-development access prompt, and the automation service explicitly
+instructed the agent not to retry or seek an alternate access path. The Dev
+process was stopped and the three disposable `/tmp/ncc-release-*` profiles
+were removed; the preexisting workspace `.tmp/` was left untouched. The code
+fix is therefore build-verified but not live-verified. Resume only if the user
+re-enables browser-development access, then use fresh disposable accounts to
+retry the two-recipient invite and verify both Welcome acceptance and
+post-invite message fanout.
