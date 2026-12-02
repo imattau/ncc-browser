@@ -3843,3 +3843,10 @@ settings subview remains closed until the authorized Rust or compatibility
 projection has loaded and the current account is confirmed as an admin. This
 removes two more presentation mutations from `panel.js` without changing the
 backend-owned data fill or save boundary.
+
+**Group recovery ownership (2026-12-02):** the sidebar now asks the active
+session for the recovery-required status and retry operation instead of reading
+the compatibility group's instance state or invoking its hydration method
+directly. Recovery metadata and retry behavior stay behind the session facade,
+and the UI reports a backend-neutral failure message. Focused coverage checks
+compatibility quarantine metadata, retry dispatch, and unavailable recovery.

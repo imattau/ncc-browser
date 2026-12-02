@@ -1548,6 +1548,33 @@ test('group details normalize both backends for the shared sidebar view', async 
   })
 })
 
+test('group recovery state and retries stay behind the session facade', async () => {
+  let retries = 0
+  const group = {
+    idStr: 'compat-group',
+    instance: {
+      status: 'recovery required',
+      hydrationQuarantineReason: 'openmls load failed',
+      retryHydration() { retries++; return true }
+    }
+  }
+  const operations = createMarmotUiOperations(createMarmotAppSession('self-key', 'account-ref'), {
+    marmot: {}, compatibility: {}
+  })
+
+  assert.deepEqual(operations.groupRecoveryState(group), {
+    required: true,
+    reason: 'openmls load failed'
+  })
+  assert.deepEqual(operations.groupRecoveryState({ marmotApp: true }), {
+    required: false,
+    reason: null
+  })
+  assert.equal(operations.retryGroupRecovery(group), true)
+  assert.equal(retries, 1)
+  assert.throws(() => operations.retryGroupRecovery({ idStr: 'missing' }), /group recovery is unavailable/i)
+})
+
 test('invite roster combines Rust members and active delivery recipients behind the session facade', async () => {
   const calls = []
   const session = createMarmotAppSession('self-key', 'account-ref')

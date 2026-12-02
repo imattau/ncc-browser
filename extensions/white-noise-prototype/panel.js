@@ -2748,14 +2748,15 @@ function showGroupDetails(group) {
 async function renderGroupDetails(group) {
   const session = connection
   if (!session) return
-  if (group.instance?.status === 'recovery required') {
+  const recovery = session.operations.groupRecoveryState(group)
+  if (recovery.required) {
     const content = $('groupDetailsContent')
     content.replaceChildren()
     renderMobileGroupDetails(content, group, {
       recoveryRequired: true,
-      hydration_quarantine_reason: group.instance.hydrationQuarantineReason
+      hydration_quarantine_reason: recovery.reason
     }, {
-      onRetryHydration: button => void retryWasmGroupHydration(group, session, button)
+      onRetryHydration: button => void retryGroupRecovery(group, session, button)
     })
     openConversationSubview('groupDetailsView')
     return
@@ -2801,14 +2802,14 @@ async function renderGroupDetails(group) {
   openConversationSubview('groupDetailsView')
 }
 
-async function retryWasmGroupHydration(group, session, button) {
-  if (connection !== session || activeGroup?.idStr !== group.idStr || typeof group.instance?.retryHydration !== 'function') return
+async function retryGroupRecovery(group, session, button) {
+  if (connection !== session || activeGroup?.idStr !== group.idStr) return
   button.disabled = true
   try {
-    const recovered = group.instance.retryHydration()
+    const recovered = await session.operations.retryGroupRecovery(group)
     if (connection !== session || activeGroup?.idStr !== group.idStr) return
     if (!recovered) {
-      message('The Rust engine could not recover this group. Reconnect the account before retrying.', true)
+      message('The conversation could not be recovered. Reconnect the account before retrying.', true)
       return
     }
     await refreshGroups()

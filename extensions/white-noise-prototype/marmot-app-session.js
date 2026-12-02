@@ -583,6 +583,20 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         }))
       }
     },
+    groupRecoveryState(group) {
+      if (group?.marmotApp) return { required: false, reason: null }
+      const instance = group?.instance || group
+      return {
+        required: instance?.status === 'recovery required',
+        reason: instance?.hydrationQuarantineReason || null
+      }
+    },
+    retryGroupRecovery(group) {
+      if (group?.marmotApp) throw new Error('Rust group recovery is not available for this conversation.')
+      const instance = group?.instance || group
+      if (typeof instance?.retryHydration !== 'function') throw new Error('Group recovery is unavailable.')
+      return instance.retryHydration()
+    },
     async inviteRoster(group) {
       const [details, deliveries] = await Promise.all([
         this.groupDetails(group),
