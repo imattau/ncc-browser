@@ -51,7 +51,7 @@ import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
-import { mountMobileSidebarDialogs } from './mobile-dialogs.js'
+import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -136,20 +136,13 @@ let reactionDetailsState = null
 let messageSelectionMode = false
 const selectedMessageIds = new Set()
 let selectableMessages = new Map()
-const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-
-function modalFocusables(modal) {
-  return [...modal.querySelectorAll(modalFocusableSelector)].filter(element =>
-    !element.closest('.hidden') && element.getClientRects().length > 0)
-}
-
 function openModal(id) {
   const modal = $(id)
   if (!modal || !modal.classList.contains('hidden')) return
   modalReturnFocus.set(modal, document.activeElement)
   modal.classList.remove('hidden')
   const surface = modal.querySelector('[role="dialog"]')
-  const focusable = modalFocusables(modal)[0] || surface
+  const focusable = mobileModalFocusables(modal)[0] || surface
   focusable?.focus()
 }
 
@@ -161,7 +154,7 @@ function closeModal(id) {
   if (remaining) {
     const returnFocus = modalReturnFocus.get(modal)
     if (returnFocus instanceof HTMLElement && returnFocus.isConnected && remaining.contains(returnFocus)) returnFocus.focus()
-    else (modalFocusables(remaining)[0] || remaining.querySelector('[role="dialog"]'))?.focus()
+    else (mobileModalFocusables(remaining)[0] || remaining.querySelector('[role="dialog"]'))?.focus()
     return
   }
   const returnFocus = modalReturnFocus.get(modal)
@@ -3553,21 +3546,7 @@ document.addEventListener('keydown', event => {
     return
   }
   if (event.key === 'Tab' && modal) {
-    const focusable = modalFocusables(modal)
-    if (!focusable.length) {
-      event.preventDefault()
-      modal.querySelector('[role="dialog"]')?.focus()
-      return
-    }
-    const first = focusable[0]
-    const last = focusable.at(-1)
-    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
-      event.preventDefault()
-      first.focus()
-    }
+    trapMobileModalTab(event, modal, mobileModalFocusables(modal), document.activeElement)
     return
   }
   if (event.key === 'Escape' && messageSelectionMode && !$('conversationView').classList.contains('conversation-subview-open')) {

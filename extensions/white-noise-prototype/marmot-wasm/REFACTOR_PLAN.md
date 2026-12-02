@@ -3119,6 +3119,14 @@ comparison and return-to-details behavior through the same guard. This matches
 the pinned Android editor contract for dismissing changed forms; field-specific
 save and network validation remain owned by the existing forms.
 
+**Shared dialog keyboard behavior extraction (2026-12-02):** focusable-control
+discovery and Tab/Shift+Tab trapping now live beside the mobile dialog markup
+in `mobile-dialogs.js`; the panel delegates to that component while retaining
+modal lifecycle and dialog-specific Escape actions. Focused tests cover hidden
+controls, both wrap directions, and dialogs with no focusable controls. The
+companion typecheck passes. This moves dialog keyboard behavior into the shared
+UI component but does not close the broader Phase 8 screen and flow parity gate.
+
 **Account onboarding editor discard progress (2026-12-02):** profile, follows,
 discovery-relay, and read/write-relay edits now snapshot their initial fields.
 Cancel and leaving Account settings ask before discarding a changed draft, and

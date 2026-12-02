@@ -34,6 +34,33 @@ function createButton(documentRef, id, text, className, type = 'button') {
   return createElement(documentRef, 'button', { id, text, className, type })
 }
 
+const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+
+export function mobileModalFocusables(modal) {
+  return [...modal.querySelectorAll(modalFocusableSelector)].filter(element =>
+    !element.closest('.hidden') && element.getClientRects().length > 0)
+}
+
+/** Keep keyboard focus inside a modal while allowing normal Tab movement within it. */
+export function trapMobileModalTab(event, modal, focusables = mobileModalFocusables(modal), activeElement = globalThis.document?.activeElement) {
+  if (event.key !== 'Tab') return false
+  if (!focusables.length) {
+    event.preventDefault()
+    modal.querySelector('[role="dialog"]')?.focus()
+    return true
+  }
+  const first = focusables[0]
+  const last = focusables.at(-1)
+  if (event.shiftKey && (activeElement === first || !modal.contains(activeElement))) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && (activeElement === last || !modal.contains(activeElement))) {
+    event.preventDefault()
+    first.focus()
+  }
+  return true
+}
+
 /** Mount shared mobile-style confirmation and message-detail dialogs into the sidebar. */
 export function mountMobileSidebarDialogs(parent, documentRef = globalThis.document) {
   const discardTitle = createElement(documentRef, 'h2', { id: 'editorDiscardTitle', text: 'Discard changes?' })
