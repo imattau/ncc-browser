@@ -1659,6 +1659,9 @@ function updateMessageSelectionToolbar() {
   const selectedCount = selected.length
   const pendingIds = new Set(outbox.pending(activeGroup?.idStr || '').map(entry => entry.rumorId).filter(Boolean))
   const singleCommittedSelection = selectedCount === 1 && !pendingIds.has(selected[0]?.id)
+  const ownPubkey = String(connection?.pubkey || '').toLowerCase()
+  const canDelete = Boolean(activeGroup?.marmotApp && ownPubkey && selectedCount > 0 && selected.every(rumor =>
+    rumor?.kind === 9 && !rumor.deleted && !rumor.invalidated && !pendingIds.has(rumor.id) && String(rumor.pubkey || '').toLowerCase() === ownPubkey))
   const canForward = selectedCount > 0 && selected.every(rumor => forwardableMessage(rumor))
   const canSaveAttachments = selectedCount > 0 && selected.every(rumor => !pendingIds.has(rumor.id) &&
     getMediaAttachmentOutcomes(rumor.tags || []).some(outcome => outcome.kind === 'accepted'))
@@ -1669,7 +1672,8 @@ function updateMessageSelectionToolbar() {
     canForward,
     canInspect: singleCommittedSelection,
     canSaveAttachments,
-    canReply: singleCommittedSelection
+    canReply: singleCommittedSelection,
+    canDelete
   })
   updateLatestMessagesButton()
 }
@@ -1734,6 +1738,55 @@ async function copySelectedMessages() {
     message(messages.length === 1 ? 'Message copied.' : `${messages.length} messages copied.`)
   } catch (error) {
     message(error?.message || 'Could not copy the selected messages.', true)
+  }
+}
+
+async function deleteSelectedMessages() {
+  const session = connection
+  const group = activeGroup
+  const messages = selectedMessages()
+  const ownPubkey = String(session?.pubkey || '').toLowerCase()
+  const pendingIds = new Set(outbox.pending(group?.idStr || '').map(entry => entry.rumorId).filter(Boolean))
+  const eligible = Boolean(session && group?.marmotApp && messages.length && ownPubkey && messages.every(rumor =>
+    rumor?.kind === 9 && !rumor.deleted && !rumor.invalidated && !pendingIds.has(rumor.id) && String(rumor.pubkey || '').toLowerCase() === ownPubkey))
+  if (!eligible) return
+  const confirmed = await confirmSidebarAction({
+    title: messages.length === 1 ? 'Delete message for everyone?' : `Delete ${messages.length} messages for everyone?`,
+    message: 'This sends a deletion request to the group. Other devices and relays may take time to receive it.',
+    confirmLabel: 'Delete for everyone',
+    destructive: true
+  })
+  if (!confirmed || connection !== session || activeGroup !== group) return
+
+  let submitted = 0
+  const dispositions = []
+  let failure = null
+  for (const rumor of messages) {
+    if (connection !== session || activeGroup !== group) {
+      failure = new Error('The active account or chat changed.')
+      break
+    }
+    try {
+      const outcome = await session.operations.deleteMessage(group, rumor)
+      dispositions.push(outcome?.accept_disposition || 'unknown')
+      submitted += 1
+    } catch (error) {
+      failure = error
+      break
+    }
+  }
+  exitMessageSelection(false)
+  await showMessages()
+  if (failure) {
+    message(`${submitted} deletion request${submitted === 1 ? '' : 's'} submitted; the next request failed: ${failure?.message || 'unknown error'}.`, true)
+  } else {
+    const pendingCount = dispositions.filter(value => value === 'accepted_pending').length
+    const unknownCount = dispositions.filter(value => value === 'completion_unknown').length
+    const details = [
+      pendingCount ? `${pendingCount} queued` : '',
+      unknownCount ? `${unknownCount} with unknown delivery` : ''
+    ].filter(Boolean).join('; ')
+    message(`${submitted} deletion request${submitted === 1 ? '' : 's'} accepted${details ? ` (${details})` : ''}. Relay propagation may take time.`)
   }
 }
 
@@ -4291,6 +4344,7 @@ $('composerMenu').addEventListener('keydown', event => {
 $('selectMessagesButton').addEventListener('click', enterMessageSelection)
 $('exitMessageSelection').addEventListener('click', () => exitMessageSelection())
 $('copySelectedMessages').addEventListener('click', () => void copySelectedMessages())
+$('deleteSelectedMessages').addEventListener('click', () => void deleteSelectedMessages())
 $('forwardSelectedMessages').addEventListener('click', openForwardSelectedMessages)
 $('forwardTargetList').addEventListener('change', () => {
   $('confirmForwardSelectedMessages').disabled = !$('forwardTargetList').querySelector('input:checked')

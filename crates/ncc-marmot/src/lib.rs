@@ -1363,6 +1363,18 @@ impl MarmotHost {
         Ok(summary)
     }
 
+    pub async fn delete_message(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+        target_message_id: &str,
+    ) -> Result<marmot_app::SendSummary, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .delete_message(account_ref, &group_id, target_message_id)
+            .await
+    }
+
     pub async fn react_to_message(
         &self,
         account_ref: &str,

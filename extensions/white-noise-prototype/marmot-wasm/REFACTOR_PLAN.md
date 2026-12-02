@@ -1388,6 +1388,18 @@ must not be repeated as outstanding prerequisites. Linked-device group sync
 remains upstream MarmotApp behavior, separately verified by those paired
 device checks.
 
+**Message deletion parity slice (2026-12-02):** the account-backed Rust path now
+exposes MarmotApp `delete_message` through the sidecar, preload bridge, and
+session facade. Phase 8 selection supports deleting the signed-in user's own
+committed messages for everyone, with an explicit destructive confirmation and
+the runtime's published/queued/unknown acceptance state surfaced. Deleted
+messages remain represented by the Rust timeline projection as deleted
+placeholders. This intentionally does not claim Android's complete deletion
+surface: delete-for-me/local history clearing, moderator removal, failed-send
+discard, and compatibility-backend deletion still require separate APIs and
+parity work. Focused tests cover the account/group boundary and toolbar policy;
+live relay propagation remains part of the open Phase 8 verification.
+
 ### Phase 8 — Port the mobile UI into the extension sidebar
 Replace the prototype panel's independently built interaction layer with the
 current White Noise mobile UI implementation, adapted to the extension

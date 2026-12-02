@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { renderMobileSelectedMessageInfo } from '../mobile-message-selection-toolbar.js'
+import { renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from '../mobile-message-selection-toolbar.js'
 
 class Stub {
   constructor() { this.textContent = ''; this.classes = new Set() }
@@ -40,4 +40,26 @@ test('selected message info hides missing expiry and supplies safe empty content
   })
   assert.equal(view.content.textContent, 'No text content')
   assert.equal(view.expiryRow.classList.contains('hidden'), true)
+})
+
+test('delete action is hidden by default and enabled only when policy allows it', () => {
+  const button = new Stub()
+  const toolbar = new Stub()
+  const header = new Stub()
+  const view = {
+    count: new Stub(), copy: new Stub(), forward: new Stub(), info: new Stub(),
+    save: new Stub(), reply: new Stub(), delete: button, toolbar, header
+  }
+  renderMobileMessageSelectionToolbar(view, {
+    count: 2, active: true, canCopy: true, canForward: false, canInspect: false,
+    canSaveAttachments: false, canReply: false
+  })
+  assert.equal(button.disabled, true)
+  assert.equal(button.classList.contains('hidden'), true)
+  renderMobileMessageSelectionToolbar(view, {
+    count: 2, active: true, canCopy: true, canForward: false, canInspect: false,
+    canSaveAttachments: false, canReply: false, canDelete: true
+  })
+  assert.equal(button.disabled, false)
+  assert.equal(button.classList.contains('hidden'), false)
 })

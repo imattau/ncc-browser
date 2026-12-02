@@ -264,6 +264,7 @@ export interface NccApi {
     publishKeyPackage(accountRef: string): Promise<{ key_package_bytes: number }>
     createPoll(accountRef: string, groupIdHex: string, question: string, options: string[], pollType: 'singlechoice' | 'multiplechoice'): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     castPollVote(accountRef: string, groupIdHex: string, pollEventId: string, optionIds: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    deleteMessage(accountRef: string, groupIdHex: string, targetMessageId: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     reactToMessage(accountRef: string, groupIdHex: string, targetMessageId: string, emoji: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     unreactFromMessage(accountRef: string, groupIdHex: string, targetMessageId: string, emoji: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     pollVotes(accountRef: string, groupIdHex: string, pollEventId: string, after?: { voted_at: number; voter: string } | null, limit?: number): Promise<{ votes: Array<{ voter: string; option_ids: string[]; voted_at: number }>; has_more_after: boolean }>

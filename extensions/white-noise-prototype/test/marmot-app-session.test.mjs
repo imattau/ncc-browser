@@ -1165,6 +1165,17 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
   ])
 })
 
+test('message deletion is account scoped and requires a MarmotApp group', async () => {
+  const calls = []
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot: { deleteMessage: async (...args) => { calls.push(args); return 'submitted' } },
+    compatibility: {}
+  })
+  assert.equal(await operations.deleteMessage({ marmotApp: true, idStr: 'group-hex' }, { id: 'message-id' }), 'submitted')
+  assert.deepEqual(calls, [['account-ref', 'group-hex', 'message-id']])
+  assert.throws(() => operations.deleteMessage({ idStr: 'compat-group' }, { id: 'message-id' }), /account-backed group/)
+})
+
 test('shared leave plan and action normalize outcomes across the account and compatibility runtimes', async () => {
   const calls = []
   const ownPubkey = 'a'.repeat(64)
