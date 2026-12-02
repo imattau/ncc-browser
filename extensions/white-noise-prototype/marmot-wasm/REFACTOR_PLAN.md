@@ -3924,3 +3924,13 @@ account-to-device/settings returns. `mobile-settings-navigation.js` retains
 only the account/session-fenced top-level origin and view-stack behavior; the
 shell still confirms unsaved edits before delegating page close. Companion
 tests cover nested parent restoration through the shared component.
+
+**Packaged Dev navigation check (2026-12-02):** rebuilt the companion package
+with the pinned MDK/WASM toolchain and its five generated codec tests passing.
+In a physically clean `/tmp` NCC Browser Dev profile, the packaged sidebar
+loaded at 380 px with an empty renderer console. Live navigation passed from
+chat home to Settings, Appearance, back to Settings, Account, Linked devices,
+back to Account, back to Settings, and finally back to chat home. No account
+was connected and no account state was changed. This validates the latest
+mobile view stack in the Dev build; authenticated account pages, populated
+conversation subviews, and the broader Phase 8 screen/flow parity remain open.
