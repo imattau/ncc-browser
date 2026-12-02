@@ -4293,8 +4293,8 @@ directory read set as operational relays plus the White Noise deployment's
 discovery indexers, using MarmotApp's `with_directory_relay_urls` API. It
 leaves account/group transport on the operational relay set. `cargo check
 -p ncc-marmot --locked` and the complete `npm run build` pass with pinned Odin
-dev-2026-10. A focused Rust regression test verifies operational relay order,
-indexer inclusion, and duplicate removal. Live batch-invite verification
+dev-2026-10. A focused Rust regression test verifies the host config includes
+all operational and deployment discovery relays without duplicates. Live batch-invite verification
 remains open. The user denied the
 Dev browser-development access prompt, and the automation service explicitly
 instructed the agent not to retry or seek an alternate access path. The Dev

@@ -538,16 +538,7 @@ pub struct MarmotHost {
 impl MarmotHost {
     pub fn open(root: impl AsRef<Path>, relays: Vec<String>) -> Result<Self, AppError> {
         let account_home = AccountHome::open(root.as_ref());
-        let mut config = MarmotAppConfig::white_noise().with_device_groups(true);
-        // MarmotApp's member resolver reads kind-10002/kind-10050 through the
-        // directory relay set, which otherwise defaults to only `relays`.
-        // Include this deployment's public discovery indexers so account
-        // metadata published away from the operational relays can still be
-        // resolved for invitations. These remain directory reads; account and
-        // group sync continue to use the operational relay configuration.
-        let directory_relays =
-            directory_read_relays(&relays, &config.deployment.discovery_indexer_relays);
-        config = config.with_directory_relay_urls(directory_relays);
+        let config = marmot_app_config(&relays);
         let app = MarmotApp::try_with_relays_and_account_home_and_config(
             root,
             relays,
@@ -1812,6 +1803,21 @@ impl MarmotHost {
     }
 }
 
+fn marmot_app_config(operational_relays: &[String]) -> MarmotAppConfig {
+    let mut config = MarmotAppConfig::white_noise().with_device_groups(true);
+    // MarmotApp's member resolver reads kind-10002/kind-10050 through the
+    // directory relay set, which otherwise defaults to only operational
+    // relays. Include this deployment's discovery indexers so metadata
+    // published away from those relays can still be resolved for invitations.
+    // These remain directory reads; account and group sync use `operational_relays`.
+    let directory_relays = directory_read_relays(
+        operational_relays,
+        &config.deployment.discovery_indexer_relays,
+    );
+    config = config.with_directory_relay_urls(directory_relays);
+    config
+}
+
 fn directory_read_relays(operational: &[String], discovery_indexers: &[String]) -> Vec<String> {
     let mut relays = operational.to_vec();
     for relay in discovery_indexers {
@@ -1824,30 +1830,30 @@ fn directory_read_relays(operational: &[String], discovery_indexers: &[String]) 
 
 #[cfg(test)]
 mod directory_read_relay_tests {
-    use super::directory_read_relays;
+    use super::marmot_app_config;
+    use std::collections::HashSet;
 
     #[test]
-    fn directory_reads_keep_operational_relays_and_add_unique_indexers() {
+    fn host_config_reads_operational_relays_and_deployment_indexers() {
         let operational = vec![
             "wss://relay.eu.whitenoise.chat".to_owned(),
             "wss://relay.us.whitenoise.chat".to_owned(),
-        ];
-        let indexers = vec![
             "wss://relay.ditto.pub".to_owned(),
-            "wss://relay.primal.net".to_owned(),
-            "wss://relay.ditto.pub".to_owned(),
-            "wss://relay.us.whitenoise.chat".to_owned(),
         ];
+        let config = marmot_app_config(&operational);
+        let configured = config
+            .directory_relay_urls
+            .iter()
+            .map(String::as_str)
+            .collect::<HashSet<_>>();
 
-        assert_eq!(
-            directory_read_relays(&operational, &indexers),
-            [
-                "wss://relay.eu.whitenoise.chat",
-                "wss://relay.us.whitenoise.chat",
-                "wss://relay.ditto.pub",
-                "wss://relay.primal.net",
-            ]
-        );
+        assert!(operational.iter().all(|relay| configured.contains(relay.as_str())));
+        assert!(config
+            .deployment
+            .discovery_indexer_relays
+            .iter()
+            .all(|relay| configured.contains(relay.as_str())));
+        assert_eq!(configured.len(), config.directory_relay_urls.len());
     }
 }
 
