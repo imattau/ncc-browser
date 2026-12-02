@@ -21,7 +21,7 @@ import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
 import { mountMobileComposerMenu } from './mobile-composer-menu.js'
 import { mountMobileComposerField } from './mobile-composer-field.js'
 import { renderMobileReplyPreview } from './mobile-reply-preview.js'
-import { renderMobileReactionControls } from './mobile-reaction-controls.js'
+import { renderMobileReactionControls, renderMobileReactionDetails } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
@@ -2319,54 +2319,21 @@ function renderReactionDetails() {
   const state = reactionDetailsState
   if (!state) return
   const filters = $('reactionDetailFilters')
-  filters.replaceChildren()
-  for (const reaction of state.reactions) {
-    const filter = document.createElement('button')
-    filter.type = 'button'
-    filter.className = 'reaction-detail-filter'
-    filter.textContent = `${reaction.emoji} ${reaction.count}`
-    filter.setAttribute('aria-pressed', String(reaction.emoji === state.selectedEmoji))
-    filter.addEventListener('click', () => {
-      state.selectedEmoji = reaction.emoji
-      for (const candidate of filters.querySelectorAll('.reaction-detail-filter')) {
-        candidate.setAttribute('aria-pressed', String(candidate === filter))
-      }
-      renderReactionDetailPeople()
-    })
-    filters.append(filter)
-  }
-  renderReactionDetailPeople()
-}
-
-function renderReactionDetailPeople() {
-  const state = reactionDetailsState
-  if (!state) return
-  const selected = state.reactions.find(reaction => reaction.emoji === state.selectedEmoji)
-  const people = $('reactionDetailPeople')
-  people.replaceChildren()
-  if (!selected) return
-  for (const pubkey of selected.reactors || []) {
-    const person = document.createElement('div')
-    person.className = 'reaction-detail-person'
-    const name = document.createElement('strong')
-    name.textContent = knownProfile(pubkey)?.name || formatPubkey(pubkey)
-    const key = document.createElement('code')
-    key.textContent = formatPubkey(pubkey)
-    person.append(name, key)
-    people.append(person)
-    if (!knownProfile(pubkey)?.name) {
-      const stateAtLookup = state
+  renderMobileReactionDetails(filters, $('reactionDetailPeople'), state.reactions, state.selectedEmoji, {
+    label: reactionLabel,
+    displayName: pubkey => knownProfile(pubkey)?.name || formatPubkey(pubkey),
+    formatAddress: formatPubkey,
+    onSelect: emoji => {
+      state.selectedEmoji = emoji
+      renderReactionDetails()
+    },
+    onProfileNeeded: (pubkey, name) => {
+      if (knownProfile(pubkey)?.name) return
       void profiles.get(pubkey).then(profile => {
-        if (reactionDetailsState === stateAtLookup && name.isConnected && profile?.name) name.textContent = profile.name
+        if (reactionDetailsState === state && name.isConnected && profile?.name) name.textContent = profile.name
       })
-    }
-  }
-  if (selected.reacted) {
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'secondary reaction-detail-remove'
-    remove.textContent = `Remove your ${reactionLabel(selected.emoji)} reaction`
-    remove.addEventListener('click', async () => {
+    },
+    onRemove: async (selected, remove) => {
       const session = connection
       if (!session) return
       remove.disabled = true
@@ -2381,9 +2348,12 @@ function renderReactionDetailPeople() {
         remove.disabled = false
         message(error?.message || String(error), true)
       }
-    })
-    people.append(remove)
-  }
+    },
+  })
+}
+
+function renderReactionDetailPeople() {
+  renderReactionDetails()
 }
 
 function closeReactionDetails() {

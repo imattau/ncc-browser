@@ -3076,6 +3076,13 @@ account/photo/navigation callbacks remain supplied by the sidebar. Focused
 tests verify list replacement, callback-built rows, empty-state copy, and its
 injected action.
 
+**Reaction-details dialog body extraction (2026-12-02):** the mobile reaction
+module now renders emoji filters, reactor identity rows, and the remove-own-
+reaction action. The panel supplies cached/profile-formatted names, account-
+fenced profile completion, and the MarmotApp reaction mutation. Focused tests
+cover selected filters, reactor rows, profile hooks, removal callbacks, and
+clearing an unavailable selection.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results
