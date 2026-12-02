@@ -1471,6 +1471,8 @@ selected group operation.
 visibility/disabled state, and the conversation-header switch now render
 through `mobile-message-selection-toolbar.js`. The shell continues to own the
 selected messages and decides which account actions are available.
+Removed the duplicate toolbar controls from `panel.html`; the mobile module is
+now the sole owner of its structure as well as its state-dependent rendering.
 **Admin handoff update (2026-12-02):** the admin successor dialog now mounts
 and renders through `mobile-admin-handoff.js`; the sidebar supplies the
 eligible member list and still executes the account-bound Rust transfer-and-
