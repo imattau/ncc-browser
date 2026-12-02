@@ -3,7 +3,7 @@ export function handleMobileMenuKeydown(event, menu, close, {
   stopEscape = false,
   activeElement = globalThis.document?.activeElement
 } = {}) {
-  const items = [...menu.querySelectorAll('[role="menuitem"]')]
+  const items = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')]
     .filter(item => !item.classList.contains('hidden') && !item.disabled)
   const index = items.indexOf(activeElement)
   if (event.key === 'Escape') {

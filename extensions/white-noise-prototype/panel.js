@@ -3603,12 +3603,16 @@ $('manageFolders').addEventListener('click', () => {
   renderFolderBar()
   if (opening) $('folderBar').querySelector('[role="menuitemradio"][aria-checked="true"]')?.focus()
 })
-function closeFolderMenu() {
+function closeFolderMenu(restoreFocus = false) {
   const shortcut = $('manageFolders')
   shortcut.classList.remove('folder-menu-open')
   shortcut.setAttribute('aria-expanded', 'false')
   $('folderBar').classList.add('hidden')
+  if (restoreFocus) shortcut.focus()
 }
+$('folderBar').addEventListener('keydown', event => {
+  handleMobileMenuKeydown(event, $('folderBar'), closeFolderMenu, { stopEscape: true })
+})
 document.addEventListener('click', event => {
   const shortcut = $('manageFolders')
   if (!shortcut.classList.contains('folder-menu-open') || shortcut.contains(event.target) || $('folderBar').contains(event.target)) return

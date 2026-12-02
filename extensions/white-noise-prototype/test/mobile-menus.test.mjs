@@ -45,6 +45,20 @@ test('menu arrows wrap over visible enabled items, and Home/End select bounds', 
   assert.equal(down.prevented, true)
 })
 
+test('menu keyboard navigation includes radio menu items', () => {
+  const action = createItem()
+  const folder = createItem()
+  const menu = {
+    querySelectorAll(selector) {
+      assert.equal(selector, '[role="menuitem"], [role="menuitemradio"]')
+      return [action, folder]
+    }
+  }
+  const event = keyEvent('ArrowDown')
+  assert.equal(handleMobileMenuKeydown(event, menu, () => {}, { activeElement: action }), true)
+  assert.equal(folder.focused, true)
+})
+
 test('Escape closes and restores focus while optionally stopping propagation', () => {
   let result
   const event = keyEvent('Escape')

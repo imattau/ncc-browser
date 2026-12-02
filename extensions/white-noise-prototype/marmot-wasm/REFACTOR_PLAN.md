@@ -4873,4 +4873,9 @@ The root `npm run build` also passes through NCC Search and site-publisher
 builds, companion packaging plus five WASM codec checks, Marmot sidecar staging,
 TypeScript checks, Electron bundles, and packaged-module verification. The
 source-folder UI still needs a fresh isolated Dev screenshot at supported
-narrow width as part of the remaining visual parity review.
+narrow width as part of the remaining visual parity review. Folder choices are
+radio menu items, and the shared keyboard handler now includes them in
+Arrow/Home/End navigation; Escape returns focus to the folder trigger and Tab
+closes the popup without consuming normal focus movement. A regression test
+covers radio-item keyboard navigation. The full companion `npm test` and root
+`npm run build` pass after this accessibility fix.
