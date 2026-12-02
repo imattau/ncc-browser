@@ -20,3 +20,21 @@ export async function consumeMediaDownloadResults(results, {
     for (const result of rows) result?.data?.fill?.(0)
   }
 }
+
+/** Give each photo target a latest-request-wins token. */
+export function createPhotoRequestGate() {
+  const latestByTarget = new WeakMap()
+  return {
+    begin(target) {
+      if ((typeof target !== 'object' && typeof target !== 'function') || target === null) {
+        throw new TypeError('Photo request targets must be objects.')
+      }
+      const token = Symbol('photo-request')
+      latestByTarget.set(target, token)
+      return () => latestByTarget.get(target) === token
+    },
+    invalidate(target) {
+      if (target && (typeof target === 'object' || typeof target === 'function')) latestByTarget.delete(target)
+    }
+  }
+}

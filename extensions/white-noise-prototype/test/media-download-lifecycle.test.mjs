@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { consumeMediaDownloadResults } from '../media-download-lifecycle.js'
+import { consumeMediaDownloadResults, createPhotoRequestGate } from '../media-download-lifecycle.js'
 
 test('consumes current media results and clears every plaintext buffer', async () => {
   const first = new Uint8Array([1, 2])
@@ -40,4 +40,15 @@ test('clears all media buffers even when preview creation throws', async () => {
     onReady: () => { throw new Error('preview failed') }
   }), /preview failed/)
   assert.deepEqual([...bytes], [0, 0, 0])
+})
+
+test('photo request gate fences older responses targeting the same image', () => {
+  const gate = createPhotoRequestGate()
+  const image = {}
+  const oldRequestIsCurrent = gate.begin(image)
+  const latestRequestIsCurrent = gate.begin(image)
+  assert.equal(oldRequestIsCurrent(), false)
+  assert.equal(latestRequestIsCurrent(), true)
+  gate.invalidate(image)
+  assert.equal(latestRequestIsCurrent(), false)
 })

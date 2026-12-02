@@ -70,7 +70,7 @@ import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapS
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
-import { consumeMediaDownloadResults } from './media-download-lifecycle.js'
+import { consumeMediaDownloadResults, createPhotoRequestGate } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
@@ -256,6 +256,7 @@ async function setUnconfirmed(session, id, value) {
 
 const photoFailures = new Map()
 const marmotGroupPhotoCache = new Map()
+const photoRequestGate = createPhotoRequestGate()
 const PHOTO_RETRY = 60_000
 // Whether new messages should scroll into view. False while older ones are being read.
 let followLatest = true
@@ -1554,6 +1555,9 @@ async function disconnectCurrentAccount() {
   marmotDeviceLinkRefreshTimer = null
   marmotAccountError = null
   marmotOnboardingPending = false
+  for (const image of document.querySelectorAll('#editGroupPhotoPreview, .chat-avatar')) {
+    photoRequestGate.invalidate(image)
+  }
   for (const cached of marmotGroupPhotoCache.values()) {
     if (cached?.url) URL.revokeObjectURL(cached.url)
   }
@@ -2962,15 +2966,16 @@ async function renderGroupSettings(group) {
 async function loadGroupPhoto(group, image) {
   const session = connection
   if (!session || !image) return false
+  const isLatest = photoRequestGate.begin(image)
   const attempt = `${session.pubkey}:${group.idStr}:${group.epoch}`
   if (Date.now() - (photoFailures.get(attempt) ?? -PHOTO_RETRY) < PHOTO_RETRY) return false
   let result
   try {
     await session.blossomReady
-    if (connection !== session || !image.isConnected) return false
+    if (connection !== session || !image.isConnected || !isLatest()) return false
     result = await session.operations.readGroupImage(group, session.blossomServers)
     if (result.kind !== 'available' && result.reason !== 'no-image') photoFailures.set(attempt, Date.now())
-    if (result.kind !== 'available' || connection !== session || !image.isConnected) return false
+    if (result.kind !== 'available' || connection !== session || !image.isConnected || !isLatest()) return false
     if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
     const url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType }))
     if (image.dataset.imageUrl) URL.revokeObjectURL(image.dataset.imageUrl)
@@ -2992,9 +2997,10 @@ async function loadGroupPhoto(group, image) {
 async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
   const session = connection
   if (!session?.accountRef || !image) return false
+  const isLatest = photoRequestGate.begin(image)
   try {
     const details = knownDetails || await session.operations.groupDetails(group)
-    if (connection !== session || !image.isConnected) return false
+    if (connection !== session || !image.isConnected || !isLatest()) return false
     if (!details.image_present) {
       invalidateMarmotGroupPhoto(group.idStr, session)
       return false
@@ -3002,6 +3008,7 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
     const cacheKey = `${session.pubkey}:${group.idStr.toLowerCase()}`
     const cached = marmotGroupPhotoCache.get(cacheKey)
     if (cached?.hash === details.image_hash_hex) {
+      if (!isLatest()) return false
       image.dataset.imageUrl = cached.url
       if (image instanceof HTMLImageElement) image.src = cached.url
       else image.style.backgroundImage = `url("${cached.url}")`
@@ -3012,7 +3019,7 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
     const downloaded = await session.operations.downloadGroupImage(group)
     const bytes = base64ToBytes(downloaded.plaintext_base64)
     try {
-      if (connection !== session || !image.isConnected) return false
+      if (connection !== session || !image.isConnected || !isLatest()) return false
       if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
       const url = URL.createObjectURL(new Blob([bytes], { type: details.image_media_type || 'image/png' }))
       if (cached?.url) URL.revokeObjectURL(cached.url)

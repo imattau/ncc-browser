@@ -4474,4 +4474,9 @@ account and open group before rendering or caching, preventing an account
 switch from placing old-account media under a new-account cache key. Group-photo
 loads use the same session fence, account-scoped cache keys, and byte cleanup;
 disconnect revokes cached Rust-backed group-photo URLs. Lifecycle regression
-tests cover buffer wiping and stale-result suppression.
+tests cover buffer wiping and stale-result suppression. Follow-up sequencing
+also gives each photo target a latest-request-wins token, so a slower prior
+group/photo load cannot overwrite a newer choice on the same connected account.
+The expanded lifecycle tests, full companion suite, and production build pass;
+live account-switch and photo-refresh behavior remains part of sidebar
+verification.
