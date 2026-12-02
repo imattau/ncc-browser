@@ -4980,3 +4980,28 @@ Skipped, and Relays, InboxRelays, SingleDevice, and KeyPackage Passed. The
 panel showed the account connected with no onboarding details. The companion
 suite and package rebuild pass; the live two-account invitation/fanout gate is
 still open.
+
+**Live two-account invitation gate remains open (2026-12-03):** on the
+disposable desktop Dev profile, a sender invited the second account to both an
+existing and a freshly created group. MarmotApp recorded each Welcome as
+`relay_accepted` on one relay, but the recipient account still had no chats or
+pending invitations. Its inbox check reported one recent addressed encrypted
+message, without a pending invitation. The recipient's published kind-10050
+list contained `relay.eu.whitenoise.chat`; the sender's delivery record showed
+one accepted relay, while a public kind-1059 query found the matching delivery
+event on `relay.us.whitenoise.chat` and not EU. For the fresh group, the
+matching event's timestamp also predated the delivery record by nearly a day.
+This is insufficient evidence to claim the invitation reached or was processed
+by the recipient. Investigate MarmotApp's durable Welcome reuse and actual
+publish routes, then repeat acceptance, membership, and message-fanout checks.
+Do not treat relay acknowledgement or an inbox diagnostic count as a successful
+invite.
+
+**Final sidebar screenshot review remains open (2026-12-03):** the supplied
+mobile Settings and chat-home references drove the dark canvas/surface colors,
+filled grouped Settings rows, unboxed search/profile controls, chat tabs/rows,
+and floating compose treatment. Companion and root build checks passed for
+those changes, but the isolated Dev automation endpoint is no longer available
+and a fresh screenshot comparison at the supported narrow sidebar width has
+not been captured. Keep this visual release check open until the rebuilt Dev
+package is launched and both screens are inspected live.
