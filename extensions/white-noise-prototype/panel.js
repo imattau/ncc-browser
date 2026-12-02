@@ -9,7 +9,7 @@ import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompati
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
-import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
+import { isWithinMessageRetention, nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { hasOptimisticPendingSend, marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
@@ -1013,7 +1013,7 @@ async function loadGroups() {
         onHistoryChange: historyChanged,
         onRumor: rumor => {
           if (!isCurrentSession()) return
-          if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && rumorIsRetained(group, rumor)) {
+          if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && isWithinMessageRetention(rumor, historyPage.retention_seconds)) {
             void current.operations.updateUnread(group, true)
             if (rumor.pubkey !== current.pubkey) void notifyIncomingMessage(rumor, group, current)
           }
@@ -2312,11 +2312,6 @@ async function sendReaction(target, emoji, group, control) {
 
 function isMarmotAppGroup(group) {
   return Boolean(connection?.operations.isMarmotAppGroup(group))
-}
-
-function rumorIsRetained(group, rumor, now = Math.floor(Date.now() / 1000)) {
-  const retention = Number(group.retentionSeconds ?? 0)
-  return !Number.isSafeInteger(retention) || retention <= 0 || !Number.isSafeInteger(rumor.created_at) || rumor.created_at + retention > now
 }
 
 function visibleChatContent(content) {

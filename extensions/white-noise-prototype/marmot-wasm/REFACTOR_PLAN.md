@@ -3897,6 +3897,11 @@ retention checks no longer inspect a compatibility group snapshot. Companion
 tests cover retention metadata on the shared compatibility projection; the full
 companion suite passes.
 
+The compatibility incoming-message watcher also consumes the timeline
+operation's retention duration directly when deciding whether a just-received
+message can mark the chat unread or trigger a notification. A focused helper
+test covers retained, expired, and unlimited-policy cases.
+
 **MarmotApp group-recovery bridge (2026-12-02):** exposed the pinned Rust
 runtime's `quarantined_groups` and `retry_hydrate_quarantined_group` operations
 through the desktop host, extension SDK, preload, and runtime allowlist. The
