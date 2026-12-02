@@ -4344,3 +4344,13 @@ fix as a major-version upgrade to 5.1.2. Assess that toolchain upgrade
 separately before release. Live distinct-account invite acceptance/fanout,
 relay recovery/convergence, remaining media and poll-voter cases, and the
 broader Phase 8 live sidebar review remain open as listed above.
+
+**Root test suite (2026-12-03):** the first sandboxed `npm test` run could not
+open local test listeners or spawn the companion packager (`EPERM`), causing
+network/local-service tests to time out. Re-running with the already approved
+local execution and network permissions completed cleanly: 122 test files
+passed, 5 skipped; 1,156 tests passed, 6 skipped. This covers the full current
+root Vitest suite; it does not replace the live desktop Dev release gates above.
+The successful package build also refreshed the checked-in compatibility chunk
+manifest and runtime bundles; these generated outputs are included with this
+update so the repository's runtime asset graph matches the validated package.
