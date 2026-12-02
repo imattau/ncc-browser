@@ -1383,9 +1383,16 @@ the physical-/tmp Dev run confirmed the concurrent editor click is rejected.
 offered-action region now announce updates politely without replacing the
 entire region, so retry results and newly available actions are available to
 assistive technology. The companion suite and packaged extension build pass.
-The next Dev launch emitted a Wayland/Vulkan startup error and exited before
-the automation endpoint became available, so live rendering remains
-unverified.
+In the isolated Dev profile, the source-installed sidebar rendered the Account
+screen at 380 px: Profile was Passed, Follow list was Needs Input · Missing,
+and the remaining steps were Pending. The follow editor opened with no values
+and was cancelled without submitting a proposal. Retrying changed the follow
+step to Retryable Failure · Discovery Incomplete and kept retry available.
+The renderer log was empty; the Dev main-process log recorded ETIMEDOUT and
+ENETUNREACH for both configured White Noise relay sockets. This verifies the
+visible retry state and action recovery, not screen-reader announcement or
+relay-query success. The initial launch required explicit X11 and automation
+flags; the live run used the previously authorized auto-approval settings.
 **Chat-row component update (2026-12-02):** the mobile-style list row now has
 its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks
