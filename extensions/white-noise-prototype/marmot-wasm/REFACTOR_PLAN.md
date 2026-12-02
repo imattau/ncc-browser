@@ -541,23 +541,25 @@ adapter. The wasm/legacy split is more useful than counting imports alone:
 
 | Group | Imports | What it's for |
 |---|---|---|
-| Session/account | `MarmotClient` | The legacy client still supplies the complete client object. The wasm path uses the account-bound `cgka-engine` adapter; Option A's `marmot-app`/`marmot-session` runtime remains blocked by the wasm/storage boundary. |
-| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Legacy history remains on MarmotTS. The wasm path uses the extension-owned account-scoped IndexedDB history facade; MDK does not expose a matching history API. |
-| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve the legacy path. The wasm path owns encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
-| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve legacy invites and proposals. The wasm path validates remote packages through MDK and translates invite, removal, admin, and metadata actions into lower-level engine intents. |
-| Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve legacy sends. The wasm path builds and validates application rumors in extension-owned code and submits `AppMessage` intents. |
-| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. The WASM path builds kind-30443 events and validates inbound package events with MDK metadata plus extension-owned checks. The parallel legacy client retains MarmotTS's canonical kind-30443 encoder and invite parser. |
+| Session/account | `MarmotClient` | Used by the compatibility client only. Active browser accounts use the native `ncc-marmot` sidecar backed by MarmotApp for onboarding, account persistence, device linking, and shared chat state. The account-bound `cgka-engine` WASM adapter remains a fallback; it is not the production account runtime. |
+| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | These serve compatibility history. The WASM fallback uses the extension-owned account-scoped IndexedDB history facade; active MarmotApp accounts use Rust-backed timeline/history operations from the sidecar. |
+| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve compatibility sessions. Active MarmotApp media upload/download and group-photo operations use the sidecar; the host supplies the Blossom transport bridge and object-URL cache. The WASM fallback owns its encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
+| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve compatibility invites and proposals. Active MarmotApp invitation, KeyPackage, delivery, and Welcome operations use the sidecar. The WASM fallback validates remote packages through MDK and translates protocol actions into engine intents. |
+| Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve compatibility sends. The WASM fallback builds and validates application rumors in extension-owned code and submits `AppMessage` intents; active accounts send through MarmotApp sidecar operations. |
+| Transport/relay | KeyPackage event/proof helpers | Active accounts use MarmotApp relay and inbox operations behind the sidecar, while NCC supplies signer access and browser/host relay integration. The WASM fallback builds kind-30443 events and validates inbound packages with MDK metadata plus extension-owned checks. The compatibility client retains MarmotTS's canonical kind-30443 encoder and invite parser. |
 | Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
 
 The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,
 `existing-group-invites.js`, `message-reactions.js`, `key-package-selection.js`,
 `extension-store.js`, etc.) are **not** `marmot-ts` — they're this
-extension's own orchestration code on top of it, and mostly should survive
-a storage/engine swap underneath them with limited changes, *provided* the
-new binding's data shapes (groups, messages, KeyPackages) are translated to
-match what these modules currently expect from `marmot-ts`'s types. That
-translation layer is real work (§4) but is more tractable than rewriting
-these modules themselves.
+extension's compatibility orchestration code on top of it. The active
+MarmotApp path instead crosses the typed NCC host bridge and the shared
+`marmot-app-session.js` operation facade; the extension normalizes Rust
+projections at that boundary. `marmot-ts`-only helpers should remain isolated
+to compatibility sessions while fallback support is required. Remaining
+cutover work is to audit any account-backed call that still reaches those
+helpers and move it to the sidecar or host bridge, not to reimplement features
+that MarmotApp already provides.
 
 ---
 
