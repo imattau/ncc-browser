@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { renderMobileInviteInbox } from '../mobile-invite-inbox.js'
-import { projectMobileInviteReview } from '../mobile-invite-review.js'
+import { hideMobileInviteReview, projectMobileInviteReview, showMobileInviteReview } from '../mobile-invite-review.js'
 
 class Element {
   constructor(tagName) {
@@ -11,8 +11,11 @@ class Element {
     this.listeners = new Map()
     this.classes = new Set()
     this.classList = {
+      add: name => this.classes.add(name),
+      remove: name => this.classes.delete(name),
       toggle: (name, force) => force ? this.classes.add(name) : this.classes.delete(name)
     }
+    this.focused = false
   }
   set className(value) { this.classes = new Set(String(value).split(/\s+/).filter(Boolean)) }
   get className() { return [...this.classes].join(' ') }
@@ -20,6 +23,7 @@ class Element {
   replaceChildren(...nodes) { this.children = [...nodes] }
   addEventListener(name, listener) { this.listeners.set(name, listener) }
   click() { this.listeners.get('click')?.({ target: this }) }
+  focus() { this.focused = true }
 }
 
 const documentRef = { createElement: tag => new Element(tag) }
@@ -100,4 +104,21 @@ test('mobile invite review projects authenticated MarmotApp invitation copy', ()
     acceptLabel: 'Join group',
     declineLabel: 'Decline'
   })
+})
+
+test('mobile invite review owns inbox visibility and page focus transitions', () => {
+  const inbox = new Element('section')
+  const mainView = new Element('main')
+  const review = new Element('section')
+  review.classes.add('hidden')
+
+  showMobileInviteReview(review, mainView, inbox)
+  assert.equal(inbox.classes.has('hidden'), true)
+  assert.equal(mainView.classes.has('invite-review-open'), true)
+  assert.equal(review.classes.has('hidden'), false)
+  assert.equal(review.focused, true)
+
+  hideMobileInviteReview(review, mainView)
+  assert.equal(mainView.classes.has('invite-review-open'), false)
+  assert.equal(review.classes.has('hidden'), true)
 })

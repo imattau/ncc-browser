@@ -58,3 +58,15 @@ export function renderMobileInviteReview(elements, {
   elements.acceptInviteReview.textContent = acceptLabel
   elements.declineInviteReview.textContent = declineLabel
 }
+
+export function showMobileInviteReview(view, mainView, inbox) {
+  inbox.classList.add('hidden')
+  mainView.classList.add('invite-review-open')
+  view.classList.remove('hidden')
+  view.focus()
+}
+
+export function hideMobileInviteReview(view, mainView) {
+  view.classList.add('hidden')
+  mainView.classList.remove('invite-review-open')
+}

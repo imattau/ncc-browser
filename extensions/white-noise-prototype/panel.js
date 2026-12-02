@@ -28,7 +28,7 @@ import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, handleMobileSharedMediaTabKeydown, mountMobileSharedMediaView, renderMobileSharedMediaFailure, renderMobileSharedMediaItems, renderMobileSharedMediaLoading, renderMobileSharedMediaPagination, selectMobileSharedMediaTab } from './mobile-shared-media.js'
-import { mountMobileInviteReview, projectMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
+import { hideMobileInviteReview, mountMobileInviteReview, projectMobileInviteReview, renderMobileInviteReview, showMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
@@ -1200,17 +1200,13 @@ function openInviteReview(kind, item, returnFocus) {
     formatPubkey,
     formatTitle: marmotPresentationTitle
   }))
-  $('incomingInvites').classList.add('hidden')
-  $('mainView').classList.add('invite-review-open')
-  $('inviteReviewView').classList.remove('hidden')
-  $('inviteReviewView').focus()
+  showMobileInviteReview($('inviteReviewView'), $('mainView'), $('incomingInvites'))
 }
 
 function closeInviteReview() {
   if (!activeInviteReview) return
   activeInviteReview = null
-  $('inviteReviewView').classList.add('hidden')
-  $('mainView').classList.remove('invite-review-open')
+  hideMobileInviteReview($('inviteReviewView'), $('mainView'))
   renderInvites()
   const target = inviteReviewReturnFocus
   inviteReviewReturnFocus = null

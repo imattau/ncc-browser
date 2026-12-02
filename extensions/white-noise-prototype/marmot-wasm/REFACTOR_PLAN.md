@@ -3891,3 +3891,9 @@ invitations. The shell retains active-invitation state, focus, navigation, and
 response operations. Component tests cover joinable, unavailable, and
 authenticated invitation copy. Live review/acceptance still needs a populated
 invitation in Dev.
+
+The mobile review component now also owns the view transition: it hides the
+inbox, exposes and focuses the review page, then hides that page on close. The
+sidebar still controls the selected invitation and restores focus to its
+trigger after refreshing the inbox. A component test covers both visibility
+states and initial focus.
