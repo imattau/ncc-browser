@@ -36,7 +36,7 @@ export function projectMemberInviteOutcomes(outcome, formatPubkey = value => Str
     status: String(item.status || 'unknown').replaceAll('_', ' '),
     detail: item.status === 'selected'
       ? `${Math.max(0, Number(item.selected_device_count) || 0)} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`
-      : 'No invitation was submitted for this contact.'
+      : memberInviteFailureDetail(item.status)
   }))
   for (const item of outcome?.outcomes || []) {
     const state = item.kind === 'succeeded' ? 'relay accepted' : item.kind === 'delivery'
@@ -51,6 +51,18 @@ export function projectMemberInviteOutcomes(outcome, formatPubkey = value => Str
     })
   }
   return rows
+}
+
+function memberInviteFailureDetail(status) {
+  const details = {
+    missing_inbox_route: 'No invitation was submitted. This account has no usable inbox route. Ask the contact to finish inbox-relay setup, then retry.',
+    missing_key_package: 'No invitation was submitted. This account has no current published KeyPackage. Ask the contact to check White Noise account setup, then retry.',
+    obsolete_key_package: 'No invitation was submitted. The available KeyPackage is outdated. Ask the contact to reopen White Noise and refresh account setup, then retry.',
+    invalid_key_package: 'No invitation was submitted. The available KeyPackage could not be validated. Ask the contact to refresh account setup, then retry.',
+    incompatible_key_package: 'No invitation was submitted. The available device does not support this group configuration.',
+    incomplete: 'No invitation was submitted because member discovery did not finish. Check your relay connection and retry.'
+  }
+  return details[status] || 'No invitation was submitted for this contact.'
 }
 
 export function inviteDeliveryStateLabel(state, delivery) {

@@ -23,11 +23,36 @@ test('summarizes partial invite success with member and device counts kept disti
 test('projects Rust and compatibility outcomes without implying recipient acceptance', () => {
   assert.deepEqual(projectMemberInviteOutcomes({ member_outcomes: outcomes }, format), [
     { account: 'aaaa', status: 'selected', detail: '2 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' },
-    { account: 'bbbb', status: 'missing key package', detail: 'No invitation was submitted for this contact.' },
+    { account: 'bbbb', status: 'missing key package', detail: 'No invitation was submitted. This account has no current published KeyPackage. Ask the contact to check White Noise account setup, then retry.' },
     { account: 'cccc', status: 'selected', detail: '1 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' }
   ])
   assert.deepEqual(projectMemberInviteOutcomes({ outcomes: [{ account: 'a'.repeat(64), kind: 'failed', error: 'No relay accepted it.' }] }, format), [
     { account: 'aaaa', status: 'failed', detail: 'No relay accepted it.' }
+  ])
+})
+
+test('gives per-status next steps for Rust member readiness failures', () => {
+  const statuses = [
+    'missing_inbox_route',
+    'missing_key_package',
+    'obsolete_key_package',
+    'invalid_key_package',
+    'incompatible_key_package',
+    'incomplete',
+    'future_status'
+  ]
+  const rows = projectMemberInviteOutcomes({
+    member_outcomes: statuses.map((status, index) => ({ account_id_hex: String(index).repeat(64), status }))
+  }, format)
+
+  assert.deepEqual(rows.map(row => row.detail), [
+    'No invitation was submitted. This account has no usable inbox route. Ask the contact to finish inbox-relay setup, then retry.',
+    'No invitation was submitted. This account has no current published KeyPackage. Ask the contact to check White Noise account setup, then retry.',
+    'No invitation was submitted. The available KeyPackage is outdated. Ask the contact to reopen White Noise and refresh account setup, then retry.',
+    'No invitation was submitted. The available KeyPackage could not be validated. Ask the contact to refresh account setup, then retry.',
+    'No invitation was submitted. The available device does not support this group configuration.',
+    'No invitation was submitted because member discovery did not finish. Check your relay connection and retry.',
+    'No invitation was submitted for this contact.'
   ])
 })
 

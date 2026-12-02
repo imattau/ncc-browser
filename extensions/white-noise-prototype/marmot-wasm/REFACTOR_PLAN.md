@@ -4305,3 +4305,13 @@ fix is therefore build-verified but not live-verified. Resume only if the user
 re-enables browser-development access, then use fresh disposable accounts to
 retry the two-recipient invite and verify both Welcome acceptance and
 post-invite message fanout.
+
+**Actionable invitation readiness results (2026-12-03):** per-recipient Rust
+member-resolution failures now include status-specific next steps in the invite
+review: missing inbox route, missing/outdated/invalid KeyPackage, incompatible
+device, or incomplete relay discovery. Unknown statuses retain the generic
+no-invite explanation; selected members still state that selection does not
+confirm Welcome delivery or joining. The focused invite-outcome test passes.
+This improves failure recovery copy without changing Rust outcomes or
+submitting an invitation for an unready account. Live sidebar review remains
+unverified because Dev browser-development access was denied.
