@@ -56,7 +56,7 @@ import { createMobileModalController, mobileModalFocusables, mountMobileSidebarD
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
 import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
-import { handleMobileMenuKeydown } from './mobile-menus.js'
+import { closeMobileMenu, handleMobileMenuKeydown, openMobileMenu } from './mobile-menus.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -2631,34 +2631,26 @@ function updateGroupMenu(group) {
 }
 
 function closeGroupMenu(restoreFocus = false) {
-  $('groupMenu').classList.add('hidden')
-  groupMenuTrigger?.setAttribute('aria-expanded', 'false')
+  closeMobileMenu($('groupMenu'), groupMenuTrigger, { restoreFocus })
   $('groupActions').setAttribute('aria-expanded', 'false')
-  const trigger = groupMenuTrigger
   groupMenuTrigger = null
-  if (restoreFocus && trigger?.isConnected && !trigger.closest('.hidden')) trigger.focus()
 }
 
 function closeNewChatMenu(restoreFocus = false) {
-  $('newChatMenu').classList.add('hidden')
-  $('newChat').setAttribute('aria-expanded', 'false')
-  if (restoreFocus && !$('newChat').closest('.hidden')) $('newChat').focus()
+  closeMobileMenu($('newChatMenu'), $('newChat'), { restoreFocus })
 }
 
 function closeComposerMenu(restoreFocus = false) {
-  $('composerMenu').classList.add('hidden')
-  $('plusButton').setAttribute('aria-expanded', 'false')
-  if (restoreFocus && !$('plusButton').closest('.hidden')) $('plusButton').focus()
+  closeMobileMenu($('composerMenu'), $('plusButton'), { restoreFocus })
 }
 
 function openGroupMenu(group, trigger) {
   if (groupMenuTrigger && groupMenuTrigger !== trigger) groupMenuTrigger.setAttribute('aria-expanded', 'false')
   activeGroup = group
   groupMenuTrigger = trigger
-  trigger.setAttribute('aria-expanded', 'true')
   updateGroupMenu(group)
   const menu = $('groupMenu')
-  menu.classList.remove('hidden')
+  openMobileMenu(menu, trigger)
   const appRect = document.querySelector('.app').getBoundingClientRect()
   const triggerRect = trigger.getBoundingClientRect()
   const width = menu.offsetWidth || 190
@@ -2669,7 +2661,6 @@ function openGroupMenu(group, trigger) {
   if (top + height > appRect.height - 8) top = Math.max(8, triggerRect.top - appRect.top - height - 4)
   menu.style.left = `${left}px`
   menu.style.top = `${top}px`
-  menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
 }
 
 async function setChatUiState(groupId, patch, session = connection) {
@@ -3899,9 +3890,7 @@ $('newChat').addEventListener('click', () => {
     closeNewChatMenu()
     return
   }
-  $('newChatMenu').classList.remove('hidden')
-  $('newChat').setAttribute('aria-expanded', 'true')
-  $('newChatMenu').querySelector('[role="menuitem"]:not(.hidden)')?.focus()
+  openMobileMenu($('newChatMenu'), $('newChat'))
 })
 $('newChatMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-new-action]')?.dataset.newAction
@@ -4241,8 +4230,9 @@ $('backConversation').addEventListener('click', () => {
 })
 $('plusButton').addEventListener('click', async () => {
   const menu = $('composerMenu')
-  const open = menu.classList.toggle('hidden') === false
-  $('plusButton').setAttribute('aria-expanded', String(open))
+  if (menu.classList.contains('hidden')) openMobileMenu(menu, $('plusButton'))
+  else closeComposerMenu()
+  const open = !menu.classList.contains('hidden')
   const mediaActions = [$('addMediaButton'), $('addFileButton')]
   const mediaHint = $('mediaUnavailableHint')
   mediaHint.textContent = 'This group’s settings allow text only.'
@@ -4250,11 +4240,9 @@ $('plusButton').addEventListener('click', async () => {
   if (!open) return
   if (!activeGroup || !isMarmotAppGroup(activeGroup)) {
     mediaActions.forEach(button => button.classList.remove('hidden'))
-    menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
     return
   }
   mediaActions.forEach(button => button.classList.add('hidden'))
-  menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
   const session = connection
   const group = activeGroup
   try {

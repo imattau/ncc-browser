@@ -27,3 +27,19 @@ export function handleMobileMenuKeydown(event, menu, close, {
   items[next].focus()
   return true
 }
+
+/** Show a mobile popup menu and expose its expanded trigger. */
+export function openMobileMenu(menu, trigger) {
+  menu.classList.remove('hidden')
+  trigger?.setAttribute('aria-expanded', 'true')
+  menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
+}
+
+/** Hide a mobile popup menu, collapse its trigger, and optionally restore focus. */
+export function closeMobileMenu(menu, trigger, { restoreFocus = false } = {}) {
+  const wasOpen = !menu.classList.contains('hidden')
+  menu.classList.add('hidden')
+  trigger?.setAttribute('aria-expanded', 'false')
+  if (wasOpen && restoreFocus && trigger?.isConnected && !trigger.closest?.('.hidden')) trigger.focus()
+  return wasOpen
+}

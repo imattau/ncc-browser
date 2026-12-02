@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { handleMobileMenuKeydown } from '../mobile-menus.js'
+import { closeMobileMenu, handleMobileMenuKeydown, openMobileMenu } from '../mobile-menus.js'
 
 function createItem({ hidden = false, disabled = false } = {}) {
   const classes = new Set(hidden ? ['hidden'] : [])
@@ -60,4 +60,34 @@ test('Tab closes without consuming normal focus movement', () => {
   assert.equal(handleMobileMenuKeydown(event, { querySelectorAll: () => [] }, () => { calls += 1 }), true)
   assert.equal(calls, 1)
   assert.equal(event.prevented, false)
+})
+
+test('mobile menu open and close synchronize visibility, expanded state, and focus', () => {
+  const classes = new Set(['hidden'])
+  const item = createItem()
+  const menu = {
+    classList: {
+      add: name => classes.add(name),
+      remove: name => classes.delete(name),
+      contains: name => classes.has(name)
+    },
+    querySelector: () => item
+  }
+  const attributes = {}
+  const trigger = {
+    isConnected: true,
+    closest: () => null,
+    setAttribute: (name, value) => { attributes[name] = value },
+    focus() { this.focused = true }
+  }
+
+  openMobileMenu(menu, trigger)
+  assert.equal(classes.has('hidden'), false)
+  assert.equal(attributes['aria-expanded'], 'true')
+  assert.equal(item.focused, true)
+  assert.equal(closeMobileMenu(menu, trigger, { restoreFocus: true }), true)
+  assert.equal(classes.has('hidden'), true)
+  assert.equal(attributes['aria-expanded'], 'false')
+  assert.equal(trigger.focused, true)
+  assert.equal(closeMobileMenu(menu, trigger), false)
 })

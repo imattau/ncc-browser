@@ -3956,3 +3956,9 @@ positioning, action callbacks, and Escape propagation remain at the host
 boundary. Focused tests cover wrapping over visible enabled actions and each
 keyboard close path. The companion suite, syntax checks, and diff whitespace
 check pass.
+
+The same module now owns menu opening and closing: it synchronizes visibility,
+`aria-expanded`, first-item focus, and optional focus restoration. The panel
+still performs geometry placement for the group menu and decides each menu's
+business actions. Focused tests cover this open/close lifecycle; the companion
+suite passes after the integration.
