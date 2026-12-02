@@ -157,7 +157,7 @@ test('empty folder manager renders its empty state', () => {
   assert.equal(parent.children[0].textContent, 'Create folders to organize your chats.')
 })
 
-test('mobile folder bar renders selected chips and delegates selection and management', () => {
+test('mobile folder menu renders unboxed choices and delegates selection and management', () => {
   const bar = new ElementStub('div')
   const calls = []
   renderMobileFolderBar(bar, [{ id: 'work', name: 'Work' }], 'work', {
@@ -165,8 +165,10 @@ test('mobile folder bar renders selected chips and delegates selection and manag
     onSelect: id => calls.push(['select', id]),
     onManage: () => calls.push(['manage']),
   })
-  assert.deepEqual(bar.children.map(button => button.textContent), ['All', 'Work', 'Manage'])
-  assert.equal(bar.children[1].className, 'folder-chip active')
+  assert.deepEqual(bar.children.map(button => button.textContent), ['All', 'Work', 'Manage folders'])
+  assert.equal(bar.children[1].className, 'folder-menu-item')
+  assert.equal(bar.children[1].attributes.role, 'menuitemradio')
+  assert.equal(bar.children[1].attributes['aria-checked'], 'true')
   bar.children[0].click()
   bar.children[2].click()
   assert.deepEqual(calls, [['select', 'all'], ['manage']])

@@ -4861,3 +4861,12 @@ the runtime reports zero conversations. This verifies current-profile
 restore, optional follows skip, required setup completion, and reconnection
 after an app restart for the existing-metadata test account. It does not prove
 profile-less onboarding, two-account invitations, or message fanout.
+
+**Flat chat-home folder chooser (2026-12-03):** the mobile screenshot has one
+Chats/Archived/Groups row and a folder icon; it does not show a second row of
+outlined All/custom-folder/Manage buttons. The sidebar now opens folder
+selection and folder management from that icon in an unboxed dark menu, keeping
+folder filtering available without adding persistent controls absent from the
+mobile home. Focused folder-manager and chat-home tests pass. Recheck in the
+isolated Dev sidebar at supported narrow width as part of the remaining visual
+parity review.

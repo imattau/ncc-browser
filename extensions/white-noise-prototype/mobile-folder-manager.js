@@ -253,7 +253,9 @@ export function renderMobileFolderBar(bar, folders, selectedId, {
   const addFilter = (id, label) => {
     const button = documentRef.createElement('button')
     button.type = 'button'
-    button.className = `folder-chip${selectedId === id ? ' active' : ''}`
+    button.className = 'folder-menu-item'
+    button.setAttribute('role', 'menuitemradio')
+    button.setAttribute('aria-checked', String(selectedId === id))
     button.textContent = label
     button.addEventListener('click', () => onSelect(id))
     bar.append(button)
@@ -261,10 +263,10 @@ export function renderMobileFolderBar(bar, folders, selectedId, {
   addFilter('all', 'All')
   for (const folder of folders) addFilter(folder.id, folder.name)
   const manage = documentRef.createElement('button')
-  manage.id = 'manageFolders'
   manage.type = 'button'
-  manage.className = 'folder-manage text-button'
-  manage.textContent = 'Manage'
+  manage.className = 'folder-menu-item folder-menu-manage'
+  manage.setAttribute('role', 'menuitem')
+  manage.textContent = 'Manage folders'
   manage.addEventListener('click', onManage)
   bar.append(manage)
   return bar

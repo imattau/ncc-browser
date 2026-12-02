@@ -843,12 +843,22 @@ function renderMutedChats() {
 
 function renderFolderBar() {
   const bar = $('folderBar')
+  const shortcut = $('manageFolders')
   const visibleFolders = visibleChatFolders(folders, groups)
   if (selectedFolderId !== 'all' && !visibleFolders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
   renderMobileFolderBar(bar, visibleFolders, selectedFolderId, {
-    hidden: showArchived,
-    onSelect: id => { selectedFolderId = id; renderGroups($('search').value) },
-    onManage: () => { renderFolderManager(); openMainSubview('folderManagerView', 'manageFolders') },
+    hidden: showArchived || !shortcut.classList.contains('folder-menu-open'),
+    onSelect: id => {
+      selectedFolderId = id
+      closeFolderMenu()
+      renderGroups($('search').value)
+      renderFolderBar()
+    },
+    onManage: () => {
+      closeFolderMenu()
+      renderFolderManager()
+      openMainSubview('folderManagerView', 'manageFolders')
+    },
   })
 }
 
@@ -3563,6 +3573,7 @@ chatGestureSettings.reset.addEventListener('click', async () => {
 $('openRecoverySettings').addEventListener('click', () => openSettingsSubview('recoverySettingsView', 'openRecoverySettings'))
 $('closeRecoverySettings').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => {
+  closeFolderMenu()
   const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
   const currentlyArchived = showArchived || Boolean(selectedFolder?.rule?.archivedOnly)
   showArchived = !currentlyArchived
@@ -3571,20 +3582,37 @@ $('toggleArchived').addEventListener('click', () => {
   renderGroups($('search').value)
 })
 $('chatTabChats').addEventListener('click', () => {
+  closeFolderMenu()
   showArchived = false
   showGroupChats = false
   selectedFolderId = 'all'
   renderGroups($('search').value)
 })
 $('chatTabGroups').addEventListener('click', () => {
+  closeFolderMenu()
   showArchived = false
   showGroupChats = true
   selectedFolderId = 'all'
   renderGroups($('search').value)
 })
 $('manageFolders').addEventListener('click', () => {
-  renderFolderManager()
-  openMainSubview('folderManagerView', 'manageFolders')
+  const shortcut = $('manageFolders')
+  const opening = !shortcut.classList.contains('folder-menu-open')
+  shortcut.classList.toggle('folder-menu-open', opening)
+  shortcut.setAttribute('aria-expanded', String(opening))
+  renderFolderBar()
+  if (opening) $('folderBar').querySelector('[role="menuitemradio"][aria-checked="true"]')?.focus()
+})
+function closeFolderMenu() {
+  const shortcut = $('manageFolders')
+  shortcut.classList.remove('folder-menu-open')
+  shortcut.setAttribute('aria-expanded', 'false')
+  $('folderBar').classList.add('hidden')
+}
+document.addEventListener('click', event => {
+  const shortcut = $('manageFolders')
+  if (!shortcut.classList.contains('folder-menu-open') || shortcut.contains(event.target) || $('folderBar').contains(event.target)) return
+  closeFolderMenu()
 })
 $('groupActions').addEventListener('click', () => {
   if (!activeGroup) return
