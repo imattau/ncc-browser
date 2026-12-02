@@ -1359,6 +1359,12 @@ untouched. Swipes dispatch through the existing account facade actions;
 unsupported/pending destinations have no swipe wrapper. Focused tests cover
 preference normalization, gesture direction/threshold behavior, and the
 settings component.
+
+**Onboarding action fence (2026-12-02):** edit controls in the account setup
+screen now disable during a retry or mutation, matching the other onboarding
+actions. The delegated edit handler also rejects clicks while an operation is
+in flight, so a stale or synthetic event cannot open or fetch an editor against
+an onboarding snapshot that is changing.
 **Chat-row component update (2026-12-02):** the mobile-style list row now has
 its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks

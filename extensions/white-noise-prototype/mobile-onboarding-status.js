@@ -78,6 +78,7 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
     const button = documentRef.createElement('button')
     button.type = 'button'
     button.className = action === 'ApproveRepair' || action === 'ContinueAnyway' ? 'primary' : 'secondary'
+    button.disabled = connectionAttempt
     if (['EditRelays', 'EditProfile', 'EditFollows', 'EditDiscoveryRelays'].includes(action)) {
       button.dataset.onboardingEdit = action
       button.dataset.onboardingStep = firstActionable.step
@@ -93,7 +94,6 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
       button.textContent = action === 'Retry' && firstActionable.step === 'Profile'
         ? 'Retry profile discovery'
         : actionLabels[action]
-      button.disabled = connectionAttempt
     }
     actionsTarget.append(button)
   }

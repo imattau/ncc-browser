@@ -3767,7 +3767,7 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
 $('marmotOnboardingActions').addEventListener('click', async event => {
   const editButton = event.target.closest('[data-onboarding-edit]')
   if (editButton) {
-    if (!marmotAccountRef || !marmotAccountOperations) return
+    if (!marmotAccountRef || !marmotAccountOperations || connectionAttempt) return
     const action = editButton.dataset.onboardingEdit
     const step = editButton.dataset.onboardingStep
     const accountOperations = marmotAccountOperations
