@@ -835,19 +835,21 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       return forGroup(group,
         async () => {
           const summaries = []
-          const apply = async (label, operation) => {
+          const apply = async (label, operation, completed) => {
             try { summaries.push(await operation()) }
             catch (error) {
-              if (!summaries.length) throw error
+              if (!completed.length) throw error
               const detail = error instanceof Error ? error.message : String(error)
               throw new Error(`Some group changes may already have been submitted. The update stopped at ${label}: ${detail}. Review the group before retrying.`, { cause: error })
             }
+            completed.push(label)
           }
-          if (relays) await apply('relay settings', () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays))
-          if (photo) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type))
-          else if (clearPhoto) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, '', ''))
-          await apply('group profile', () => marmot.updateGroupProfile(session.accountRef, group.idStr, name, description))
-          await apply('message retention', () => marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds))
+          const completed = []
+          if (relays) await apply('relay settings', () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays), completed)
+          if (photo) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type), completed)
+          else if (clearPhoto) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, '', ''), completed)
+          await apply('group profile', () => marmot.updateGroupProfile(session.accountRef, group.idStr, name, description), completed)
+          await apply('message retention', () => marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds), completed)
           const acceptDisposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
             ? 'completion_unknown'
             : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
@@ -856,19 +858,31 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
           return { acceptDisposition }
         },
         async () => {
+          const completed = []
+          const apply = async (label, operation) => {
+            try { await operation() }
+            catch (error) {
+              if (!completed.length) throw error
+              const detail = error instanceof Error ? error.message : String(error)
+              throw new Error(`Some group changes may already have been submitted. The update stopped at ${label}: ${detail}. Review the group before retrying.`, { cause: error })
+            }
+            completed.push(label)
+          }
           if (photo) {
             const bytes = decodeBase64(photo.plaintext_base64)
             try {
-              await blossomReady
-              await compatibility.replaceGroupImage(session.client, group.id, bytes, photo.media_type, blossomServers)
+              await apply('group photo', async () => {
+                await blossomReady
+                await compatibility.replaceGroupImage(session.client, group.id, bytes, photo.media_type, blossomServers)
+              })
             } finally { bytes.fill(0) }
-          } else if (clearPhoto) await compatibility.clearGroupImage(session.client, group.id)
-          await compatibility.updateGroupMetadata(session.client, group.id, {
+          } else if (clearPhoto) await apply('group photo', () => compatibility.clearGroupImage(session.client, group.id))
+          await apply('group profile and retention', () => compatibility.updateGroupMetadata(session.client, group.id, {
             name,
             description,
             messageRetention: retentionSeconds
-          })
-          if (relays) await compatibility.updateGroupRelays(session.client, group.id, relays)
+          }))
+          if (relays) await apply('relay settings', () => compatibility.updateGroupRelays(session.client, group.id, relays))
           return { acceptDisposition: 'complete' }
         })
     },

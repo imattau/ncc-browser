@@ -1153,6 +1153,24 @@ test('group settings report earlier submitted changes when a later Rust mutation
   assert.deepEqual(calls, ['relays', 'profile'])
 })
 
+test('compatibility group settings report earlier submissions when a later step fails', async () => {
+  const calls = []
+  const client = { backend: 'marmot-wasm' }
+  const group = { id: new Uint8Array([1]) }
+  const operations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      async updateGroupMetadata(...args) { calls.push('metadata') },
+      async updateGroupRelays(...args) { calls.push('relays'); throw new Error('relay update rejected') }
+    }
+  })
+
+  await assert.rejects(operations.saveGroupSettings(group, {
+    name: 'Group', description: '', retentionSeconds: 0, relays: ['wss://relay.example']
+  }), /Some group changes may already have been submitted\. The update stopped at relay settings: relay update rejected\. Review the group before retrying\./)
+  assert.deepEqual(calls, ['metadata', 'relays'])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
