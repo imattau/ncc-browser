@@ -1578,6 +1578,14 @@ settings entry buttons now share one mobile presentation helper. Both show a
 disabled, announced `Connecting…` state while MarmotApp signer/onboarding work
 is in progress, and disappear once the session is connected; failed or
 incomplete onboarding restores the action. Component tests cover each state.
+**Settings origin navigation (2026-12-02):** opening Settings now replaces the
+visible chat-home or conversation destination instead of leaving the
+conversation beneath it. Back restores the same conversation and its active
+subview only while the initiating account session and group are still active,
+and restores focus to the control that opened Settings when it remains
+available. A stale account/group returns to chat home. This preserves in-place
+editor drafts while following the mobile pattern of returning to the originating
+page; focused tests cover capture and stale-session/group handling.
 **Onboarding proposal/editor extraction (2026-12-02):** proposal review copy
 and the profile, follows, device-discovery, read/write-relay, and inbox-relay
 editor fields now render from `mobile-account-settings.js`. The sidebar keeps

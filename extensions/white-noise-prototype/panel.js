@@ -53,6 +53,7 @@ import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
+import { canRestoreSettingsConversation, captureSettingsOrigin } from './mobile-settings-navigation.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -199,6 +200,7 @@ const notifiedEventIds = new Set()
 let groups = []
 let chatSwipeActions = normalizeChatSwipeActions()
 let activeGroup = null
+let settingsOrigin = null
 let groupMenuTrigger = null
 const groupInstanceStops = new Map()
 let liveConnection = null
@@ -376,7 +378,15 @@ function shortPubkey(pubkey) {
 }
 
 function showSettings() {
+  if (!settingsView.classList.contains('hidden')) return
+  settingsOrigin = captureSettingsOrigin({
+    conversationVisible: !$('conversationView').classList.contains('hidden'),
+    activeGroup,
+    session: connection,
+    focusedElementId: document.activeElement?.id
+  })
   mainView.classList.add('hidden')
+  $('conversationView').classList.add('hidden')
   for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
   settingsView.classList.remove('settings-subview-open')
   settingsView.classList.remove('hidden')
@@ -389,7 +399,33 @@ function showSettings() {
     }, 5000)
   }
 }
-function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
+function showMain() {
+  settingsView.classList.add('hidden')
+  $('conversationView').classList.add('hidden')
+  mainView.classList.remove('hidden')
+  settingsOrigin = null
+}
+
+function restoreSettingsOrigin() {
+  const origin = settingsOrigin
+  settingsOrigin = null
+  settingsView.classList.add('hidden')
+  if (canRestoreSettingsConversation(origin, connection, activeGroup)) {
+    mainView.classList.add('hidden')
+    $('conversationView').classList.remove('hidden')
+    const focusTarget = origin.focusedElementId && $(origin.focusedElementId)?.isConnected
+      ? $(origin.focusedElementId)
+      : $('backConversation')
+    focusTarget.focus()
+    return
+  }
+  $('conversationView').classList.add('hidden')
+  mainView.classList.remove('hidden')
+  const focusTarget = origin?.focusedElementId && $(origin.focusedElementId)?.isConnected
+    ? $(origin.focusedElementId)
+    : null
+  focusTarget?.focus()
+}
 
 function openSettingsSubview(id, returnFocusId, returnViewId = '') {
   for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
@@ -3682,7 +3718,7 @@ $('backButton').addEventListener('click', () => {
     closeSettingsSubview()
     return
   }
-  showMain()
+  restoreSettingsOrigin()
 })
 $('connectButton').addEventListener('click', () => void connect())
 $('connectButtonSettings').addEventListener('click', () => { void connect() })
