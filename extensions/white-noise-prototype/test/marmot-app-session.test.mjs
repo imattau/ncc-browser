@@ -933,6 +933,47 @@ test('message sends and failed-send lookup use the active backend behind one fac
   assert.deepEqual(history, [{ id: 'legacy-text-id' }])
 })
 
+test('Rust media send preserves image, video, audio, and generic file metadata', async () => {
+  const calls = []
+  const sourceBuffers = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const group = { marmotApp: true, idStr: 'rust-group' }
+  const operations = createMarmotUiOperations(session, {
+    encodeBase64: bytes => Buffer.from(bytes).toString('base64'),
+    marmot: {
+      uploadMedia: async (...args) => {
+        calls.push(args)
+        return { sent: { message_ids: ['media-batch-id'], accept_disposition: 'published', published: 1 } }
+      }
+    },
+    compatibility: {}
+  })
+  const media = [
+    ['image.png', 'image/png', [1, 2]],
+    ['clip.webm', 'video/webm', [3, 4, 5]],
+    ['voice.ogg', 'audio/ogg', [6]],
+    ['archive.bin', 'application/octet-stream', [7, 8]]
+  ].map(([name, type, values]) => {
+    const bytes = new Uint8Array(values)
+    sourceBuffers.push(bytes)
+    return { name, type, size: bytes.length, arrayBuffer: async () => bytes.buffer }
+  })
+
+  const result = await operations.sendMessage(group, 'caption', null, media)
+  assert.deepEqual(result, {
+    saved: true, rumorId: 'media-batch-id', acceptDisposition: 'published', published: 1
+  })
+  assert.deepEqual(calls, [[
+    'account-ref', 'rust-group', [
+      { file_name: 'image.png', media_type: 'image/png', plaintext_base64: 'AQI=' },
+      { file_name: 'clip.webm', media_type: 'video/webm', plaintext_base64: 'AwQF' },
+      { file_name: 'voice.ogg', media_type: 'audio/ogg', plaintext_base64: 'Bg==' },
+      { file_name: 'archive.bin', media_type: 'application/octet-stream', plaintext_base64: 'Bwg=' }
+    ], 'caption', []
+  ]])
+  assert.ok(sourceBuffers.every(bytes => bytes.every(byte => byte === 0)))
+})
+
 test('group settings save through Rust components or compatibility metadata APIs', async () => {
   const calls = []
   const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')

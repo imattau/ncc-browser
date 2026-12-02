@@ -4117,3 +4117,11 @@ produced companion 0.1.25. A clean source Dev launch reached the Vite renderer
 server, but no native NCC Browser window was observable through CUA, so it
 provides no live UI evidence. The temporary profile and Cargo cache were
 removed; the live Dev flow gates remain open.
+
+**Rust attachment type contract coverage (2026-12-02):** the account-bound
+`sendMessage` session test now submits image, video, audio, and generic-file
+attachments through one Rust `uploadMedia` batch. It asserts filenames, MIME
+types, encoded bytes, send disposition, and that source plaintext buffers are
+zeroed after submission. The focused session suite passes (63 tests). This
+verifies the sidebar-to-binding contract for those MIME types; live Rust-backed
+send/download checks for the remaining attachment types are still required.
