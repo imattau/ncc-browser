@@ -4522,6 +4522,15 @@ a newly selected account. Syntax checks, the full companion suite, and
 production build pass. Live timeline, contact, and menu interaction review
 remains open in the desktop release gate.
 
+**Recovery UI account binding (2026-12-03):** backup now uses the captured
+session and suppresses status/errors if that account disconnects while the
+vault operation is running. Restore retains the initiating account operations
+through its deliberate disconnect, checks the active signer before describing
+the result, and identifies when restored chat data belongs to the previously
+active account. It still reconnects whichever account is currently active.
+Source syntax, the full companion suite, and production build pass. Live vault
+restore across signer changes remains part of desktop recovery verification.
+
 **Group-management stale-result fencing (2026-12-03):** group creation and
 settings saves now capture their Rust-backed session before reading files or
 calling the sidecar. They stop before mutation if the account/editor changed,

@@ -3266,37 +3266,52 @@ $('adminHandoffForm').addEventListener('submit', async event => {
 })
 
 async function backupChats() {
-  if (!connection) { $('recoveryStatus').textContent = 'Connect your account before backing up chats.'; return }
+  const session = connection
+  if (!session) { $('recoveryStatus').textContent = 'Connect your account before backing up chats.'; return }
   const button = $('backupChatsButton')
   button.disabled = true
   $('recoveryStatus').textContent = 'Encrypting chats and saving the backup to your vault…'
   try {
-    const result = await connection.operations.createRecoveryBackup(connection.blossomServers || ['https://blossom.ditto.pub', 'https://blossom.primal.net'])
+    const result = await session.operations.createRecoveryBackup(session.blossomServers || ['https://blossom.ditto.pub', 'https://blossom.primal.net'])
+    if (connection !== session) return
     $('recoveryStatus').textContent = `Backup saved to your NCC vault · ${new Date(result.createdAt).toLocaleString()}`
     message('Encrypted chat backup saved to your NCC vault.')
   } catch (error) {
+    if (connection !== session) return
     $('recoveryStatus').textContent = error?.message || String(error)
     message($('recoveryStatus').textContent, true)
-  } finally { button.disabled = false }
+  } finally { if (button.isConnected) button.disabled = false }
 }
 
 async function restoreChats() {
-  if (!connection) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
+  const session = connection
+  if (!session) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
   const button = $('restoreChatsButton')
   button.disabled = true
-  const pubkey = connection.pubkey
-  const operations = connection.operations
+  const pubkey = session.pubkey
+  const operations = session.operations
   $('recoveryStatus').textContent = 'Checking your vault and downloading the encrypted backup…'
-  await disconnectCurrentAccount()
   try {
+    await disconnectCurrentAccount()
     const result = await operations.restoreRecoveryBackup(pubkey)
-    $('recoveryStatus').textContent = `Chats restored from backup · ${new Date(result.createdAt).toLocaleString()}`
-    message('Chats restored. Reconnecting to relays…')
+    let currentPubkey = null
+    try { currentPubkey = await ncc.nostr.getPublicKey() } catch {}
+    const switched = currentPubkey && currentPubkey.toLowerCase() !== pubkey.toLowerCase()
+    $('recoveryStatus').textContent = switched
+      ? `Chats restored for the account that started this operation · ${new Date(result.createdAt).toLocaleString()}. The active browser account changed; switch back to view those chats.`
+      : `Chats restored from backup · ${new Date(result.createdAt).toLocaleString()}`
+    message(switched
+      ? 'Chats restored for the previously active account. Switch back to that account to view them.'
+      : 'Chats restored. Reconnecting to relays…')
   } catch (error) {
-    $('recoveryStatus').textContent = error?.message || String(error)
-    message($('recoveryStatus').textContent, true)
+    let currentPubkey = null
+    try { currentPubkey = await ncc.nostr.getPublicKey() } catch {}
+    if (!currentPubkey || currentPubkey.toLowerCase() === pubkey.toLowerCase()) {
+      $('recoveryStatus').textContent = error?.message || String(error)
+      message($('recoveryStatus').textContent, true)
+    }
   } finally {
-    button.disabled = false
+    if (button.isConnected) button.disabled = false
     await connect()
   }
 }
