@@ -114,6 +114,24 @@ test('profile retry leaves an empty kind-0 lookup uncached for another attempt',
   assert.equal(requestCount, 2)
 })
 
+test('profile retry leaves a transient relay failure uncached for another attempt', async () => {
+  let requestCount = 0
+  const connection = { relays: ['wss://relay.example'] }
+  const cache = createProfileLookupCache({
+    getConnection: () => connection,
+    requestProfile: async () => {
+      requestCount += 1
+      if (requestCount === 1) throw new Error('relay temporarily unavailable')
+      return { name: 'Recovered profile' }
+    }
+  })
+
+  await retryProfileDiscovery({ lookupCache: cache, pubkey: 'account', retry: async () => ({ ready: false }) })
+  assert.equal(cache.has('account'), false)
+  assert.deepEqual(await cache.get('account'), { name: 'Recovered profile' })
+  assert.equal(requestCount, 2)
+})
+
 test('profile lookup errors from a superseded request are ignored', async () => {
   let rejectLookup
   const reported = []
