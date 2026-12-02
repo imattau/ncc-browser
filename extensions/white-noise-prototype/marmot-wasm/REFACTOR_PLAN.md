@@ -4262,6 +4262,19 @@ same invitation only after Rust can resolve a safe route. Do not count local
 `InboxRelays: Passed` or finding an event on an arbitrary relay as proof of
 invitation readiness.
 
+**Public relay record detail (2026-12-03):** narrow, read-only queries of the
+five configured public relays found each recipient's signed kind-10050 event
+on `relay.ditto.pub`; one was also returned by `relay.damus.io`. Both events'
+only `relay` tag is `wss://relay.us.whitenoise.chat`. Each account's signed
+kind-10002 event, found on Ditto and Damus, advertises the configured read/write
+relays including Ditto, Damus, EU, and US. Thus the inbox target itself is
+present and the account's NIP-65 outboxes include the relays that served its
+metadata. The remaining mismatch is that MarmotApp's sender-side completed
+directory resolution still produced no usable inbox endpoint. Inspect the
+runtime's directory-source set, exact event verification/freshness, and cached
+relay-list state before changing event tags or bypassing Rust's route checks.
+This query did not request or expose any signing keys.
+
 The desktop batch-invite release gate remains open: no acceptance or
 post-invite message fanout has been verified. The earlier stale-lock diagnosis
 above is superseded by this correction.
