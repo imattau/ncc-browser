@@ -3645,6 +3645,19 @@ five generated-WASM codec tests passed. The prior live Dev observation covered
 the confirmed-missing state; this distinct incomplete-search wording has not
 yet been exercised in the browser.
 
+**Dev profile I/O diagnostic correction (2026-12-02):** an earlier read-only
+sidecar check passed the profile parent instead of its `marmot-app` directory
+and incorrectly reported zero accounts. Repeating the check against the
+correct copied MarmotApp root enumerated four accounts; an onboarding snapshot
+also returned all six steps without a storage error. This disproves the earlier
+zero-account inference and shows that the copied account store can be opened.
+The Dev launch still logged OS error `-122` while Electron wrote user-data
+history/session/cache files under `/tmp`, so the original panel's `disk I/O
+error` is not yet isolated to MarmotApp storage. The Dev MCP endpoint was not
+available during this retry, and no live onboarding or invitation action was
+performed. The package build succeeded when its temporary staging directory
+was placed under workspace `.tmp`; all five generated-WASM codec checks passed.
+
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
 the shared panel runtime. It opens the existing account-encrypted IndexedDB
