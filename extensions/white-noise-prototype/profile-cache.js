@@ -62,5 +62,8 @@ export async function retryProfileDiscovery({ lookupCache, pubkey, retry }) {
   const onboarding = await retry()
   lookupCache.invalidate(pubkey)
   const profile = await lookupCache.get(pubkey)
+  // A missing kind-0 event must not become a sticky null cache entry after
+  // Rust onboarding has been retried; a later UI refresh can query again.
+  if (!profile) lookupCache.invalidate(pubkey)
   return { onboarding, profile }
 }

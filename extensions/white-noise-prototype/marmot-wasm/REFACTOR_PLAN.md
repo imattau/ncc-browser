@@ -1594,6 +1594,12 @@ device-discovery findings, and snapshot-offered actions now render through
 `Retry profile discovery` and profile metadata editing; retries invalidate the
 cached missing profile and query the account relays again. Action dispatch and
 snapshot/revision validation remain in the shell.
+**Retry lookup cache follow-up (2026-12-02):** an empty or transiently failed
+profile lookup performed after the explicit Rust discovery retry is now evicted
+from the profile cache. This keeps a kind-0 record that is published later, or
+a relay that becomes available later, discoverable on the next UI refresh
+without requiring another account connection. Regression tests cover both
+retryable outcomes.
 **Invite selection update (2026-12-02):** manual initial-admin choices and
 per-recipient invitation outcomes now render through
 `mobile-invite-selection.js`. The shell still parses/filters addresses and

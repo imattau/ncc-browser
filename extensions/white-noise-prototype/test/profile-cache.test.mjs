@@ -98,6 +98,22 @@ test('a missing kind-0 profile can appear before retry and be imported on the fr
   assert.deepEqual(cache.getCached('account'), { name: 'New profile' })
 })
 
+test('profile retry leaves an empty kind-0 lookup uncached for another attempt', async () => {
+  let requestCount = 0
+  const cache = createProfileLookupCache({
+    getConnection: () => ({ relays: ['wss://relay.example'] }),
+    requestProfile: async () => {
+      requestCount += 1
+      return null
+    }
+  })
+
+  await retryProfileDiscovery({ lookupCache: cache, pubkey: 'account', retry: async () => ({ ready: false }) })
+  assert.equal(cache.has('account'), false)
+  assert.equal(await cache.get('account'), null)
+  assert.equal(requestCount, 2)
+})
+
 test('profile lookup errors from a superseded request are ignored', async () => {
   let rejectLookup
   const reported = []
