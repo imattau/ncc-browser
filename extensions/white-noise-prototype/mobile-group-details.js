@@ -26,6 +26,40 @@ export function mountMobileGroupDetailsView(parent, documentRef = globalThis.doc
   return { view, back, title, content }
 }
 
+/** Mount the mobile member roster's search and empty states around injected member rows. */
+export function mountMobileGroupMemberList(parent, members, {
+  matches = () => true,
+  renderMember = () => {},
+  documentRef = globalThis.document
+} = {}) {
+  const heading = documentRef.createElement('h3')
+  heading.textContent = 'Members'
+  const search = documentRef.createElement('input')
+  search.type = 'search'
+  search.className = 'member-search'
+  search.placeholder = 'Search members'
+  search.setAttribute('aria-label', 'Search group members')
+  const list = documentRef.createElement('div')
+  list.className = 'group-member-list'
+  list.setAttribute('aria-live', 'polite')
+  const render = () => {
+    const filtered = members.filter(member => matches(member, search.value))
+    list.replaceChildren()
+    if (!filtered.length) {
+      const empty = documentRef.createElement('p')
+      empty.className = 'field-hint'
+      empty.textContent = search.value.trim() ? 'No members match this search.' : 'No members are available.'
+      list.append(empty)
+      return
+    }
+    for (const member of filtered) renderMember(list, member)
+  }
+  search.addEventListener('input', render)
+  render()
+  parent.append(heading, search, list)
+  return { heading, search, list, render }
+}
+
 export function renderMobileGroupDetails(parent, group, details, {
   retentionLabel = value => String(value ?? 0),
   onEdit = () => {},

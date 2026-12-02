@@ -24,7 +24,7 @@ import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { renderMobileReactionControls } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
-import { mountMobileGroupDetailsView, renderMobileGroupDetails } from './mobile-group-details.js'
+import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, mountMobileSharedMediaView, renderMobileSharedMediaItems } from './mobile-shared-media.js'
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
@@ -3132,36 +3132,14 @@ async function renderGroupDetails(group) {
     onEdit: () => openGroupSettings(group),
     onEnableMedia: () => void enableGroupMedia(group)
   })
-  const members = details.members || []
-  const memberSearch = document.createElement('input')
-  memberSearch.type = 'search'
-  memberSearch.className = 'member-search'
-  memberSearch.placeholder = 'Search members'
-  memberSearch.setAttribute('aria-label', 'Search group members')
-  content.append(memberSearch)
-  const memberList = document.createElement('div')
-  memberList.className = 'group-member-list'
-  memberList.setAttribute('aria-live', 'polite')
-  content.append(memberList)
-  const renderMembers = () => {
-    if (!memberList.isConnected) return
-    const filtered = members.filter(member => {
-      const pubkey = member.member_id_hex
-      const profile = knownProfile(pubkey)
-      return memberMatchesSearch(member, profile, memberSearch.value)
-    })
-    memberList.replaceChildren()
-    if (!filtered.length) {
-      const empty = document.createElement('p')
-      empty.className = 'field-hint'
-      empty.textContent = memberSearch.value.trim() ? 'No members match this search.' : 'No members are available.'
-      memberList.append(empty)
-    }
-    for (const member of filtered) {
+  let memberList
+  memberList = mountMobileGroupMemberList(content, details.members || [], {
+    matches: (member, query) => memberMatchesSearch(member, knownProfile(member.member_id_hex), query),
+    renderMember: (parent, member) => {
       const pubkey = member.member_id_hex
       const cachedProfile = knownProfile(pubkey)
       const memberName = member.display_name || cachedProfile?.name || formatPubkey(pubkey)
-      renderMobileGroupMember(memberList, member, {
+      renderMobileGroupMember(parent, member, {
         name: memberName,
         profile: cachedProfile,
         canToggleAdmin: details.self_is_admin && details.supports_admin_changes && !member.is_self,
@@ -3170,15 +3148,13 @@ async function renderGroupDetails(group) {
         onProfileLoad: async key => {
           if (profiles.has(key)) return
           await profileFor(key)
-          if (memberList.isConnected) renderMembers()
+          if (memberList.list.isConnected) memberList.render()
         },
         onToggleAdmin: () => updateGroupMember(group, member, 'set-admin', !member.is_admin),
         onRemove: () => updateGroupMember(group, member, 'remove')
       })
     }
-  }
-  memberSearch.addEventListener('input', renderMembers)
-  renderMembers()
+  })
   if (isMarmotAppGroup(group)) {
     const deliveryStatus = document.createElement('section')
     deliveryStatus.className = 'invite-delivery-status hidden'

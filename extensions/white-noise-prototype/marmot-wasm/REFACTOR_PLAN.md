@@ -3021,6 +3021,16 @@ remain attached to the filtered rows. The filter predicate has focused tests.
 This is a browser translation of the Android roster search interaction, not yet
 the Android multi-member picker and selection-review flow.
 
+**Group-details component extraction (2026-12-02):** member search, filtered
+list rendering, and accessible empty-state copy now live in the mobile
+group-details component. The sidebar injects profile resolution, member rows,
+role/removal callbacks, and avatar rendering; it no longer builds the search
+input and roster container itself. Focused tests cover accessible labels,
+search filtering, and the no-results state. The complete companion suite,
+typecheck, WASM codec tests, and `.nccx` package validation pass. This is a
+screen-component slice; real-browser role/removal regression remains part of
+the Phase 8 flow gate.
+
 **Multi-member invitation selection progress (2026-12-01):** the existing
 followed-contact picker now supports selecting multiple recipients for a group
 invitation, shows selected state accessibly, and transfers the chosen keys into
