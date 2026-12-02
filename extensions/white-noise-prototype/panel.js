@@ -1515,6 +1515,7 @@ function useBlossomServers(session) {
 
 async function disconnectCurrentAccount() {
   closePollVotes()
+  stopSharedMediaPlayback(document)
   groupWatchStop?.()
   groupWatchStop = null
   for (const stop of groupInstanceStops.values()) stop()

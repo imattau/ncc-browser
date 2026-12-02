@@ -4441,3 +4441,10 @@ submitted, names the step that stopped, and asks the user to review the group
 before retrying. Regression tests cover both backends; the focused session
 suite passes. Live multi-field group-settings review remains part of the Phase
 8 gate.
+
+**Disconnect media cleanup (2026-12-03):** disconnect now pauses and rewinds
+audio/video elements across both timeline and shared-media views before
+revoking the account's cached object URLs. A lifecycle regression test covers
+document-wide cleanup; the focused test, full companion suite, and production
+companion build pass. Live playback and account-switch behavior remain part of
+the sidebar verification gate.
