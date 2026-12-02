@@ -52,7 +52,7 @@ import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
-import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
+import { createMobileModalController, mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
 import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
@@ -78,6 +78,7 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
+const mobileModalController = createMobileModalController({ findById: $, documentRef: document })
 mountMobileGroupDetailsView($('conversationView'))
 mountMobileGroupSettingsView($('conversationView'))
 mountMobilePollCreateView($('conversationView'))
@@ -131,7 +132,6 @@ function base64ToBytes(value) {
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
   return bytes
 }
-const modalReturnFocus = new WeakMap()
 let editorDiscardResolve = null
 let editorDiscardOnConfirm = null
 let sidebarConfirmResolve = null
@@ -141,28 +141,11 @@ let messageSelectionMode = false
 const selectedMessageIds = new Set()
 let selectableMessages = new Map()
 function openModal(id) {
-  const modal = $(id)
-  if (!modal || !modal.classList.contains('hidden')) return
-  modalReturnFocus.set(modal, document.activeElement)
-  modal.classList.remove('hidden')
-  const surface = modal.querySelector('[role="dialog"]')
-  const focusable = mobileModalFocusables(modal)[0] || surface
-  focusable?.focus()
+  mobileModalController.open(id)
 }
 
 function closeModal(id) {
-  const modal = $(id)
-  if (!modal || modal.classList.contains('hidden')) return
-  modal.classList.add('hidden')
-  const remaining = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
-  if (remaining) {
-    const returnFocus = modalReturnFocus.get(modal)
-    if (returnFocus instanceof HTMLElement && returnFocus.isConnected && remaining.contains(returnFocus)) returnFocus.focus()
-    else (mobileModalFocusables(remaining)[0] || remaining.querySelector('[role="dialog"]'))?.focus()
-    return
-  }
-  const returnFocus = modalReturnFocus.get(modal)
-  if (returnFocus instanceof HTMLElement && returnFocus.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
+  mobileModalController.close(id)
 }
 
 function confirmSidebarAction({ title, message: details, confirmLabel, destructive = false }) {

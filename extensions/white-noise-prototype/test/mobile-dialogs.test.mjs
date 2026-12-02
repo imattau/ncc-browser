@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from '../mobile-dialogs.js'
+import { createMobileModalController, mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from '../mobile-dialogs.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -96,4 +96,53 @@ test('dialog Tab handling focuses the dialog surface when it has no visible cont
   assert.equal(trapMobileModalTab(event, modal, [], null), true)
   assert.equal(event.prevented, true)
   assert.equal(surface.focused, true)
+})
+
+test('mobile modal controller restores focus through nested dialogs and back to the launcher', () => {
+  const documentRef = { activeElement: null, querySelectorAll: () => [] }
+  const focusTarget = () => ({
+    isConnected: true,
+    closest: () => null,
+    getClientRects: () => [{}],
+    focus() { documentRef.activeElement = this; this.focused = true }
+  })
+  const makeModal = () => {
+    const classes = new Set(['hidden'])
+    const controls = [focusTarget(), focusTarget()]
+    const surface = focusTarget()
+    const modal = {
+      classes,
+      classList: {
+        add: name => classes.add(name),
+        remove: name => classes.delete(name),
+        contains: name => classes.has(name)
+      },
+      querySelectorAll: () => controls,
+      querySelector: selector => selector === '[role="dialog"]' ? surface : null,
+      contains: target => controls.includes(target) || target === surface
+    }
+    return { modal, controls }
+  }
+  const launcher = focusTarget()
+  documentRef.activeElement = launcher
+  const parent = makeModal()
+  const child = makeModal()
+  const modals = [parent.modal, child.modal]
+  documentRef.querySelectorAll = selector => selector === '.modal-backdrop:not(.hidden)'
+    ? modals.filter(modal => !modal.classList.contains('hidden'))
+    : []
+  const controller = createMobileModalController({
+    documentRef,
+    findById: id => id === 'parent' ? parent.modal : child.modal
+  })
+
+  assert.equal(controller.open('parent'), true)
+  assert.equal(documentRef.activeElement, parent.controls[0])
+  assert.equal(controller.open('child'), true)
+  assert.equal(documentRef.activeElement, child.controls[0])
+  assert.equal(controller.close('child'), true)
+  assert.equal(documentRef.activeElement, parent.controls[0])
+  assert.equal(controller.close('parent'), true)
+  assert.equal(documentRef.activeElement, launcher)
+  assert.equal(controller.close('parent'), false)
 })

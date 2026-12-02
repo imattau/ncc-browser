@@ -3934,3 +3934,12 @@ back to Account, back to Settings, and finally back to chat home. No account
 was connected and no account state was changed. This validates the latest
 mobile view stack in the Dev build; authenticated account pages, populated
 conversation subviews, and the broader Phase 8 screen/flow parity remain open.
+
+**Mobile dialog transition extraction (2026-12-02):** `mobile-dialogs.js` now
+owns modal open/close visibility and nested return-focus handling in addition
+to mounting accessible dialog structure and trapping Tab. `panel.js` delegates
+modal transitions to that controller while retaining each confirmation's
+business decision. Tests cover stacked-dialog focus restoration and closing a
+modal back to its launcher; the full companion suite, syntax checks, and diff
+whitespace check pass. The packaged Dev run above predates this last dialog
+slice; rebuild and live startup verification remain required for it.

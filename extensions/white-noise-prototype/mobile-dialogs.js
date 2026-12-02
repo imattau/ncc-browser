@@ -41,6 +41,36 @@ export function mobileModalFocusables(modal) {
     !element.closest('.hidden') && element.getClientRects().length > 0)
 }
 
+/** Own the open/close transitions and stacked focus restoration for mobile dialogs. */
+export function createMobileModalController({ findById, documentRef = globalThis.document }) {
+  const returnFocusByModal = new WeakMap()
+  return {
+    open(id) {
+      const modal = findById(id)
+      if (!modal || !modal.classList.contains('hidden')) return false
+      returnFocusByModal.set(modal, documentRef.activeElement)
+      modal.classList.remove('hidden')
+      const surface = modal.querySelector('[role="dialog"]')
+      ;(mobileModalFocusables(modal)[0] || surface)?.focus()
+      return true
+    },
+    close(id) {
+      const modal = findById(id)
+      if (!modal || modal.classList.contains('hidden')) return false
+      modal.classList.add('hidden')
+      const remaining = [...documentRef.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
+      const returnFocus = returnFocusByModal.get(modal)
+      if (remaining) {
+        if (returnFocus?.isConnected && remaining.contains(returnFocus)) returnFocus.focus()
+        else (mobileModalFocusables(remaining)[0] || remaining.querySelector('[role="dialog"]'))?.focus()
+        return true
+      }
+      if (returnFocus?.isConnected && !returnFocus.closest?.('.hidden')) returnFocus.focus()
+      return true
+    }
+  }
+}
+
 /** Keep keyboard focus inside a modal while allowing normal Tab movement within it. */
 export function trapMobileModalTab(event, modal, focusables = mobileModalFocusables(modal), activeElement = globalThis.document?.activeElement) {
   if (event.key !== 'Tab') return false
