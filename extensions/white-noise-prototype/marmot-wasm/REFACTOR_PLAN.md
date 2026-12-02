@@ -4782,6 +4782,15 @@ gate.
 
 Prioritize release blockers over the remaining compatibility/WASM parity work:
 
+**Release-path regression check (2026-12-03):** the complete prescribed
+companion suite (`npm test`, including onboarding-operation and latest-request
+fences) passes. Focused checks also passed for account/session fencing,
+invite outcome summaries, outbox recovery, onboarding status and editor review,
+and retryable profile discovery. This confirms local regression coverage; it
+does not close the live Dev gates for publishing a reviewed malformed-profile
+repair, restart verification, two-distinct-account Welcome acceptance and
+message fanout, or relay outage/reconnect convergence.
+
 1. **Complete fresh-account onboarding in the actual Dev build.** The fresh
    throwaway account now completed Profile and Follow list, read/write relay,
    inbox relay, device, and KeyPackage steps, then connected to the Rust runtime
