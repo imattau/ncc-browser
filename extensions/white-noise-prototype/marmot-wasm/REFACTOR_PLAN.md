@@ -4392,3 +4392,10 @@ unknown outcome; attachment feedback uses the same shared policy. Four focused
 copy tests and the full companion test suite pass. This fixes the local UI
 status contract but does not replace live relay-convergence and recovery
 verification.
+
+**Retryable poll-voter refresh (2026-12-03):** if the Rust voter page refresh
+failed after rows had already loaded, the sidebar kept the stale rows without
+showing the error or offering retry. It now preserves the last successful page
+and renders a refresh-specific failure with a retry action. The poll-vote UI
+suite covers retained rows and retry; the full companion suite passes. Live
+multi-voter relay verification remains open.

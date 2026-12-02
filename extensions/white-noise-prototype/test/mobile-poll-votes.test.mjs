@@ -64,6 +64,29 @@ test('retries a failed initial page and a failed next page', async () => {
   assert.equal(pager.snapshot().phase, 'ready')
 })
 
+test('retains loaded voters and exposes retry when a later refresh fails', async () => {
+  let calls = 0
+  const pager = createMobilePollVotesPager({ read: async () => {
+    calls++
+    if (calls === 1) return { votes: [{ voter: 'alice', voted_at: 1, option_ids: ['a'] }], has_more_after: false }
+    throw new Error('relay unavailable')
+  } })
+  await pager.refresh()
+  await pager.refresh()
+  const state = pager.snapshot()
+  assert.equal(state.phase, 'refresh_failed')
+  assert.deepEqual(state.votes.map(vote => vote.voter), ['alice'])
+
+  const root = new Element('root')
+  renderMobilePollVotesContent(root, state, [{ id: 'a', label: 'Option A' }], {
+    documentRef,
+    onRetry: () => {}
+  })
+  assert.equal(root.children[0].children[1].children[1].textContent, 'Option A')
+  assert.equal(root.children[1].children[0].textContent, 'Couldn’t refresh votes.')
+  assert.equal(root.children[1].children[1].textContent, 'Retry')
+})
+
 test('ignores a page that completes after the voter sheet is disposed', async () => {
   let resolve
   const changes = []

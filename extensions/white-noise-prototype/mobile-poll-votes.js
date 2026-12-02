@@ -78,7 +78,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
           state.phase = 'ready'
           state.error = null
         } else if (current(mine)) {
-          state.phase = hadVotes ? 'ready' : 'failed'
+          state.phase = hadVotes ? 'refresh_failed' : 'failed'
         }
       } finally {
         if (current(mine)) {
@@ -184,6 +184,7 @@ export function renderMobilePollVotesContent(parent, state, options, {
   }
 
   if (state.phase === 'loading_more') appendStatus(parent, 'Loading more votes…', 'poll-votes-loading-more', documentRef)
+  else if (state.phase === 'refresh_failed') appendFailure(parent, onRetry, documentRef, 'Couldn’t refresh votes.')
   else if (state.phase === 'more_failed') appendFailure(parent, onRetry, documentRef)
   else if (state.hasMore) {
     const more = documentRef.createElement('button')
@@ -202,12 +203,12 @@ function appendStatus(parent, text, className, documentRef) {
   parent.append(status)
 }
 
-function appendFailure(parent, onRetry, documentRef) {
+function appendFailure(parent, onRetry, documentRef, text = 'Couldn’t load votes.') {
   const failure = documentRef.createElement('div')
   failure.className = 'poll-votes-failure'
   const description = documentRef.createElement('p')
   description.className = 'field-hint'
-  description.textContent = 'Couldn’t load votes.'
+  description.textContent = text
   const retry = documentRef.createElement('button')
   retry.type = 'button'
   retry.className = 'text-button poll-votes-retry'
