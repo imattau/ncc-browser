@@ -4669,3 +4669,11 @@ updating its cursor or rows. Invalid bridge responses enter the existing
 retryable initial, next-page, or refresh error states, preserving any rows
 already loaded. The focused poll-voter suite passes all nine tests; live
 multi-voter Rust-backed verification remains open.
+
+**MarmotTS UI boundary regression guard (2026-12-03):** audited the current
+sidebar source and confirmed direct `marmot-ts` imports remain isolated in
+`marmot-entry.js`, the lazy compatibility client. Added a companion test that
+fails if a root-level sidebar/UI module imports that package directly, and
+included it in the standard companion suite. The full companion suite passes;
+this protects the Rust operation-facade boundary but does not replace live
+flow verification or remove the supported compatibility fallback.
