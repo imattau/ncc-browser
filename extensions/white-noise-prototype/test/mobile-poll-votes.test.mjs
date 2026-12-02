@@ -64,6 +64,30 @@ test('retries a failed initial page and a failed next page', async () => {
   assert.equal(pager.snapshot().phase, 'ready')
 })
 
+test('turns malformed Rust pages into retryable errors without discarding loaded votes', async () => {
+  let calls = 0
+  const pager = createMobilePollVotesPager({ read: async cursor => {
+    calls++
+    if (calls === 1) return { votes: [{ voter: 'alice', voted_at: 1, option_ids: ['a'] }], has_more_after: true }
+    if (calls === 2) return { votes: [{ voter: 'bob', voted_at: '2', option_ids: ['b'] }], has_more_after: false }
+    if (calls === 3) return { votes: [{ voter: 'bob', voted_at: 2, option_ids: ['b'] }], has_more_after: false }
+    return cursor ? { votes: [], has_more_after: false } : { votes: null, has_more_after: true }
+  } })
+
+  await pager.refresh()
+  await pager.loadMore()
+  assert.equal(pager.snapshot().phase, 'more_failed')
+  assert.match(pager.snapshot().error, /invalid voter entry/)
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice'])
+  await pager.retry()
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice', 'bob'])
+
+  await pager.refresh()
+  assert.equal(pager.snapshot().phase, 'refresh_failed')
+  assert.match(pager.snapshot().error, /invalid response/)
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice', 'bob'])
+})
+
 test('retains loaded voters and exposes retry when a later refresh fails', async () => {
   let calls = 0
   const pager = createMobilePollVotesPager({ read: async () => {

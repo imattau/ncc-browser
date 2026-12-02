@@ -54,9 +54,22 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
     readingGeneration = null
     return true
   }
+  const validatePage = page => {
+    if (!page || typeof page !== 'object' || !Array.isArray(page.votes) || typeof page.has_more_after !== 'boolean') {
+      throw new Error('The poll vote page returned an invalid response. Retry to load votes again.')
+    }
+    for (const vote of page.votes) {
+      if (!vote || typeof vote.voter !== 'string' || !vote.voter ||
+        !Number.isSafeInteger(vote.voted_at) || vote.voted_at < 0 ||
+        !Array.isArray(vote.option_ids) || vote.option_ids.some(id => typeof id !== 'string')) {
+        throw new Error('The poll vote page contained an invalid voter entry. Retry to load votes again.')
+      }
+    }
+    return page
+  }
   const readPage = async (mine, cursor) => {
     try {
-      const page = await read(cursor, POLL_VOTES_PAGE_SIZE)
+      const page = validatePage(await read(cursor, POLL_VOTES_PAGE_SIZE))
       return current(mine) ? page : null
     } catch (error) {
       if (current(mine)) state.error = error?.message || String(error)

@@ -4662,3 +4662,10 @@ stale completion releases only its own busy state and cannot unlock a newer
 request. A regression invalidates a pending read, restores the view, and
 confirms that a fresh voter page loads. The focused pager test passes; live
 multi-voter Rust-backed verification remains open.
+
+**Poll voter bridge response validation (2026-12-03):** the sidebar now checks
+Rust voter pages for the expected page flags and typed voter fields before
+updating its cursor or rows. Invalid bridge responses enter the existing
+retryable initial, next-page, or refresh error states, preserving any rows
+already loaded. The focused poll-voter suite passes all nine tests; live
+multi-voter Rust-backed verification remains open.
