@@ -50,3 +50,26 @@ test('onboarding retry and edit actions are disabled while an account action is 
   ])
   assert.ok(buttons.every(button => button.disabled))
 })
+
+test('missing follow metadata explains kind-3 retry and reviewed manual entry', () => {
+  const steps = new Stub('ol')
+  const actions = new Stub('div')
+  renderMobileOnboardingStatus(steps, actions, {
+    revision: 5,
+    steps: [{
+      step: 'Follows',
+      status: 'NeedsInput',
+      findings: [{ issue: 'Missing' }],
+      actions: ['Retry', 'EditFollows']
+    }]
+  }, { hasSetup: true, showActions: true, documentRef })
+
+  const note = actions.children.find(child => child.tagName === 'p')
+  assert.match(note.textContent, /kind 3/)
+  assert.match(note.textContent, /retry discovery/)
+  assert.match(note.textContent, /nothing is published until you approve/i)
+  const buttons = actions.children.filter(child => child.tagName === 'button')
+  assert.deepEqual(buttons.map(button => button.textContent), [
+    'Retry this setup check', 'Edit follow list'
+  ])
+})

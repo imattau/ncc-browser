@@ -78,6 +78,13 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
     note.textContent = 'No Nostr profile (kind 0) was found for this account. A newly connected npub may not have published one yet. You can publish profile metadata from that account and retry discovery, or enter it here for review. Nothing is published until you approve the proposed profile.'
     actionsTarget.append(note)
   }
+  if (firstActionable.step === 'Follows' && firstActionable.status === 'NeedsInput' &&
+      firstActionable.findings?.some(value => value.issue === 'Missing') && offered.includes('Retry')) {
+    const note = documentRef.createElement('p')
+    note.className = 'field-hint'
+    note.textContent = 'No Nostr follow list (kind 3) was found for this account on its discovery relays. If you recently published one, retry discovery. You can also enter followed public keys for review; nothing is published until you approve the proposal.'
+    actionsTarget.append(note)
+  }
   for (const action of offered) {
     const button = documentRef.createElement('button')
     button.type = 'button'

@@ -3620,6 +3620,19 @@ Nostr relays and queries kind-0/kind-3 events through its authorized host
 bridge. Cross-device verification remains covered by §8, and Phase 8 UI/flow
 parity remains open.
 
+**Missing follow-list guidance (2026-12-02):** when MarmotApp reports a
+missing kind-3 follow event, the mobile account-setup surface now explains
+that Retry searches the account's discovery relays and that the user can enter
+keys for a reviewed proposal if no published list exists. It states that
+nothing is published until approval, matching the existing profile guidance
+and Rust proposal boundary. Focused tests cover the missing-kind-3 state and
+the companion regression suite passes. The rebuilt extension was reloaded in
+the isolated Dev profile at 380 px; Account settings showed the guidance with
+Retry and Edit follow list, and the renderer log was empty. The main process
+logged a connection failure for `relay.damus.io`; the UI check did not depend
+on that relay's result. No proposal was submitted. This improves one onboarding
+state; it does not close the Phase 8 screen/flow parity gate.
+
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
 the shared panel runtime. It opens the existing account-encrypted IndexedDB
