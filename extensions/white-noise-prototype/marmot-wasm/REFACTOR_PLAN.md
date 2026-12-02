@@ -3802,3 +3802,12 @@ recovery verification.
   beyond the paired-device roster and selected one-group history/photo checks
   remain separate upstream work; the Phase 6 identity/roster/history gate has
   passed.
+
+**Group-menu capability projection (2026-12-02):** the “Delete local chat”
+visibility rule moved out of the backend-specific stylesheet and into the
+shared mobile group-menu component. The component now shows deletion only for
+MarmotApp sessions, where the Rust account facade implements the local delete
+operation; the WASM compatibility runtime continues to omit the unsupported
+action. This removes one backend-specific display projection from the sidebar
+shell. The remaining `settings-subview-open` rules are structural navigation
+styles used by the mobile-style settings pages, not backend-specific controls.
