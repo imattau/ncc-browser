@@ -4867,6 +4867,7 @@ Chats/Archived/Groups row and a folder icon; it does not show a second row of
 outlined All/custom-folder/Manage buttons. The sidebar now opens folder
 selection and folder management from that icon in an unboxed dark menu, keeping
 folder filtering available without adding persistent controls absent from the
-mobile home. Focused folder-manager and chat-home tests pass. Recheck in the
-isolated Dev sidebar at supported narrow width as part of the remaining visual
-parity review.
+mobile home. Focused folder-manager and chat-home tests pass, and the complete
+prescribed companion `npm test` suite passes with the menu change included.
+Recheck in the isolated Dev sidebar at supported narrow width as part of the
+remaining visual parity review.
