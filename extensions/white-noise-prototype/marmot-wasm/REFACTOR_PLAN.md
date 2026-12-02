@@ -3860,3 +3860,15 @@ mixed-backend cards, callback routing, and clearing the empty inbox. This moves
 the shared invitation list UI into the mobile component layer; NCC Browser Dev
 verification of live invitation review and acceptance remains an open Phase 8
 gate.
+
+**Clean Dev onboarding check (2026-12-02):** launched NCC Browser Dev with a
+physical clean profile under `/tmp`, `NCC_AUTOMATION=1`, and the current
+companion source install. The browser opened the 380 px panel and loaded the
+account settings with no extension renderer errors. A newly generated
+disposable browser identity had no kind-0 event; MarmotApp displayed `Needs
+Input · Missing` and offered `Retry profile discovery`. Retrying left the step
+recoverable and did not publish metadata. This confirms the missing-profile
+retry UX in the real Dev build, but the account has no linked group or incoming
+invitation, so it does not verify populated inbox cards, invite review, or
+acceptance. The run used Odin `dev-2026-10:84bc3fc` required by the pinned MDK
+build.
