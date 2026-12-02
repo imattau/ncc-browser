@@ -1,0 +1,34 @@
+/** Keep the send confirmation aligned with the MarmotApp acceptance disposition. */
+export function messageDeliveryCopy(entry, result) {
+  if (result?.queuedDelivery && result.id) {
+    return { text: 'Message saved and queued until the group is ready to publish.', error: false }
+  }
+  if (!result?.saved && entry.attachments.length) {
+    return { text: 'MarmotApp did not return a message id. Check the chat before retrying.', error: true }
+  }
+  if (!result?.saved) {
+    return { text: `Message sent to ${entry.group.name}, but it could not be saved on this device.`, error: true }
+  }
+  if (result.acceptDisposition === 'completion_unknown') {
+    return {
+      text: `MarmotApp could not confirm ${entry.attachments.length ? 'attachment' : 'message'} delivery. Check the chat before retrying.`,
+      error: true
+    }
+  }
+  if (result.acceptDisposition === 'accepted_pending') {
+    return {
+      text: `${entry.attachments.length ? 'Attachment' : 'Message'} saved; relay delivery is pending.`,
+      error: false
+    }
+  }
+  if (entry.attachments.length && result.acceptDisposition === 'published') {
+    return {
+      text: `Attachment sent; ${result.published} relay${result.published === 1 ? '' : 's'} accepted it.`,
+      error: false
+    }
+  }
+  return {
+    text: entry.reply ? 'Reply sent.' : entry.attachments.length ? 'Attachment sent.' : 'Message sent.',
+    error: false
+  }
+}

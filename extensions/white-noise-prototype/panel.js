@@ -6,6 +6,7 @@ import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSe
 import { localDayKey } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
+import { messageDeliveryCopy } from './message-delivery-copy.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
@@ -4534,16 +4535,9 @@ function messageSent(entry, result) {
   if (entry.group?.marmotApp && ['accepted_pending', 'completion_unknown'].includes(result?.acceptDisposition)) {
     rememberPendingSend(optimisticPendingSends, entry.chatId, result.rumorId)
   }
-  if (result?.queuedDelivery && result.id) {
-    void setUnconfirmed(entry.session, result.id, true)
-    message('Message saved and queued until the group is ready to publish.')
-  }
-  else if (!result.saved && entry.attachments.length) message('MarmotApp did not return a message id. Check the chat before retrying.', true)
-  else if (!result.saved) message(`Message sent to ${entry.group.name}, but it could not be saved on this device.`, true)
-  else if (entry.attachments.length && result.acceptDisposition === 'accepted_pending') message('Attachment queued in MarmotApp; relay delivery is pending.')
-  else if (entry.attachments.length && result.acceptDisposition === 'completion_unknown') message('MarmotApp could not confirm attachment delivery. Check the chat before retrying.', true)
-  else if (entry.attachments.length && result.acceptDisposition === 'published') message(`Attachment sent; ${result.published} relay${result.published === 1 ? '' : 's'} accepted it.`)
-  else message(entry.reply ? 'Reply sent.' : entry.attachments.length ? 'Attachment sent.' : 'Message sent.')
+  if (result?.queuedDelivery && result.id) void setUnconfirmed(entry.session, result.id, true)
+  const copy = messageDeliveryCopy(entry, result)
+  message(copy.text, copy.error)
   if (connection === entry.session) void refreshGroups()
   if (activeGroup?.idStr === entry.chatId) void showMessages()
 }

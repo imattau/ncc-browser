@@ -4383,3 +4383,12 @@ package validation, and all five WASM codec checks pass. The packaged archive
 contains the helper and all 18 generated bundle-manifest entries. This verifies
 the local outcome decisions; offline-to-online delivery, retry after reload,
 and visible relay-convergence status still require live Dev verification.
+
+**Truthful text-send feedback (2026-12-03):** the sidebar previously showed
+“Message sent” for plain-text MarmotApp sends even when Rust returned
+`accepted_pending` or `completion_unknown`. Send confirmation copy now reports
+pending relay delivery or asks the user to check the chat before retrying an
+unknown outcome; attachment feedback uses the same shared policy. Four focused
+copy tests and the full companion test suite pass. This fixes the local UI
+status contract but does not replace live relay-convergence and recovery
+verification.
