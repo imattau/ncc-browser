@@ -72,7 +72,7 @@ test('account setup restores the matching signer and resumes onboarding through 
   const calls = []
   const publicKey = 'A'.repeat(64)
   const relays = ['wss://relay.example']
-  const staged = { account_id_hex: publicKey, ready: false, proposal: null, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }] }
+  const staged = { account_id_hex: publicKey, ready: false, proposal: { step: 'Relays', inconclusive: true }, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }] }
   const ready = { account_id_hex: publicKey, ready: true, steps: [] }
   const observed = []
   const marmot = {

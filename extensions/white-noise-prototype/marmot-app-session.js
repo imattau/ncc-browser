@@ -135,7 +135,7 @@ export async function ensureMarmotAppAccount({
     snapshot = await marmot.runOnboarding(accountRef)
     await assertActiveSigner()
     assertSnapshotAccount(snapshot)
-    if (!snapshot.ready && !snapshot.proposal) {
+    if (!snapshot.ready) {
       discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
       const discoveryActionStep = (snapshot.steps || [])
         .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
