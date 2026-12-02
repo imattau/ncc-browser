@@ -5039,3 +5039,20 @@ processing remain unproven. The NIP-59 gift-wrap timestamp is randomized, so
 its age relative to the delivery record alone does not establish stale reuse.
 Repeat controlled `#p` and exact-ID queries, inspect the recipient inbox
 subscription, then verify acceptance, membership, and message fanout.
+
+**Fresh two-account Welcome retry (2026-12-03):** the isolated Dev profile
+contains two distinct local identities. The sender's Nostr, MarmotApp account,
+and Marmot identity IDs match `5983525a…`; the recipient's three IDs match
+`c5492ac…`. From the sender, created `Codex onboarding retry 2026-12-03` and
+submitted an invite to the recipient through the panel. MarmotApp reported one
+member across one device and showed delivery pending. On the recipient, the
+inbox check returned three recent addressed encrypted messages, up from two
+before the retry, on its declared EU Inbox relay; MarmotApp still reported zero
+encrypted conversations and no pending invitation. Public `#p` and exact-ID
+queries on EU and US then both returned the same three Welcome IDs, including
+the new `6be71bce…`; its randomized timestamp remained backdated to Dec 2.
+Thus the new Welcome is stored on the declared recipient inbox relay, while the
+account runtime does not expose it as an invitation. Receipt, decryption,
+MarmotApp ingestion, acceptance, and chat fanout remain unverified. Continue
+from the new event through the host-unseal and `ingest_unsealed` path; do not
+infer receipt or joining from the relay query/count or sender delivery status.
