@@ -3811,3 +3811,11 @@ operation; the WASM compatibility runtime continues to omit the unsupported
 action. This removes one backend-specific display projection from the sidebar
 shell. The remaining `settings-subview-open` rules are structural navigation
 styles used by the mobile-style settings pages, not backend-specific controls.
+
+**Profile avatar presentation component (2026-12-02):** moved the shared
+initial/photo rendering behavior from `panel.js` into
+`mobile-profile-avatar.js`. The account header, chat row, timeline, contacts,
+and message cards now share the same mobile avatar renderer through the shell's
+callback boundary. Focused tests cover initials, fallback symbols, photo
+rendering, and clearing stale photo state. This extracts presentation only;
+profile discovery and object URL/cache ownership remain in the browser shell.

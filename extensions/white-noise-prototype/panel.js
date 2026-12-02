@@ -15,6 +15,7 @@ import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
 import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
 import { createMobileChatRow } from './mobile-chat-row.js'
+import { renderMobileProfileAvatar } from './mobile-profile-avatar.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
@@ -683,20 +684,10 @@ function renderAccountProfile(profile) {
   $('accountName').textContent = connection
     ? profile?.name || (profile ? 'Your account' : 'Connected account')
     : 'Not connected'
-  setAvatar(document.querySelector('.account .avatar'), profile, '●')
+  renderMobileProfileAvatar(document.querySelector('.account .avatar'), profile, '●')
 }
 
-function setAvatar(element, profile, fallback) {
-  element.classList.add('profile-avatar')
-  element.classList.remove('profile-photo')
-  element.style.backgroundImage = ''
-  element.textContent = profile?.name?.slice(0, 1).toUpperCase() || fallback
-  if (profile?.pictureDataUrl) {
-    element.textContent = ''
-    element.style.backgroundImage = `url("${profile.pictureDataUrl}")`
-    element.classList.add('profile-photo')
-  }
-}
+const setAvatar = renderMobileProfileAvatar
 
 function clearMediaUrlCache() {
   for (const entry of mediaUrlCache.values()) URL.revokeObjectURL(entry.url)
