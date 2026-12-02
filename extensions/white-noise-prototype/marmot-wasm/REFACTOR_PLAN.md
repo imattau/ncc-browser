@@ -1336,6 +1336,15 @@ switch between the identity read and engine startup. Focused tests cover the
 bound key, relays, progress callback, and rejected invalid inputs.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
+**Chat swipe actions update (2026-12-02):** the chat list now supports the
+Android pattern's optional physical left/right row gestures for read/unread,
+mute/unmute, and pin/unpin. Both directions default Off, persist as local
+settings, and show the command that will run; archive and delete are excluded.
+Touch movement stays vertical-scroll friendly and button interaction is
+untouched. Swipes dispatch through the existing account facade actions;
+unsupported/pending destinations have no swipe wrapper. Focused tests cover
+preference normalization, gesture direction/threshold behavior, and the
+settings component.
 **Chat-row component update (2026-12-02):** the mobile-style list row now has
 its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks

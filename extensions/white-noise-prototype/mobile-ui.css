@@ -210,6 +210,42 @@ textarea:focus {
   padding: var(--wn-space-2) var(--wn-space-3);
 }
 
+.chat-swipe-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--wn-corner-large);
+  touch-action: pan-y;
+}
+.chat-swipe-shell > .chat-row {
+  position: relative;
+  z-index: 1;
+  background: var(--wn-surface);
+  transition: transform 150ms ease-out;
+  will-change: transform;
+}
+.chat-swipe-cue {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  max-width: 45%;
+  padding-inline: var(--wn-space-4);
+  color: var(--wn-on-surface-variant);
+  font-size: var(--wn-label-large-size, 14px);
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+  pointer-events: none;
+}
+.chat-swipe-cue-left { inset-inline-start: 0; text-align: left; }
+.chat-swipe-cue-right { inset-inline-end: 0; text-align: right; }
+.chat-swipe-shell.swiping-left > .chat-swipe-cue-left,
+.chat-swipe-shell.swiping-right > .chat-swipe-cue-right { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-swipe-shell > .chat-row,
+  .chat-swipe-cue { transition: none; }
+}
+
 .chat-row {
   min-height: 72px;
   display: flex;

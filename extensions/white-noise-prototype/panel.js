@@ -41,6 +41,7 @@ import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-s
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileContactCard } from './mobile-contact-card.js'
 import { renderMobileMessageAttachments, appendMobileAttachmentPreview } from './mobile-message-attachments.js'
+import { mountMobileChatGestureSettings, normalizeChatSwipeActions, renderMobileChatGestureSettings, wrapMobileChatRow } from './mobile-chat-swipe.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
@@ -64,7 +65,7 @@ import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardi
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { copyIdentityValue } from './identity-copy.js'
-const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
+const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -80,6 +81,10 @@ const forwardMessagesView = mountMobileForwardMessagesView($('conversationView')
 const forwardMessagesUi = mountMobileForwardMessages(forwardMessagesView)
 mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
+const gestureSettingsView = $('gestureSettingsMount')
+const chatGestureSettings = mountMobileChatGestureSettings(gestureSettingsView.parentElement)
+gestureSettingsView.replaceWith(chatGestureSettings.page)
+chatGestureSettings.page.id = 'gestureSettingsView'
 mountMobileChatHomeScreens($('mainView'))
 mountMobileFolderManagerView($('mainView'))
 const smartFolderTreeUi = mountSmartFolderTreeEditor($('smartFolderTreeEditor'), { decodeAddress: decodeContactNpub })
@@ -201,6 +206,7 @@ let marmotOnboardingSnapshot = null
 let desktopNotifications = false
 const notifiedEventIds = new Set()
 let groups = []
+let chatSwipeActions = normalizeChatSwipeActions()
 let activeGroup = null
 let groupMenuTrigger = null
 const groupInstanceStops = new Map()
@@ -605,6 +611,7 @@ function cancelContactTask() {
 async function load() {
   const saved = await chrome.storage.local.get({ ...defaults, relaysConfigured: false })
   applyThemeMode(saved.themeMode)
+  chatSwipeActions = renderMobileChatGestureSettings(chatGestureSettings, saved.chatSwipeActions)
   $('keyPackageEncoding').value = saved.keyPackageEncoding
   window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = saved.keyPackageEncoding
   const savedRelays = saved.relays || defaults.relays
@@ -739,7 +746,8 @@ function renderGroups(filter = '') {
     renderMobileChatList(list, matching, { emptyState: { title, description, actionLabel, onAction } })
     return
   }
-  renderMobileChatList(list, matching, { renderRow: group => createMobileChatRow(group, {
+  renderMobileChatList(list, matching, { renderRow: group => {
+    const row = createMobileChatRow(group, {
       currentPubkey: connection?.pubkey,
       isAccountGroup: isMarmotAppGroup,
       formatTimestamp: chatListTimestamp,
@@ -749,7 +757,22 @@ function renderGroups(filter = '') {
       setAvatar,
       onOpen: openGroup,
       onMenu: openGroupMenu
-    }) })
+    })
+    const allowedSwipe = action => group.accepted !== false && (action !== 'pinUnpin' || !group.archived) ? action : 'off'
+    const leftAction = allowedSwipe(chatSwipeActions.left)
+    const rightAction = allowedSwipe(chatSwipeActions.right)
+    const swipeLabel = action => action === 'readUnread' ? group.unread ? 'Mark read' : 'Mark unread'
+      : action === 'muteUnmute' ? group.muted ? 'Unmute' : 'Mute'
+        : action === 'pinUnpin' ? group.pinned ? 'Unpin' : 'Pin'
+          : 'Off'
+    return wrapMobileChatRow(row, {
+      leftAction,
+      rightAction,
+      leftLabel: swipeLabel(leftAction),
+      rightLabel: swipeLabel(rightAction),
+      onAction: action => void manageGroup(group, ({ readUnread: 'unread', muteUnmute: 'mute', pinUnpin: 'pin' })[action])
+    })
+  } })
 }
 
 function renderMutedChats() {
@@ -3253,6 +3276,21 @@ $('openChatSettings').addEventListener('click', () => {
   openSettingsSubview('chatSettingsView', 'openChatSettings')
 })
 $('closeChatSettings').addEventListener('click', closeSettingsSubview)
+$('openGestureSettings').addEventListener('click', () => openSettingsSubview('gestureSettingsView', 'openGestureSettings'))
+$('closeGestureSettings').addEventListener('click', closeSettingsSubview)
+for (const side of ['left', 'right']) {
+  chatGestureSettings.selectors[side].addEventListener('change', async event => {
+    chatSwipeActions = normalizeChatSwipeActions({ ...chatSwipeActions, [side]: event.currentTarget.value })
+    await chrome.storage.local.set({ chatSwipeActions })
+    renderGroups($('search').value)
+  })
+}
+chatGestureSettings.reset.addEventListener('click', async () => {
+  chatSwipeActions = normalizeChatSwipeActions()
+  renderMobileChatGestureSettings(chatGestureSettings, chatSwipeActions)
+  await chrome.storage.local.set({ chatSwipeActions })
+  renderGroups($('search').value)
+})
 $('openRecoverySettings').addEventListener('click', () => openSettingsSubview('recoverySettingsView', 'openRecoverySettings'))
 $('closeRecoverySettings').addEventListener('click', closeSettingsSubview)
 $('toggleArchived').addEventListener('click', () => {
