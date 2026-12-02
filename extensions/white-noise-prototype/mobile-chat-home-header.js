@@ -50,9 +50,18 @@ export function mountMobileChatHomeHeader(parent, documentRef = globalThis.docum
   searchTrigger.className = 'chat-home-search-button'
   searchTrigger.setAttribute('aria-label', 'Search chats')
   searchTrigger.setAttribute('aria-expanded', 'false')
-  const icon = documentRef.createElement('span')
+  const icon = documentRef.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  icon.setAttribute('viewBox', '0 0 24 24')
   icon.setAttribute('aria-hidden', 'true')
-  icon.textContent = '⌕'
+  icon.setAttribute('focusable', 'false')
+  icon.classList.add('search-icon')
+  const lens = documentRef.createElementNS('http://www.w3.org/2000/svg', 'circle')
+  lens.setAttribute('cx', '10.8')
+  lens.setAttribute('cy', '10.8')
+  lens.setAttribute('r', '6.6')
+  const handle = documentRef.createElementNS('http://www.w3.org/2000/svg', 'path')
+  handle.setAttribute('d', 'm16 16 4.2 4.2')
+  icon.append(lens, handle)
   const search = documentRef.createElement('input')
   search.id = 'search'
   search.placeholder = 'Search chats'

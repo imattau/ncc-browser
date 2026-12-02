@@ -4930,6 +4930,11 @@ This is a presentation correction; it does not change MarmotApp's required
 relay, device, or encryption-key steps. The local Dev automation gate remains
 open pending explicit re-enablement.
 
+**Search icon fidelity (2026-12-03):** replaced the nonstandard Unicode search
+glyph on chat home and Settings with the same decorative stroke magnifier used
+by the mobile reference. Both controls keep their accessible button labels and
+unboxed surface treatment.
+
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
 `#262626` selection/compose surface. The sidebar's explicit Dark and

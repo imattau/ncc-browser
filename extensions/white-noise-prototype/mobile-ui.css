@@ -1373,6 +1373,7 @@ textarea:focus {
 #settingsView>.settings-heading{position:sticky;top:0;z-index:2;min-height:56px;margin:0 -14px 20px;padding:0 16px;background:var(--wn-background)}
 #settingsView>.settings-heading h1{flex:1;font-size:20px}
 .settings-search-input{min-width:0;min-height:40px;height:40px;flex:1;padding:0 12px;border:0;border-radius:var(--wn-corner-medium);outline:none;background:var(--wn-surface-container);color:var(--wn-on-surface);font:inherit;font-size:14px}
+.search-icon{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .settings-search-empty{margin:18px 12px;color:var(--wn-on-surface-variant);font-size:14px;text-align:center}
 .settings-profile-card{display:flex;align-items:center;gap:12px;width:100%;min-height:88px;margin:0 0 3px;padding:12px 16px;border:0;border-radius:20px 20px 5px 5px;background:var(--wn-surface-container);color:var(--wn-on-surface);text-align:left}
 .settings-profile-avatar{width:54px;height:54px;flex:0 0 54px;font-size:20px}
@@ -1399,7 +1400,7 @@ textarea:focus {
 .chat-home-header .status-dot,.chat-home-header .connection-row{display:none}
 .chat-home-header .search{width:42px;height:42px;margin:0;padding:0;justify-content:center;border:0;background:transparent;color:var(--wn-on-surface);font-size:0}
 .chat-home-search-button{display:grid;width:42px;height:42px;padding:0;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--wn-on-surface);font:inherit}
-.chat-home-search-button>span{font-size:23px}
+.chat-home-search-button .search-icon{width:23px;height:23px}
 .chat-home-header .search input{display:none}
 .mobile-chat-tabs{position:relative;height:54px;flex:0 0 54px;align-items:center;gap:4px;padding:0 16px 8px}
 .mobile-chat-view-tabs{display:flex;min-width:0;align-items:center;gap:4px}
