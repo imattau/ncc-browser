@@ -3889,6 +3889,17 @@ directly. Recovery metadata and retry behavior stay behind the session facade,
 and the UI reports a backend-neutral failure message. Focused coverage checks
 compatibility quarantine metadata, retry dispatch, and unavailable recovery.
 
+**MarmotApp group-recovery bridge (2026-12-02):** exposed the pinned Rust
+runtime's `quarantined_groups` and `retry_hydrate_quarantined_group` operations
+through the desktop host, extension SDK, preload, and runtime allowlist. The
+sidebar now projects quarantined Rust groups as recovery-only rows and routes
+retries through the selected account session; rewind-restore failures retain
+the reconnect guidance. Compatibility recovery remains on its existing path.
+Focused session/row tests, the full companion test suite, and TypeScript checks
+pass. A clean native build and live Dev recovery check remain open because the
+pinned Marmot build requires Odin `dev-2026-10`, which is not installed in this
+workspace now.
+
 **Mobile invitation inbox extraction (2026-12-02):** invitation section
 composition, empty-state visibility, header, and card rendering now live in
 `mobile-invite-inbox.js`. The sidebar supplies projected compatibility and

@@ -1,13 +1,13 @@
 use std::{collections::HashMap, future::Future, sync::Arc, time::Duration};
 
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use marmot_app::OnboardingOptions;
 use ncc_marmot::{MarmotHost, SignerRequest};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    sync::{mpsc, oneshot, Mutex},
+    sync::{Mutex, mpsc, oneshot},
 };
 
 const MAX_COMPANION_MEDIA_BYTES: usize = 25 * 1024 * 1024;
@@ -725,6 +725,25 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let group_id_hex = string_param(&params, "group_id_hex")?;
             serde_json::to_value(
                 host.group_details(&account_ref, &group_id_hex)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "quarantined_groups" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            serde_json::to_value(
+                host.quarantined_groups(&account_ref)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
+        "retry_group_hydration" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let group_id_hex = string_param(&params, "group_id_hex")?;
+            serde_json::to_value(
+                host.retry_group_hydration(&account_ref, &group_id_hex)
                     .await
                     .map_err(display)?,
             )

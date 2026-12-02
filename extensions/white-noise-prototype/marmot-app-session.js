@@ -584,7 +584,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       }
     },
     groupRecoveryState(group) {
-      if (group?.marmotApp) return { required: false, reason: null }
+      if (group?.marmotApp) return {
+        required: Boolean(group.recoveryRequired),
+        reason: group.hydrationQuarantineReason || null
+      }
       const instance = group?.instance || group
       return {
         required: instance?.status === 'recovery required',
@@ -592,10 +595,17 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       }
     },
     retryGroupRecovery(group) {
-      if (group?.marmotApp) throw new Error('Rust group recovery is not available for this conversation.')
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.retryGroupHydration(session.accountRef, group.idStr)
+      }
       const instance = group?.instance || group
       if (typeof instance?.retryHydration !== 'function') throw new Error('Group recovery is unavailable.')
       return instance.retryHydration()
+    },
+    quarantinedGroups() {
+      if (!session.accountRef || !marmot) return Promise.resolve([])
+      return marmot.quarantinedGroups(session.accountRef)
     },
     async inviteRoster(group) {
       const [details, deliveries] = await Promise.all([

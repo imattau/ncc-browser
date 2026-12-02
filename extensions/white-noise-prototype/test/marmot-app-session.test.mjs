@@ -1550,6 +1550,7 @@ test('group details normalize both backends for the shared sidebar view', async 
 
 test('group recovery state and retries stay behind the session facade', async () => {
   let retries = 0
+  const rustCalls = []
   const group = {
     idStr: 'compat-group',
     instance: {
@@ -1559,17 +1560,32 @@ test('group recovery state and retries stay behind the session facade', async ()
     }
   }
   const operations = createMarmotUiOperations(createMarmotAppSession('self-key', 'account-ref'), {
-    marmot: {}, compatibility: {}
+    marmot: {
+      quarantinedGroups: async (...args) => { rustCalls.push(['list', ...args]); return [{ group_id_hex: 'rust-group', reason: 'openmls_group_missing' }] },
+      retryGroupHydration: async (...args) => { rustCalls.push(['retry', ...args]); return true }
+    }, compatibility: {}
   })
 
   assert.deepEqual(operations.groupRecoveryState(group), {
     required: true,
     reason: 'openmls load failed'
   })
-  assert.deepEqual(operations.groupRecoveryState({ marmotApp: true }), {
-    required: false,
-    reason: null
+  const rustGroup = {
+    marmotApp: true,
+    idStr: 'rust-group',
+    recoveryRequired: true,
+    hydrationQuarantineReason: 'openmls_group_missing'
+  }
+  assert.deepEqual(operations.groupRecoveryState(rustGroup), {
+    required: true,
+    reason: 'openmls_group_missing'
   })
+  assert.deepEqual(await operations.quarantinedGroups(), [{ group_id_hex: 'rust-group', reason: 'openmls_group_missing' }])
+  assert.equal(await operations.retryGroupRecovery(rustGroup), true)
+  assert.deepEqual(rustCalls, [
+    ['list', 'account-ref'],
+    ['retry', 'account-ref', 'rust-group']
+  ])
   assert.equal(operations.retryGroupRecovery(group), true)
   assert.equal(retries, 1)
   assert.throws(() => operations.retryGroupRecovery({ idStr: 'missing' }), /group recovery is unavailable/i)

@@ -6,18 +6,19 @@
 use std::{fmt, future::Future, path::Path, pin::Pin};
 
 use cgka_traits::app_components::{
-    encode_encrypted_media_policy_v2, encode_nostr_routing_v1, EncryptedMediaPolicyV2,
-    NostrRoutingV1, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID,
+    EncryptedMediaPolicyV2, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID,
+    NostrRoutingV1, encode_encrypted_media_policy_v2, encode_nostr_routing_v1,
 };
 use cgka_traits::{GroupId, TransportEndpoint};
 use marmot_account::{AccountHome, AccountHomeError};
 use marmot_app::{
     AccountIdentityProofRequest, AccountIdentityProofSigner, AppCreateGroupOptions, AppError,
-    AppInitialGroupImage, ChatListCondition, ChatListFilter, ChatListView, ChatListViewQuery,
-    MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime, MediaDownloadResult,
-    MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingAction, OnboardingOptions,
-    OnboardingSnapshot, OnboardingStep, RuntimeEventsSubscription, TimelineAttachmentType,
-    TimelineMessageQuery, TimelinePage, TimelinePagination, UserProfileMetadata,
+    AppGroupHydrationQuarantineReason, AppInitialGroupImage, ChatListCondition, ChatListFilter,
+    ChatListView, ChatListViewQuery, MarmotApp, MarmotAppConfig, MarmotAppEvent, MarmotAppRuntime,
+    MediaDownloadResult, MediaUploadAttachmentRequest, MediaUploadRequest, OnboardingAction,
+    OnboardingOptions, OnboardingSnapshot, OnboardingStep, RuntimeEventsSubscription,
+    TimelineAttachmentType, TimelineMessageQuery, TimelinePage, TimelinePagination,
+    UserProfileMetadata,
 };
 use nostr::prelude::{Event, PublicKey, UnsignedEvent};
 use serde::{Deserialize, Serialize};
@@ -225,7 +226,7 @@ fn compile_smart_folder_node(
                         cgka_traits::storage::StorageError::Backend(
                             "smart-folder filter requires loaded sidebar data".into(),
                         ),
-                    ))
+                    ));
                 }
                 _ => return Err(invalid()),
             };
@@ -895,6 +896,48 @@ impl MarmotHost {
         }))
     }
 
+    pub async fn quarantined_groups(
+        &self,
+        account_ref: &str,
+    ) -> Result<Vec<serde_json::Value>, AppError> {
+        let rows = self.runtime.quarantined_groups(account_ref).await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let reason = match row.reason {
+                    AppGroupHydrationQuarantineReason::OpenMlsLoadFailed => "openmls_load_failed",
+                    AppGroupHydrationQuarantineReason::OpenMlsGroupMissing => {
+                        "openmls_group_missing"
+                    }
+                    AppGroupHydrationQuarantineReason::MemberValidationFailed => {
+                        "member_validation_failed"
+                    }
+                    AppGroupHydrationQuarantineReason::GroupRecordLoadFailed => {
+                        "group_record_load_failed"
+                    }
+                    AppGroupHydrationQuarantineReason::PendingCommitRecoveryFailed => {
+                        "pending_commit_recovery_failed"
+                    }
+                    AppGroupHydrationQuarantineReason::RewindRestoreFailed => {
+                        "rewind_restore_failed"
+                    }
+                };
+                serde_json::json!({ "group_id_hex": row.group_id_hex, "reason": reason })
+            })
+            .collect())
+    }
+
+    pub async fn retry_group_hydration(
+        &self,
+        account_ref: &str,
+        group_id_hex: &str,
+    ) -> Result<bool, AppError> {
+        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        self.runtime
+            .retry_hydrate_quarantined_group(account_ref, &group_id)
+            .await
+    }
+
     /// Read identifier-only member rosters for a bounded batch of chats.
     /// Used by participant smart folders without fetching profile-enriched
     /// group details for every chat.
@@ -1396,7 +1439,7 @@ impl MarmotHost {
                     account_ref,
                     group_id_hex,
                     enabled,
-                )?)?)
+                )?)?);
             }
             "mute" => {
                 if enabled {
@@ -1445,7 +1488,7 @@ impl MarmotHost {
                     std::io::ErrorKind::InvalidInput,
                     "unsupported Marmot chat action",
                 )
-                .into())
+                .into());
             }
         };
         Ok(serde_json::to_value(result)?)
@@ -1780,7 +1823,7 @@ fn onboarding_action_matches_snapshot(
 #[cfg(test)]
 mod group_relay_tests {
     use super::group_routing_component_data;
-    use cgka_traits::app_components::{decode_nostr_routing_v1, NostrRoutingV1};
+    use cgka_traits::app_components::{NostrRoutingV1, decode_nostr_routing_v1};
 
     #[test]
     fn relay_update_preserves_the_existing_transport_id_and_validates_relays() {
@@ -1798,11 +1841,10 @@ mod group_relay_tests {
             )
             .unwrap()
         );
-        assert!(group_routing_component_data(
-            &hex::encode(id),
-            vec!["https://relay.example".into()]
-        )
-        .is_err());
+        assert!(
+            group_routing_component_data(&hex::encode(id), vec!["https://relay.example".into()])
+                .is_err()
+        );
         assert!(group_routing_component_data("abcd", vec!["wss://relay.example".into()]).is_err());
     }
 }
@@ -1810,7 +1852,7 @@ mod group_relay_tests {
 #[cfg(test)]
 mod group_encrypted_media_tests {
     use super::group_encrypted_media_component_data;
-    use cgka_traits::app_components::{decode_encrypted_media_policy_v2, EncryptedMediaPolicyV2};
+    use cgka_traits::app_components::{EncryptedMediaPolicyV2, decode_encrypted_media_policy_v2};
 
     #[test]
     fn enable_media_encodes_a_validated_blossom_v2_policy() {
@@ -1831,8 +1873,8 @@ mod group_encrypted_media_tests {
 #[cfg(test)]
 mod onboarding_action_tests {
     use super::{
-        onboarding_action_from_str, onboarding_action_matches_snapshot,
-        onboarding_action_step_is_valid, OnboardingStep, TimelineAttachmentType,
+        OnboardingStep, TimelineAttachmentType, onboarding_action_from_str,
+        onboarding_action_matches_snapshot, onboarding_action_step_is_valid,
     };
     use marmot_app::{OnboardingAction, OnboardingSnapshot, OnboardingStatus, OnboardingStepState};
 

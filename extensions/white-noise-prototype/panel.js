@@ -995,6 +995,9 @@ async function loadGroups() {
   if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
   try { marmotDeviceState = await current.operations.accountOverviewIfAvailable() }
   catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
+  let quarantinedGroups = []
+  try { quarantinedGroups = await current.operations.quarantinedGroups() }
+  catch (error) { console.warn('[white-noise] MarmotApp recovery list refresh failed', error?.message || error) }
   const loaded = await current.operations.compatibilityGroups()
   const loadedGroups = await Promise.all(loaded.map(async group => {
     const history = retainedHistory(group, await current.operations.compatibilityHistory(group))
@@ -1055,6 +1058,42 @@ async function loadGroups() {
       return projected
     }]
   }).map(load => load()))
+  const quarantineById = new Map((quarantinedGroups || [])
+    .filter(row => /^[0-9a-f]{64}$/i.test(String(row.group_id_hex || '')))
+    .map(row => [String(row.group_id_hex).toLowerCase(), row]))
+  for (const group of runtimeGroups) {
+    const row = quarantineById.get(group.idStr.toLowerCase())
+    if (row) {
+      group.recoveryRequired = true
+      group.hydrationQuarantineReason = row.reason
+      group.status = 'recovery required'
+      group.accepted = false
+    }
+  }
+  const runtimeIds = new Set(runtimeGroups.map(group => group.idStr.toLowerCase()))
+  for (const [idStr, row] of quarantineById) {
+    if (runtimeIds.has(idStr)) continue
+    const key = `marmot:chat-ui:${current.pubkey}:${idStr}`
+    const saved = (await chrome.storage.local.get(key))[key] || {}
+    runtimeGroups.push({
+      id: idStr,
+      idStr,
+      name: 'Conversation needs recovery',
+      description: '',
+      status: 'recovery required',
+      accepted: false,
+      instance: null,
+      marmotApp: true,
+      recoveryRequired: true,
+      hydrationQuarantineReason: row.reason,
+      pinned: Boolean(saved.pinned),
+      muted: Boolean(saved.muted),
+      unread: Boolean(saved.unread),
+      archived: Boolean(saved.archived),
+      folderId: typeof saved.folderId === 'string' ? saved.folderId : null,
+      order: Number.isFinite(saved.order) ? saved.order : runtimeGroups.length
+    })
+  }
   const needsParticipantRosters = folders.some(folder => {
     const rule = normalizeFolderRule(folder.rule)
     return rule?.participantPubkeys.length || smartFolderFilterReferences(rule?.smartFilter, 'PARTICIPANTS')
@@ -2367,6 +2406,16 @@ $('clearMessageSearch').addEventListener('click', () => {
 })
 
 async function openGroup(group) {
+  if (group.recoveryRequired) {
+    closeConversationSubview()
+    activeGroup = group
+    $('conversationTitle').textContent = group.name
+    $('conversationView').classList.remove('hidden')
+    mainView.classList.add('hidden')
+    updateComposerAvailability()
+    await showGroupDetails(group)
+    return
+  }
   closeConversationSubview()
   saveDraft()
   activeGroup = group
@@ -2734,10 +2783,12 @@ async function retryGroupRecovery(group, session, button) {
     }
     await refreshGroups()
     if (connection !== session || activeGroup?.idStr !== group.idStr) return
+    const refreshedGroup = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
+    activeGroup = refreshedGroup
     updateComposerAvailability()
     await showMessages()
     if (connection !== session || activeGroup?.idStr !== group.idStr) return
-    await renderGroupDetails(group)
+    await renderGroupDetails(refreshedGroup)
     message('Group recovery succeeded.')
   } catch (error) {
     if (connection === session && activeGroup?.idStr === group.idStr) message(error?.message || String(error), true)

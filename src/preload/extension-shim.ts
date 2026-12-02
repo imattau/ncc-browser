@@ -336,6 +336,12 @@ export const EXTENSION_SHIM = String.raw`
     groupDetails: function (accountRef, groupIdHex) {
       return bridge.invoke('marmot.group_details', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
     },
+    quarantinedGroups: function (accountRef) {
+      return bridge.invoke('marmot.quarantined_groups', [{ account_ref: accountRef }])
+    },
+    retryGroupHydration: function (accountRef, groupIdHex) {
+      return bridge.invoke('marmot.retry_group_hydration', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
+    },
     groupMemberIdsPage: function (accountRef, groupIdsHex) {
       return bridge.invoke('marmot.group_member_ids_page', [{ account_ref: accountRef, group_ids_hex: groupIdsHex }])
     },

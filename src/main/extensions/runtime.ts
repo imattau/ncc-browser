@@ -565,6 +565,8 @@ export class ExtensionService {
       case 'marmot.wait_for_update':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':
+      case 'marmot.quarantined_groups':
+      case 'marmot.retry_group_hydration':
       case 'marmot.group_member_ids_page':
       case 'marmot.smart_folder_chat_ids':
       case 'marmot.update_group_relays':

@@ -69,6 +69,7 @@ export function createMobileChatRow(group, {
   menuButton.setAttribute('aria-label', 'Chat options')
   menuButton.setAttribute('aria-haspopup', 'menu')
   menuButton.setAttribute('aria-expanded', 'false')
+  menuButton.classList.toggle('hidden', Boolean(group.recoveryRequired))
   openButton.addEventListener('click', () => onOpen(group))
   menuButton.addEventListener('click', event => {
     event.stopPropagation()
@@ -76,7 +77,7 @@ export function createMobileChatRow(group, {
   })
   row.addEventListener('contextmenu', event => {
     event.preventDefault()
-    onMenu(group, menuButton)
+    if (!group.recoveryRequired) onMenu(group, menuButton)
   })
   row.append(openButton, menuButton)
 
