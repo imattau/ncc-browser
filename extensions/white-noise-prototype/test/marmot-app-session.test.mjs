@@ -443,6 +443,15 @@ test('member invitations dispatch through the shared facade for Rust and compati
   assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0], null]), /valid 64-character contact public key/)
   assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0], pubkeys[0]]), /duplicate contacts/)
   assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, [pubkeys[1], pubkeys[1]]), /selected once from the invitation list/)
+
+  const selfInviteCalls = []
+  const selfInviteSession = createMarmotAppSession(pubkeys[0], 'self-account-ref')
+  const selfInviteOps = createMarmotUiOperations(selfInviteSession, {
+    marmot: { inviteGroupMembers: async (...args) => selfInviteCalls.push(args) },
+    compatibility: {}
+  })
+  assert.throws(() => selfInviteOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0]]), /Adding another device for the same account is not supported/)
+  assert.deepEqual(selfInviteCalls, [])
 })
 
 test('contact sharing dispatches through Rust text or compatibility contact operations', async () => {

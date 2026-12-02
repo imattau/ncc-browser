@@ -282,6 +282,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     if (new Set(recipients).size !== recipients.length) {
       throw new Error('Remove duplicate contacts before submitting the invitation.')
     }
+    const activePubkey = typeof session.pubkey === 'string' ? session.pubkey.toLowerCase() : ''
+    if (/^[0-9a-f]{64}$/.test(activePubkey) && recipients.includes(activePubkey)) {
+      throw new Error('This account is already in the group. Adding another device for the same account is not supported yet.')
+    }
     const admins = initialAdminPubkeys.map(value => value.toLowerCase())
     if (admins.some(pubkey => !recipients.includes(pubkey)) || new Set(admins).size !== admins.length) {
       throw new Error('Initial admins must be selected once from the invitation list.')

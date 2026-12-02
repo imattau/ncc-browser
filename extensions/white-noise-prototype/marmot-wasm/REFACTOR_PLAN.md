@@ -4795,6 +4795,15 @@ close the live Dev gates for publishing a reviewed malformed-profile repair,
 restart verification, two-distinct-account Welcome acceptance and message
 fanout, or relay outage/reconnect convergence.
 
+**Session-level self-invite rejection (2026-12-03):** the shared invitation
+facade now rejects a recipient matching the active account's 64-character
+public key before dispatching to either the Rust account route or compatibility
+runtime. This preserves the existing contract that same-account additional
+devices must use device linking rather than group invitations. The 72-test
+Marmot session suite and the complete companion `npm test` suite pass. This
+local invariant does not replace live two-account Welcome acceptance or
+message-fanout verification.
+
 1. **Complete fresh-account onboarding in the actual Dev build.** The fresh
    throwaway account reaches a retryable Profile discovery state without a
    kind-0 event, and the live sidebar offers retry, reviewed edit, or skip.
