@@ -18,6 +18,13 @@ function sameRelaySelection(actual, expected) {
   return left.length === right.length && left.every((relay, index) => relay === right[index])
 }
 
+function hasIncompleteRecordDiscovery(step) {
+  return (step?.findings || []).some(finding =>
+    finding.context === 'RecordDiscovery' &&
+    ['DiscoveryIncomplete', 'Unreachable'].includes(finding.issue)
+  )
+}
+
 function projectSharedMediaItems(messages, category) {
   const items = []
   for (const rumor of messages || []) {
@@ -138,7 +145,7 @@ export async function ensureMarmotAppAccount({
     if (!snapshot.ready) {
       discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
       const discoveryActionStep = (snapshot.steps || [])
-        .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
+        .find(step => step.actions?.includes('EditDiscoveryRelays') && hasIncompleteRecordDiscovery(step))?.step
       if (discoveryActionStep) {
         await assertActiveSigner()
         snapshot = await marmot.onboardingAction(
@@ -215,6 +222,8 @@ export async function ensureMarmotAppAccount({
       ? 'ContinueWithout'
       : step === 'SingleDevice' && actions.includes('ContinueAnyway')
         ? 'ContinueAnyway'
+        : actions.includes('EditDiscoveryRelays') && hasIncompleteRecordDiscovery(actionable)
+          ? 'EditDiscoveryRelays'
         : selectedRelayLists && actions.includes('EditRelays')
           ? 'EditRelays'
           : null
@@ -227,7 +236,9 @@ export async function ensureMarmotAppAccount({
       step,
       snapshot.revision,
       snapshot.recovery_epoch,
-      action === 'EditRelays' ? selectedRelayLists : undefined
+      action === 'EditDiscoveryRelays'
+        ? { discovery_relays: discoveryRelays }
+        : action === 'EditRelays' ? selectedRelayLists : undefined
     )
     await assertActiveSigner()
     assertSnapshotAccount(snapshot)

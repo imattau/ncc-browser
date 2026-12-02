@@ -4963,3 +4963,20 @@ pending. Fresh Dev screenshot verification of the final package and a restart
 of that exact profile remain to be repeated because the automation endpoint
 from that run is no longer available. The two-distinct-account invitation and
 fanout gate remains open as recorded above.
+
+**Inconclusive relay recovery on resume (2026-12-03):** the isolated Dev profile
+reproduced an existing recipient checkpoint with an inconclusive kind-10002
+lookup: the selected White Noise EU/US relays answered, while
+`relay.damus.io` failed. MarmotApp retained a repair proposal and did not expose
+`EditDiscoveryRelays` until that unpublished proposal was canceled. The
+extension now cancels the stale proposal, retries with the verified reachable
+discovery source set, and only chooses this retry when lookup findings are
+incomplete. If discovery confirms the relay list is missing, it then proposes
+the configured/default White Noise messaging relays and lets the existing
+non-inconclusive approval path publish them. Regression tests cover both the
+incomplete and confirmed-missing branches. On the real Dev build, the
+recipient advanced from `DiscoveryIncomplete` to ready: Profile/Follows were
+Skipped, and Relays, InboxRelays, SingleDevice, and KeyPackage Passed. The
+panel showed the account connected with no onboarding details. The companion
+suite and package rebuild pass; the live two-account invitation/fanout gate is
+still open.

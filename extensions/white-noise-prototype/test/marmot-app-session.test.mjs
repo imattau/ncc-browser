@@ -72,7 +72,7 @@ test('account setup restores the matching signer and resumes onboarding through 
   const calls = []
   const publicKey = 'A'.repeat(64)
   const relays = ['wss://relay.example']
-  const staged = { account_id_hex: publicKey, ready: false, proposal: { step: 'Relays', inconclusive: true }, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }] }
+  const staged = { account_id_hex: publicKey, ready: false, proposal: { step: 'Relays', inconclusive: true }, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'], findings: [{ context: 'RecordDiscovery', issue: 'DiscoveryIncomplete' }] }] }
   const ready = { account_id_hex: publicKey, ready: true, steps: [] }
   const observed = []
   const marmot = {
@@ -99,6 +99,102 @@ test('account setup restores the matching signer and resumes onboarding through 
   assert.equal(observed[0][0], publicKey)
   assert.equal(observed[0][1].ready, false)
   assert.equal(observed[1][1], ready)
+})
+
+test('inconclusive relay repair retries through the verified discovery source set', async () => {
+  const publicKey = 'A'.repeat(64)
+  const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const calls = []
+  const pending = {
+    account_id_hex: publicKey, ready: false, revision: 3, recovery_epoch: 1,
+    proposal: { step: 'Relays', inconclusive: true },
+    steps: [{ step: 'Relays', actions: ['ApproveRepair', 'CancelRepair'] }]
+  }
+  const editable = {
+    account_id_hex: publicKey, ready: false, revision: 4, recovery_epoch: 1, proposal: null,
+    steps: [{
+      step: 'Relays', status: 'RetryableFailure', actions: ['EditDiscoveryRelays', 'EditRelays'],
+      findings: [
+        { context: 'RecordDiscovery', issue: 'DiscoveryIncomplete' },
+        { context: 'RecordDiscovery', issue: 'Unreachable' }
+      ]
+    }]
+  }
+  const afterDiscoveryEdit = { ...editable, revision: 5, steps: [{ step: 'Relays', actions: ['Retry'] }] }
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  let runs = 0
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => pending,
+    runOnboarding: async () => { calls.push(['run']); runs += 1; return runs === 1 ? pending : ready },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args.slice(1)])
+      if (args[1] === 'CancelRepair') return editable
+      if (args[1] === 'EditDiscoveryRelays') return afterDiscoveryEdit
+      throw new Error(`Unexpected action: ${args[1]}`)
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot, publicKey, relays,
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat'],
+    onSnapshot: () => {}
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls[0], ['run'])
+  assert.deepEqual(calls[1], ['action', 'CancelRepair', 'Relays', 3, 1])
+  assert.deepEqual(calls[2], [
+    'action', 'EditDiscoveryRelays', 'Relays', 4, 1,
+    { discovery_relays: ['wss://relay.eu.whitenoise.chat'] }
+  ])
+  assert.deepEqual(calls[3], ['run'])
+})
+
+test('confirmed missing relay lists are repaired with selected White Noise defaults', async () => {
+  const publicKey = 'A'.repeat(64)
+  const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const calls = []
+  const missing = {
+    account_id_hex: publicKey, ready: false, revision: 7, recovery_epoch: null, proposal: null,
+    steps: [{
+      step: 'Relays', status: 'NeedsInput', actions: ['EditDiscoveryRelays', 'EditRelays'],
+      findings: [{ context: 'RecordDiscovery', issue: 'Missing' }]
+    }]
+  }
+  const proposal = {
+    account_id_hex: publicKey, ready: false, revision: 8, recovery_epoch: null,
+    proposal: { step: 'Relays', revision: 8, inconclusive: false, read_relays: relays, write_relays: relays },
+    steps: [{ step: 'Relays', actions: ['ApproveRepair', 'CancelRepair'] }]
+  }
+  const approved = { ...proposal, revision: 9, proposal: null }
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  let runs = 0
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => missing,
+    runOnboarding: async () => { calls.push(['run']); runs += 1; return runs === 1 ? missing : ready },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args.slice(1)])
+      if (args[1] === 'EditRelays') return proposal
+      if (args[1] === 'ApproveRepair') return approved
+      throw new Error(`Unexpected action: ${args[1]}`)
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot, publicKey, relays,
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat'],
+    onSnapshot: () => {}
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls[0], ['run'])
+  assert.deepEqual(calls[1], ['action', 'EditRelays', 'Relays', 7, null, { read_relays: relays, write_relays: relays }])
+  assert.deepEqual(calls[2], ['action', 'ApproveRepair', 'Relays', 8, null])
+  assert.deepEqual(calls[3], ['run'])
 })
 
 test('account setup rejects a missing or mismatched Rust account reference', async () => {
@@ -165,7 +261,7 @@ test('account setup rejects an onboarding-action snapshot for another signer bef
     proposal: null,
     revision: 1,
     recovery_epoch: null,
-    steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }]
+    steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'], findings: [{ context: 'RecordDiscovery', issue: 'Unreachable' }] }]
   }
   let exposed = 0
   await assert.rejects(ensureMarmotAppAccount({
