@@ -11,6 +11,7 @@ import {
   createRelayWebSocket,
   classifySocketError,
   relayPinKey,
+  relaySocketClientOptions,
   RelayPinStore,
   spkiFingerprintFromDer
 } from '../src/main/relay/socket'
@@ -96,6 +97,11 @@ function connect(url: string, pins: RelayPinStore): Promise<void> {
 }
 
 describe('relay pinning', () => {
+  it('uses the system address order instead of Node’s parallel family race', () => {
+    expect(relaySocketClientOptions().autoSelectFamily).toBe(false)
+    expect(relaySocketClientOptions({ autoSelectFamily: true }).autoSelectFamily).toBe(true)
+  })
+
   it('classifies socket failures without retaining raw error messages', () => {
     const refused = Object.assign(new Error('connect failed'), { code: 'ECONNREFUSED' })
     const tls = Object.assign(new Error('certificate verify failed'), { code: 'CERT_HAS_EXPIRED' })
