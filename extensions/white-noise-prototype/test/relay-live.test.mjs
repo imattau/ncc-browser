@@ -127,6 +127,36 @@ test('reconnects a dropped relay subscription and resumes from its last live tim
   }
 })
 
+test('bounds cross-relay event deduplication for long-lived subscriptions', () => {
+  const sockets = []
+  const events = []
+  const live = createLiveRelays({
+    createSocket: () => {
+      const socket = new FakeSocket()
+      sockets.push(socket)
+      return socket
+    }
+  })
+  const unsubscribe = live.subscribe(['wss://relay-one.example', 'wss://relay-two.example'], [{ kinds: [445] }], {
+    next: event => events.push(event)
+  })
+  for (const socket of sockets) socket.open()
+  const requestId = sockets[0].sent.find(frame => frame[0] === 'REQ')[1]
+  const receive = (socket, id) => socket.receive(['EVENT', requestId, { id }])
+
+  receive(sockets[0], 'event-first')
+  receive(sockets[1], 'event-first')
+  assert.equal(events.length, 1)
+
+  for (let index = 0; index < 16_384; index += 1) receive(sockets[0], `event-${index}`)
+  receive(sockets[1], 'event-16383')
+  assert.equal(events.length, 16_385, 'a recent duplicate should remain suppressed')
+
+  receive(sockets[1], 'event-first')
+  assert.equal(events.length, 16_386, 'the oldest ID should be evicted after the bound is reached')
+  unsubscribe()
+})
+
 test('ignores queued callbacks from a socket replaced by reconnect', () => {
   const sockets = []
   const events = []

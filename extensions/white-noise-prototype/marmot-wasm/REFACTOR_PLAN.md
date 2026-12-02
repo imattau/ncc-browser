@@ -4625,3 +4625,17 @@ deployment discovery relay with no duplicates. This directly covers the
 lookup source set used by member resolution. The targeted Rust test passes
 with Odin `dev-2026-10-nightly:84bc3fc`; it does not replace the still-open
 multi-recipient Welcome and message-fanout Dev gate.
+
+**Bounded live-relay event deduplication (2026-12-03):** long-lived sidebar
+relay subscriptions previously retained every observed event ID for the entire
+subscription lifetime. `relay-live.js` now keeps only the most recent 16,384
+IDs, matching the pinned MarmotApp's persisted seen-event window, while still
+deduplicating recent events received from multiple relays. A focused regression
+checks suppression within the window and eviction of the oldest ID. All five
+live-relay tests pass. The full root production build also passes, including
+companion 0.1.25 packaging and five WASM codec checks, MarmotApp sidecar
+compilation/staging, TypeScript checks, Electron main/preload/renderer builds,
+and packaged-module validation. Generated hashed compatibility chunks and
+their asset manifest are refreshed for the package. This is local
+recovery/lifecycle coverage and does not replace live relay outage and
+publication-convergence verification.
