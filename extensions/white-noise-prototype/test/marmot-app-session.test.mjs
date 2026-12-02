@@ -1135,6 +1135,24 @@ test('group photo clearing is staged with the shared settings save operation', a
   ])
 })
 
+test('group settings report earlier submitted changes when a later Rust mutation fails', async () => {
+  const calls = []
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(rust, {
+    marmot: {
+      async updateGroupRelays(...args) { calls.push('relays'); return { accept_disposition: 'accepted_pending' } },
+      async updateGroupProfile(...args) { calls.push('profile'); throw new Error('profile update rejected') },
+      async updateMessageRetention() { calls.push('retention'); return { accept_disposition: 'complete' } }
+    },
+    compatibility: {}
+  })
+
+  await assert.rejects(operations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
+    name: 'Group', description: '', retentionSeconds: 0, relays: ['wss://relay.example']
+  }), /Some group changes may already have been submitted\. The update stopped at group profile: profile update rejected\. Review the group before retrying\./)
+  assert.deepEqual(calls, ['relays', 'profile'])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

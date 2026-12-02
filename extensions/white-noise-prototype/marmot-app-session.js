@@ -835,11 +835,19 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       return forGroup(group,
         async () => {
           const summaries = []
-          if (relays) summaries.push(await marmot.updateGroupRelays(session.accountRef, group.idStr, relays))
-          if (photo) summaries.push(await marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type))
-          else if (clearPhoto) summaries.push(await marmot.updateGroupImage(session.accountRef, group.idStr, '', ''))
-          summaries.push(await marmot.updateGroupProfile(session.accountRef, group.idStr, name, description))
-          summaries.push(await marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds))
+          const apply = async (label, operation) => {
+            try { summaries.push(await operation()) }
+            catch (error) {
+              if (!summaries.length) throw error
+              const detail = error instanceof Error ? error.message : String(error)
+              throw new Error(`Some group changes may already have been submitted. The update stopped at ${label}: ${detail}. Review the group before retrying.`, { cause: error })
+            }
+          }
+          if (relays) await apply('relay settings', () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays))
+          if (photo) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type))
+          else if (clearPhoto) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, '', ''))
+          await apply('group profile', () => marmot.updateGroupProfile(session.accountRef, group.idStr, name, description))
+          await apply('message retention', () => marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds))
           const acceptDisposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
             ? 'completion_unknown'
             : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')

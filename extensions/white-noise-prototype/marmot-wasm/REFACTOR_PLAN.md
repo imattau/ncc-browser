@@ -4432,3 +4432,12 @@ its cursor and remains retryable through the existing Load more action; later
 page failures append an accessible status while preserving previously loaded
 items. Focused component tests and the full companion test suite pass. Live
 relay pagination and media rendering remain part of the open Phase 7/8 gates.
+
+**Partial group-settings outcome feedback (2026-12-03):** account-backed group
+settings are separate Rust mutations, so an error in a later step can follow
+successful relay or photo submissions. The session facade now explains when
+earlier changes may already have been submitted, names the step that stopped,
+and asks the user to review the group before retrying. A regression test
+confirms that processing stops at the failed mutation and reports the partial
+outcome; the focused session suite and full companion suite pass. Live
+multi-field group-settings review remains part of the Phase 8 gate.
