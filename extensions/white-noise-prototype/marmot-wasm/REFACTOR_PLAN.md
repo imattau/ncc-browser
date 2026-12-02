@@ -5050,7 +5050,8 @@ inbox check returned three recent addressed encrypted messages, up from two
 before the retry, on its declared EU Inbox relay; MarmotApp still reported zero
 encrypted conversations and no pending invitation. Public `#p` and exact-ID
 queries on EU and US then both returned the same three Welcome IDs, including
-the new `6be71bce…`; its randomized timestamp remained backdated to Dec 2.
+the new `6be71bce…`. Its randomized timestamp was older than the diagnostic's
+previous newest timestamp, so the displayed newest time did not advance.
 Thus the new Welcome is stored on the declared recipient inbox relay, while the
 account runtime does not expose it as an invitation. Receipt, decryption,
 MarmotApp ingestion, acceptance, and chat fanout remain unverified. Continue
