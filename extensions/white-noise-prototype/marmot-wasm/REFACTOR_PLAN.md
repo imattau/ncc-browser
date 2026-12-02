@@ -53,6 +53,18 @@ renderer console errors. This verifies clean-profile installation and startup;
 it does not verify account onboarding or populated-chat behavior, which remain
 covered by the separate paired-account gates below.
 
+**Marmot Dev profile path follow-up (2026-12-02):** MarmotApp rejects a
+symlinked `NCC_DEV_USER_DATA_DIR` under `/tmp` as an untrusted directory alias.
+The Dev profile root must itself be a physical directory; redirecting other
+profile subdirectories can keep Electron writes in workspace storage without
+triggering that root-path check. A copied account profile then reached the
+sidecar, but the account had been canceled by MarmotApp's explicit onboarding
+cancellation flow, which intentionally leaves it signed out. Reconnect failed
+with `account is signed out`, so that state cannot be used for the invitation
+gate. Relay sockets in this Electron run also timed out for both configured
+White Noise relays; this remains distinct from the direct relay-query test
+runner evidence above.
+
 **Rust binding coverage map (2026-12-02):** the current sidebar adapter
 (`marmot-app-session.js`) already routes account onboarding and relay setup,
 device linking, account/group projections, history and timeline updates,
