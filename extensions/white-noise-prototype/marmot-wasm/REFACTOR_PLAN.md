@@ -48,13 +48,12 @@ backend-neutral group details, and its feedback distinguishes submitted,
 pending, and unknown leave outcomes. Unit coverage checks promotion ordering,
 confirmation before leaving, and partial failure after promotion; the focused
 session suite passes. The Dev package was rebuilt and installed as 0.1.23 in
-the disposable profile. On the two-member test group, the dialog selected the
-linked desktop account, the Rust roster confirmed that account as Admin after
-submission, and the UI reported that the leave request was submitted. A fresh
-roster still showed the original account as a member, so leave completion is
-not yet proved. Determine whether the request is pending convergence or the
-account's linked device preserves membership, then verify the resulting roster
-on both devices before closing this gate.
+the disposable profile. On the two-member test group, the dialog selected
+`npub1lujavpt…7segt3qk`, which had two linked devices. The Rust roster
+confirmed its promotion immediately; after the leave request converged, a
+fresh desktop roster contained only that account as Admin. The linked Android
+device then showed the same group with one member and the member role Admin.
+This closes the live handoff gate across the paired devices.
 
 **Rust account inbox binding (2026-12-02):** MarmotApp already owns the
 persisted inbox-relay list and its signed kind-10050 publication operation.
