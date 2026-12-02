@@ -1,3 +1,13 @@
+/** Mount the mobile-style invitation delivery surface inside group details. */
+export function mountMobileInviteDeliveryStatus(parent, documentRef = globalThis.document) {
+  const target = documentRef.createElement('section')
+  target.className = 'invite-delivery-status hidden'
+  target.setAttribute('aria-live', 'polite')
+  target.setAttribute('aria-label', 'Invitation delivery status')
+  parent.append(target)
+  return target
+}
+
 /** Render group invitation delivery status; delivery reads and retries are injected by the sidebar. */
 export function renderMobileInviteDeliveryStatus(target, {
   groupId,

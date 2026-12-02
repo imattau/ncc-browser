@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { memberMatchesSearch } from '../group-member-search.js'
-import { mountMobileGroupMemberList } from '../mobile-group-details.js'
+import { mountMobileGroupMemberList, renderMobileGroupDetails } from '../mobile-group-details.js'
+import { mountMobileInviteDeliveryStatus } from '../mobile-invite-delivery.js'
 
 class ElementStub {
   constructor(tagName, ownerDocument) {
@@ -10,6 +11,7 @@ class ElementStub {
     this.children = []
     this.attributes = {}
     this.listeners = {}
+    this.classList = { add() {}, remove() {} }
     this.value = ''
   }
   append(...children) { this.children.push(...children) }
@@ -51,4 +53,18 @@ test('mobile group details owns accessible member search and empty states', () =
   view.search.value = 'nobody'
   view.search.listeners.input()
   assert.equal(view.list.children[0].textContent, 'No members match this search.')
+})
+
+test('group detail and roster components render one Members heading and an accessible delivery region', () => {
+  const parent = new ElementStub('section', documentRef)
+  renderMobileGroupDetails(parent, { name: 'Team' }, {
+    name: 'Team', description: '', member_count: 1, relays: [], retention_seconds: 0,
+    media_enabled: true, media_locator_kinds: [], self_is_admin: false
+  }, { documentRef })
+  mountMobileGroupMemberList(parent, [], { documentRef })
+  const headings = parent.children.filter(child => child.tagName === 'h3' && child.textContent === 'Members')
+  assert.equal(headings.length, 1)
+  const status = mountMobileInviteDeliveryStatus(parent, documentRef)
+  assert.equal(status.attributes['aria-live'], 'polite')
+  assert.equal(status.attributes['aria-label'], 'Invitation delivery status')
 })

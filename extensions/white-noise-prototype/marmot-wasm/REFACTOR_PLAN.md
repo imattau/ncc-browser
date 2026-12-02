@@ -3025,11 +3025,13 @@ the Android multi-member picker and selection-review flow.
 list rendering, and accessible empty-state copy now live in the mobile
 group-details component. The sidebar injects profile resolution, member rows,
 role/removal callbacks, and avatar rendering; it no longer builds the search
-input and roster container itself. Focused tests cover accessible labels,
-search filtering, and the no-results state. The complete companion suite,
-typecheck, WASM codec tests, and `.nccx` package validation pass. This is a
-screen-component slice; real-browser role/removal regression remains part of
-the Phase 8 flow gate.
+input and roster container itself. The mobile component now owns the delivery
+status region mount as well, and one test guards against duplicate Members
+headings. Focused tests cover accessible labels, search filtering, no-results,
+and delivery-region semantics. The complete companion suite, typecheck, WASM
+codec tests, and `.nccx` package validation pass. This is a screen-component
+slice; real-browser role/removal regression remains part of the Phase 8 flow
+gate.
 
 **Multi-member invitation selection progress (2026-12-01):** the existing
 followed-contact picker now supports selecting multiple recipients for a group

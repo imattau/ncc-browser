@@ -100,7 +100,4 @@ export function renderMobileGroupDetails(parent, group, details, {
     enable.addEventListener('click', onEnableMedia)
     parent.append(enable)
   }
-  const memberHeading = documentRef.createElement('h3')
-  memberHeading.textContent = 'Members'
-  parent.append(memberHeading)
 }

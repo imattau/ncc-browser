@@ -35,7 +35,7 @@ import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-co
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
-import { renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
+import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
 import { mountMobileAccountSettings } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
@@ -3156,11 +3156,7 @@ async function renderGroupDetails(group) {
     }
   })
   if (isMarmotAppGroup(group)) {
-    const deliveryStatus = document.createElement('section')
-    deliveryStatus.className = 'invite-delivery-status hidden'
-    deliveryStatus.setAttribute('aria-live', 'polite')
-    deliveryStatus.setAttribute('aria-label', 'Invitation delivery status')
-    content.append(deliveryStatus)
+    const deliveryStatus = mountMobileInviteDeliveryStatus(content)
     try { await refreshInviteDeliveryStatus(group, deliveryStatus) } catch (error) {
       console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
     }
