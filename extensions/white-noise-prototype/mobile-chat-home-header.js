@@ -1,8 +1,9 @@
 /** Mount the mobile chat-home account/status/search header; identity and search state stay in the shell. */
 export function mountMobileChatHomeHeader(parent, documentRef = globalThis.document) {
   parent.replaceChildren()
+  parent.classList.add('chat-home-header')
   const account = documentRef.createElement('div')
-  account.className = 'account chat-home-header'
+  account.className = 'account'
   const profileButton = documentRef.createElement('button')
   profileButton.id = 'chatHomeProfileButton'
   profileButton.className = 'chat-home-profile-button'
@@ -43,6 +44,9 @@ export function mountMobileChatHomeHeader(parent, documentRef = globalThis.docum
 
   const searchBar = documentRef.createElement('div')
   searchBar.className = 'search'
+  searchBar.setAttribute('role', 'button')
+  searchBar.tabIndex = 0
+  searchBar.setAttribute('aria-label', 'Search chats')
   const icon = documentRef.createElement('span')
   icon.setAttribute('aria-hidden', 'true')
   icon.textContent = '⌕'

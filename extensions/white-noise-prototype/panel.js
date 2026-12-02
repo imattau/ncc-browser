@@ -4934,6 +4934,39 @@ $('saveButton').addEventListener('click', async () => {
 })
 $('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White Noise EU/US are selected by default.')
 $('search').addEventListener('input', debounce(() => renderGroups($('search').value)))
+const chatHomeHeader = $('chatHomeHeaderMount')
+const mobileChatSearch = chatHomeHeader.querySelector('.search')
+const openMobileChatSearch = () => {
+  chatHomeHeader.classList.add('search-open')
+  mobileChatSearch.removeAttribute('role')
+  mobileChatSearch.removeAttribute('tabindex')
+  mobileChatSearch.querySelector('input')?.focus()
+}
+const closeMobileChatSearch = () => {
+  if ($('search').value) return
+  chatHomeHeader.classList.remove('search-open')
+  mobileChatSearch.setAttribute('role', 'button')
+  mobileChatSearch.tabIndex = 0
+}
+mobileChatSearch.addEventListener('click', () => {
+  if (!chatHomeHeader.classList.contains('search-open')) openMobileChatSearch()
+})
+mobileChatSearch.addEventListener('keydown', event => {
+  if (chatHomeHeader.classList.contains('search-open')) return
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    openMobileChatSearch()
+  }
+})
+$('search').addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    $('search').value = ''
+    renderGroups('')
+    $('search').blur()
+    closeMobileChatSearch()
+  }
+})
+$('search').addEventListener('blur', closeMobileChatSearch)
 async function initialize() {
   const { connectedSignerPubkey } = await chrome.storage.local.get('connectedSignerPubkey')
   if (connectedSignerPubkey) await connect()

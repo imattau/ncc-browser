@@ -4844,6 +4844,10 @@ compose action. Shell tokens and chat rows no longer use the bordered card
 defaults. Existing Account, Notifications, Chats, Appearance, and folder
 destinations remain wired; unsupported mobile-only settings entries are
 disabled. Focused UI/navigation tests and the companion package build pass.
-Live Dev reload and visual verification of this revision remain open; the
-current Dev onboarding run found relay discovery incomplete after retry, and
-has not yet reached the required relay configuration step.
+The source-folder extension was reinstalled in a clean Dev profile and both
+screens were captured at 380 px. Visual review found and fixed stylesheet
+cascade and wrapper-selector errors; it also verified tap-to-expand search and
+a 32 px input target. A transient test query rendered through the chat list.
+The wider phase remains open for populated chats, live account setup, invite
+acceptance and fanout, relay outage recovery, and the other mobile-derived
+destinations.
