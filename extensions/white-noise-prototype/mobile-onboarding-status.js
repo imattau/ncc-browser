@@ -72,14 +72,16 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
   if (!firstActionable) return
   const offered = firstActionable.actions.filter(action => supported.includes(action))
   if (firstActionable.step === 'Profile' && firstActionable.status === 'NeedsInput' &&
-      firstActionable.findings?.some(value => value.issue === 'Missing') && offered.includes('Retry')) {
+      firstActionable.findings?.some(value => value.issue === 'Missing') &&
+      (offered.includes('Retry') || offered.includes('ContinueWithout'))) {
     const note = documentRef.createElement('p')
     note.className = 'field-hint'
     note.textContent = 'Profile information is optional and is not needed to sign in. No Nostr profile (kind 0) was found yet; you can retry discovery later, continue without it, or enter metadata for review. Nothing is published until you approve a proposed profile.'
     actionsTarget.append(note)
   }
   if (firstActionable.step === 'Follows' && firstActionable.status === 'NeedsInput' &&
-      firstActionable.findings?.some(value => value.issue === 'Missing') && offered.includes('Retry')) {
+      firstActionable.findings?.some(value => value.issue === 'Missing') &&
+      (offered.includes('Retry') || offered.includes('ContinueWithout'))) {
     const note = documentRef.createElement('p')
     note.className = 'field-hint'
     note.textContent = 'Your follow list is optional and is not needed to sign in. No Nostr follow list (kind 3) was found on the discovery relays; you can retry discovery later, continue without it, or enter followed public keys for review. Nothing is published until you approve the proposal.'
@@ -98,7 +100,7 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
   for (const action of offered) {
     const button = documentRef.createElement('button')
     button.type = 'button'
-    button.className = action === 'ApproveRepair' || action === 'ContinueAnyway' ? 'primary' : 'secondary'
+    button.className = ['ApproveRepair', 'ContinueAnyway', 'ContinueWithout'].includes(action) ? 'primary' : 'secondary'
     button.disabled = connectionAttempt
     if (['EditRelays', 'EditProfile', 'EditFollows', 'EditDiscoveryRelays'].includes(action)) {
       button.dataset.onboardingEdit = action

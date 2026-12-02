@@ -4924,9 +4924,11 @@ sidebar's explanatory copy focused on publishing or manually entering profile
 data and did not clearly say those steps were optional for sign-in. The
 onboarding screen now states that Profile and the follow list are optional and
 labels their skip actions explicitly, while retaining retryable discovery and
-reviewed metadata editing. This is a presentation correction; it does not
-change MarmotApp's required relay, device, or encryption-key steps. The local
-Dev automation gate remains open pending explicit re-enablement.
+reviewed metadata editing. The explicit skip is presented as the primary
+action, so missing optional metadata does not visually block forward progress.
+This is a presentation correction; it does not change MarmotApp's required
+relay, device, or encryption-key steps. The local Dev automation gate remains
+open pending explicit re-enablement.
 
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
