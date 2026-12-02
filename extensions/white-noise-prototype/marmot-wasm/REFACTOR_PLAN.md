@@ -4354,3 +4354,18 @@ root Vitest suite; it does not replace the live desktop Dev release gates above.
 The successful package build also refreshed the checked-in compatibility chunk
 manifest and runtime bundles; these generated outputs are included with this
 update so the repository's runtime asset graph matches the validated package.
+
+**MarmotApp account-reference fence (2026-12-03):** the account-backed panel
+always completes Rust onboarding before creating its runtime, but malformed
+onboarding data could previously leave the account reference empty or point it
+at another signer; `createMarmotAppSession` would then return `null`, allowing
+the panel to enter its WASM compatibility fallback. `ensureMarmotAppAccount`
+now requires the Rust account reference to exactly match the active browser
+signer's public key (case-insensitive, with no surrounding whitespace) before
+it exposes onboarding state. Regression coverage rejects a missing, mismatched,
+or whitespace-padded reference. The compatibility client remains available
+for intentionally compatibility-backed sessions. The focused session test,
+full companion suite, root TypeScript checks, and packaged build all pass; an
+archive read confirms the validated `.nccx` contains the guard. This closes the
+malformed-reference cutover leak but does not replace the open live Dev
+invitation and cross-device gates above.

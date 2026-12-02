@@ -104,6 +104,9 @@ export async function ensureMarmotAppAccount({
     await assertActiveSigner()
     accountRef = snapshot.account_id_hex
   }
+  if (typeof accountRef !== 'string' || accountRef !== accountRef.trim() || accountRef.toLowerCase() !== publicKey.trim().toLowerCase()) {
+    throw new Error('MarmotApp returned an account reference that does not match the active browser signer. Reconnect the account and retry.')
+  }
   await assertActiveSigner()
   onSnapshot(accountRef, snapshot)
   if (snapshot && !snapshot.ready) {

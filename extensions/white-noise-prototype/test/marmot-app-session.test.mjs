@@ -101,6 +101,28 @@ test('account setup restores the matching signer and resumes onboarding through 
   assert.equal(observed[1][1], ready)
 })
 
+test('account setup rejects a missing or mismatched Rust account reference', async () => {
+  const publicKey = 'A'.repeat(64)
+  for (const snapshot of [
+    { account_id_hex: 'B'.repeat(64), ready: true, steps: [] },
+    { account_id_hex: ` ${publicKey} `, ready: true, steps: [] },
+    { ready: true, steps: [] }
+  ]) {
+    let exposed = false
+    await assert.rejects(ensureMarmotAppAccount({
+      marmot: {
+        listAccounts: async () => [],
+        beginExternalSignerOnboarding: async () => snapshot
+      },
+      publicKey,
+      relays: ['wss://relay.example'],
+      resolveDiscoveryRelays: async () => [],
+      onSnapshot: () => { exposed = true }
+    }), /account reference that does not match the active browser signer/)
+    assert.equal(exposed, false)
+  }
+})
+
 test('account setup rejects an account already unlinked from this device', async () => {
   await assert.rejects(ensureMarmotAppAccount({
     marmot: { listAccounts: async () => [{ account_id_hex: 'account', unlinked: true }] },
