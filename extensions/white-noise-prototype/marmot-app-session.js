@@ -78,6 +78,12 @@ export async function ensureMarmotAppAccount({
       throw new Error('The browser account changed during MarmotApp setup. Reconnect the active account and retry.')
     }
   }
+  const assertAccountReference = value => {
+    if (typeof value !== 'string' || value !== value.trim() || value.toLowerCase() !== publicKey.trim().toLowerCase()) {
+      throw new Error('MarmotApp returned an account reference that does not match the active browser signer. Reconnect the account and retry.')
+    }
+  }
+  const assertSnapshotAccount = value => assertAccountReference(value?.account_id_hex)
   await assertActiveSigner()
   const accounts = await marmot.listAccounts()
   await assertActiveSigner()
@@ -104,9 +110,8 @@ export async function ensureMarmotAppAccount({
     await assertActiveSigner()
     accountRef = snapshot.account_id_hex
   }
-  if (typeof accountRef !== 'string' || accountRef !== accountRef.trim() || accountRef.toLowerCase() !== publicKey.trim().toLowerCase()) {
-    throw new Error('MarmotApp returned an account reference that does not match the active browser signer. Reconnect the account and retry.')
-  }
+  assertAccountReference(accountRef)
+  assertSnapshotAccount(snapshot)
   await assertActiveSigner()
   onSnapshot(accountRef, snapshot)
   if (snapshot && !snapshot.ready) {
@@ -114,6 +119,7 @@ export async function ensureMarmotAppAccount({
     await assertActiveSigner()
     snapshot = await marmot.runOnboarding(accountRef)
     await assertActiveSigner()
+    assertSnapshotAccount(snapshot)
     if (!snapshot.ready && !snapshot.proposal) {
       discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
       const discoveryActionStep = (snapshot.steps || [])
@@ -129,6 +135,7 @@ export async function ensureMarmotAppAccount({
           { discovery_relays: discoveryRelays }
         )
         await assertActiveSigner()
+        assertSnapshotAccount(snapshot)
       }
     }
     await assertActiveSigner()

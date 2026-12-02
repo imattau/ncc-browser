@@ -72,12 +72,12 @@ test('account setup restores the matching signer and resumes onboarding through 
   const calls = []
   const publicKey = 'A'.repeat(64)
   const relays = ['wss://relay.example']
-  const staged = { ready: false, proposal: null, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }] }
-  const ready = { ready: true, steps: [] }
+  const staged = { account_id_hex: publicKey, ready: false, proposal: null, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }] }
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
   const observed = []
   const marmot = {
     listAccounts: async () => [],
-    beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return { account_id_hex: publicKey, ...staged } },
+    beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return staged },
     runOnboarding: async (...args) => { calls.push(['run', ...args]); return staged },
     onboardingAction: async (...args) => { calls.push(['action', ...args]); return ready }
   }
@@ -121,6 +121,40 @@ test('account setup rejects a missing or mismatched Rust account reference', asy
     }), /account reference that does not match the active browser signer/)
     assert.equal(exposed, false)
   }
+})
+
+test('account setup rejects a restored snapshot for another signer before exposing it', async () => {
+  const publicKey = 'A'.repeat(64)
+  let exposed = false
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot: {
+      listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+      attachExternalSigner: async () => {},
+      onboardingSnapshot: async () => ({ account_id_hex: 'B'.repeat(64), ready: true, steps: [] })
+    },
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => [],
+    onSnapshot: () => { exposed = true }
+  }), /account reference that does not match the active browser signer/)
+  assert.equal(exposed, false)
+})
+
+test('account setup rejects a resumed snapshot for another signer before exposing it', async () => {
+  const publicKey = 'A'.repeat(64)
+  let exposed = 0
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot: {
+      listAccounts: async () => [],
+      beginExternalSignerOnboarding: async () => ({ account_id_hex: publicKey, ready: false, steps: [] }),
+      runOnboarding: async () => ({ account_id_hex: 'B'.repeat(64), ready: true, steps: [] })
+    },
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => [],
+    onSnapshot: () => { exposed += 1 }
+  }), /account reference that does not match the active browser signer/)
+  assert.equal(exposed, 1)
 })
 
 test('account setup rejects an account already unlinked from this device', async () => {

@@ -4361,11 +4361,13 @@ onboarding data could previously leave the account reference empty or point it
 at another signer; `createMarmotAppSession` would then return `null`, allowing
 the panel to enter its WASM compatibility fallback. `ensureMarmotAppAccount`
 now requires the Rust account reference to exactly match the active browser
-signer's public key (case-insensitive, with no surrounding whitespace) before
-it exposes onboarding state. Regression coverage rejects a missing, mismatched,
-or whitespace-padded reference. The compatibility client remains available
-for intentionally compatibility-backed sessions. The focused session test,
-full companion suite, root TypeScript checks, and packaged build all pass; an
+signer's public key (case-insensitive, with no surrounding whitespace) and
+checks every initial, restored, resumed, and edited onboarding snapshot against
+that same signer before exposing it. Regression coverage rejects a missing,
+mismatched, or whitespace-padded initial reference and wrong-account restore
+and resume responses. The compatibility client remains available for
+intentionally compatibility-backed sessions. The focused session test, full
+companion suite, root TypeScript checks, and packaged build all pass; an
 archive read confirms the validated `.nccx` contains the guard. This closes the
 malformed-reference cutover leak but does not replace the open live Dev
 invitation and cross-device gates above.
