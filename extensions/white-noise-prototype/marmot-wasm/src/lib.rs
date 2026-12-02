@@ -3866,6 +3866,51 @@ mod tests {
         assert_eq!(restored_key.private_key.as_slice(), &[0xCC, 0xDD]);
     }
 
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen_test::wasm_bindgen_test]
+    async fn missing_openmls_group_is_visible_and_retryable_from_wasm() {
+        // A group record without its corresponding OpenMLS state models a
+        // partial IndexedDB restore. Seed the ordinary storage provider
+        // directly so this exercises EngineBuilder's real hydration path
+        // without a production fault-injection API.
+        let storage = WasmStubStorage::default();
+        let id = group_id(0x2b);
+        storage
+            .groups
+            .write()
+            .unwrap()
+            .insert(id.clone(), sample_group(id.clone()));
+
+        let mls = storage.mls.clone();
+        let groups = storage.groups.clone();
+        let messages = storage.messages.clone();
+        let message_order = storage.message_order.clone();
+        let key_package_bundles = storage.key_package_bundles.clone();
+        let mut engine = engine_session::build_ephemeral_engine(storage).unwrap();
+        engine.hydrate_all_stored_groups().unwrap();
+        let mut handle = MarmotEngineHandle(
+            engine,
+            mls,
+            groups,
+            messages,
+            message_order,
+            key_package_bundles,
+        );
+
+        let groups: serde_json::Value =
+            serde_json::from_str(&handle.list_groups_json().unwrap()).unwrap();
+        assert_eq!(groups[0]["hydration_quarantine_reason"], "openmls_group_missing");
+        let quarantine: serde_json::Value =
+            serde_json::from_str(&handle.quarantined_groups_json().unwrap()).unwrap();
+        assert_eq!(quarantine[0]["group_id_hex"], id.to_string());
+        assert_eq!(quarantine[0]["reason"], "openmls_group_missing");
+
+        assert!(!handle.retry_group_hydration_json(id.to_string()).unwrap());
+        let quarantine_after_retry: serde_json::Value =
+            serde_json::from_str(&handle.quarantined_groups_json().unwrap()).unwrap();
+        assert_eq!(quarantine_after_retry, quarantine);
+    }
+
     #[test]
     fn put_then_get_group_round_trips() {
         let storage = WasmStubStorage::default();

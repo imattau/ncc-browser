@@ -168,7 +168,14 @@ rows `recovery required` and exposes the retry operation through its WASM
 surface. Group details now offer retry for recoverable quarantine reasons and
 direct users to reconnect when MDK requires a reopened engine. Generated-WASM
 checks cover the healthy empty-quarantine shape and reject retry for a healthy
-group. A synthesized damaged-state recovery test remains open.
+group. The browser-targeted Rust test now seeds a stored group record with no
+corresponding OpenMLS group, builds the compatibility engine, and runs MDK's
+full hydration pass. Headless Chrome confirms the group remains visible with
+`openmls_group_missing` in both the stored-group and quarantine projections;
+retry returns false and retains the quarantine reason. This exercises real
+engine hydration and the exported WASM methods without production test hooks.
+Repairing a partial restore and proving that retry then recovers the group
+successfully remains open.
 
 The WASM handle now also exposes MDK's durable app-message outbox operation
 for unrestricted application messages. Its boundary rejects non-message
