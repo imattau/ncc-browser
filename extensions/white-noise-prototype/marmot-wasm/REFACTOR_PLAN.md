@@ -802,8 +802,9 @@ well. The sidebar asks for confirmation, closes the active conversation, and
 reports whether MarmotApp queued the request or could not confirm completion;
 the runtime remains responsible for membership rules such as the last-active-
 admin guard. The last-admin rejection and local-device leave with a sibling
-device remaining in the group were verified live on 2026-12-02 below; explicit
-admin handoff and account-wide departure remain open live verification gates.
+device remaining in the group were verified live on 2026-12-02 below. Explicit
+admin handoff is now verified below; account-wide departure remains an open
+live verification gate.
 
 MarmotApp-backed group settings now edit the message-retention component via
 Rust `update_message_retention`, alongside profile and image changes. Admin
@@ -817,8 +818,8 @@ two-member MarmotApp group, the sole admin confirmed `Leave group`. The Rust
 runtime rejected the request with `commit would deplete group admins`; the
 conversation remained available afterward. This verifies the runtime guard and
 that the panel surfaces its rejection without deleting the local conversation.
-The successful leave case with another active admin is recorded below; explicit
-admin handoff and account-wide departure remain separate verification cases.
+The successful leave case with another active admin and explicit admin handoff
+are recorded below; account-wide departure remains a separate verification case.
 
 **Linked-device local leave (2026-12-02):** after making the recipient an
 admin, the sender confirmed `Leave group` from its clean desktop Dev profile.
