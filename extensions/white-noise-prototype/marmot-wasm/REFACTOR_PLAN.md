@@ -23,11 +23,14 @@ and other attachment types remain open. Desktop admin-role changes and the
 last-admin leave guard now pass live; leaving from one of two linked desktop
 account devices preserved that account's group membership on the other device.
 The live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
-message exchange now pass in §6. A follow-up invite selected both devices on
-the recipient account, was accepted on its desktop device, and appeared as
-group membership on the linked Android device. The verified case covers one
-invitee account linked across two devices; multiple distinct invitee accounts
-remain open. Everything
+message exchange passed for an earlier one-account case in §6. A follow-up
+invite selected both devices on the recipient account, was accepted on its
+desktop device, and appeared as group membership on the linked Android device.
+The verified case covers one invitee account linked across two devices. The
+newer two-distinct-account batch-invite attempt returned `missing inbox route`
+for both recipients before the directory lookup relay fix recorded below;
+retrying after that fix, then verifying Welcome acceptance and message fanout,
+remains a release gate. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
