@@ -1343,16 +1343,34 @@ away and reopening the details view, the recipient displayed `Member` and the
 `Make admin` action, confirming the demotion in fresh roster state. This does
 not cover admin transfer, Android parity, or multi-member fanout.
 
-### Phase 7 — Cutover
-Only once Phases 1–6 are solid for at least the single-device, single-group
-case and the cross-device identity gate passes: start replacing `marmot-ts`
-imports in `marmot-entry.js` one group
-(from the table in §1) at a time, behind a flag if the companion's packaging
-allows it, with the two implementations runnable side by side for a
-transition window rather than a single flag-day swap. Identity parity is a
-required cutover gate. Linked-device group synchronization remains separate
-upstream work (`device-pairing.md`, `device-group.md`) and is not claimed by
-passing the identity check.
+### Phase 7 — Account-backed cutover (in progress)
+The per-operation cutover has started behind the session operation facade.
+When an NCC MarmotApp account is available, onboarding, device linking, chat
+and timeline projections, invitations, group operations, text and media
+messages, polls, reactions, and account recovery dispatch through the native
+`ncc-marmot` bridge. The facade keeps the compatibility implementation for
+sessions without a MarmotApp account. Rust account startup loads the
+compatibility bundle lazily; active MarmotApp flows do not initialize a second
+`MarmotClient` or duplicate account-backed group state.
+
+This is not a flag-day removal of the compatibility engine. Keep the lazy
+fallback until every legacy-only feature has either a Rust account operation
+or an intentional host-owned implementation, and the corresponding live
+behavior has passed. Generic Nostr event handling, NCC signer calls, relay
+transport, profile/contact discovery, Blossom transfer, and browser-local
+presentation remain host responsibilities; their use is not evidence of
+remaining MarmotTS protocol logic. The compatibility engine's remaining
+`marmot-ts` imports are inventoried in §1 and should be removed only with an
+equivalent migration and regression evidence.
+
+**Open cutover gates:** relay outage/recovery and publication convergence;
+multiple distinct invitee accounts; relay-side inbox-query reliability;
+remaining attachment and voter-list cases; and the Phase 8 sidebar screen and
+flow parity audit. The paired Android/NCC identity, device-link, group-history,
+and one-account/two-device invitation gates are already recorded in §6/§8 and
+must not be repeated as outstanding prerequisites. Linked-device group sync
+remains upstream MarmotApp behavior, separately verified by those paired
+device checks.
 
 ### Phase 8 — Port the mobile UI into the extension sidebar
 Replace the prototype panel's independently built interaction layer with the
