@@ -38,3 +38,25 @@ export function createPhotoRequestGate() {
     }
   }
 }
+
+/** Replace cached photo URLs without retaining revoked entries. */
+export function replacePhotoCacheEntry(cache, key, entry, revoke = URL.revokeObjectURL) {
+  if (!(cache instanceof Map) || typeof revoke !== 'function') {
+    throw new TypeError('Photo cache replacement requires a Map and revoke callback.')
+  }
+  const previous = cache.get(key)
+  if (previous?.url && previous.url !== entry?.url) revoke(previous.url)
+  if (entry) cache.set(key, entry)
+  else cache.delete(key)
+}
+
+/** Assign a cached photo URL to an image-like target and release its old URL. */
+export function assignPhotoUrl(target, url, revoke = URL.revokeObjectURL) {
+  if (!target?.dataset || typeof url !== 'string' || typeof revoke !== 'function') {
+    throw new TypeError('Photo assignment requires a dataset target, URL, and revoke callback.')
+  }
+  const previous = target.dataset.imageUrl
+  if (previous && previous !== url) revoke(previous)
+  target.dataset.imageUrl = url
+  return previous
+}

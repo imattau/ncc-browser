@@ -70,7 +70,7 @@ import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapS
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
-import { consumeMediaDownloadResults, createPhotoRequestGate } from './media-download-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
@@ -684,6 +684,18 @@ function clearMediaUrlCache() {
   mediaUrlCache.clear()
   mediaUrlCacheBytes = 0
   renderedMediaUrls = []
+}
+
+function setGroupPhotoTarget(image, url) {
+  assignPhotoUrl(image, url)
+  if (image instanceof HTMLImageElement) image.src = url
+  else image.style.backgroundImage = `url("${url}")`
+  image.classList.remove('hidden')
+  if (image.classList.contains('chat-avatar')) image.textContent = ''
+}
+
+function replaceMarmotGroupPhotoCache(key, entry) {
+  replacePhotoCacheEntry(marmotGroupPhotoCache, key, entry)
 }
 
 function rememberMediaUrl(key, attachment, data) {
@@ -2978,12 +2990,7 @@ async function loadGroupPhoto(group, image) {
     if (result.kind !== 'available' || connection !== session || !image.isConnected || !isLatest()) return false
     if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
     const url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType }))
-    if (image.dataset.imageUrl) URL.revokeObjectURL(image.dataset.imageUrl)
-    image.dataset.imageUrl = url
-    if (image instanceof HTMLImageElement) image.src = url
-    else image.style.backgroundImage = `url("${url}")`
-    image.classList.remove('hidden')
-    if (image.classList.contains('chat-avatar')) image.textContent = ''
+    setGroupPhotoTarget(image, url)
     return true
   } catch (error) {
     photoFailures.set(attempt, Date.now())
@@ -3009,11 +3016,7 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
     const cached = marmotGroupPhotoCache.get(cacheKey)
     if (cached?.hash === details.image_hash_hex) {
       if (!isLatest()) return false
-      image.dataset.imageUrl = cached.url
-      if (image instanceof HTMLImageElement) image.src = cached.url
-      else image.style.backgroundImage = `url("${cached.url}")`
-      image.classList.remove('hidden')
-      if (image.classList.contains('chat-avatar')) image.textContent = ''
+      setGroupPhotoTarget(image, cached.url)
       return true
     }
     const downloaded = await session.operations.downloadGroupImage(group)
@@ -3022,13 +3025,8 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
       if (connection !== session || !image.isConnected || !isLatest()) return false
       if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
       const url = URL.createObjectURL(new Blob([bytes], { type: details.image_media_type || 'image/png' }))
-      if (cached?.url) URL.revokeObjectURL(cached.url)
-      marmotGroupPhotoCache.set(cacheKey, { hash: details.image_hash_hex, url })
-      image.dataset.imageUrl = url
-      if (image instanceof HTMLImageElement) image.src = url
-      else image.style.backgroundImage = `url("${url}")`
-      image.classList.remove('hidden')
-      if (image.classList.contains('chat-avatar')) image.textContent = ''
+      replaceMarmotGroupPhotoCache(cacheKey, { hash: details.image_hash_hex, url })
+      setGroupPhotoTarget(image, url)
       return true
     } finally { bytes.fill(0) }
   } catch (error) {
@@ -3040,9 +3038,7 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
 function invalidateMarmotGroupPhoto(groupId, session = connection) {
   if (!session?.pubkey) return
   const key = `${session.pubkey}:${String(groupId).toLowerCase()}`
-  const cached = marmotGroupPhotoCache.get(key)
-  if (cached?.url) URL.revokeObjectURL(cached.url)
-  marmotGroupPhotoCache.delete(key)
+  replaceMarmotGroupPhotoCache(key, null)
 }
 
 async function enableGroupMedia(group) {

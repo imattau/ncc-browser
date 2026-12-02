@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { consumeMediaDownloadResults, createPhotoRequestGate } from '../media-download-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, replacePhotoCacheEntry } from '../media-download-lifecycle.js'
 
 test('consumes current media results and clears every plaintext buffer', async () => {
   const first = new Uint8Array([1, 2])
@@ -51,4 +51,28 @@ test('photo request gate fences older responses targeting the same image', () =>
   assert.equal(latestRequestIsCurrent(), true)
   gate.invalidate(image)
   assert.equal(latestRequestIsCurrent(), false)
+})
+
+test('replacing a cached photo revokes the previous object URL', () => {
+  const cache = new Map([['account:group', { hash: 'old-hash', url: 'blob:old' }]])
+  const revoked = []
+  replacePhotoCacheEntry(cache, 'account:group', { hash: 'new-hash', url: 'blob:new' }, url => revoked.push(url))
+  assert.deepEqual(revoked, ['blob:old'])
+  assert.deepEqual(cache.get('account:group'), { hash: 'new-hash', url: 'blob:new' })
+})
+
+test('clearing a cached photo revokes and deletes its cache entry', () => {
+  const cache = new Map([['account:group', { hash: 'hash', url: 'blob:photo' }]])
+  const revoked = []
+  replacePhotoCacheEntry(cache, 'account:group', null, url => revoked.push(url))
+  assert.deepEqual(revoked, ['blob:photo'])
+  assert.equal(cache.has('account:group'), false)
+})
+
+test('assigning a photo revokes the target previous URL but retains a shared cache URL', () => {
+  const target = { dataset: { imageUrl: 'blob:old' } }
+  const revoked = []
+  assignPhotoUrl(target, 'blob:cached', url => revoked.push(url))
+  assert.deepEqual(revoked, ['blob:old'])
+  assert.equal(target.dataset.imageUrl, 'blob:cached')
 })
