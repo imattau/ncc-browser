@@ -40,6 +40,19 @@ out on the recipient profile. The isolated Dev browser's local automation
 endpoint is available again and the desktop-to-desktop Welcome gate now passes
 as recorded in §6.
 
+**Clean Dev source-install verification (2026-12-02):** the normal
+`NCC_EXTENSION_DIR` source-folder install now completes in a fresh Dev profile
+and installs companion 0.1.25. Direct writes to a physically stored `/tmp`
+profile fail in this environment with OS error `-122`, despite available
+capacity. Keeping `NCC_DEV_USER_DATA_DIR` at a task-specific `/tmp` path while
+backing that isolated profile directory with a workspace directory gives the
+Dev process a clean profile and writable storage; the same approach is used
+for only the extension installation directory when needed. The sidebar opened
+at 380 px, showed the disconnected onboarding view, and reported no extension
+renderer console errors. This verifies clean-profile installation and startup;
+it does not verify account onboarding or populated-chat behavior, which remain
+covered by the separate paired-account gates below.
+
 **Rust binding coverage map (2026-12-02):** the current sidebar adapter
 (`marmot-app-session.js`) already routes account onboarding and relay setup,
 device linking, account/group projections, history and timeline updates,
