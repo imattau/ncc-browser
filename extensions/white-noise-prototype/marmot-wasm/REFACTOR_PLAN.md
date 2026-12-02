@@ -4721,3 +4721,12 @@ older delivery snapshot replace a newer one. The sidebar now keeps a per-target
 request generation and also checks the captured account operation object
 before rendering. The full companion suite passes with two focused generation
 tests; live Welcome delivery checks remain open.
+
+**Respect Rust send disposition without a message ID (2026-12-03):** the pinned
+Rust contract explicitly says an empty `message_ids` list cannot be used to
+infer whether a send was accepted. The sidebar previously checked the message
+ID before `accepted_pending` and `completion_unknown`, so either disposition
+could be mislabeled unsaved when the ID list was empty. Rust send copy now
+honors the disposition first; a published result without an ID asks for a chat
+refresh before retrying. Seven focused delivery-copy tests and the full
+companion suite pass. Live relay convergence remains open.
