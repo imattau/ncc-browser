@@ -3499,6 +3499,37 @@ credential. This run verifies local package/build and endpoint authentication,
 but not panel rendering, inbox diagnostics, onboarding, or relay connectivity;
 the live UI and Welcome gates remain open.
 
+**Dev profile and sidebar flow (2026-12-02; supersedes the earlier launch
+retry):** the Dev process had been quitting because `XDG_CONFIG_HOME` alone did
+not select its app data directory; `NCC_DEV_USER_DATA_DIR` is required to use a
+clean profile alongside the real browser. With that explicit `/tmp` profile,
+Dev stays running and the automation endpoint lists the browser window. The
+source-folder `NCC_EXTENSION_DIR` install first attempted to copy Rust's
+`marmot-wasm/target` build artifacts, so the registry now skips directories
+named `target`; its registry suite passes 22/22. A subsequent source-folder
+install reached the required 7.6 MB WASM file but failed with filesystem error
+`-122` copying into the managed `/tmp` profile. For UI verification, the
+validated `.nccx` was extracted and copied into the existing disposable profile
+install. The White Noise side panel then loaded at 380 px with the chat-home
+screen and no renderer errors.
+
+That live load exposed a startup exception: `panel.js` looked up a
+`gestureSettingsMount` that the settings template did not provide. The sidebar
+now mounts the gesture subview directly under the settings root, and the
+component owns its stable subview ID. The rebuilt package opened without the
+exception; the Chat gestures destination rendered both directions as Off.
+Focused swipe tests (4/4), repository typecheck, and the companion package's
+WASM codec tests (5/5) pass. A separate throwaway browser identity was created
+in the temporary profile, distinct from the MCP agent identity. MarmotApp
+onboarding then showed Profile `NeedsInput · Missing` with retry and metadata
+editing offered. Retrying discovery left the missing profile state and those
+actions available; no profile was published. The inbox check remains disabled
+until a session is connected. Electron logged `ETIMEDOUT`/`ENETUNREACH` for
+both White Noise relay sockets, while the direct Node RelayPool reachability
+test passed. The Dev-side inbox query, connected-session onboarding completion,
+Welcome receipt/acceptance, swipe execution on populated chats, and further
+Phase 8 flow parity remain open.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same

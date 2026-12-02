@@ -71,6 +71,7 @@ export function wrapMobileChatRow(row, {
 /** Mount the two physical chat swipe choices as immediate, device-local settings. */
 export function mountMobileChatGestureSettings(parent, documentRef = globalThis.document) {
   const page = documentRef.createElement('section')
+  page.id = 'gestureSettingsView'
   page.className = 'settings-subview hidden'
   page.setAttribute('role', 'region')
   page.setAttribute('aria-labelledby', 'gestureSettingsTitle')

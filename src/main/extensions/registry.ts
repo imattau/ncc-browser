@@ -83,7 +83,7 @@ interface InstallOptions {
 const STAGING_PREFIX = '.staging-'
 const UNPACK_PREFIX = '.unpack-'
 const STORAGE_FILES = ['storage-local.json', 'storage-sync.json']
-const SKIP_NAMES = new Set(['.git', 'node_modules', '__MACOSX', '.DS_Store'])
+const SKIP_NAMES = new Set(['.git', 'node_modules', 'target', '__MACOSX', '.DS_Store'])
 
 export class ExtensionRegistry {
   private data: RegistryFile

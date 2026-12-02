@@ -77,8 +77,8 @@ test('chat row ignores short swipes, disabled directions, and action buttons', (
 test('chat gesture settings mount labeled per-direction choices and render stored values', () => {
   const parent = new Stub('parent')
   const controls = mountMobileChatGestureSettings(parent, documentRef)
-  controls.page.id = 'gestureSettingsView'
   assert.equal(controls.page.id, 'gestureSettingsView')
+  assert.equal(parent.children[0], controls.page)
   assert.equal(controls.selectors.left.id, 'chatSwipeLeft')
   assert.equal(controls.selectors.right.id, 'chatSwipeRight')
   assert.deepEqual(controls.selectors.left.children.map(option => option.value), ['off', 'readUnread', 'muteUnmute', 'pinUnpin'])
