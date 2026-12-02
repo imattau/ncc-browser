@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { handleMobileMenuKeydown } from '../mobile-menus.js'
+
+function createItem({ hidden = false, disabled = false } = {}) {
+  const classes = new Set(hidden ? ['hidden'] : [])
+  return {
+    disabled,
+    focused: false,
+    classList: { contains: name => classes.has(name) },
+    focus() { this.focused = true }
+  }
+}
+
+function keyEvent(key, { shiftKey = false } = {}) {
+  return {
+    key,
+    shiftKey,
+    prevented: false,
+    stopped: false,
+    preventDefault() { this.prevented = true },
+    stopPropagation() { this.stopped = true }
+  }
+}
+
+test('menu arrows wrap over visible enabled items, and Home/End select bounds', () => {
+  const first = createItem()
+  const second = createItem()
+  const hidden = createItem({ hidden: true })
+  const disabled = createItem({ disabled: true })
+  const menu = { querySelectorAll: () => [first, hidden, second, disabled] }
+
+  const down = keyEvent('ArrowDown')
+  assert.equal(handleMobileMenuKeydown(down, menu, () => {}, { activeElement: first }), true)
+  assert.equal(second.focused, true)
+  const wrapDown = keyEvent('ArrowDown')
+  handleMobileMenuKeydown(wrapDown, menu, () => {}, { activeElement: second })
+  assert.equal(first.focused, true)
+  const end = keyEvent('End')
+  handleMobileMenuKeydown(end, menu, () => {}, { activeElement: first })
+  assert.equal(second.focused, true)
+  const start = keyEvent('Home')
+  handleMobileMenuKeydown(start, menu, () => {}, { activeElement: second })
+  assert.equal(first.focused, true)
+  assert.equal(down.prevented, true)
+})
+
+test('Escape closes and restores focus while optionally stopping propagation', () => {
+  let result
+  const event = keyEvent('Escape')
+  handleMobileMenuKeydown(event, { querySelectorAll: () => [] }, (...args) => { result = args }, { stopEscape: true })
+  assert.deepEqual(result, [true])
+  assert.equal(event.prevented, true)
+  assert.equal(event.stopped, true)
+})
+
+test('Tab closes without consuming normal focus movement', () => {
+  let calls = 0
+  const event = keyEvent('Tab', { shiftKey: true })
+  assert.equal(handleMobileMenuKeydown(event, { querySelectorAll: () => [] }, () => { calls += 1 }), true)
+  assert.equal(calls, 1)
+  assert.equal(event.prevented, false)
+})

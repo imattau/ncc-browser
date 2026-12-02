@@ -56,6 +56,7 @@ import { createMobileModalController, mobileModalFocusables, mountMobileSidebarD
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
 import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
+import { handleMobileMenuKeydown } from './mobile-menus.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -2650,31 +2651,6 @@ function closeComposerMenu(restoreFocus = false) {
   if (restoreFocus && !$('plusButton').closest('.hidden')) $('plusButton').focus()
 }
 
-function handleMenuKeydown(event, menu, close, stopEscape = false) {
-  const items = [...menu.querySelectorAll('[role="menuitem"]')]
-    .filter(item => !item.classList.contains('hidden') && !item.disabled)
-  const index = items.indexOf(document.activeElement)
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    if (stopEscape) event.stopPropagation()
-    close(true)
-    return
-  }
-  if (event.key === 'Tab') {
-    close()
-    return
-  }
-  if (!items.length) return
-  let next = null
-  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
-  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = items.length - 1
-  if (next === null) return
-  event.preventDefault()
-  items[next].focus()
-}
-
 function openGroupMenu(group, trigger) {
   if (groupMenuTrigger && groupMenuTrigger !== trigger) groupMenuTrigger.setAttribute('aria-expanded', 'false')
   activeGroup = group
@@ -3323,7 +3299,7 @@ $('groupActions').addEventListener('click', () => {
   openGroupMenu(activeGroup, $('groupActions'))
 })
 $('groupMenu').addEventListener('keydown', event => {
-  handleMenuKeydown(event, $('groupMenu'), closeGroupMenu)
+  handleMobileMenuKeydown(event, $('groupMenu'), closeGroupMenu)
 })
 $('groupMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-group-action]')?.dataset.groupAction
@@ -3938,7 +3914,7 @@ $('newChatMenu').addEventListener('click', event => {
   else if (action === 'keypackage') void publishKeyPackage()
 })
 $('newChatMenu').addEventListener('keydown', event => {
-  handleMenuKeydown(event, $('newChatMenu'), closeNewChatMenu, true)
+  handleMobileMenuKeydown(event, $('newChatMenu'), closeNewChatMenu, { stopEscape: true })
 })
 let contactPickerPurpose = 'chat'
 let contactsPickerReturnFocus = null
@@ -4295,7 +4271,7 @@ $('plusButton').addEventListener('click', async () => {
   }
 })
 $('composerMenu').addEventListener('keydown', event => {
-  handleMenuKeydown(event, $('composerMenu'), closeComposerMenu, true)
+  handleMobileMenuKeydown(event, $('composerMenu'), closeComposerMenu, { stopEscape: true })
 })
 $('selectMessagesButton').addEventListener('click', enterMessageSelection)
 $('exitMessageSelection').addEventListener('click', () => exitMessageSelection())

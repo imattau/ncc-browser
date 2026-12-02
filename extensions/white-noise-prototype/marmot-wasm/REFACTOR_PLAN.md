@@ -3948,3 +3948,11 @@ and confirmed the draft remained, then discarded it and returned to Settings.
 The 380 px panel's renderer console stayed empty. This verifies the live dialog
 transition and discard flow; confirmation dialogs tied to populated account
 and conversation actions remain part of broader flow parity.
+
+**Mobile popup-menu keyboard interaction (2026-12-02):** arrow/Home/End
+navigation, Escape return behavior, and Tab close behavior for the group, new
+chat, and composer menus now live in `mobile-menus.js`; panel-specific menu
+positioning, action callbacks, and Escape propagation remain at the host
+boundary. Focused tests cover wrapping over visible enabled actions and each
+keyboard close path. The companion suite, syntax checks, and diff whitespace
+check pass.
