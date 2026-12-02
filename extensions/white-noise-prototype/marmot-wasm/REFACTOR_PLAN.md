@@ -4278,3 +4278,20 @@ This query did not request or expose any signing keys.
 The desktop batch-invite release gate remains open: no acceptance or
 post-invite message fanout has been verified. The earlier stale-lock diagnosis
 above is superseded by this correction.
+
+**Directory lookup relay configuration fix (2026-12-03):** the pinned Rust
+`nostr-directory` member resolver reads kind-10002/kind-10050 using
+`Directory::directory_source_relays()`. With the NCC sidecar's default
+`MarmotAppConfig`, that set fell back to only the configured operational
+relays; the deployment's discovery indexers were separate and were not
+included. This explains why the public records found on Ditto were invisible
+to the sender's Rust invitation lookup. The NCC host now configures the
+directory read set as operational relays plus the White Noise deployment's
+discovery indexers, using MarmotApp's `with_directory_relay_urls` API. It
+leaves account/group transport on the operational relay set. `cargo check
+-p ncc-marmot --locked` and the complete `npm run build` pass with pinned Odin
+dev-2026-10. Live batch-invite verification remains open: the Dev app is
+running against the disposable sender profile, but its automation call is
+waiting for the user's browser-development access approval. After approval,
+repeat the same two-recipient invite and verify both Welcome acceptance and
+post-invite message fanout before closing this gate.

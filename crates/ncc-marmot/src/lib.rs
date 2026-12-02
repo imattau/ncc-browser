@@ -538,7 +538,20 @@ pub struct MarmotHost {
 impl MarmotHost {
     pub fn open(root: impl AsRef<Path>, relays: Vec<String>) -> Result<Self, AppError> {
         let account_home = AccountHome::open(root.as_ref());
-        let config = MarmotAppConfig::white_noise().with_device_groups(true);
+        let mut config = MarmotAppConfig::white_noise().with_device_groups(true);
+        // MarmotApp's member resolver reads kind-10002/kind-10050 through the
+        // directory relay set, which otherwise defaults to only `relays`.
+        // Include this deployment's public discovery indexers so account
+        // metadata published away from the operational relays can still be
+        // resolved for invitations. These remain directory reads; account and
+        // group sync continue to use the operational relay configuration.
+        let mut directory_relays = relays.clone();
+        for relay in &config.deployment.discovery_indexer_relays {
+            if !directory_relays.contains(relay) {
+                directory_relays.push(relay.clone());
+            }
+        }
+        config = config.with_directory_relay_urls(directory_relays);
         let app = MarmotApp::try_with_relays_and_account_home_and_config(
             root,
             relays,
