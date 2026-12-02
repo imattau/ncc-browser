@@ -3819,3 +3819,12 @@ and message cards now share the same mobile avatar renderer through the shell's
 callback boundary. Focused tests cover initials, fallback symbols, photo
 rendering, and clearing stale photo state. This extracts presentation only;
 profile discovery and object URL/cache ownership remain in the browser shell.
+
+**Direct-chat reuse ownership (2026-12-02):** removed the panel's local scan of
+compatibility-only `group.instance.snapshot.members` before opening a direct
+chat. Both session implementations already own create-or-reuse semantics: the
+MarmotApp `start_direct_conversation` Rust operation converges on a canonical
+account group, while the compatibility facade uses its own direct-chat reuse
+path. The UI now always delegates creation/reuse through the active session,
+then refreshes and opens the returned canonical group id. This keeps backend
+group membership inspection out of the mobile interaction shell.

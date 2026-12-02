@@ -4210,15 +4210,6 @@ async function startDirectChat(address, name, button = null) {
   try { pubkey = decodeContactNpub(address) }
   catch (error) { message(error?.message || String(error), true); return }
   if (!name || name === 'New chat') name = `Chat · ${shortPubkey(pubkey)}`
-  const existing = groups.find(group => {
-    const members = group.instance?.snapshot?.members || []
-    return members.length === 2 && members.includes(connection.pubkey) && members.includes(pubkey)
-  })
-  if (existing) {
-    closeContactsPicker()
-    await openGroup(existing)
-    return
-  }
   if (button) button.disabled = true
   $('contactsList').setAttribute('aria-busy', 'true')
   try {
