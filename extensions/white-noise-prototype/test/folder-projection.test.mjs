@@ -134,6 +134,6 @@ test('folder rules discard unsupported shapes and non-boolean fields', () => {
     keyword: '', includeAll: false, unreadOnly: true, groupsOnly: false,
     directChatsOnly: false, pinnedOnly: false, archivedOnly: false, includeMuted: false,
     mentionsOnly: false, draftOnly: false, pendingSendOnly: false, participantPubkeys: [],
-    participantMode: 'ANY_OF', participantNot: false
+    participantMode: 'ANY_OF', participantNot: false, smartFilter: null
   })
 })

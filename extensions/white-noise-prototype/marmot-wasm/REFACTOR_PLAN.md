@@ -2921,11 +2921,15 @@ does not include the MarmotApp process's optimistic reservation state, so that
 specific filter can miss a just-submitted send before its row projection
 updates. The rule editor now supports Android's `ANY_OF`, `ALL_OF`, and
 `EXCLUDES` participant modes plus an inversion toggle, with legacy rules
-defaulting to `ANY_OF`. Missing rosters fail closed, including inverted rules,
-and keyword and participant conditions combine with AND. Focused projection
-tests and the full companion suite pass. This ports participant condition
-modes only; Android's broader nested smart-folder rule tree and live roster
-matching parity remain open.
+defaulting to `ANY_OF`. The sidebar now also validates Android's bounded v1
+recursive smart-filter tree (AND/OR groups, negation, and all condition
+shapes) and evaluates supported conditions against its chat projection;
+invalid trees fail closed, and edits through the legacy editor preserve an
+existing advanced tree. The tree codec and evaluator have focused unit tests.
+The complete mobile tree editor is not ported yet, and the sidebar evaluates
+filters over loaded chat rows rather than using MarmotKit's SQL query/paging
+path. Participant conditions still depend on a loaded roster, so full Android
+filter and count parity remains open.
 
 **Account overview facade progress (2026-12-02):** chat and invitation refresh
 now ask the session facade for an account overview when that runtime provides

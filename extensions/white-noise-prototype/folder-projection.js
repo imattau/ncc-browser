@@ -1,3 +1,5 @@
+import { normalizeSmartFolderFilter, smartFolderFilterMatches } from './smart-folder-filter.js'
+
 /** Keep empty folders out of the quick filter unless their owner chose to show them. */
 export function visibleChatFolders(folders, chats) {
   return folders.filter(folder => folder.showWhenEmpty || chats.some(chat => chatMatchesFolder(folder, chat)))
@@ -26,6 +28,8 @@ const DEFAULT_FOLDER_TEMPLATES = [
 
 export function normalizeFolderRule(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const smartFilter = raw.smartFilter == null ? null : normalizeSmartFolderFilter(raw.smartFilter)
+  if (raw.smartFilter != null && !smartFilter) return null
   const rule = {
     keyword: typeof raw.keyword === 'string' ? raw.keyword.trim().slice(0, 256) : '',
     includeAll: raw.includeAll === true,
@@ -42,9 +46,10 @@ export function normalizeFolderRule(raw) {
       ? raw.participantPubkeys.filter(value => typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)).slice(0, 64).map(value => value.toLowerCase())
       : [],
     participantMode: ['ANY_OF', 'ALL_OF', 'EXCLUDES'].includes(raw.participantMode) ? raw.participantMode : 'ANY_OF',
-    participantNot: raw.participantNot === true
+    participantNot: raw.participantNot === true,
+    smartFilter
   }
-  return rule.keyword || rule.includeAll || rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly || rule.participantPubkeys.length
+  return rule.smartFilter || rule.keyword || rule.includeAll || rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly || rule.participantPubkeys.length
     ? rule
     : null
 }
@@ -90,6 +95,7 @@ export function folderRuleSummary(folder) {
 export function chatMatchesFolderRule(folder, chat) {
   const rule = normalizeFolderRule(folder?.rule)
   if (!rule || typeof rule !== 'object') return false
+  if (rule.smartFilter) return smartFolderFilterMatches(rule.smartFilter, chat)
   const keyword = String(rule.keyword || '').trim().toLowerCase()
   const hasCategory = Boolean(rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly)
   const participantMatch = participantRuleMatches(rule, chat.memberPubkeys)

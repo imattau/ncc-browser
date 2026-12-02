@@ -3713,6 +3713,9 @@ $('folderEditorForm').addEventListener('submit', async event => {
   }
   const description = $('folderDescription').value.trim().slice(0, 180)
   const sort = ['recent', 'name', 'unread'].includes($('folderSort').value) ? $('folderSort').value : 'recent'
+  const existingAdvancedFilter = editing.folderId
+    ? normalizeFolderRule(folders.find(folder => folder.id === editing.folderId)?.rule)?.smartFilter
+    : null
   const rule = normalizeFolderRule({
     keyword: $('folderKeyword').value.trim().slice(0, 256),
     includeAll: $('folderIncludeAll').checked,
@@ -3727,6 +3730,7 @@ $('folderEditorForm').addEventListener('submit', async event => {
     participantPubkeys,
     participantMode: $('folderParticipantMode').value,
     participantNot: $('folderParticipantNot').checked,
+    smartFilter: existingAdvancedFilter,
     includeMuted: $('folderIncludeMuted').checked
   })
   const updatedFolder = {
