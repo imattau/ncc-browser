@@ -4685,3 +4685,13 @@ absent or future disposition could fall through to “sent.” Rust-backed text
 and attachment sends now show an error and ask the user to check the chat for
 an unrecognized result; compatibility copy is unchanged. Six focused delivery
 copy tests pass. Live relay convergence remains open.
+
+**Fail-closed Rust mutation outcomes (2026-12-03):** the same missing/future
+disposition could make group leave, admin/member changes, encrypted-media
+enablement, and combined group settings appear complete. A shared normalizer
+now maps anything outside the three pinned Rust values to `completion_unknown`;
+the UI presents its existing check-before-retry message for those outcomes.
+Compatibility behavior stays separate. The MarmotApp session suite passes all
+72 tests, including missing and future mutation statuses, and the full
+companion suite passes with the normalizer contract test included. Live
+mutation and relay-convergence checks remain open.

@@ -7,6 +7,7 @@ import { localDayKey } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
 import { messageDeliveryCopy } from './message-delivery-copy.js'
+import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
@@ -3111,16 +3112,19 @@ async function enableGroupMedia(group) {
   }
   try {
     const result = await session.operations.enableGroupMedia(group, servers)
+    const disposition = isMarmotAppGroup(group)
+      ? normalizeMarmotAcceptDisposition(result?.accept_disposition)
+      : result?.accept_disposition
     if (connection !== session) return
     await refreshGroups()
     if (connection !== session) return
     const updated = groups.find(item => item.idStr === group.idStr)
     if (updated && activeGroup?.idStr === group.idStr && !$('groupDetailsView').classList.contains('hidden')) showGroupDetails(updated)
-    message(result?.accept_disposition === 'completion_unknown'
+    message(disposition === 'completion_unknown'
       ? 'The encrypted media policy may not have propagated. Check the group before retrying.'
-      : result?.accept_disposition === 'accepted_pending'
+      : disposition === 'accepted_pending'
         ? 'Encrypted media policy queued; relay delivery is pending.'
-        : 'Encrypted media enabled for this group.', result?.accept_disposition === 'completion_unknown')
+        : 'Encrypted media enabled for this group.', disposition === 'completion_unknown')
   } catch (error) { if (connection === session) message(error?.message || String(error), true) }
 }
 
@@ -3175,6 +3179,9 @@ async function updateGroupMember(group, member, action, isAdmin) {
     }
     try {
       const result = await session.operations.updateGroupMember(group, memberId, action, isAdmin)
+      const disposition = isMarmotAppGroup(group)
+        ? normalizeMarmotAcceptDisposition(result?.accept_disposition)
+        : result?.accept_disposition
       if (connection !== session) return
       await refreshGroups()
       if (connection !== session) return
@@ -3183,12 +3190,12 @@ async function updateGroupMember(group, member, action, isAdmin) {
         await showGroupDetails(refreshed)
         if (connection !== session) return
       }
-      message(result?.accept_disposition === 'completion_unknown'
+      message(disposition === 'completion_unknown'
         ? 'The group could not confirm this member update. Check the group before retrying.'
-        : result?.accept_disposition === 'accepted_pending'
+        : disposition === 'accepted_pending'
           ? 'Member update queued; relay delivery is pending.'
           : action === 'remove' ? 'Member removal submitted.' : 'Admin role updated.',
-      result?.accept_disposition === 'completion_unknown')
+      disposition === 'completion_unknown')
     } catch (error) {
       if (connection === session) message(error?.message || String(error), true)
     }
@@ -3731,17 +3738,20 @@ $('groupSettingsForm').addEventListener('submit', async event => {
       blossomReady: session.blossomReady,
       blossomServers: session.blossomServers
     })
+    const disposition = isMarmotAppGroup(group)
+      ? normalizeMarmotAcceptDisposition(result?.acceptDisposition)
+      : result?.acceptDisposition
     if (connection !== session) return
     if (photo || clearPhoto) {
       if (isMarmotAppGroup(group)) invalidateMarmotGroupPhoto(group.idStr)
       else photoFailures.clear()
     }
     if (!isCurrentEdit()) {
-      message(result.acceptDisposition === 'completion_unknown'
+      message(disposition === 'completion_unknown'
         ? 'The group update may not have propagated. Check the group before retrying.'
-        : result.acceptDisposition === 'accepted_pending'
+        : disposition === 'accepted_pending'
           ? 'Group update queued; relay delivery is pending.'
-          : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
+          : 'Group details updated for members.', disposition === 'completion_unknown')
       return
     }
     closeConversationSubview()
@@ -3756,19 +3766,19 @@ $('groupSettingsForm').addEventListener('submit', async event => {
         if (connection !== session || activeGroup !== refreshed) return
         showGroupDetails(refreshed)
       } else {
-        message(result.acceptDisposition === 'completion_unknown'
+        message(disposition === 'completion_unknown'
           ? 'The group update may not have propagated. Check the group before retrying.'
-          : result.acceptDisposition === 'accepted_pending'
+          : disposition === 'accepted_pending'
             ? 'Group update queued; relay delivery is pending.'
-            : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
+            : 'Group details updated for members.', disposition === 'completion_unknown')
         return
       }
     } else return
-    message(result.acceptDisposition === 'completion_unknown'
+    message(disposition === 'completion_unknown'
       ? 'The group update may not have propagated. Check the group before retrying.'
-      : result.acceptDisposition === 'accepted_pending'
+      : disposition === 'accepted_pending'
         ? 'Group update queued; relay delivery is pending.'
-        : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
+        : 'Group details updated for members.', disposition === 'completion_unknown')
   } catch (error) {
     if (connection === session) message(error?.message || String(error), true)
   } finally {

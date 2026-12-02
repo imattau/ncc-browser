@@ -3,6 +3,7 @@ import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 import { getMediaAttachmentOutcomes } from './media-attachments.js'
 import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
 import { currentInviteRecipientIds } from './invite-selection.js'
+import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
@@ -653,7 +654,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     },
     enableGroupMedia(group, servers) {
       return forGroup(group,
-        () => marmot.enableGroupMedia(session.accountRef, group.idStr, servers),
+        async () => {
+          const result = await marmot.enableGroupMedia(session.accountRef, group.idStr, servers)
+          return { ...result, accept_disposition: normalizeMarmotAcceptDisposition(result?.accept_disposition) }
+        },
         () => compatibility.enableGroupMedia(session.client, group.id, servers))
     },
     renameGroup(group, name) {
@@ -699,9 +703,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (group?.marmotApp) {
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
         const result = await marmot.chatAction(session.accountRef, group.idStr, 'leave')
+        const disposition = normalizeMarmotAcceptDisposition(result?.accept_disposition)
         return {
-          status: result?.accept_disposition === 'completion_unknown' ? 'unknown'
-            : result?.accept_disposition === 'accepted_pending' ? 'pending' : 'sent'
+          status: disposition === 'completion_unknown' ? 'unknown'
+            : disposition === 'accepted_pending' ? 'pending' : 'sent'
         }
       }
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
@@ -745,14 +750,20 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     updateGroupMember(group, memberId, action, isAdmin) {
       if (action === 'remove') {
         return forGroup(group,
-          () => marmot.removeGroupMember(session.accountRef, group.idStr, memberId),
+          async () => {
+            const result = await marmot.removeGroupMember(session.accountRef, group.idStr, memberId)
+            return { ...result, accept_disposition: normalizeMarmotAcceptDisposition(result?.accept_disposition) }
+          },
           () => compatibility.removeGroupMember(session.client, group.id, memberId))
       }
       if (action === 'set-admin') {
         if (typeof isAdmin !== 'boolean') throw new Error('Choose the member admin role.')
         if (!group?.marmotApp) throw new Error('Admin-role changes are unavailable for this group runtime.')
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-        return marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
+        return (async () => {
+          const result = await marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
+          return { ...result, accept_disposition: normalizeMarmotAcceptDisposition(result?.accept_disposition) }
+        })()
       }
       throw new Error('Unsupported member action.')
     },
@@ -778,9 +789,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         }
         try {
           const result = await marmot.chatAction(session.accountRef, group.idStr, 'leave')
+          const disposition = normalizeMarmotAcceptDisposition(result?.accept_disposition)
           return {
-            status: result?.accept_disposition === 'completion_unknown' ? 'unknown'
-              : result?.accept_disposition === 'accepted_pending' ? 'pending' : 'sent',
+            status: disposition === 'completion_unknown' ? 'unknown'
+              : disposition === 'accepted_pending' ? 'pending' : 'sent',
             successorPromoted: promoted
           }
         } catch (error) {
@@ -850,11 +862,12 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
           else if (clearPhoto) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, '', ''), completed)
           await apply('group profile', () => marmot.updateGroupProfile(session.accountRef, group.idStr, name, description), completed)
           await apply('message retention', () => marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds), completed)
-          const acceptDisposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
+          const dispositions = summaries.map(summary => normalizeMarmotAcceptDisposition(summary?.accept_disposition))
+          const acceptDisposition = dispositions.some(disposition => disposition === 'completion_unknown')
             ? 'completion_unknown'
-            : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
+            : dispositions.some(disposition => disposition === 'accepted_pending')
               ? 'accepted_pending'
-              : 'complete'
+              : 'published'
           return { acceptDisposition }
         },
         async () => {

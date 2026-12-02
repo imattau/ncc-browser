@@ -1104,12 +1104,40 @@ test('group settings save through Rust components or compatibility metadata APIs
   ])
 })
 
+test('missing Rust mutation dispositions resolve to completion unknown', async () => {
+  const session = createMarmotAppSession('pubkey', 'account-ref')
+  const marmot = {
+    chatAction: async () => ({}),
+    removeGroupMember: async () => ({}),
+    setGroupMemberAdmin: async () => ({ accept_disposition: 'future-status' }),
+    enableGroupMedia: async () => undefined,
+    updateGroupProfile: async () => ({}),
+    updateMessageRetention: async () => ({ accept_disposition: 'published' })
+  }
+  const operations = createMarmotUiOperations(session, { marmot, compatibility: {} })
+  const group = { marmotApp: true, idStr: 'group-id', name: 'Group' }
+
+  assert.deepEqual(await operations.leaveGroup(group), { status: 'unknown' })
+  assert.deepEqual(await operations.updateGroupMember(group, 'member-id', 'remove'), {
+    accept_disposition: 'completion_unknown'
+  })
+  assert.deepEqual(await operations.updateGroupMember(group, 'member-id', 'set-admin', true), {
+    accept_disposition: 'completion_unknown'
+  })
+  assert.deepEqual(await operations.enableGroupMedia(group, ['https://blossom.example']), {
+    accept_disposition: 'completion_unknown'
+  })
+  assert.deepEqual(await operations.saveGroupSettings(group, {
+    name: 'Group', description: '', retentionSeconds: 0
+  }), { acceptDisposition: 'completion_unknown' })
+})
+
 test('group photo clearing is staged with the shared settings save operation', async () => {
   const calls = []
   const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const rustOperations = createMarmotUiOperations(rust, {
     marmot: Object.fromEntries(['updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
-      .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'complete' } }])),
+      .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'published' } }])),
     compatibility: {}
   })
   await rustOperations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
@@ -1259,13 +1287,13 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
   const rustOperations = createMarmotUiOperations(rustSession, {
     marmot: {
       updateGroupRelays: async (...args) => { calls.push(['rust', ...args]); return 'rust-result' },
-      enableGroupMedia: async (...args) => { calls.push(['rust-media', ...args]); return 'rust-media-result' }
+      enableGroupMedia: async (...args) => { calls.push(['rust-media', ...args]); return { accept_disposition: 'published' } }
     },
     compatibility: {}
   })
   const rustGroup = { marmotApp: true, idStr: 'rust-group' }
   assert.equal(await rustOperations.updateGroupRelays(rustGroup, relays), 'rust-result')
-  assert.equal(await rustOperations.enableGroupMedia(rustGroup, ['https://blossom.example']), 'rust-media-result')
+  assert.deepEqual(await rustOperations.enableGroupMedia(rustGroup, ['https://blossom.example']), { accept_disposition: 'published' })
 
   const client = { backend: 'marmot-wasm' }
   const legacyGroup = { id: new Uint8Array([7, 8]), idStr: 'legacy-group' }
