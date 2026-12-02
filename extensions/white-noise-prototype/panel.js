@@ -14,7 +14,7 @@ import { marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, 
 import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
 import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
-import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
+import { createMobileChatRow } from './mobile-chat-row.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
@@ -46,7 +46,7 @@ import { mountMobileContactPicker, renderMobileContactChoices, renderMobileConta
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
-import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
+import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mountMobileSidebarDialogs } from './mobile-dialogs.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
@@ -768,7 +768,6 @@ function withWhiteNoiseFallbacks(primaryRelays) {
 function renderGroups(filter = '') {
   const list = $('chatList')
   for (const image of list.querySelectorAll('[data-image-url]')) URL.revokeObjectURL(image.dataset.imageUrl)
-  list.replaceChildren()
   for (const group of groups) {
     group.pendingSend = pendingSendForChat(group, outbox.pending(group.idStr).length)
   }
@@ -786,12 +785,10 @@ function renderGroups(filter = '') {
     const description = query ? 'Try a different name.' : selectedFolderId !== 'all' ? automaticFolder ? 'Chats that match this folder’s filters will appear here.' : 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
     const actionLabel = query ? undefined : connection ? 'Set up invitations' : 'Connect account'
     const onAction = connection ? () => void publishKeyPackage() : () => void connect()
-    const empty = createMobileChatEmptyState({ title, description, actionLabel, onAction })
-    list.append(empty)
+    renderMobileChatList(list, matching, { emptyState: { title, description, actionLabel, onAction } })
     return
   }
-  for (const group of matching) {
-    const row = createMobileChatRow(group, {
+  renderMobileChatList(list, matching, { renderRow: group => createMobileChatRow(group, {
       currentPubkey: connection?.pubkey,
       isAccountGroup: isMarmotAppGroup,
       formatTimestamp: chatListTimestamp,
@@ -801,9 +798,7 @@ function renderGroups(filter = '') {
       setAvatar,
       onOpen: openGroup,
       onMenu: openGroupMenu
-    })
-    list.append(row)
-  }
+    }) })
 }
 
 function renderMutedChats() {

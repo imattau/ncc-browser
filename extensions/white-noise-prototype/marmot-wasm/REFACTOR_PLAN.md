@@ -3069,6 +3069,13 @@ The shell supplies the connection state and an unmute callback that invokes
 the existing account operation and refreshes the list. Focused coverage checks
 sorting, empty states, and callback routing.
 
+**Chat-list composition extraction (2026-12-02):** the mobile chat-home module
+now owns assembling the projected chat list, choosing between the mobile empty
+state and row renderer. Folder matching, archive scope, search, row data, and
+account/photo/navigation callbacks remain supplied by the sidebar. Focused
+tests verify list replacement, callback-built rows, empty-state copy, and its
+injected action.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

@@ -1,3 +1,5 @@
+import { createMobileChatEmptyState } from './mobile-chat-row.js'
+
 /** Mount the mobile chat-home list and task-page slots; data and navigation stay in the sidebar. */
 export function mountMobileChatHomeScreens(parent, documentRef = globalThis.document) {
   const template = documentRef.createElement('template')
@@ -11,4 +13,22 @@ export function mountMobileChatHomeScreens(parent, documentRef = globalThis.docu
     <footer><span class="lock">▣</span> End-to-end encrypted chats</footer>`
   parent.append(template.content)
   return parent
+}
+
+/** Compose the mobile chat list after the shell has projected its matching chats. */
+export function renderMobileChatList(list, chats, {
+  emptyState,
+  renderRow = () => null,
+  documentRef = globalThis.document,
+} = {}) {
+  list.replaceChildren()
+  if (!chats.length) {
+    if (emptyState) list.append(createMobileChatEmptyState({ ...emptyState, documentRef }))
+    return list
+  }
+  for (const chat of chats) {
+    const row = renderRow(chat)
+    if (row) list.append(row)
+  }
+  return list
 }
