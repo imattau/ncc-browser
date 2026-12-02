@@ -4918,6 +4918,16 @@ clickable-container/input pattern were removed. The root production build
 passes, including companion packaging and its five existing WASM codec checks.
 Live Dev visual and keyboard review remain open.
 
+**Optional profile onboarding clarity (2026-12-03):** the MarmotApp flow already
+offers `ContinueWithout` for missing Profile and Follows discovery, but the
+sidebar's explanatory copy focused on publishing or manually entering profile
+data and did not clearly say those steps were optional for sign-in. The
+onboarding screen now states that Profile and the follow list are optional and
+labels their skip actions explicitly, while retaining retryable discovery and
+reviewed metadata editing. This is a presentation correction; it does not
+change MarmotApp's required relay, device, or encryption-key steps. The local
+Dev automation gate remains open pending explicit re-enablement.
+
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
 `#262626` selection/compose surface. The sidebar's explicit Dark and
