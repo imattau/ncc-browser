@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -23,7 +23,10 @@ class ElementStub {
   getAttribute(name) { return this.attributes[name] }
 }
 
-const documentRef = { createElement: tagName => new ElementStub(tagName) }
+const documentRef = {
+  createElement: tagName => new ElementStub(tagName),
+  createTextNode: textContent => Object.assign(new ElementStub('#text'), { textContent }),
+}
 
 function makeEditor(fields = []) {
   const classes = new Set(['hidden'])
@@ -121,4 +124,27 @@ test('mobile onboarding proposal preserves safe review copy and complete relay/f
   assert.match(card.children[2].textContent, /Read relays:/)
   assert.match(card.children[2].textContent, /Followed public keys \(1\)/)
   assert.match(card.children[2].textContent, /Removed · wss:\/\/bad · read/)
+})
+
+test('mobile linked-device cards preserve settings and action routing metadata', () => {
+  const target = new ElementStub('div')
+  renderMobileLinkedDevices(target, [
+    { label: 'Laptop', slot_id_hex: 'slot-a', platform: 'Linux', client: 'NCC', linked_at: 1, add_to_all_chats: true, bring_history: false, keep_while_inactive: true },
+    { label: 'Phone', slot_id_hex: 'slot-b', is_this_device: true, removal_pending: true },
+  ], documentRef)
+
+  assert.equal(target.children.length, 2)
+  const [laptop, phone] = target.children
+  assert.equal(laptop.children[0].textContent, 'Laptop')
+  assert.match(laptop.children[1].textContent, /Linux · NCC · Linked/)
+  assert.equal(laptop.children.find(child => child.dataset?.deviceLabel !== undefined).value, 'Laptop')
+  assert.deepEqual(laptop.children.filter(child => child.dataset?.deviceAction).map(child => [child.dataset.deviceAction, child.dataset.slotId]), [
+    ['rename', 'slot-a'], ['settings', 'slot-a'], ['remove', 'slot-a'],
+  ])
+  const settings = laptop.children.find(child => child.className === 'device-link-options')
+  assert.deepEqual(settings.children.map(row => [row.children[0].dataset.deviceSetting, row.children[0].checked]), [
+    ['addToAllChats', true], ['bringHistory', false], ['keepWhileInactive', true],
+  ])
+  assert.equal(phone.children[0].textContent, 'Phone · This device')
+  assert.equal(phone.children.some(child => child.dataset?.deviceAction === 'remove'), false)
 })

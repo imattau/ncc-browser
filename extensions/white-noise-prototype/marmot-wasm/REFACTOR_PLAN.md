@@ -3020,6 +3020,15 @@ proposal preparation. Focused tests cover dirty detection, hidden editors, and
 snapshot cleanup. This applies the pinned mobile editor interaction to account
 setup; it does not complete Phase 8 screen or flow parity.
 
+**Linked-device settings component extraction (2026-12-02):** linked-device
+card presentation now lives in `mobile-account-settings.js`, including device
+labels, linked/inactive/removal status, rename and settings controls, and the
+remove affordance. The sidebar still owns MarmotApp requests and action
+dispatch; the component preserves the existing action and slot metadata for
+that boundary. Focused tests cover the three preference values and suppressing
+removal for this device or a pending removal. Companion tests and TypeScript
+typecheck pass; live sidebar regression remains part of the Phase 8 flow gate.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

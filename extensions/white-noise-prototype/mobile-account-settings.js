@@ -62,6 +62,74 @@ export function renderMobileOnboardingProposal(target, proposal, documentRef = g
   target.append(card)
 }
 
+/** Render linked-device cards; the sidebar keeps ownership of each action. */
+export function renderMobileLinkedDevices(target, devices, documentRef = globalThis.document) {
+  if (!target) return
+  target.replaceChildren()
+  for (const device of devices || []) {
+    const card = documentRef.createElement('section')
+    card.className = 'device-link-card'
+    const heading = documentRef.createElement('strong')
+    heading.textContent = `${device.label || device.client || device.platform || 'Unnamed device'}${device.is_this_device ? ' · This device' : ''}`
+    const details = documentRef.createElement('p')
+    const joined = Number.isSafeInteger(device.linked_at) ? new Date(device.linked_at * 1000).toLocaleDateString() : ''
+    details.textContent = [device.platform, device.client, joined && `Linked ${joined}`, device.inactive && 'Inactive', device.removal_pending && 'Removal pending']
+      .filter(Boolean).join(' · ')
+    card.append(heading, details)
+
+    const name = documentRef.createElement('input')
+    name.type = 'text'
+    name.maxLength = 64
+    name.value = device.label || ''
+    name.placeholder = device.client || device.platform || 'Device name'
+    name.dataset.deviceLabel = ''
+    card.append(name)
+    const rename = documentRef.createElement('button')
+    rename.type = 'button'
+    rename.className = 'secondary'
+    rename.dataset.deviceAction = 'rename'
+    rename.dataset.slotId = device.slot_id_hex
+    rename.textContent = 'Save device name'
+    card.append(rename)
+
+    const options = documentRef.createElement('div')
+    options.className = 'device-link-options'
+    for (const [key, label, checked] of [
+      ['addToAllChats', 'Add to my chats', device.add_to_all_chats],
+      ['bringHistory', 'Bring available chat history', device.bring_history],
+      ['keepWhileInactive', 'Keep while inactive', device.keep_while_inactive]
+    ]) {
+      const row = documentRef.createElement('label')
+      row.className = 'settings-toggle'
+      const checkbox = documentRef.createElement('input')
+      checkbox.type = 'checkbox'
+      checkbox.checked = Boolean(checked)
+      checkbox.dataset.deviceSetting = key
+      row.append(checkbox, documentRef.createTextNode(label))
+      options.append(row)
+    }
+    card.append(options)
+    const saveSettings = documentRef.createElement('button')
+    saveSettings.type = 'button'
+    saveSettings.className = 'secondary'
+    saveSettings.dataset.deviceAction = 'settings'
+    saveSettings.dataset.slotId = device.slot_id_hex
+    saveSettings.textContent = 'Save device settings'
+    card.append(saveSettings)
+
+    if (!device.is_this_device && !device.removal_pending) {
+      const remove = documentRef.createElement('button')
+      remove.type = 'button'
+      remove.className = 'secondary'
+      remove.dataset.deviceAction = 'remove'
+      remove.dataset.slotId = device.slot_id_hex
+      remove.textContent = 'Remove device'
+      card.append(remove)
+    }
+    target.append(card)
+  }
+}
+
 /** Build the mobile account editor's fields; the shell owns drafts and submit behavior. */
 export function renderMobileOnboardingEditorFields(fields, action, step, proposal, documentRef = globalThis.document) {
   fields.replaceChildren()

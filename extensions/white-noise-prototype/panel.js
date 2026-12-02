@@ -36,7 +36,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { mountMobileAccountSettings, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
+import { mountMobileAccountSettings, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
@@ -1586,66 +1586,7 @@ function openMarmotOnboardingEditor(action, step) {
 function renderLinkedDevices() {
   const target = $('linkedDeviceList')
   if (!target) return
-  target.replaceChildren()
-  for (const device of marmotDeviceState?.devices || []) {
-    const card = document.createElement('section')
-    card.className = 'device-link-card'
-    const heading = document.createElement('strong')
-    heading.textContent = `${device.label || device.client || device.platform || 'Unnamed device'}${device.is_this_device ? ' · This device' : ''}`
-    const details = document.createElement('p')
-    const joined = Number.isSafeInteger(device.linked_at) ? new Date(device.linked_at * 1000).toLocaleDateString() : ''
-    details.textContent = [device.platform, device.client, joined && `Linked ${joined}`, device.inactive && 'Inactive', device.removal_pending && 'Removal pending']
-      .filter(Boolean).join(' · ')
-    card.append(heading, details)
-    const name = document.createElement('input')
-    name.type = 'text'
-    name.maxLength = 64
-    name.value = device.label || ''
-    name.placeholder = device.client || device.platform || 'Device name'
-    name.dataset.deviceLabel = ''
-    card.append(name)
-    const rename = document.createElement('button')
-    rename.type = 'button'
-    rename.className = 'secondary'
-    rename.dataset.deviceAction = 'rename'
-    rename.dataset.slotId = device.slot_id_hex
-    rename.textContent = 'Save device name'
-    card.append(rename)
-    const options = document.createElement('div')
-    options.className = 'device-link-options'
-    for (const [key, label, checked] of [
-      ['addToAllChats', 'Add to my chats', device.add_to_all_chats],
-      ['bringHistory', 'Bring available chat history', device.bring_history],
-      ['keepWhileInactive', 'Keep while inactive', device.keep_while_inactive]
-    ]) {
-      const row = document.createElement('label')
-      row.className = 'settings-toggle'
-      const checkbox = document.createElement('input')
-      checkbox.type = 'checkbox'
-      checkbox.checked = Boolean(checked)
-      checkbox.dataset.deviceSetting = key
-      row.append(checkbox, document.createTextNode(label))
-      options.append(row)
-    }
-    card.append(options)
-    const saveSettings = document.createElement('button')
-    saveSettings.type = 'button'
-    saveSettings.className = 'secondary'
-    saveSettings.dataset.deviceAction = 'settings'
-    saveSettings.dataset.slotId = device.slot_id_hex
-    saveSettings.textContent = 'Save device settings'
-    card.append(saveSettings)
-    if (!device.is_this_device && !device.removal_pending) {
-      const remove = document.createElement('button')
-      remove.type = 'button'
-      remove.className = 'secondary'
-      remove.dataset.deviceAction = 'remove'
-      remove.dataset.slotId = device.slot_id_hex
-      remove.textContent = 'Remove device'
-      card.append(remove)
-    }
-    target.append(card)
-  }
+  renderMobileLinkedDevices(target, marmotDeviceState?.devices || [])
 }
 
 function renderDeviceLinkState() {
