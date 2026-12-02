@@ -4093,3 +4093,9 @@ confirmation before replacing filter modes, validation, persistence, and save
 behavior. Focused editor tests, the full companion suite, root TypeScript checks,
 and the companion Vite production build pass. The rebuilt Dev UI still needs a
 visible-window run to verify the form at sidebar width.
+
+**Mobile attachment component coverage (2026-12-02):** focused tests now cover
+video playback controls, image previews, and generic-file download links in
+addition to audio. The five attachment-component tests pass. This verifies the
+browser presentation branches only; live Rust-backed sends and downloads for
+the remaining attachment types stay open under Phase 7.

@@ -52,3 +52,34 @@ test('mobile attachment previews use accessible native media elements', () => {
   assert.equal(root.children[0].attributes['aria-label'], 'voice.ogg')
   assert.equal(root.children[1].download, 'voice.ogg')
 })
+
+test('mobile attachment previews render video controls and a downloadable file link', () => {
+  const root = new Stub('root')
+  appendMobileAttachmentPreview(root, {
+    url: 'blob:video', attachment: { filename: 'clip.webm', mediaType: 'video/webm' }
+  }, documentRef)
+  assert.equal(root.children[0].tag, 'video')
+  assert.equal(root.children[0].controls, true)
+  assert.equal(root.children[0].preload, 'metadata')
+  assert.equal(root.children[0].attributes['aria-label'], 'clip.webm')
+  assert.equal(root.children[1].textContent, 'clip.webm')
+  assert.equal(root.children[2].download, 'clip.webm')
+})
+
+test('mobile attachment previews render images and generic files as save links', () => {
+  const root = new Stub('root')
+  appendMobileAttachmentPreview(root, {
+    url: 'blob:image', attachment: { filename: 'photo.png', mediaType: 'image/png' }
+  }, documentRef)
+  appendMobileAttachmentPreview(root, {
+    url: 'blob:file', attachment: { filename: 'notes.txt', mediaType: 'text/plain' }
+  }, documentRef)
+  const [imageLink, fileLink] = root.children
+  assert.equal(imageLink.href, 'blob:image')
+  assert.equal(imageLink.download, 'photo.png')
+  assert.equal(imageLink.children[0].tag, 'img')
+  assert.equal(imageLink.children[0].alt, 'photo.png')
+  assert.equal(fileLink.href, 'blob:file')
+  assert.equal(fileLink.download, 'notes.txt')
+  assert.equal(fileLink.textContent, 'notes.txt · text/plain · click to save')
+})
