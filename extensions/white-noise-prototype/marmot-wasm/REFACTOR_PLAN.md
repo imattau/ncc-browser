@@ -4147,3 +4147,15 @@ types, encoded bytes, send disposition, and that source plaintext buffers are
 zeroed after submission. The focused session suite passes (63 tests). This
 verifies the sidebar-to-binding contract for those MIME types; live Rust-backed
 send/download checks for the remaining attachment types are still required.
+
+**Next-minor release gate (2026-12-02):** the integrated root `npm run build`
+passes, including NCC Search and Site Publisher builds, White Noise 0.1.25
+package generation with five WASM codec tests, optimized Linux MarmotApp
+sidecar staging, TypeScript checks, Electron main/preload/renderer builds, and
+packaged-module validation. Repository `npm test` passes (1,156 passed, 6
+skipped); the extension-registry test regenerates the tracked runtime chunks,
+which are included in the current working release artifact. Ncc-search's full
+development dependency audit reports two critical and one moderate Vitest
+advisories; its production dependency audit reports no vulnerabilities. Live
+Dev UI smoke testing remains an open release gate because this run exposed no
+NCC Browser window through the available window automation.
