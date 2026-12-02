@@ -4201,3 +4201,18 @@ development dependency audit reports two critical and one moderate Vitest
 advisories; its production dependency audit reports no vulnerabilities. Live
 Dev UI smoke testing remains an open release gate because this run exposed no
 NCC Browser window through the available window automation.
+
+**Distinct invitee account onboarding retry (2026-12-03):** a second fresh
+isolated Dev profile completed the reviewed-input Profile and Follows paths,
+read/write relay configuration, inbox relay configuration, and explicit
+single-device setup. Its final KeyPackage signer request was visibly a
+kind-30443 event with “Always allow” unchecked. The Dev process exited before
+the one-time approval could be submitted; persisted onboarding state now
+reports `KeyPackage: RetryableFailure` with `PublicationFailed` and an unknown
+endpoint/outcome. Restarting the same Dev profile was blocked because this
+execution environment denied binding the local Vite server (`listen EPERM` on
+127.0.0.1:5173). This does not verify a completed second recipient, multi-
+recipient invitation, Welcome acceptance, or message fanout. Continue by
+relaunching the isolated Dev profile in an environment where its local server
+can bind, retry the KeyPackage publication, then onboard another distinct
+account and exercise the batch invitation and acceptance flow.
