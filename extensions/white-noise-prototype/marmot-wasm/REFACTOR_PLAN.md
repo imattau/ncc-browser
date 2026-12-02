@@ -17,8 +17,8 @@ device-link, identity, roster, and one-group history gate has passed. Live Rust
 sidebar coverage now includes populated group details, reactions, polls, a text
 attachment, and group-photo write/read/clear synchronized to the linked Android
 device. A restart of the populated disposable profile also restored its account,
-group, timeline messages, attachment entry, and poll projection. Relay recovery,
-member-administration mutations, and other attachment types remain open. The
+group, timeline messages, attachment entry, and poll projection. Relay recovery
+and other attachment types remain open. The
 live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
 message exchange now pass in §6. Everything
 below is organized as phases with
@@ -489,8 +489,8 @@ reference points for the native sidecar route.
   and one-group history gate passed (§8). Populated Rust group details,
   reactions, polls, one text attachment, group-photo write/read/clear, and
 populated-profile restart have live coverage; relay recovery, Android
-multi-member invite parity, member administration, and other attachment types
-remain open.
+multi-member invite parity, admin transfer and last-admin rejection, and other
+attachment types remain open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter uses MDK validation and
   extension-owned KeyPackage publication and invite adapters. Profile, routing, image,
@@ -1147,7 +1147,19 @@ corrected package was installed and reloaded in the recipient Dev profile.
 This closes desktop-to-desktop invite publication, Welcome receipt/acceptance,
 and group-message interoperability for one member/device. It does not close
 Android multi-member invitation parity, relay outage recovery, multi-device
-invite fanout, member administration, or other attachment gates.
+invite fanout, or other attachment gates.
+
+**Desktop admin-role mutation gate (2026-12-02):** in the same disposable
+two-member Rust-backed Dev group, the sender used the sidebar's confirmed
+`Make admin` action for the recipient. The updated member controls then offered
+`Remove admin access`, and the refreshed chat list displayed MarmotApp's
+`admin_added` system event. The sender next confirmed `Remove admin`; the chat
+list displayed the corresponding `admin_removed` event and the sidebar reported
+`Admin role updated.` This verifies both promote and demote request paths and
+their Rust-produced group events on a populated desktop group. The roster's
+immediate details view retained its pre-mutation role label during the first
+render, so fresh roster hydration remains a follow-up check; this does not cover
+admin transfer, last-admin rejection, Android parity, or multi-member fanout.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
