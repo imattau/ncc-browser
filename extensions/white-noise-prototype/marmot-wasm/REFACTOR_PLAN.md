@@ -1402,7 +1402,10 @@ notices, load controls, and native audio/video/image/file previews now render
 through `mobile-message-attachments.js`. The sidebar continues to own the
 Rust-backed download operation, per-account object URL cache, retry feedback,
 and near-viewport auto-load. Focused component tests cover malformed metadata,
-download callback inputs, and accessible preview labels.
+download callback inputs, and accessible preview labels. The companion suite,
+repository TypeScript typecheck, and packaged extension build pass; the
+380-pixel Dev review remains pending because its local MCP endpoint is
+unreachable in this run.
 
 **Sidebar mount lifecycle fix (2026-12-02):** live inspection of the prior
 Dev panel exposed a blank sidebar after opening New group, followed by a
