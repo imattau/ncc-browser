@@ -79,3 +79,25 @@ export function pendingSendForChat(chat, inFlightCount = 0) {
     : Boolean(chat?.pendingSend)
   return runtimePending || (Number.isSafeInteger(inFlightCount) && inFlightCount > 0)
 }
+
+/** Keep a just-accepted Rust send visible until its authoritative chat row arrives. */
+export function rememberPendingSend(projections, chatId, messageId) {
+  const key = String(chatId || '').toLowerCase()
+  if (!key) return
+  const pending = projections.get(key) || new Set()
+  if (messageId) pending.add(String(messageId).toLowerCase())
+  projections.set(key, pending)
+}
+
+/** Hand optimistic state back to Rust once its pending state or sent row is projected. */
+export function hasOptimisticPendingSend(projections, chat) {
+  const key = String(chat?.idStr || '').toLowerCase()
+  if (!key) return false
+  const pending = projections.get(key)
+  if (!pending) return false
+  if (chat.runtimePendingSend || (chat.last?.id && pending.has(String(chat.last.id).toLowerCase()))) {
+    projections.delete(key)
+    return false
+  }
+  return true
+}

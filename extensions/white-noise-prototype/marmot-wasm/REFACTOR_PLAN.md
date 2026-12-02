@@ -3084,10 +3084,15 @@ are still required before Phase 8 is complete.
 already carries mention counts and draft/delivery previews, and MarmotApp has a
 bounded identifier-only group-roster page. The NCC bridge now exposes these
 signals for folder rules and requests roster pages only for participant-based
-folders. The base account overview remains roster-free. Pending send still
-does not include the MarmotApp process's optimistic reservation state, so that
-specific filter can miss a just-submitted send before its row projection
-updates. The rule editor now supports Android's `ANY_OF`, `ALL_OF`, and
+folders. The base account overview remains roster-free. The Rust chat row can
+lag a just-accepted send while its persisted projection refreshes. This
+handoff gap is now covered for accepted Rust sends: the sidecar's
+`accepted_pending` and `completion_unknown` dispositions stay in an
+account-scoped sidebar overlay until the next Rust chat projection reports
+pending state or includes the submitted message. Published sends do not enter
+the overlay. Focused projection and session tests cover the handoff; live Dev
+verification of the folder during this brief projection window remains open.
+The rule editor now supports Android's `ANY_OF`, `ALL_OF`, and
 `EXCLUDES` participant modes plus an inversion toggle, with legacy rules
 defaulting to `ANY_OF`. The sidebar now also validates Android's bounded v1
 recursive smart-filter tree (AND/OR groups, negation, and all condition

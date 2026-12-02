@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from '../chat-list-projection.js'
+import { hasOptimisticPendingSend, marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from '../chat-list-projection.js'
 
 test('compatibility chat projection presents latest message, member count, and local state', () => {
   const group = {
@@ -60,6 +60,21 @@ test('pending-send folder state includes the live outbox without losing Rust del
   assert.equal(pendingSendForChat(chat, 1), true)
   assert.equal(pendingSendForChat(chat, 0), false)
   assert.equal(pendingSendForChat({ runtimePendingSend: true }, 0), true)
+})
+
+test('optimistic pending-send state bridges Rust send acceptance to chat projection', () => {
+  const pending = new Map()
+  rememberPendingSend(pending, 'AA', 'MESSAGE')
+  const stale = { idStr: 'aa', runtimePendingSend: false, last: { id: 'older' } }
+  assert.equal(hasOptimisticPendingSend(pending, stale), true)
+
+  const rustPending = { ...stale, runtimePendingSend: true }
+  assert.equal(hasOptimisticPendingSend(pending, rustPending), false)
+  assert.equal(pending.has('aa'), false)
+
+  rememberPendingSend(pending, 'aa', 'message-2')
+  assert.equal(hasOptimisticPendingSend(pending, { ...stale, last: { id: 'MESSAGE-2' } }), false)
+  assert.equal(pending.has('aa'), false)
 })
 
 test('MarmotApp titles accept known structured Rust variants and safe fallbacks', () => {

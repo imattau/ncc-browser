@@ -953,7 +953,12 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
           const result = await marmot.sendText(session.accountRef, group.idStr, text, [], reply?.id || null)
           const messageId = result.message_ids?.[0] || null
           if (messageId) onPrepared(messageId)
-          return { saved: Boolean(messageId), rumorId: messageId }
+          return {
+            saved: Boolean(messageId),
+            rumorId: messageId,
+            acceptDisposition: result.accept_disposition,
+            published: result.published || 0
+          }
         },
         async () => {
           const rumor = attachments.length

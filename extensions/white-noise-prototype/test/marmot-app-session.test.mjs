@@ -882,7 +882,7 @@ test('message sends and failed-send lookup use the active backend behind one fac
   const rustOperations = createMarmotUiOperations(rust, {
     encodeBase64: bytes => Buffer.from(bytes).toString('base64'),
     marmot: {
-      sendText: async (...args) => { calls.push(['rust-text', ...args]); return { message_ids: ['rust-text-id'] } },
+      sendText: async (...args) => { calls.push(['rust-text', ...args]); return { message_ids: ['rust-text-id'], accept_disposition: 'accepted_pending', published: 0 } },
       uploadMedia: async (...args) => { calls.push(['rust-media', ...args]); return { sent: { message_ids: ['rust-media-id'], accept_disposition: 'accepted_pending', published: 0 } } },
       timelineMessages: async (...args) => { calls.push(['rust-history', ...args]); return { messages: [{ message_id_hex: 'rust-text-id' }] } }
     },
@@ -893,7 +893,9 @@ test('message sends and failed-send lookup use the active backend behind one fac
     { ...file, size: 13 * 1024 * 1024 }, { ...file, size: 13 * 1024 * 1024 }
   ]), /25 MB or less per message/)
   const prepared = []
-  assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'hello', { id: 'parent', pubkey: 'peer' }, [], id => prepared.push(id)), { saved: true, rumorId: 'rust-text-id' })
+  assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'hello', { id: 'parent', pubkey: 'peer' }, [], id => prepared.push(id)), {
+    saved: true, rumorId: 'rust-text-id', acceptDisposition: 'accepted_pending', published: 0
+  })
   assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'caption', { id: 'parent', pubkey: 'peer' }, [file], id => prepared.push(id)), {
     saved: true, rumorId: 'rust-media-id', acceptDisposition: 'accepted_pending', published: 0
   })

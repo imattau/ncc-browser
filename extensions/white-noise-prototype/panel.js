@@ -10,7 +10,7 @@ import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
-import { marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
+import { hasOptimisticPendingSend, marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
 import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
@@ -240,6 +240,7 @@ let composerChatId = null
 let unconfirmed = new Set()
 const UNCONFIRMED_LIMIT = 200
 const unconfirmedKey = pubkey => `marmot:unconfirmed:${pubkey}`
+const optimisticPendingSends = new Map()
 
 async function loadUnconfirmed(session) {
   const key = unconfirmedKey(session.pubkey)
@@ -717,7 +718,8 @@ function renderGroups(filter = '') {
   const list = $('chatList')
   for (const image of list.querySelectorAll('[data-image-url]')) URL.revokeObjectURL(image.dataset.imageUrl)
   for (const group of groups) {
-    group.pendingSend = pendingSendForChat(group, outbox.pending(group.idStr).length)
+    const optimistic = hasOptimisticPendingSend(optimisticPendingSends, group)
+    group.pendingSend = pendingSendForChat(group, outbox.pending(group.idStr).length + Number(optimistic))
   }
   const query = filter.trim().toLowerCase()
   renderFolderBar()
@@ -1057,7 +1059,9 @@ async function loadGroups() {
       const key = `marmot:chat-ui:${current.pubkey}:${row.group_id_hex}`
       const saved = (await chrome.storage.local.get(key))[key] || {}
       const projected = projectMarmotAppChat(chat, saved, index)
-      projected.pendingSend = projected.pendingSend || outbox.pending(row.group_id_hex).length > 0
+      const optimistic = hasOptimisticPendingSend(optimisticPendingSends, projected)
+      projected.pendingSend = pendingSendForChat(projected,
+        outbox.pending(row.group_id_hex).length + Number(optimistic))
       projected.smartFolderMatches = Object.fromEntries([...nativeFolderMatches].map(([folderId, ids]) => [folderId, ids.has(String(row.group_id_hex).toLowerCase())]))
       return projected
     }]
@@ -1555,6 +1559,7 @@ async function disconnectCurrentAccount() {
   profiles.clear()
   photoFailures.clear()
   outbox.clear()
+  optimisticPendingSends.clear()
   unconfirmed = new Set()
   forgetDrafts()
   messageRows.clear()
@@ -4495,6 +4500,9 @@ async function deliverMessage(entry) {
 }
 
 function messageSent(entry, result) {
+  if (entry.group?.marmotApp && ['accepted_pending', 'completion_unknown'].includes(result?.acceptDisposition)) {
+    rememberPendingSend(optimisticPendingSends, entry.chatId, result.rumorId)
+  }
   if (result?.queuedDelivery && result.id) {
     void setUnconfirmed(entry.session, result.id, true)
     message('Message saved and queued until the group is ready to publish.')
