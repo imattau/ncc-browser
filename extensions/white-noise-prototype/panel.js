@@ -3026,7 +3026,6 @@ async function renderGroupDetails(group) {
   const content = $('groupDetailsContent')
   content.replaceChildren()
   renderMobileGroupDetails(content, group, details, {
-    retentionLabel,
     onEdit: () => openGroupSettings(group),
     onEnableMedia: () => void enableGroupMedia(group)
   })

@@ -42,15 +42,21 @@ export function mountMobileGroupSettingsForm(parent, documentRef = globalThis.do
   return form
 }
 
+const groupRetentionLabels = new Map([[0, 'Off'], [3600, '1 hour'], [86400, '1 day'], [604800, '1 week'], [2419200, '4 weeks']])
+
+export function groupRetentionLabel(value) {
+  const seconds = Number(value ?? 0)
+  return groupRetentionLabels.get(seconds) || `${seconds} seconds`
+}
+
 /** Select the Rust-projected retention duration, adding a readable legacy value if needed. */
 export function selectMobileGroupRetention(select, value, documentRef = globalThis.document) {
   const seconds = Number(value ?? 0)
   const retention = String(seconds)
-  const labels = new Map([[0, 'Off'], [3600, '1 hour'], [86400, '1 day'], [604800, '1 week'], [2419200, '4 weeks']])
   if (![...select.options].some(option => option.value === retention)) {
     const option = documentRef.createElement('option')
     option.value = retention
-    option.textContent = labels.get(seconds) || `${seconds} seconds`
+    option.textContent = groupRetentionLabel(seconds)
     select.append(option)
   }
   select.value = retention

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { mountMobileGroupSettingsForm, selectMobileGroupRetention } from '../mobile-group-settings.js'
+import { renderMobileGroupDetails } from '../mobile-group-details.js'
 
 class Parent {
   replaceChildren(...children) { this.children = children }
@@ -43,4 +44,29 @@ test('group retention selection preserves known values and labels Rust-only dura
   selectMobileGroupRetention(select, null, documentRef)
   assert.equal(select.value, '0')
   assert.equal(select.appended.length, 1)
+})
+
+test('group details render retention through the shared mobile duration labels', () => {
+  const documentRef = {
+    createElement: tag => ({
+      tag,
+      children: [],
+      append(...children) { this.children.push(...children) }
+    })
+  }
+  const parent = { children: [], append(...children) { this.children.push(...children) } }
+
+  renderMobileGroupDetails(parent, { name: 'Test group' }, {
+    name: 'Test group',
+    description: '',
+    member_count: 1,
+    relays: [],
+    retention_seconds: 3600,
+    media_enabled: true,
+    media_locator_kinds: [],
+    self_is_admin: false
+  }, { documentRef })
+
+  const retentionRow = parent.children.find(row => row.children?.[0]?.textContent === 'Disappearing messages')
+  assert.equal(retentionRow?.children?.[1]?.textContent, '1 hour')
 })

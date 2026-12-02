@@ -1,3 +1,5 @@
+import { groupRetentionLabel } from './mobile-group-settings.js'
+
 /** Render mobile-style group summary and admin actions; data and mutations come from the sidebar. */
 export function mountMobileGroupDetailsView(parent, documentRef = globalThis.document) {
   const view = documentRef.createElement('section')
@@ -61,7 +63,7 @@ export function mountMobileGroupMemberList(parent, members, {
 }
 
 export function renderMobileGroupDetails(parent, group, details, {
-  retentionLabel = value => String(value ?? 0),
+  retentionLabel = groupRetentionLabel,
   onEdit = () => {},
   onEnableMedia = () => {},
   onRetryHydration = null,
