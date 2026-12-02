@@ -1388,6 +1388,26 @@ must not be repeated as outstanding prerequisites. Linked-device group sync
 remains upstream MarmotApp behavior, separately verified by those paired
 device checks.
 
+**Next-minor priority order (2026-12-02):** keep the full refactor objective
+and Phase 8 parity work in scope, while closing release-risk gates in this
+order:
+
+1. Clean Dev install at 380 px, current package execution without renderer
+   errors, and a completed account connection with profile and follow-list
+   discovery or explicit reviewed-input recovery.
+2. Real distinct-account invitations, recipient Welcome acceptance, and a
+   subsequent message exchange; then verify relay outage/recovery and truthful
+   per-relay publication convergence.
+3. Live core conversation flows for text, image/video/audio/file attachments,
+   reactions, and poll voting/voter presentation.
+4. Continue the broader mobile-to-sidebar screen and interaction parity audit,
+   including non-core settings and less common administration paths.
+
+The paired Android/NCC identity and two-device account behavior already passed;
+the remaining work is to prove the listed release gates in the current Dev
+build, not to repeat that evidence. Automated builds and tests are green, but a
+release claim stays open until the live Dev gates above have current evidence.
+
 **Message deletion parity slice (2026-12-02):** the account-backed Rust path now
 exposes MarmotApp `delete_message` through the sidecar, preload bridge, and
 session facade. Phase 8 selection supports deleting the signed-in user's own
