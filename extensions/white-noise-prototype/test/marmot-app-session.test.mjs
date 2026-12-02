@@ -439,7 +439,10 @@ test('member invitations dispatch through the shared facade for Rust and compati
     ['compat', client, group.id, pubkeys[0], client.relays],
     ['compat', client, group.id, pubkeys[1], client.relays]
   ])
-  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, ['not-in-list']), /selected from the invitation list/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, ['c'.repeat(64)]), /selected once from the invitation list/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0], null]), /valid 64-character contact public key/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0], pubkeys[0]]), /duplicate contacts/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, [pubkeys[1], pubkeys[1]]), /selected once from the invitation list/)
 })
 
 test('contact sharing dispatches through Rust text or compatibility contact operations', async () => {
@@ -1799,7 +1802,8 @@ test('shared group and messaging operations bind every Rust call to the session 
   operations.startDirectConversation('peer')
   operations.createGroup('name', 'description', 0, null)
   operations.sendText(group, 'text', [['p', 'peer']], 'reply')
-  operations.inviteMembers(group, ['peer', 'second-peer'])
+  const invitePubkeys = ['a'.repeat(64), 'b'.repeat(64)]
+  operations.inviteMembers(group, invitePubkeys)
   operations.uploadMedia(group, [{ file_name: 'a.txt' }], 'caption', [])
 
   assert.deepEqual(calls, [
@@ -1812,7 +1816,7 @@ test('shared group and messaging operations bind every Rust call to the session 
     ['startDirectConversation', 'account-ref', 'peer'],
     ['createGroup', 'account-ref', 'name', 'description', 0, null],
     ['sendText', 'account-ref', 'group-id', 'text', [['p', 'peer']], 'reply'],
-    ['inviteGroupMembers', 'account-ref', 'group-id', ['peer', 'second-peer'], []],
+    ['inviteGroupMembers', 'account-ref', 'group-id', invitePubkeys, []],
     ['uploadMedia', 'account-ref', 'group-id', [{ file_name: 'a.txt' }], 'caption', []]
   ])
 })

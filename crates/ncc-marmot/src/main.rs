@@ -909,28 +909,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "invite_group_members" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
-            let member_ids_hex = params
-                .get("member_ids_hex")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            let initial_admin_ids_hex = params
-                .get("initial_admin_ids_hex")
-                .and_then(Value::as_array)
-                .map(|items| {
-                    items
-                        .iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let member_ids_hex = string_array_param(&params, "member_ids_hex")?;
+            if member_ids_hex.is_empty() {
+                return Err("member_ids_hex must contain at least one recipient".into());
+            }
+            let initial_admin_ids_hex =
+                optional_string_array_param(&params, "initial_admin_ids_hex")?;
             host.invite_group_members(
                 &account_ref,
                 &group_id_hex,
@@ -1036,6 +1020,30 @@ fn string_param(params: &Value, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing string parameter: {name}"))
 }
 
+fn string_array_param(params: &Value, name: &str) -> Result<Vec<String>, String> {
+    let values = params
+        .get(name)
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("missing array parameter: {name}"))?;
+    values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| format!("{name}[{index}] must be a string"))
+        })
+        .collect()
+}
+
+fn optional_string_array_param(params: &Value, name: &str) -> Result<Vec<String>, String> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(_) => string_array_param(params, name),
+    }
+}
+
 fn display(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
@@ -1053,7 +1061,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::run_with_timeout;
+    use super::{optional_string_array_param, run_with_timeout, string_array_param};
+    use serde_json::json;
     use std::time::Duration;
 
     #[tokio::test]
@@ -1074,6 +1083,31 @@ mod tests {
         assert_eq!(
             run_with_timeout(async { Ok::<_, String>(42) }, Duration::from_secs(1)).await,
             Ok(42)
+        );
+    }
+
+    #[test]
+    fn invitation_recipient_arrays_reject_malformed_entries() {
+        assert_eq!(
+            string_array_param(&json!({ "member_ids_hex": ["a", "b"] }), "member_ids_hex").unwrap(),
+            vec!["a".to_owned(), "b".to_owned()]
+        );
+        assert_eq!(
+            string_array_param(&json!({ "member_ids_hex": ["a", null] }), "member_ids_hex")
+                .unwrap_err(),
+            "member_ids_hex[1] must be a string"
+        );
+        assert!(string_array_param(&json!({}), "member_ids_hex").is_err());
+        assert_eq!(
+            optional_string_array_param(&json!({}), "initial_admin_ids_hex").unwrap(),
+            Vec::<String>::new()
+        );
+        assert!(
+            optional_string_array_param(
+                &json!({ "initial_admin_ids_hex": ["admin", 3] }),
+                "initial_admin_ids_hex"
+            )
+            .is_err()
         );
     }
 }

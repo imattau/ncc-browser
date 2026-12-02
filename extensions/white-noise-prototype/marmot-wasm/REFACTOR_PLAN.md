@@ -4413,3 +4413,13 @@ now awaits its asynchronous failure callback before allowing the next queued
 send to start. This prevents draft restoration and failed-send state updates
 from racing a subsequent message in the same conversation. Focused outbox tests
 cover callback ordering and discarding a queued send before delivery.
+
+**Strict multi-recipient invite inputs (2026-12-03):** the session facade now
+requires a non-empty array of distinct 64-character account public keys and
+validates the initial-admin subset before either backend is called. The Rust
+sidecar dispatcher now rejects a missing recipient array and any non-string
+array member instead of silently filtering it into a partial invite. The
+focused session tests pass. Rust formatting passes; the new sidecar parser unit
+test could not run because this environment lacks the pinned Odin dev-2026-10
+compiler and the temporary official archive transfer was truncated. Retry
+`cargo test -p ncc-marmot --locked` once that compiler is available.

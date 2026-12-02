@@ -268,6 +268,25 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
     return fallback()
   }
+  const normalizeInviteRecipients = (pubkeys, initialAdminPubkeys) => {
+    const validPubkeys = values => Array.isArray(values) && values.every(value =>
+      typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value))
+    if (!validPubkeys(pubkeys) || !pubkeys.length) {
+      throw new Error('Choose at least one valid 64-character contact public key to invite.')
+    }
+    if (!validPubkeys(initialAdminPubkeys)) {
+      throw new Error('Initial admins must be valid 64-character contact public keys.')
+    }
+    const recipients = pubkeys.map(value => value.toLowerCase())
+    if (new Set(recipients).size !== recipients.length) {
+      throw new Error('Remove duplicate contacts before submitting the invitation.')
+    }
+    const admins = initialAdminPubkeys.map(value => value.toLowerCase())
+    if (admins.some(pubkey => !recipients.includes(pubkey)) || new Set(admins).size !== admins.length) {
+      throw new Error('Initial admins must be selected once from the invitation list.')
+    }
+    return { recipients, admins }
+  }
   const isMarmotAppGroup = group => Boolean(group?.marmotApp)
   const downloadAttachment = async (group, rumor, attachmentIndex) => {
     if (!Number.isSafeInteger(attachmentIndex) || attachmentIndex < 0) throw new Error('The attachment index is invalid.')
@@ -899,15 +918,13 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       return marmot.sendText(session.accountRef, group.idStr, text, tags, replyId)
     },
     inviteMembers(group, pubkeys, initialAdminPubkeys = []) {
-      if (!Array.isArray(initialAdminPubkeys) || initialAdminPubkeys.some(pubkey => !pubkeys.includes(pubkey))) {
-        throw new Error('Initial admins must be selected from the invitation list.')
-      }
+      const recipients = normalizeInviteRecipients(pubkeys, initialAdminPubkeys)
       return forGroup(group,
-        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys, initialAdminPubkeys),
+        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, recipients.recipients, recipients.admins),
         async () => {
-          if (initialAdminPubkeys.length) throw new Error('Initial admin selection is unavailable for this group runtime.')
+          if (recipients.admins.length) throw new Error('Initial admin selection is unavailable for this group runtime.')
           const outcomes = []
-          for (const pubkey of pubkeys) {
+          for (const pubkey of recipients.recipients) {
             try {
               const invite = await compatibility.inviteContact(session.client, group.id, pubkey, session.relays || [])
               if (invite?.kind === 'attempted') {
