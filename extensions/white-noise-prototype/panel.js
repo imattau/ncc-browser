@@ -36,7 +36,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { mountMobileAccountSettings } from './mobile-account-settings.js'
+import { mountMobileAccountSettings, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
@@ -1542,7 +1542,7 @@ function renderMarmotDeviceStatus() {
     showActions: Boolean(marmotOnboardingPending && marmotAccountRef && !connectionAttempt),
     connectionAttempt
   })
-  if (hasSetup) renderMarmotOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
+  if (hasSetup) renderMobileOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
   renderLinkedDevices()
   $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
   if (marmotAccountError) {
@@ -1572,118 +1572,13 @@ function renderMarmotDeviceStatus() {
   target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
 }
 
-function renderMarmotOnboardingProposal(target, proposal) {
-  if (!proposal) return
-  const card = document.createElement('section')
-  card.className = 'device-link-card onboarding-proposal'
-  const heading = document.createElement('strong')
-  heading.textContent = 'Review account setup change'
-  const description = document.createElement('p')
-  description.textContent = proposal.inconclusive
-    ? 'Relay discovery was inconclusive. Review this proposal carefully before approving it.'
-    : 'MarmotApp prepared this change for review. It will not publish until you approve it.'
-  card.append(heading, description)
-  const details = document.createElement('pre')
-  details.className = 'onboarding-proposal-details'
-  const lines = []
-  if (proposal.profile) {
-    for (const key of ['name', 'display_name', 'about', 'picture', 'banner', 'nip05', 'lud16']) {
-      if (typeof proposal.profile[key] === 'string' && proposal.profile[key]) lines.push(`${key}: ${proposal.profile[key]}`)
-    }
-  }
-  if (Array.isArray(proposal.read_relays) && proposal.read_relays.length) lines.push(`Read relays:\n${proposal.read_relays.join('\n')}`)
-  if (Array.isArray(proposal.write_relays) && proposal.write_relays.length) lines.push(`Write relays:\n${proposal.write_relays.join('\n')}`)
-  if (Array.isArray(proposal.follows)) lines.push(`Followed public keys (${proposal.follows.length}):\n${proposal.follows.join('\n')}`)
-  if (proposal.relay_repair) {
-    lines.push(`Relay repair: ${proposal.relay_repair.mode || 'review'}`)
-    for (const change of proposal.relay_repair.changes || []) {
-      lines.push(`${change.disposition || 'Changed'} · ${change.endpoint || 'relay'}${change.role ? ` · ${change.role}` : ''}`)
-    }
-  }
-  details.textContent = lines.join('\n\n') || 'Review the proposed account update.'
-  card.append(details)
-  target.append(card)
-}
-
 function openMarmotOnboardingEditor(action, step) {
   const editor = $('marmotOnboardingEditor')
   const fields = $('marmotOnboardingEditorFields')
   $('marmotOnboardingEditorSubmit').textContent = action === 'EditDiscoveryRelays' ? 'Search again' : 'Preview changes'
-  fields.replaceChildren()
   editor.dataset.action = action
   editor.dataset.step = step
-  const proposal = marmotOnboardingSnapshot?.proposal
-  if (action === 'EditProfile') {
-    const profile = proposal?.profile || {}
-    for (const [key, label] of [['name', 'Name'], ['display_name', 'Display name'], ['about', 'About'], ['picture', 'Picture URL'], ['banner', 'Banner URL'], ['nip05', 'NIP-05'], ['lud16', 'Lightning address']]) {
-      const input = document.createElement(key === 'about' ? 'textarea' : 'input')
-      input.dataset.profileField = key
-      input.value = profile[key] || ''
-      input.setAttribute('aria-label', label)
-      if (key === 'name') input.required = true
-      const wrapper = document.createElement('label')
-      wrapper.textContent = label
-      wrapper.append(input)
-      fields.append(wrapper)
-    }
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Enter a name; all other fields are optional. The profile is published only after you review and approve the proposal.'
-    fields.prepend(hint)
-  } else if (action === 'EditDiscoveryRelays') {
-    const relays = document.createElement('textarea')
-    relays.dataset.discoveryRelays = 'discovery_relays'
-    relays.rows = 3
-    relays.setAttribute('aria-label', 'Device discovery relays')
-    relays.value = ''
-    const label = document.createElement('label')
-    label.textContent = 'Device discovery relays'
-    label.append(relays)
-    fields.append(label)
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Enter one wss:// relay per line. These relays are queried for device records and do not become your published read or write relays.'
-    fields.append(hint)
-  } else if (action === 'EditFollows') {
-    const follows = document.createElement('textarea')
-    follows.dataset.followList = 'follows'
-    follows.rows = 5
-    follows.setAttribute('aria-label', 'Followed public keys')
-    follows.value = (proposal?.follows || []).join('\n')
-    const label = document.createElement('label')
-    label.textContent = 'Followed public keys (64 character hex, one per line)'
-    label.append(follows)
-    fields.append(label)
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Each key is checked by MarmotApp. The preview does not publish until you approve it.'
-    fields.append(hint)
-  } else {
-    const read = document.createElement('textarea')
-    read.dataset.relayRole = 'read_relays'
-    read.rows = 3
-    read.setAttribute('aria-label', step === 'InboxRelays' ? 'Inbox relays' : 'Read relays')
-    read.value = (proposal?.read_relays || []).join('\n')
-    const readLabel = document.createElement('label')
-    readLabel.textContent = step === 'InboxRelays' ? 'Inbox relays' : 'Read relays'
-    readLabel.append(read)
-    fields.append(readLabel)
-    if (step === 'Relays') {
-      const write = document.createElement('textarea')
-      write.dataset.relayRole = 'write_relays'
-      write.rows = 3
-      write.setAttribute('aria-label', 'Write relays')
-      write.value = (proposal?.write_relays || []).join('\n')
-      const writeLabel = document.createElement('label')
-      writeLabel.textContent = 'Write relays'
-      writeLabel.append(write)
-      fields.append(writeLabel)
-    }
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Use one wss:// relay per line. Preview keeps the existing event details intact; MarmotApp validates the proposed relay roles.'
-    fields.append(hint)
-  }
+  renderMobileOnboardingEditorFields(fields, action, step, marmotOnboardingSnapshot?.proposal)
   editor.classList.remove('hidden')
   editor.dataset.initialDraft = snapshotOnboardingEditorDraft(editor)
 }

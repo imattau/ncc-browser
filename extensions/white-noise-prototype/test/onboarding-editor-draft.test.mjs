@@ -6,6 +6,24 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
+import { renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+
+class ElementStub {
+  constructor(tagName) {
+    this.tagName = tagName
+    this.children = []
+    this.dataset = {}
+    this.attributes = {}
+    this.value = ''
+  }
+  append(...children) { this.children.push(...children) }
+  prepend(...children) { this.children.unshift(...children) }
+  replaceChildren(...children) { this.children = [...children] }
+  setAttribute(name, value) { this.attributes[name] = value }
+  getAttribute(name) { return this.attributes[name] }
+}
+
+const documentRef = { createElement: tagName => new ElementStub(tagName) }
 
 function makeEditor(fields = []) {
   const classes = new Set(['hidden'])
@@ -60,4 +78,47 @@ test('dismissing the editor clears its draft snapshot', () => {
   assert.equal(editor.classList.contains('hidden'), true)
   assert.equal(Object.hasOwn(editor.dataset, 'initialDraft'), false)
   assert.equal(onboardingEditorDraftChanged(editor), false)
+})
+
+test('mobile onboarding editor renders profile, follows, discovery, and relay fields from proposals', () => {
+  const fields = new ElementStub('div')
+  renderMobileOnboardingEditorFields(fields, 'EditProfile', 'Profile', { profile: { name: 'Alice', about: 'Hello' } }, documentRef)
+  const profileInputs = fields.children.flatMap(child => child.children || []).filter(child => child.dataset.profileField)
+  assert.equal(profileInputs.find(field => field.dataset.profileField === 'name').value, 'Alice')
+  assert.equal(profileInputs.find(field => field.dataset.profileField === 'name').required, true)
+  assert.equal(profileInputs.find(field => field.dataset.profileField === 'about').tagName, 'textarea')
+
+  renderMobileOnboardingEditorFields(fields, 'EditFollows', 'Follows', { follows: ['a'.repeat(64)] }, documentRef)
+  assert.equal(fields.children[0].children[0].dataset.followList, 'follows')
+  assert.equal(fields.children[0].children[0].value, 'a'.repeat(64))
+
+  renderMobileOnboardingEditorFields(fields, 'EditDiscoveryRelays', 'Profile', {}, documentRef)
+  assert.equal(fields.children[0].children[0].dataset.discoveryRelays, 'discovery_relays')
+  assert.match(fields.children[1].textContent, /do not become your published read or write relays/)
+
+  renderMobileOnboardingEditorFields(fields, 'EditRelays', 'Relays', { read_relays: ['wss://read'], write_relays: ['wss://write'] }, documentRef)
+  assert.deepEqual(fields.children.slice(0, 2).map(label => label.children[0].dataset.relayRole), ['read_relays', 'write_relays'])
+  renderMobileOnboardingEditorFields(fields, 'EditRelays', 'InboxRelays', { read_relays: ['wss://inbox'], write_relays: ['wss://ignored'] }, documentRef)
+  assert.equal(fields.children[0].children[0].getAttribute('aria-label'), 'Inbox relays')
+  assert.equal(fields.children.length, 2)
+})
+
+test('mobile onboarding proposal preserves safe review copy and complete relay/follow summary', () => {
+  const target = new ElementStub('div')
+  renderMobileOnboardingProposal(target, {
+    inconclusive: true,
+    profile: { name: 'Alice', ignored: { unsafe: true } },
+    read_relays: ['wss://read'],
+    write_relays: ['wss://write'],
+    follows: ['a'.repeat(64)],
+    relay_repair: { mode: 'remove', changes: [{ disposition: 'Removed', endpoint: 'wss://bad', role: 'read' }] }
+  }, documentRef)
+  assert.equal(target.children.length, 1)
+  const [card] = target.children
+  assert.match(card.children[1].textContent, /inconclusive/)
+  assert.match(card.children[2].textContent, /name: Alice/)
+  assert.doesNotMatch(card.children[2].textContent, /ignored/)
+  assert.match(card.children[2].textContent, /Read relays:/)
+  assert.match(card.children[2].textContent, /Followed public keys \(1\)/)
+  assert.match(card.children[2].textContent, /Removed · wss:\/\/bad · read/)
 })

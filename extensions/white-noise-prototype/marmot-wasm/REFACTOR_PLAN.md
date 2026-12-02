@@ -1458,6 +1458,13 @@ mounts through `mobile-account-settings.js`, including onboarding steps,
 proposal and editor mounts, linked-device and inbox actions, and identity
 comparison. The extension shell remains responsible for NCC identity access,
 onboarding state, host storage, and Rust account operations.
+**Onboarding proposal/editor extraction (2026-12-02):** proposal review copy
+and the profile, follows, device-discovery, read/write-relay, and inbox-relay
+editor fields now render from `mobile-account-settings.js`. The sidebar keeps
+action selection, revision/account fencing, editor draft snapshots, validation,
+and preview submission. Focused tests cover the rendered field modes and
+proposal summary; full companion, typecheck, WASM codec, and package validation
+are recorded with this implementation.
 **Recovery settings update (2026-12-02):** the private backup page and
 replacement-confirmation dialog now mount through
 `mobile-recovery-settings.js`. Vault access, encryption, account disconnection,
