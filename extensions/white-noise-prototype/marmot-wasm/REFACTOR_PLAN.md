@@ -3909,3 +3909,12 @@ opening, focus, top-level close, nested page return, and the top-level view
 stack. The companion suite and `panel.js` syntax check pass. This removes
 another group of mobile-view mutations from the sidebar shell, while remaining
 conversation subviews and Phase 8 live flow gates stay open.
+
+**Conversation and chat-home subview navigation (2026-12-02):** extracted the
+shared mobile subview transition into `mobile-view-navigation.js`. It now owns
+page visibility, return-target bookkeeping, container state, and launcher focus
+for conversation and chat-home pages. The shell keeps the shared-media playback
+cleanup hook and other page-specific operations. Tests cover opening, closing,
+state cleanup, visible focus restoration, and hidden launchers; the companion
+suite, source syntax checks, and `git diff --check` pass. Live sidebar checks
+and remaining screen/flow parity are still open.

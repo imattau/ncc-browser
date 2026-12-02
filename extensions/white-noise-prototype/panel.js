@@ -55,6 +55,7 @@ import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, render
 import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
+import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -466,45 +467,48 @@ function chatSettingsDraftChanged() {
 }
 
 function openConversationSubview(id, returnFocusId = 'groupActions') {
-  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
-  const page = $(id)
-  page.dataset.returnFocusId = returnFocusId
-  page.classList.remove('hidden')
-  $('conversationView').classList.add('conversation-subview-open')
-  page.focus()
+  openMobileSubview({
+    container: $('conversationView'),
+    pages: [...document.querySelectorAll('#conversationView > .conversation-subview')],
+    findById: $,
+    id,
+    returnFocusId,
+    containerClass: 'conversation-subview-open'
+  })
 }
 
 function closeConversationSubview() {
   if (!$('conversationView').classList.contains('conversation-subview-open')) return
   const activePage = document.querySelector('#conversationView > .conversation-subview:not(.hidden)')
   if (activePage?.id === 'sharedMediaView') stopSharedMediaPlayback(activePage)
-  const returnFocusId = activePage?.dataset.returnFocusId || 'groupActions'
-  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
-  $('conversationView').classList.remove('conversation-subview-open')
-  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) delete page.dataset.returnFocusId
-  $(returnFocusId).focus()
+  closeMobileSubview({
+    container: $('conversationView'),
+    pages: [...document.querySelectorAll('#conversationView > .conversation-subview')],
+    findById: $,
+    containerClass: 'conversation-subview-open',
+    fallbackFocusId: 'groupActions'
+  })
 }
 
 function openMainSubview(id, returnFocusId = 'newChat') {
-  for (const page of document.querySelectorAll('#mainView > .main-subview')) page.classList.add('hidden')
-  const page = $(id)
-  page.dataset.returnFocusId = returnFocusId
-  page.classList.remove('hidden')
-  mainView.classList.add('main-subview-open')
-  page.focus()
+  openMobileSubview({
+    container: mainView,
+    pages: [...document.querySelectorAll('#mainView > .main-subview')],
+    findById: $,
+    id,
+    returnFocusId,
+    containerClass: 'main-subview-open'
+  })
 }
 
 function closeMainSubview() {
-  if (!mainView.classList.contains('main-subview-open')) return
-  const page = document.querySelector('#mainView > .main-subview:not(.hidden)')
-  const returnFocusId = page?.dataset.returnFocusId || 'newChat'
-  for (const item of document.querySelectorAll('#mainView > .main-subview')) {
-    item.classList.add('hidden')
-    delete item.dataset.returnFocusId
-  }
-  mainView.classList.remove('main-subview-open')
-  const target = $(returnFocusId)
-  if (target?.isConnected && !target.closest('.hidden')) target.focus()
+  closeMobileSubview({
+    container: mainView,
+    pages: [...document.querySelectorAll('#mainView > .main-subview')],
+    findById: $,
+    containerClass: 'main-subview-open',
+    fallbackFocusId: 'newChat'
+  })
 }
 
 function closeGroupSettings() {
