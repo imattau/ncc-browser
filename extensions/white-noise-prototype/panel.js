@@ -41,7 +41,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
+import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
@@ -1513,13 +1513,14 @@ function renderMarmotDeviceStatus() {
   })
 }
 
-function openMarmotOnboardingEditor(action, step) {
+function openMarmotOnboardingEditor(action, step, discoveredProfile = null) {
   const editor = $('marmotOnboardingEditor')
   const fields = $('marmotOnboardingEditorFields')
   $('marmotOnboardingEditorSubmit').textContent = action === 'EditDiscoveryRelays' ? 'Search again' : 'Preview changes'
   editor.dataset.action = action
   editor.dataset.step = step
-  renderMobileOnboardingEditorFields(fields, action, step, marmotOnboardingSnapshot?.proposal)
+  const proposal = onboardingEditorProposal(marmotOnboardingSnapshot?.proposal, discoveredProfile)
+  renderMobileOnboardingEditorFields(fields, action, step, proposal)
   editor.classList.remove('hidden')
   editor.dataset.initialDraft = snapshotOnboardingEditorDraft(editor)
 }
@@ -4037,7 +4038,22 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
     // EditRelays requires a concrete selection. Calling the Rust action while
     // opening the form sends no selection and MarmotApp correctly rejects it.
     // Show the editor first; submission then creates the reviewed proposal.
-    openMarmotOnboardingEditor(action, step)
+    const accountRef = marmotAccountRef
+    const accountOperations = marmotAccountOperations
+    const revision = marmotOnboardingSnapshot?.revision
+    editButton.disabled = true
+    try {
+      const discoveredProfile = action === 'EditProfile' && step === 'Profile'
+        ? await profileFor(accountRef)
+        : null
+      if (marmotAccountRef !== accountRef || marmotAccountOperations !== accountOperations || marmotOnboardingSnapshot?.revision !== revision) {
+        message('Account setup changed while loading profile metadata. Review the latest setup step and try again.', true)
+        return
+      }
+      openMarmotOnboardingEditor(action, step, discoveredProfile)
+    } finally {
+      if (editButton.isConnected) editButton.disabled = false
+    }
     return
   }
   const button = event.target.closest('[data-onboarding-action]')

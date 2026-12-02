@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -112,6 +112,14 @@ test('mobile onboarding editor renders profile, follows, discovery, and relay fi
 test('profile edit can clear an unsupported legacy website value', () => {
   const editor = makeEditor([makeField('profileField', 'website', '  ')])
   assert.deepEqual(collectMobileOnboardingEdit(editor, 'EditProfile'), { website: null })
+})
+
+test('malformed profile editor can use discovered metadata without overriding a Rust proposal', () => {
+  const profile = { name: 'Alice', website: 'nsite://alice/site' }
+  assert.deepEqual(onboardingEditorProposal(null, profile), { profile })
+  const proposal = { profile: { name: 'Reviewed Alice' } }
+  assert.equal(onboardingEditorProposal(proposal, profile), proposal)
+  assert.equal(onboardingEditorProposal(null, null), null)
 })
 
 test('inbox relay edits send an explicit empty write-relay list to MarmotApp', () => {

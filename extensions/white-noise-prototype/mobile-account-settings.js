@@ -63,6 +63,12 @@ export function renderMobileOnboardingProposal(target, proposal, documentRef = g
   target.append(card)
 }
 
+/** Use a discovered kind-0 profile as editor input when MarmotApp has no proposal profile yet. */
+export function onboardingEditorProposal(proposal, discoveredProfile) {
+  if (!discoveredProfile || proposal?.profile) return proposal
+  return { ...(proposal || {}), profile: discoveredProfile }
+}
+
 /** Render linked-device cards; the sidebar keeps ownership of each action. */
 export function renderMobileLinkedDevices(target, devices, documentRef = globalThis.document) {
   if (!target) return
