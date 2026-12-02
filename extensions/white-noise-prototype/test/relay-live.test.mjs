@@ -84,6 +84,7 @@ test('reconnects a dropped relay subscription and resumes from its last live tim
     let now = 1_700_000_000_000
     const sockets = []
     const errors = []
+    const connected = []
     const live = createLiveRelays({
       createSocket: url => {
         assert.equal(url, 'wss://relay.example')
@@ -94,9 +95,13 @@ test('reconnects a dropped relay subscription and resumes from its last live tim
       now: () => now
     })
     const filters = [{ kinds: [445], since: 1 }, { kinds: [1059], since: 1 }]
-    const unsubscribe = live.subscribe(['wss://relay.example'], filters, { error: error => errors.push(error.message) })
+    const unsubscribe = live.subscribe(['wss://relay.example'], filters, {
+      error: error => errors.push(error.message),
+      onConnected: url => connected.push(url)
+    })
 
     sockets[0].open()
+    assert.deepEqual(connected, ['wss://relay.example'])
     const firstRequest = sockets[0].sent.find(frame => frame[0] === 'REQ')
     assert.deepEqual(firstRequest.slice(2), filters)
     sockets[0].receive(['EOSE', firstRequest[1]])
@@ -109,6 +114,7 @@ test('reconnects a dropped relay subscription and resumes from its last live tim
 
     assert.equal(sockets.length, 2)
     sockets[1].open()
+    assert.deepEqual(connected, ['wss://relay.example', 'wss://relay.example'])
     const resumed = sockets[1].sent.find(frame => frame[0] === 'REQ')
     assert.deepEqual(resumed.slice(2), [
       { kinds: [445], since: 1_699_996_400 },
@@ -125,6 +131,7 @@ test('ignores queued callbacks from a socket replaced by reconnect', () => {
   const sockets = []
   const events = []
   const errors = []
+  const connected = []
   const live = createLiveRelays({
     createSocket: () => {
       const socket = new FakeSocket()
@@ -135,18 +142,23 @@ test('ignores queued callbacks from a socket replaced by reconnect', () => {
   })
   const unsubscribe = live.subscribe(['wss://relay.example'], [{ kinds: [445] }], {
     next: event => events.push(event),
-    error: error => errors.push(error.message)
+    error: error => errors.push(error.message),
+    onConnected: url => connected.push(url)
   })
 
   sockets[0].open()
+  assert.deepEqual(connected, ['wss://relay.example'])
   const request = sockets[0].sent.find(frame => frame[0] === 'REQ')
   sockets[0].receive(['EOSE', request[1]])
   const lateMessage = sockets[0].onmessage
+  const lateOpen = sockets[0].onopen
   const lateError = sockets[0].onerror
   const lateClose = sockets[0].onclose
 
   live.reconnect()
   assert.equal(sockets.length, 2)
+  lateOpen()
+  assert.deepEqual(connected, ['wss://relay.example'])
   lateMessage({ data: JSON.stringify(['EVENT', request[1], { id: 'stale-event' }]) })
   lateError()
   lateClose()
@@ -155,6 +167,7 @@ test('ignores queued callbacks from a socket replaced by reconnect', () => {
   assert.deepEqual(events, [])
   assert.deepEqual(errors, [])
   sockets[1].open()
+  assert.deepEqual(connected, ['wss://relay.example', 'wss://relay.example'])
   assert.equal(sockets[1].sent.filter(frame => frame[0] === 'REQ').length, 1)
   unsubscribe()
 })

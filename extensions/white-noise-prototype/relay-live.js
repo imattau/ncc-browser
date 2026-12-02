@@ -104,10 +104,12 @@ export function createLiveRelays({ signAuth, createSocket = url => new WebSocket
     for (const sub of relay.subs.values()) sub.caughtUp = false
     const connecting = later(relay, () => drop(relay, 'Relay connection timed out'), CONNECT_TIMEOUT)
     socket.onopen = () => {
+      if (relay.socket !== socket) return
       clearTimeout(connecting)
       relay.timers.delete(connecting)
       relay.heardAt = now()
       for (const id of relay.subs.keys()) request(relay, id)
+      for (const sub of relay.subs.values()) sub.onConnected?.(relay.url)
       heartbeat(relay)
     }
     socket.onerror = () => { if (relay.socket === socket) drop(relay, 'Relay connection failed') }
@@ -181,6 +183,7 @@ export function createLiveRelays({ signAuth, createSocket = url => new WebSocket
             known.add(event.id)
             observer.next?.(event)
           },
+          onConnected: observer.onConnected,
           onError: error => { if (active) observer.error?.(error) }
         })
         if (!relay.socket) open(relay)

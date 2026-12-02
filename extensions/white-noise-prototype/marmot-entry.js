@@ -13,6 +13,7 @@ import { createOutbox } from './outbox.js'
 import { createKeyedList } from './keyed-list.js'
 import { createLiveRelays } from './relay-live.js'
 import { createRelayRequester } from './relay-request.js'
+import { drainQueuedWasmOutbound } from './wasm-outbox-recovery.js'
 import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
 import { createRustKeyPackageEvent, selectRustInviteKeyPackage } from './key-package-event.js'
@@ -447,6 +448,7 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
   const timers = new Map()
   let active = true
   let queue = Promise.resolve()
+  let queuedOutboundDrainScheduled = false
   const enqueue = operation => {
     queue = queue.catch(() => {}).then(async () => {
       if (!active) return
@@ -504,6 +506,26 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
   armPendingConvergence = async () => {
     for (const groupId of JSON.parse(await engine.drain_pending_convergence_groups_json())) await armConvergence(groupId)
   }
+  const drainQueuedOutboundOnReconnect = () => {
+    if (!active || queuedOutboundDrainScheduled) return
+    queuedOutboundDrainScheduled = true
+    enqueue(async () => {
+      try {
+        await drainQueuedWasmOutbound(engine, async result => {
+          try {
+            const published = await publishWasmSendResult(engine, targets, JSON.stringify(result), signer)
+            if (published.queuedDelivery) await observer.next?.({ type: 'queued-outbound-delivery', ...published.queuedDelivery })
+          } catch (error) {
+            observer.error?.(error instanceof Error ? error : new Error(String(error)))
+          }
+        }, () => active)
+        await drainPublishWork()
+        await armPendingConvergence()
+      } finally {
+        queuedOutboundDrainScheduled = false
+      }
+    })
+  }
   const processEvent = async event => {
     let outcome
     if (event.kind === 1059) {
@@ -540,6 +562,7 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
     { kinds: [1059], '#p': [pubkey] }
   ]).subscribe({
     next: event => enqueue(() => processEvent(event)),
+    onConnected: drainQueuedOutboundOnReconnect,
     error: error => { if (active) observer.error?.(error) }
   })
   enqueue(async () => {

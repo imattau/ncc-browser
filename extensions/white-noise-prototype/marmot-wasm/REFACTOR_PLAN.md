@@ -179,6 +179,18 @@ adapter and generated-WASM coverage pass, and the release WASM package builds.
 Live Dev verification of queue, convergence, reload, and eventual delivery
 remains open.
 
+**WASM durable-send reconnect retry (2026-12-02):** the compatibility
+transport's live relay observer now reports each socket connection and
+reconnection. The WASM watcher uses that signal to advance MDK convergence for
+active groups, publish regenerated durable outbound messages, and retain failed
+intents for a later reconnect. A stale socket's delayed `open` callback is
+ignored after replacement. The drain skips terminal group projections and
+stops if its account session is disposed; MDK bounds each convergence slice.
+Focused tests cover initial/reconnected socket callbacks and active-group queue
+draining, the full repository suite passes (1,156 passed, 6 skipped), and the
+companion package plus five generated-WASM codec checks pass. Live Dev
+offline-to-online delivery and reload recovery remain to be verified.
+
 **WASM group-creation optional-state update (2026-12-02):**
 `create_group_json` now routes `optional_app_components` through MDK's
 `create_group_with_optional_app_components`. The compatibility sidebar seeds
