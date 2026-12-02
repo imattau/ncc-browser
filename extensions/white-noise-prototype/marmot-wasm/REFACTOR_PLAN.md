@@ -3601,6 +3601,25 @@ diagnostic change now returns a distinct host-side error if the NCC snapshot
 validator itself rejects an action; keep or revert it after the next live
 reproduction identifies the rejecting layer.
 
+**Dev relay and retry verification after Electron socket fix (2026-12-02):**
+the patched Dev build was launched with the isolated Marmot profile and
+automation endpoint. Connecting its disposable browser identity entered
+MarmotApp onboarding; Profile passed, while Follows initially showed
+`RetryableFailure · Discovery Incomplete`. No renderer errors were reported.
+Using the offered `Retry this setup check` action changed Follows to
+`Needs Input · Missing`, and exposed `Edit follow list`; no profile or follow
+proposal was approved or published. This confirms retry recovers an incomplete
+discovery result into the expected missing-kind-3 user decision for this test
+account. It does not verify importing a real kind-3 event or completing account
+setup. The main process did not log the prior Electron `ETIMEDOUT` /
+`ENETUNREACH` socket errors after disabling Node's address-family race; this is
+consistent with the relay socket fix, but the run did not independently prove
+which discovery relays answered. MarmotApp onboarding semantics and profile /
+follow proposal handling are already Rust-bound; NCC still selects reachable
+Nostr relays and queries kind-0/kind-3 events through its authorized host
+bridge. Cross-device verification remains covered by §8, and Phase 8 UI/flow
+parity remains open.
+
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
 the shared panel runtime. It opens the existing account-encrypted IndexedDB
