@@ -16,7 +16,7 @@ export function createOutbox({ deliver, onSent = () => {}, onFailed = () => {} }
       if (!entries.has(entry.key)) return
       entry.status = 'failed'
       entry.error = error instanceof Error ? error.message : String(error)
-      onFailed(entry)
+      await onFailed(entry)
       return
     }
     if (!entries.delete(entry.key)) return

@@ -4407,3 +4407,9 @@ remains cached for the session and concurrent lookups still coalesce. A focused
 cache test verifies that a profile published after an initial miss becomes
 visible after the expiry. Live relay discovery remains part of the onboarding
 and profile verification gates.
+
+**Serialized failed-send recovery (2026-12-03):** the sidebar's per-chat outbox
+now awaits its asynchronous failure callback before allowing the next queued
+send to start. This prevents draft restoration and failed-send state updates
+from racing a subsequent message in the same conversation. Focused outbox tests
+cover callback ordering and discarding a queued send before delivery.
