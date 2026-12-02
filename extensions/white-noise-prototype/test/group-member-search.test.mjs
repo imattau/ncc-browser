@@ -68,3 +68,26 @@ test('group detail and roster components render one Members heading and an acces
   assert.equal(status.attributes['aria-live'], 'polite')
   assert.equal(status.attributes['aria-label'], 'Invitation delivery status')
 })
+
+test('quarantined group details expose retry or the required reconnect recovery step', () => {
+  const parent = new ElementStub('section', documentRef)
+  let retried = false
+  renderMobileGroupDetails(parent, { name: 'Damaged' }, {
+    recoveryRequired: true,
+    hydration_quarantine_reason: 'openmls_load_failed'
+  }, { documentRef, onRetryHydration: () => { retried = true } })
+
+  assert.deepEqual(parent.children.slice(0, 2).map(row => row.children[1].textContent), [
+    'Group recovery required', 'openmls load failed'
+  ])
+  assert.equal(parent.children[2].textContent, 'Retry group recovery')
+  parent.children[2].listeners.click()
+  assert.equal(retried, true)
+
+  const rewind = new ElementStub('section', documentRef)
+  renderMobileGroupDetails(rewind, { name: 'Damaged' }, {
+    recoveryRequired: true,
+    hydration_quarantine_reason: 'rewind_restore_failed'
+  }, { documentRef, onRetryHydration: () => { throw new Error('must reconnect instead') } })
+  assert.equal(rewind.children[2].children[1].textContent, 'Reconnect this account to restore the saved group state.')
+})

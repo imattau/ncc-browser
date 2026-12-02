@@ -2722,6 +2722,18 @@ function showGroupDetails(group) {
 async function renderGroupDetails(group) {
   const session = connection
   if (!session) return
+  if (group.instance?.status === 'recovery required') {
+    const content = $('groupDetailsContent')
+    content.replaceChildren()
+    renderMobileGroupDetails(content, group, {
+      recoveryRequired: true,
+      hydration_quarantine_reason: group.instance.hydrationQuarantineReason
+    }, {
+      onRetryHydration: button => void retryWasmGroupHydration(group, session, button)
+    })
+    openConversationSubview('groupDetailsView')
+    return
+  }
   const details = await session.operations.groupDetails(group)
   if (connection !== session) return
   const content = $('groupDetailsContent')
@@ -2761,6 +2773,30 @@ async function renderGroupDetails(group) {
     }
   }
   openConversationSubview('groupDetailsView')
+}
+
+async function retryWasmGroupHydration(group, session, button) {
+  if (connection !== session || activeGroup?.idStr !== group.idStr || typeof group.instance?.retryHydration !== 'function') return
+  button.disabled = true
+  try {
+    const recovered = group.instance.retryHydration()
+    if (connection !== session || activeGroup?.idStr !== group.idStr) return
+    if (!recovered) {
+      message('The Rust engine could not recover this group. Reconnect the account before retrying.', true)
+      return
+    }
+    await refreshGroups()
+    if (connection !== session || activeGroup?.idStr !== group.idStr) return
+    updateComposerAvailability()
+    await showMessages()
+    if (connection !== session || activeGroup?.idStr !== group.idStr) return
+    await renderGroupDetails(group)
+    message('Group recovery succeeded.')
+  } catch (error) {
+    if (connection === session && activeGroup?.idStr === group.idStr) message(error?.message || String(error), true)
+  } finally {
+    if (button.isConnected) button.disabled = false
+  }
 }
 
 function retentionLabel(value) {

@@ -108,6 +108,9 @@ test('Rust wasm group creation keeps optional image state out of required compon
   const [group] = JSON.parse(engine.list_groups_json())
   sameBytes(group.group_image_data, image, 'optional group image state')
   assert.ok(!group.required_components.includes(0x8002), 'image is not a required capability')
+  assert.equal(group.hydration_quarantine_reason, null)
+  assert.deepEqual(JSON.parse(engine.quarantined_groups_json()), [])
+  assert.throws(() => engine.retry_group_hydration_json(created.group_id))
 })
 
 test('Rust wasm exposes the durable app-message outbox with strict intent bounds', async () => {

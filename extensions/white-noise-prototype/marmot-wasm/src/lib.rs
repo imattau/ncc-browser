@@ -38,6 +38,8 @@ use cgka_traits::app_components::{
 use cgka_engine::account_identity_proof::AccountIdentityProofRequest;
 use cgka_traits::convergence_pass::DurableConvergencePass;
 use cgka_traits::engine::GroupEvent;
+#[cfg(target_arch = "wasm32")]
+use cgka_traits::engine::GroupHydrationQuarantineReason;
 use cgka_traits::group::{DisbandTombstone, Group, InvitationAdmission};
 use cgka_traits::message::{MessageRecord, MessageState};
 use cgka_traits::maintenance::{
@@ -2741,6 +2743,7 @@ struct WasmKeyPackageMetadata {
 struct WasmGroupProjection {
     #[serde(flatten)]
     group: Group,
+    hydration_quarantine_reason: Option<&'static str>,
     admin_pubkeys: Vec<String>,
     relays: Vec<String>,
     nostr_group_id: Vec<u8>,
@@ -2748,6 +2751,13 @@ struct WasmGroupProjection {
     required_components: Vec<u16>,
     encrypted_media_policy_data: Option<Vec<u8>>,
     group_image_data: Option<Vec<u8>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Serialize)]
+struct WasmGroupHydrationQuarantine {
+    group_id_hex: String,
+    reason: &'static str,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2907,19 +2917,28 @@ impl MarmotEngineHandle {
 
         let mut groups: Vec<Group> = self.2.read().unwrap().values().cloned().collect();
         groups.sort_by_key(|group| group.id.to_string());
+        let quarantined: HashMap<_, _> = self.0.quarantined_groups().into_iter().collect();
         let mut projections = Vec::with_capacity(groups.len());
         for group in groups {
-            let components = self.0.app_components(
-                &group.id,
-                &[
-                    APP_COMPONENTS_COMPONENT_ID,
-                    GROUP_ADMIN_POLICY_COMPONENT_ID,
-                    NOSTR_ROUTING_COMPONENT_ID,
-                    GROUP_MESSAGE_RETENTION_COMPONENT_ID,
-                    GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
-                    GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
-                ],
-            ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+            let quarantine_reason = quarantined.get(&group.id).copied();
+            let components = if quarantine_reason.is_some() {
+                // Engine component access is gated while a group is
+                // quarantined. Keep its stable group row visible without
+                // touching the unavailable MLS state.
+                vec![None; 6]
+            } else {
+                self.0.app_components(
+                    &group.id,
+                    &[
+                        APP_COMPONENTS_COMPONENT_ID,
+                        GROUP_ADMIN_POLICY_COMPONENT_ID,
+                        NOSTR_ROUTING_COMPONENT_ID,
+                        GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+                        GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
+                        GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+                    ],
+                ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?
+            };
             let mut required_components = Vec::new();
             if let Some(data) = components.first().and_then(Option::as_ref) {
                 required_components.extend(
@@ -2944,10 +2963,34 @@ impl MarmotEngineHandle {
                 .transpose()?.unwrap_or_default();
             let encrypted_media_policy_data = components.get(4).and_then(Clone::clone);
             let group_image_data = components.get(5).and_then(Clone::clone);
-            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components, encrypted_media_policy_data, group_image_data });
+            projections.push(WasmGroupProjection {
+                group,
+                hydration_quarantine_reason: quarantine_reason.map(hydration_quarantine_reason_name),
+                admin_pubkeys: admins,
+                relays,
+                nostr_group_id,
+                message_retention,
+                required_components,
+                encrypted_media_policy_data,
+                group_image_data,
+            });
         }
         serde_json::to_string(&projections).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))
+        })
+    }
+
+    /// Return recovery-blocked groups and their non-sensitive engine reason.
+    pub fn quarantined_groups_json(&self) -> Result<String, wasm_bindgen::JsValue> {
+        let mut groups: Vec<_> = self.0.quarantined_groups().into_iter().map(|(group_id, reason)| {
+            WasmGroupHydrationQuarantine {
+                group_id_hex: group_id.to_string(),
+                reason: hydration_quarantine_reason_name(reason),
+            }
+        }).collect();
+        groups.sort_by(|left, right| left.group_id_hex.cmp(&right.group_id_hex));
+        serde_json::to_string(&groups).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode quarantined groups: {error}"))
         })
     }
 
@@ -3646,6 +3689,30 @@ impl MarmotEngineHandle {
         serde_json::to_string(&source).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode recovery source: {error}"))
         })
+    }
+
+    /// Retry hydration for a group quarantined during session startup. The
+    /// engine refuses retries whose live state cannot safely be restored.
+    pub fn retry_group_hydration_json(
+        &mut self,
+        group_id_hex: String,
+    ) -> Result<bool, wasm_bindgen::JsValue> {
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        self.0
+            .retry_hydrate_quarantined_group(&group_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn hydration_quarantine_reason_name(reason: GroupHydrationQuarantineReason) -> &'static str {
+    match reason {
+        GroupHydrationQuarantineReason::OpenMlsLoadFailed => "openmls_load_failed",
+        GroupHydrationQuarantineReason::OpenMlsGroupMissing => "openmls_group_missing",
+        GroupHydrationQuarantineReason::MemberValidationFailed => "member_validation_failed",
+        GroupHydrationQuarantineReason::GroupRecordLoadFailed => "group_record_load_failed",
+        GroupHydrationQuarantineReason::PendingCommitRecoveryFailed => "pending_commit_recovery_failed",
+        GroupHydrationQuarantineReason::RewindRestoreFailed => "rewind_restore_failed",
     }
 }
 

@@ -159,6 +159,17 @@ key; generated-WASM coverage checks the byte encoding. The device-link
 expectation mutators remain native MarmotApp responsibilities and are not
 projected through the compatibility engine.
 
+**WASM hydration recovery binding progress (2026-12-02):** the engine's
+quarantine reason now appears in the stored-group projection, and the WASM
+handle exposes a sorted quarantine list plus MDK's retry-hydration operation.
+Group listing skips unavailable component reads for quarantined groups, so one
+damaged MLS state does not hide every stored group. The JS adapter marks those
+rows `recovery required` and exposes the retry operation through its WASM
+surface. Group details now offer retry for recoverable quarantine reasons and
+direct users to reconnect when MDK requires a reopened engine. Generated-WASM
+checks cover the healthy empty-quarantine shape and reject retry for a healthy
+group. A synthesized damaged-state recovery test remains open.
+
 The WASM handle now also exposes MDK's durable app-message outbox operation
 for unrestricted application messages. Its boundary rejects non-message
 intents and epoch/recipient qualifiers that the Rust queue cannot preserve;

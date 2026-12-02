@@ -64,6 +64,7 @@ export function renderMobileGroupDetails(parent, group, details, {
   retentionLabel = value => String(value ?? 0),
   onEdit = () => {},
   onEnableMedia = () => {},
+  onRetryHydration = null,
   documentRef = globalThis.document
 } = {}) {
   const addDetail = (label, value) => {
@@ -75,6 +76,21 @@ export function renderMobileGroupDetails(parent, group, details, {
     text.textContent = value
     row.append(heading, text)
     parent.append(row)
+  }
+  if (details.recoveryRequired) {
+    addDetail('Status', 'Group recovery required')
+    addDetail('Reason', String(details.hydration_quarantine_reason || 'Group state could not be loaded.').replaceAll('_', ' '))
+    if (details.hydration_quarantine_reason === 'rewind_restore_failed' || !onRetryHydration) {
+      addDetail('Next step', 'Reconnect this account to restore the saved group state.')
+    } else {
+      const retry = documentRef.createElement('button')
+      retry.type = 'button'
+      retry.className = 'secondary full'
+      retry.textContent = 'Retry group recovery'
+      retry.addEventListener('click', () => onRetryHydration(retry))
+      parent.append(retry)
+    }
+    return
   }
   addDetail('Group', details.name || group.name)
   addDetail('Description', details.description || 'No description')

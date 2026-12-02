@@ -683,14 +683,15 @@ function encodeWasmMessageRetention(module, seconds) {
   return module.encode_message_retention_v1_json(JSON.stringify(seconds))
 }
 
-function createWasmGroupHandle(record, history, mediaSources, module) {
+function createWasmGroupHandle(record, history, mediaSources, module, engine) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
   const listeners = new Map()
-  return {
+  const group = {
     id,
     idStr,
-    status: record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active',
+    status: record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : record.hydration_quarantine_reason ? 'recovery required' : 'active',
+    hydrationQuarantineReason: record.hydration_quarantine_reason || null,
     snapshot: {
       id,
       epoch: BigInt(record.epoch),
@@ -707,6 +708,7 @@ function createWasmGroupHandle(record, history, mediaSources, module) {
     },
     history,
     mediaSources,
+    retryHydration: () => engine.retry_group_hydration_json(idStr),
     on(name, listener) {
       const entries = listeners.get(name) || new Set()
       entries.add(listener)
@@ -715,6 +717,7 @@ function createWasmGroupHandle(record, history, mediaSources, module) {
     },
     emit(name, value) { for (const listener of listeners.get(name) || []) listener(value) }
   }
+  return group
 }
 
 function createWasmRumor(pubkey, kind, content, tags = []) {
@@ -832,7 +835,7 @@ const api = {
         const idStr = wasmIdHex(record.id)
         let group = groupHandles.get(idStr)
         if (!group) {
-          group = createWasmGroupHandle(record, historyFor(record.id), mediaSourcesFor(record.id), module)
+          group = createWasmGroupHandle(record, historyFor(record.id), mediaSourcesFor(record.id), module, engine)
           groupHandles.set(idStr, group)
         } else {
           group.snapshot.epoch = BigInt(record.epoch)
@@ -846,7 +849,8 @@ const api = {
           group.snapshot.groupData.requiredComponents = record.required_components || []
           group.snapshot.groupData.encryptedMedia = record.encrypted_media_policy_data ? decodeWasmMediaPolicy(module, record.encrypted_media_policy_data) : null
           group.snapshot.groupData.groupImageData = record.group_image_data ? Uint8Array.from(record.group_image_data) : null
-          group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active'
+          group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : record.hydration_quarantine_reason ? 'recovery required' : 'active'
+          group.hydrationQuarantineReason = record.hydration_quarantine_reason || null
         }
         return group
       })
@@ -883,7 +887,9 @@ const api = {
           return { groupId: created.group_id, delivery }
         },
         currentMediaSecret: async groupId => Uint8Array.from(await engine.current_encrypted_media_secret(wasmIdHex(groupId))),
-        retainedMediaSecret: async (groupId, epoch) => Uint8Array.from(await engine.retained_encrypted_media_secret(wasmIdHex(groupId), BigInt(epoch)))
+        retainedMediaSecret: async (groupId, epoch) => Uint8Array.from(await engine.retained_encrypted_media_secret(wasmIdHex(groupId), BigInt(epoch))),
+        quarantinedGroups: async () => JSON.parse(await engine.quarantined_groups_json()),
+        retryGroupHydration: groupId => engine.retry_group_hydration_json(typeof groupId === 'string' ? groupId : wasmIdHex(groupId))
       },
       groups: {
         loadAll: loadWasmGroups,
