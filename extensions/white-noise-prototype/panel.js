@@ -55,6 +55,7 @@ import { mountMobileContactPicker, renderMobileContactChoices, renderMobileConta
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
+import { createMobileSettingsSearch } from './mobile-settings-search.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
 import { createMobileFolderEditor, mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { createMobileModalController, handleMobileModalKeydown, mountMobileSidebarDialogs } from './mobile-dialogs.js'
@@ -179,6 +180,15 @@ function finishSidebarActionConfirmation(confirmed) {
 
 const mainView = $('mainView')
 const settingsView = $('settingsView')
+const settingsSearch = createMobileSettingsSearch({
+  heading: settingsView.querySelector('.settings-heading'),
+  trigger: $('settingsSearchButton'),
+  input: $('settingsSearchInput'),
+  groups: [...settingsView.children]
+    .filter(element => element.classList.contains('settings-list'))
+    .map(element => ({ element, rows: [...element.querySelectorAll('.settings-list-row')].map(row => ({ element: row })) })),
+  emptyState: $('settingsSearchEmpty')
+})
 let connection = null
 let connectionAttempt = false
 const pendingGroupMemberUpdates = new Set()
@@ -386,6 +396,7 @@ function shortPubkey(pubkey) {
 
 function showSettings() {
   if (!settingsView.classList.contains('hidden')) return
+  settingsSearch.reset()
   settingsOrigin = captureSettingsOrigin({
     conversationVisible: !$('conversationView').classList.contains('hidden'),
     activeGroup,
@@ -409,11 +420,13 @@ function showSettings() {
   }
 }
 function showMain() {
+  settingsSearch.reset()
   showChatHomeView({ settingsView, mainView, conversationView: $('conversationView') })
   settingsOrigin = null
 }
 
 function restoreSettingsOrigin() {
+  settingsSearch.reset()
   const origin = settingsOrigin
   settingsOrigin = null
   restoreMobileSettingsOrigin({

@@ -1372,6 +1372,8 @@ textarea:focus {
 #settingsView{padding:0 14px 18px;background:var(--wn-background);color:var(--wn-on-surface)}
 #settingsView>.settings-heading{position:sticky;top:0;z-index:2;min-height:56px;margin:0 -14px 20px;padding:0 16px;background:var(--wn-background)}
 #settingsView>.settings-heading h1{flex:1;font-size:20px}
+.settings-search-input{min-width:0;min-height:40px;height:40px;flex:1;padding:0 12px;border:0;border-radius:var(--wn-corner-medium);outline:none;background:var(--wn-surface-container);color:var(--wn-on-surface);font:inherit;font-size:14px}
+.settings-search-empty{margin:18px 12px;color:var(--wn-on-surface-variant);font-size:14px;text-align:center}
 .settings-profile-card{display:flex;align-items:center;gap:12px;width:100%;min-height:88px;margin:0 0 3px;padding:12px 16px;border:0;border-radius:20px 20px 5px 5px;background:var(--wn-surface-container);color:var(--wn-on-surface);text-align:left}
 .settings-profile-avatar{width:54px;height:54px;flex:0 0 54px;font-size:20px}
 .settings-profile-copy{min-width:0;flex:1}

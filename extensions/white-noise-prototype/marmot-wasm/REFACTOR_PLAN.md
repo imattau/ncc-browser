@@ -4897,6 +4897,18 @@ the chat-home markup regression test asserts the decorative icon is hidden
 from assistive technology. The full companion suite and packaged root build
 pass with this update.
 
+**Mobile surface treatment and Settings search (2026-12-03):** the supplied
+screenshots also clarify the shape language: Settings uses dark filled rows
+with rounded outer edges and separators, while chat home uses unboxed tabs and
+icon actions with a raised compose surface. Avoid adding bounded white boxes,
+outlined button rows, or card borders to these shared screens; preserve the
+mobile grouping and dark surface hierarchy. The Settings search icon was
+previously decorative; it now expands to an inline search field, filters
+settings rows by label, hides empty groups, announces no matches, and supports
+Escape to clear then close. Search resets when leaving Settings. Focused
+search/navigation tests, the full companion suite, and the root desktop build
+pass. The live Dev screenshot check remains open.
+
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
 `#262626` selection/compose surface. The sidebar's explicit Dark and

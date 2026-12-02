@@ -1,7 +1,7 @@
 /** Mount the mobile settings hub and secondary destinations; account actions stay in the extension shell. */
 export function mountMobileSettingsView(parent, documentRef = globalThis.document) {
   const template = documentRef.createElement('template')
-  template.innerHTML = `<div class="view-heading settings-heading"><button id="backButton" class="icon-button" aria-label="Back">←</button><h1>Settings</h1><button class="icon-button" type="button" aria-label="Search settings" title="Search settings">⌕</button></div>
+  template.innerHTML = `<div class="view-heading settings-heading"><button id="backButton" class="icon-button" aria-label="Back">←</button><h1>Settings</h1><input id="settingsSearchInput" class="settings-search-input hidden" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off"><button id="settingsSearchButton" class="icon-button" type="button" aria-label="Search settings" title="Search settings" aria-expanded="false">⌕</button></div>
     <button id="settingsProfileCard" class="settings-profile-card" type="button" aria-label="Open account and profile settings"><span id="settingsProfileAvatar" class="chat-avatar settings-profile-avatar" aria-hidden="true">•</span><span class="settings-profile-copy"><strong id="settingsProfileName">Not connected</strong><small id="settingsProfileKey">Connect your browser account</small></span><span class="settings-profile-qr" aria-hidden="true">▦</span><span class="settings-chevron" aria-hidden="true">›</span></button>
     <section class="settings-list" aria-label="Settings">
       <button id="openAccountSettings" type="button" class="settings-list-row"><span class="settings-list-icon" aria-hidden="true">◎</span><span>Account</span><span class="settings-chevron" aria-hidden="true">›</span></button>
@@ -19,6 +19,7 @@ export function mountMobileSettingsView(parent, documentRef = globalThis.documen
       <button id="openAgentSettings" type="button" class="settings-list-row" disabled><span class="settings-list-icon" aria-hidden="true">✧</span><span>AI Agents</span><span class="settings-chevron" aria-hidden="true">›</span></button>
       <button id="openHelpSettings" type="button" class="settings-list-row" disabled><span class="settings-list-icon" aria-hidden="true">ⓘ</span><span>Help &amp; support</span><span class="settings-chevron" aria-hidden="true">›</span></button>
     </section>
+    <p id="settingsSearchEmpty" class="settings-search-empty hidden" aria-live="polite">No settings found.</p>
     <section class="settings-advanced">
       <button id="openGestureSettings" type="button" class="secondary settings-action">Chat swipe actions</button>
       <button id="openRecoverySettings" type="button" class="secondary settings-action">Chat recovery</button>
