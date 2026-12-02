@@ -2,7 +2,12 @@
 export function mountMobileChatHomeHeader(parent, documentRef = globalThis.document) {
   parent.replaceChildren()
   const account = documentRef.createElement('div')
-  account.className = 'account'
+  account.className = 'account chat-home-header'
+  const profileButton = documentRef.createElement('button')
+  profileButton.id = 'chatHomeProfileButton'
+  profileButton.className = 'chat-home-profile-button'
+  profileButton.type = 'button'
+  profileButton.setAttribute('aria-label', 'Account and profile')
   const avatar = documentRef.createElement('div')
   avatar.className = 'avatar'
   avatar.setAttribute('aria-hidden', 'true')
@@ -20,7 +25,8 @@ export function mountMobileChatHomeHeader(parent, documentRef = globalThis.docum
   dot.id = 'statusDot'
   dot.className = 'status-dot'
   dot.title = 'Connection status'
-  account.append(avatar, copy, dot)
+  profileButton.append(avatar, copy)
+  account.append(profileButton, dot)
 
   const connection = documentRef.createElement('div')
   connection.className = 'connection-row'
@@ -49,6 +55,6 @@ export function mountMobileChatHomeHeader(parent, documentRef = globalThis.docum
   shortcut.textContent = '⌘ K'
   searchBar.append(icon, search, shortcut)
 
-  parent.append(account, connection, searchBar)
-  return { account, avatar, name, key, dot, connection, status, connect, searchBar, search }
+  parent.append(account, searchBar, connection)
+  return { account, profileButton, avatar, name, key, dot, connection, status, connect, searchBar, search }
 }

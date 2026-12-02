@@ -74,6 +74,61 @@ body{min-width:280px}.resize-handle{position:fixed;z-index:20;inset:0 auto 0 0;w
 #settingsView .settings-info{padding:12px}
 #settingsView .settings-info .field-hint{margin-bottom:0}
 #settingsView .settings-save{margin-top:18px}
+#settingsView{padding:0 14px 18px;background:var(--wn-background);color:var(--wn-on-surface)}
+#settingsView>.settings-heading{position:sticky;top:0;z-index:2;min-height:56px;margin:0 -14px 20px;padding:0 16px;background:var(--wn-background)}
+#settingsView>.settings-heading h1{flex:1;font-size:20px}
+.settings-profile-card{display:flex;align-items:center;gap:12px;width:100%;min-height:88px;margin:0 0 3px;padding:12px 16px;border:0;border-radius:20px 20px 5px 5px;background:var(--wn-surface-container);color:var(--wn-on-surface);text-align:left}
+.settings-profile-avatar{width:54px;height:54px;flex:0 0 54px;font-size:20px}
+.settings-profile-copy{min-width:0;flex:1}
+.settings-profile-copy strong,.settings-profile-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.settings-profile-copy strong{font-size:15px}
+.settings-profile-copy small{margin-top:3px;color:var(--wn-on-surface-variant);font-size:12px}
+.settings-profile-qr{font-size:20px;color:var(--wn-on-surface-variant)}
+.settings-chevron{margin-left:auto;color:var(--wn-on-surface-variant);font-size:25px;line-height:1}
+.settings-list{display:flex;flex-direction:column;margin:0 0 18px;overflow:hidden;border-radius:5px 5px 20px 20px;background:var(--wn-surface-container)}
+.settings-list+.settings-list{border-radius:20px}
+.settings-list-row{display:flex;align-items:center;gap:12px;min-height:58px;padding:0 16px;border:0;border-bottom:1px solid color-mix(in srgb,var(--wn-outline-variant) 22%,transparent);background:transparent;color:var(--wn-on-surface);font-size:15px;text-align:left}
+.settings-list-row:last-child{border-bottom:0}
+.settings-list-row:hover:not(:disabled){background:color-mix(in srgb,var(--wn-on-surface) 5%,transparent)}
+.settings-list-row:disabled{cursor:default;opacity:.58}
+.settings-list-icon{display:grid;width:24px;flex:0 0 24px;place-items:center;color:var(--wn-on-surface-variant);font-size:20px}
+.settings-advanced{margin-top:24px;padding-top:12px;border-top:1px solid var(--wn-outline-variant)}
+#settingsView.settings-subview-open>.settings-heading,#settingsView.settings-subview-open>.settings-profile-card,#settingsView.settings-subview-open>.settings-list,#settingsView.settings-subview-open>.settings-advanced{display:none!important}
+.chat-home-header{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 16px 12px}
+.chat-home-header .account{min-width:0;padding:0}
+.chat-home-profile-button{display:flex;align-items:center;gap:10px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left}
+.chat-home-profile-button .avatar{width:46px;height:46px;border-radius:50%}
+.chat-home-profile-button .account-copy{display:none}
+.chat-home-header .status-dot,.chat-home-header .connection-row{display:none}
+.chat-home-header .search{width:42px;height:42px;margin:0;padding:0;justify-content:center;border:0;background:transparent;color:var(--wn-on-surface);font-size:0}
+.chat-home-header .search>span{font-size:23px}
+.chat-home-header .search input,.chat-home-header .search kbd{display:none}
+.mobile-chat-tabs{height:54px;flex:0 0 54px;align-items:center;gap:4px;padding:0 16px 8px}
+.mobile-chat-tab{display:flex;min-width:72px;height:38px;align-items:center;justify-content:center;padding:0 14px;border:0;border-radius:var(--wn-corner-full);background:transparent;color:var(--wn-on-surface-variant);font-size:14px;font-weight:650}
+.mobile-chat-tab.selected{background:var(--wn-surface-container);color:var(--wn-on-surface)}
+.mobile-folder-shortcut{min-width:42px;width:42px;margin-left:auto;padding:0;font-size:20px}
+.mobile-compose-button{position:fixed;right:16px;bottom:18px;z-index:4;display:grid;width:58px;height:58px;place-items:center;border:1px solid var(--wn-outline-variant);border-radius:22px;background:var(--wn-surface-container);color:var(--wn-on-surface);font-size:25px;box-shadow:var(--wn-shadow-menu)}
+.mobile-compose-button:hover{background:var(--wn-surface-bright)}
+#mainView.main-subview-open .mobile-compose-button,#mainView.main-subview-open .mobile-chat-tabs{display:none}
+:root{--bg:var(--wn-background);--surface:var(--wn-surface);--line:var(--wn-outline-variant);--text:var(--wn-on-surface);--muted:var(--wn-on-surface-variant);--primary:var(--wn-primary);--primary-text:var(--wn-on-primary);--accent:var(--wn-primary);--soft:var(--wn-surface-container);--bubble:var(--wn-surface-container);--shadow:none}
+.topbar{height:56px;background:var(--wn-background);border-bottom:0}
+.topbar .mark,.topbar .brand{display:none}
+.topbar .icon-button{width:42px;height:42px;color:var(--wn-on-surface);font-size:22px}
+.topbar .icon-button:hover{background:transparent}
+.topbar{justify-content:flex-end;gap:4px}
+.chat-list{padding:0 14px 88px}
+.chat-row{min-height:82px;gap:12px;padding:11px 0;border-radius:0;border-bottom:1px solid color-mix(in srgb,var(--wn-outline-variant) 40%,transparent)}
+.chat-row:hover{background:transparent}
+.chat-avatar{width:54px;height:54px;border-radius:50%;background:var(--wn-surface-container);font-size:21px}
+.chat-copy strong{font-size:16px}
+.chat-copy small,.chat-copy .last-message{font-size:13px}
+.empty{border:0;border-radius:0;background:transparent;box-shadow:none}
+.primary,.secondary{border-radius:var(--wn-corner-full);box-shadow:none}
+.primary{border-color:transparent}
+.secondary{border-color:transparent;background:var(--wn-surface-container)}
+.message-bubble{border:0;border-radius:16px;background:var(--wn-surface-container);box-shadow:none}
+.chat-home-header .search{border:0;border-radius:50%;background:transparent}
+.chat-home-header .search:focus-within{border:0}
 /* The panel has a fixed height and each view scrolls inside it. Without this the whole
    page grows, so a long chat opens at its oldest message. */
 .app{height:100vh;min-height:0;overflow:hidden}

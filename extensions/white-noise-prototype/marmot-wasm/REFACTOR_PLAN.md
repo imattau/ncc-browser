@@ -4795,11 +4795,16 @@ restart verification, two-distinct-account Welcome acceptance and message
 fanout, or relay outage/reconnect convergence.
 
 1. **Complete fresh-account onboarding in the actual Dev build.** The fresh
-   throwaway account now completed Profile and Follow list, read/write relay,
-   inbox relay, device, and KeyPackage steps, then connected to the Rust runtime
-   after the one-time signer approvals described above. Verify the same flow
-   from an account with existing metadata and repeat after a clean restart;
-   confirm newly published kind-0 metadata is discoverable from the relays.
+   throwaway account reaches a retryable Profile discovery state without a
+   kind-0 event, and the live sidebar offers retry, reviewed edit, or skip.
+   The pinned Android flow and MDK onboarding contract make Profile and Follows
+   optional; neither is a login prerequisite. A previous smoke run published
+   a reviewed generic kind-0 profile unnecessarily, so do not treat profile
+   publication as the release criterion. Continue the current Dev run through
+   required relay, inbox relay, device, and KeyPackage setup, then verify the
+   account connects with Profile and Follows skipped and survives a clean
+   restart. Separately verify that an existing profile is discovered when its
+   discovery relay answers.
 2. **Prove two distinct accounts work end to end on desktop Dev builds.** From
    one account, batch-invite the second account; accept its Welcome; confirm
    group membership and subsequent message fanout on both accounts. The earlier
@@ -4813,12 +4818,32 @@ fanout, or relay outage/reconnect convergence.
 4. **Continue the shared mobile-to-sidebar UI refactor only where it closes a
    release flow or incompatibility.** The mobile-derived destinations and
    components already cover much of settings, group management, invites,
-   polls, and shared media; prioritize remaining onboarding and account-backed
-   usability gaps. Defer broad compatibility/WASM feature parity that is not
-   needed by the desktop release path.
+   polls, and shared media, but the live Dev screenshots exposed substantial
+   hierarchy drift in Settings and the chat home. Port the mobile Settings
+   profile header and list hierarchy, and the home profile/search strip,
+   Chats/Archived/Groups tabs, chat rows, and floating compose action. Remove
+   prototype-framed cards and controls from these shared surfaces. Verify both
+   at the supported narrow sidebar width before treating this phase as done.
+   Defer broad compatibility/WASM feature parity that is not needed by the
+   desktop release path.
 
 Do not call the next minor release ready until items 1 and 2 pass in the
 isolated desktop Dev builds and the release-critical regressions in item 3 are
 covered. The Android/NCC same-account identity and selected history gate is
 already recorded as passed above; Android implementation work is not part of
 this desktop release focus.
+
+**Settings and chat-home UI correction (2026-12-03):** comparison with the
+user-provided Android screenshots showed that the existing browser translation
+had retained prototype structure despite sharing some mobile components: a
+warning-card Settings hub with a separate account card, plus an older account
+header and Archived/New controls on chat home. The Settings hub now presents a
+profile entry and grouped mobile-style rows, and chat home now presents the
+profile/search strip, Chats/Archived/Groups tabs, folder entry, and floating
+compose action. Shell tokens and chat rows no longer use the bordered card
+defaults. Existing Account, Notifications, Chats, Appearance, and folder
+destinations remain wired; unsupported mobile-only settings entries are
+disabled. Focused UI/navigation tests and the companion package build pass.
+Live Dev reload and visual verification of this revision remain open; the
+current Dev onboarding run found relay discovery incomplete after retry, and
+has not yet reached the required relay configuration step.

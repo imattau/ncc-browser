@@ -684,6 +684,16 @@ function renderAccountProfile(profile) {
     ? profile?.name || (profile ? 'Your account' : 'Connected account')
     : 'Not connected'
   renderMobileProfileAvatar(document.querySelector('.account .avatar'), profile, '●')
+  const settingsName = $('settingsProfileName')
+  const settingsKey = $('settingsProfileKey')
+  if (settingsName) settingsName.textContent = connection
+    ? profile?.name || 'Your account'
+    : 'Not connected'
+  if (settingsKey) settingsKey.textContent = connection
+    ? `npub · ${formatPubkey(connection.pubkey)}`
+    : 'Connect your browser account'
+  const settingsAvatar = $('settingsProfileAvatar')
+  if (settingsAvatar) renderMobileProfileAvatar(settingsAvatar, profile, '●')
 }
 
 const setAvatar = renderMobileProfileAvatar
@@ -767,6 +777,10 @@ function renderGroups(filter = '') {
     .filter(group => Boolean(group.archived) === archivedScope && (selectedFolderId === 'all' || chatMatchesFolder(selectedFolder, group)) && (group.name || 'Untitled group').toLowerCase().includes(query)), selectedFolder)
   $('toggleArchived').textContent = archivedScope ? 'Chats' : 'Archived'
   $('chatSectionTitle').textContent = archivedScope ? 'Archived chats' : 'Chats'
+  $('toggleArchived').setAttribute('aria-selected', String(archivedScope))
+  $('chatTabChats').setAttribute('aria-selected', String(!archivedScope))
+  $('chatTabChats').classList.toggle('selected', !archivedScope)
+  $('toggleArchived').classList.toggle('selected', archivedScope)
   if (!matching.length) {
     const automaticFolder = Boolean(selectedFolder?.rule)
     const title = query ? 'No chats match your search' : selectedFolderId !== 'all' ? automaticFolder ? 'No chats match this folder' : 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
@@ -3506,6 +3520,9 @@ $('manageMutedChats').addEventListener('click', () => {
 })
 $('closeMutedChats').addEventListener('click', closeSettingsSubview)
 $('openAccountSettings').addEventListener('click', () => openSettingsSubview('accountSettingsView', 'openAccountSettings'))
+$('settingsProfileCard').addEventListener('click', () => openSettingsSubview('accountSettingsView', 'settingsProfileCard'))
+$('chatHomeProfileButton').addEventListener('click', showSettings)
+$('switchProfileSettings').addEventListener('click', () => $('connectButtonSettings').click())
 $('closeAccountSettings').addEventListener('click', closeSettingsSubview)
 $('manageDevicesButton').addEventListener('click', () => openSettingsSubview('linkedDevicesView', 'manageDevicesButton', 'accountSettingsView'))
 $('closeLinkedDevices').addEventListener('click', closeSettingsSubview)
@@ -3541,6 +3558,20 @@ $('toggleArchived').addEventListener('click', () => {
   showArchived = !currentlyArchived
   selectedFolderId = 'all'
   renderGroups($('search').value)
+})
+$('chatTabChats').addEventListener('click', () => {
+  showArchived = false
+  selectedFolderId = 'all'
+  renderGroups($('search').value)
+})
+$('chatTabGroups').addEventListener('click', () => {
+  showArchived = false
+  selectedFolderId = 'all'
+  renderGroups($('search').value)
+})
+$('manageFolders').addEventListener('click', () => {
+  renderFolderManager()
+  openMainSubview('folderManagerView', 'manageFolders')
 })
 $('groupActions').addEventListener('click', () => {
   if (!activeGroup) return
