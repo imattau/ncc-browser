@@ -4605,3 +4605,14 @@ or published. The panel console remained empty. This verifies retryable UI and
 non-mutating failure handling for discovery failure; it does not establish
 whether this identity has a kind-0 event, or complete account onboarding.
 The Dev profile was stopped and removed after the check.
+
+**Fresh-key missing-profile Dev attempt (2026-12-03):** generated a new
+throwaway signer in a clean Dev profile with no prior profile metadata write.
+The Connect account action did not complete: the sidebar remained disconnected,
+while Account setup retained `Profile: RetryableFailure · Discovery Incomplete`
+and the other MarmotApp steps as Pending. The page explicitly explained that
+the relay lookup failure does not establish that kind-0 is missing and left
+Retry profile discovery and discovery-relay editing available. Renderer logs
+were empty. No metadata was published. This run cannot verify the confirmed
+missing-kind-0 case or subsequent discovery after publishing kind-0; those
+remain open live release checks.
