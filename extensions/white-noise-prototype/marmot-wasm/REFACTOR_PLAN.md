@@ -4099,3 +4099,10 @@ video playback controls, image previews, and generic-file download links in
 addition to audio. The five attachment-component tests pass. This verifies the
 browser presentation branches only; live Rust-backed sends and downloads for
 the remaining attachment types stay open under Phase 7.
+
+**Paginated Rust voter-list component coverage (2026-12-02):** automated
+sidebar-component tests now expand the voter disclosure, read multiple pages
+through the injected Rust-backed poll operation, advance the `(voted_at,
+voter)` cursor, render merged voter names per choice, and retry after a read
+failure. These tests exercise the UI-to-operation contract but do not replace
+the live multi-voter Dev poll gate, which remains open.
