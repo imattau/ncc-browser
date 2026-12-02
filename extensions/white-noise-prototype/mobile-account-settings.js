@@ -247,11 +247,12 @@ export function renderMobileOnboardingEditorFields(fields, action, step, proposa
   fields.replaceChildren()
   if (action === 'EditProfile') {
     const profile = proposal?.profile || {}
-    for (const [key, label] of [['name', 'Name'], ['display_name', 'Display name'], ['about', 'About'], ['picture', 'Picture URL'], ['banner', 'Banner URL'], ['nip05', 'NIP-05'], ['lud16', 'Lightning address']]) {
+    for (const [key, label] of [['name', 'Name'], ['display_name', 'Display name'], ['about', 'About'], ['picture', 'Picture URL'], ['banner', 'Banner URL'], ['website', 'Website URL'], ['nip05', 'NIP-05'], ['lud16', 'Lightning address']]) {
       const input = documentRef.createElement(key === 'about' ? 'textarea' : 'input')
       input.dataset.profileField = key
       input.value = profile[key] || ''
       input.setAttribute('aria-label', label)
+      if (['picture', 'banner', 'website'].includes(key)) input.type = 'url'
       if (key === 'name') input.required = true
       const wrapper = documentRef.createElement('label')
       wrapper.textContent = label
@@ -260,7 +261,7 @@ export function renderMobileOnboardingEditorFields(fields, action, step, proposa
     }
     const hint = documentRef.createElement('p')
     hint.className = 'field-hint'
-    hint.textContent = 'Enter a name; all other fields are optional. The profile is published only after you review and approve the proposal.'
+    hint.textContent = 'Enter a name; all other fields are optional. Website, picture, and banner links must use a valid http:// or https:// URL. Clear unsupported existing links before previewing. The profile is published only after you review and approve the proposal.'
     fields.prepend(hint)
   } else if (action === 'EditDiscoveryRelays') {
     const relays = documentRef.createElement('textarea')

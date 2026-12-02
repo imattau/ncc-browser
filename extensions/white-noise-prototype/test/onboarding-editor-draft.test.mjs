@@ -85,11 +85,14 @@ test('dismissing the editor clears its draft snapshot', () => {
 
 test('mobile onboarding editor renders profile, follows, discovery, and relay fields from proposals', () => {
   const fields = new ElementStub('div')
-  renderMobileOnboardingEditorFields(fields, 'EditProfile', 'Profile', { profile: { name: 'Alice', about: 'Hello' } }, documentRef)
+  renderMobileOnboardingEditorFields(fields, 'EditProfile', 'Profile', { profile: { name: 'Alice', about: 'Hello', website: 'nsite://alice/site' } }, documentRef)
   const profileInputs = fields.children.flatMap(child => child.children || []).filter(child => child.dataset.profileField)
   assert.equal(profileInputs.find(field => field.dataset.profileField === 'name').value, 'Alice')
   assert.equal(profileInputs.find(field => field.dataset.profileField === 'name').required, true)
   assert.equal(profileInputs.find(field => field.dataset.profileField === 'about').tagName, 'textarea')
+  assert.equal(profileInputs.find(field => field.dataset.profileField === 'website').value, 'nsite://alice/site')
+  assert.equal(profileInputs.find(field => field.dataset.profileField === 'website').type, 'url')
+  assert.match(fields.children.find(child => child.className === 'field-hint').textContent, /valid http:\/\/ or https:\/\/ URL/)
 
   renderMobileOnboardingEditorFields(fields, 'EditFollows', 'Follows', { follows: ['a'.repeat(64)] }, documentRef)
   assert.equal(fields.children[0].children[0].dataset.followList, 'follows')
@@ -104,6 +107,11 @@ test('mobile onboarding editor renders profile, follows, discovery, and relay fi
   renderMobileOnboardingEditorFields(fields, 'EditRelays', 'InboxRelays', { read_relays: ['wss://inbox'], write_relays: ['wss://ignored'] }, documentRef)
   assert.equal(fields.children[0].children[0].getAttribute('aria-label'), 'Inbox relays')
   assert.equal(fields.children.length, 2)
+})
+
+test('profile edit can clear an unsupported legacy website value', () => {
+  const editor = makeEditor([makeField('profileField', 'website', '  ')])
+  assert.deepEqual(collectMobileOnboardingEdit(editor, 'EditProfile'), { website: null })
 })
 
 test('inbox relay edits send an explicit empty write-relay list to MarmotApp', () => {
