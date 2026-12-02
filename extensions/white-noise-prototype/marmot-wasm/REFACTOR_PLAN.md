@@ -585,11 +585,12 @@ Startup now re-reads the active browser signer during MarmotApp onboarding and
 after account/device-state loading; a changed signer aborts before the old
 account is exposed as the connected session. The connection failure path also
 clears any stale onboarding state. A focused test covers a signer switch during
-onboarding. Remaining Phase 1 work is lifecycle verification with a controlled
-account: signer changes in live operations, cancellation and retry, profile
-restart with non-empty encrypted state, and the same account on Android and
-NCC Browser. The empty disposable profile run does not prove data recovery or
-cross-device identity parity.
+onboarding. Remaining Phase 1 lifecycle verification with a controlled account
+covers signer changes in live operations, cancellation and retry, and profile
+restart with non-empty encrypted state. Same-account Android/NCC Browser
+identity parity and selected history sync passed in §8; that gate is no longer
+listed as outstanding Phase 1 work. The identity parity result does not prove
+encrypted browser state recovery after restart.
 **Signing boundary decision:** there is no direct synchronous call available
 in the extension today. `ncc.nostr.getPublicKey()` and `signEvent()` return
 Promises (`packages/extension-sdk/types.d.ts`), so wasm cannot synchronously
