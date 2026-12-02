@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mountMobileFolderAssignmentDialog, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
+import { mountMobileFolderAssignmentDialog, renderMobileFolderBar, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
 import { parseFolderParticipantInput } from '../folder-participant-input.js'
 
 class ElementStub {
@@ -10,6 +10,7 @@ class ElementStub {
     this.attributes = {}
     this.dataset = {}
     this.listeners = {}
+    this.classes = new Set()
   }
 
   append(...children) { this.children.push(...children) }
@@ -17,6 +18,10 @@ class ElementStub {
   setAttribute(name, value) { this.attributes[name] = value }
   addEventListener(name, callback) { this.listeners[name] = callback }
   click() { this.listeners.click?.() }
+  classList = {
+    toggle: (name, enabled) => enabled ? this.classes.add(name) : this.classes.delete(name),
+    contains: name => this.classes.has(name),
+  }
 }
 
 const documentRef = { createElement: tagName => new ElementStub(tagName) }
@@ -101,6 +106,25 @@ test('empty folder manager renders its empty state', () => {
   assert.equal(parent.children.length, 1)
   assert.equal(parent.children[0].tagName, 'p')
   assert.equal(parent.children[0].textContent, 'Create folders to organize your chats.')
+})
+
+test('mobile folder bar renders selected chips and delegates selection and management', () => {
+  const bar = new ElementStub('div')
+  const calls = []
+  renderMobileFolderBar(bar, [{ id: 'work', name: 'Work' }], 'work', {
+    documentRef,
+    onSelect: id => calls.push(['select', id]),
+    onManage: () => calls.push(['manage']),
+  })
+  assert.deepEqual(bar.children.map(button => button.textContent), ['All', 'Work', 'Manage'])
+  assert.equal(bar.children[1].className, 'folder-chip active')
+  bar.children[0].click()
+  bar.children[2].click()
+  assert.deepEqual(calls, [['select', 'all'], ['manage']])
+
+  renderMobileFolderBar(bar, [], 'all', { hidden: true, documentRef })
+  assert.equal(bar.children.length, 0)
+  assert.equal(bar.classList.contains('hidden'), true)
 })
 
 test('folder assignment dialog mounts accessible mobile dialog semantics', () => {

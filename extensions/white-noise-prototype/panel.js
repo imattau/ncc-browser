@@ -47,7 +47,7 @@ import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
-import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderManagerList } from './mobile-folder-manager.js'
+import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mountMobileSidebarDialogs } from './mobile-dialogs.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
@@ -815,28 +815,13 @@ function renderMutedChats() {
 
 function renderFolderBar() {
   const bar = $('folderBar')
-  bar.replaceChildren()
-  bar.classList.toggle('hidden', showArchived)
-  if (showArchived) return
-  const addFilter = (id, label) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = `folder-chip${selectedFolderId === id ? ' active' : ''}`
-    button.textContent = label
-    button.addEventListener('click', () => { selectedFolderId = id; renderGroups($('search').value) })
-    bar.append(button)
-  }
-  addFilter('all', 'All')
   const visibleFolders = visibleChatFolders(folders, groups)
   if (selectedFolderId !== 'all' && !visibleFolders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
-  for (const folder of visibleFolders) addFilter(folder.id, folder.name)
-  const manage = document.createElement('button')
-  manage.id = 'manageFolders'
-  manage.type = 'button'
-  manage.className = 'folder-manage text-button'
-  manage.textContent = 'Manage'
-  manage.addEventListener('click', () => { renderFolderManager(); openMainSubview('folderManagerView', 'manageFolders') })
-  bar.append(manage)
+  renderMobileFolderBar(bar, visibleFolders, selectedFolderId, {
+    hidden: showArchived,
+    onSelect: id => { selectedFolderId = id; renderGroups($('search').value) },
+    onManage: () => { renderFolderManager(); openMainSubview('folderManagerView', 'manageFolders') },
+  })
 }
 
 function folderStorageKey(session = connection) {

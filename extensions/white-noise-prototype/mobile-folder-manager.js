@@ -152,3 +152,33 @@ export function renderMobileFolderManagerList(parent, folders, chats, {
     parent.append(restore)
   }
 }
+
+/** Render the home-screen folder chips; folder visibility and selection stay in the shell. */
+export function renderMobileFolderBar(bar, folders, selectedId, {
+  hidden = false,
+  onSelect = () => {},
+  onManage = () => {},
+  documentRef = globalThis.document,
+} = {}) {
+  bar.replaceChildren()
+  bar.classList.toggle('hidden', hidden)
+  if (hidden) return bar
+  const addFilter = (id, label) => {
+    const button = documentRef.createElement('button')
+    button.type = 'button'
+    button.className = `folder-chip${selectedId === id ? ' active' : ''}`
+    button.textContent = label
+    button.addEventListener('click', () => onSelect(id))
+    bar.append(button)
+  }
+  addFilter('all', 'All')
+  for (const folder of folders) addFilter(folder.id, folder.name)
+  const manage = documentRef.createElement('button')
+  manage.id = 'manageFolders'
+  manage.type = 'button'
+  manage.className = 'folder-manage text-button'
+  manage.textContent = 'Manage'
+  manage.addEventListener('click', onManage)
+  bar.append(manage)
+  return bar
+}

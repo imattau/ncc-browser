@@ -3097,6 +3097,12 @@ category/page state, account-fenced queries, and media downloads. Focused tests
 cover keyboard selection, accessible tab state, loading, failure, and
 pagination visibility.
 
+**Home folder-bar extraction (2026-12-02):** the folder UI module now renders
+the All/folder chips and Manage action, including selected styling and archived
+visibility. The sidebar still determines which folders are visible, corrects a
+stale selected folder, and handles navigation. Focused tests cover selection,
+manage dispatch, selected styling, and hiding the bar in Archived.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results
