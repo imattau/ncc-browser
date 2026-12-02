@@ -4695,3 +4695,12 @@ Compatibility behavior stays separate. The MarmotApp session suite passes all
 72 tests, including missing and future mutation statuses, and the full
 companion suite passes with the normalizer contract test included. Live
 mutation and relay-convergence checks remain open.
+
+**Onboarding editor operation fencing (2026-12-03):** reviewed-input editor
+submissions now retain the reviewed revision and recovery epoch, and only
+apply the returned snapshot or failure-refresh if both the account reference
+and operation object still match. This closes a race where a stale editor
+request could overwrite onboarding state after a same-account runtime swap.
+Focused races cover the exact request payload and operation replacement; the
+full companion suite passes with the check wired into `npm test`. Live Dev
+onboarding remains a release gate.

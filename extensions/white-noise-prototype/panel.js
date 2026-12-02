@@ -8,6 +8,7 @@ import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
 import { messageDeliveryCopy } from './message-delivery-copy.js'
 import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
+import { runFencedOnboardingAction } from './onboarding-operation.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
@@ -4130,17 +4131,19 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   const action = editor.dataset.action
   const step = editor.dataset.step
   const accountOperations = marmotAccountOperations
+  const accountRef = marmotAccountRef
+  const revision = marmotOnboardingSnapshot.revision
+  const recoveryEpoch = marmotOnboardingSnapshot.recovery_epoch
+  const isCurrentOnboarding = () => marmotAccountRef === accountRef && marmotAccountOperations === accountOperations
   const edit = collectMobileOnboardingEdit(editor, action)
   connectionAttempt = true
   marmotAccountError = null
-  const accountRef = marmotAccountRef
-  const revision = marmotOnboardingSnapshot.revision
   const confirmed = action !== 'EditDiscoveryRelays' || await confirmSidebarAction({
     title: 'Change discovery sources?',
     message: 'Changing discovery sources reruns account setup now. MarmotApp may publish setup records for other steps that become ready. Review any repair proposal before approving it.',
     confirmLabel: 'Change sources'
   })
-  if (!confirmed || marmotAccountRef !== accountRef || marmotOnboardingSnapshot?.revision !== revision) {
+  if (!confirmed || !isCurrentOnboarding() || marmotOnboardingSnapshot?.revision !== revision) {
     connectionAttempt = false
     renderMarmotDeviceStatus()
     if (confirmed) message('Account setup changed while the confirmation was open. Review the latest setup step and try again.', true)
@@ -4148,15 +4151,31 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   }
   renderMarmotDeviceStatus()
   try {
-    marmotOnboardingSnapshot = await accountOperations.onboardingAction(
-      action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch, edit
-    )
+    const result = await runFencedOnboardingAction({
+      accountRef,
+      accountOperations,
+      revision,
+      recoveryEpoch,
+      action,
+      step,
+      edit,
+      getAccountRef: () => marmotAccountRef,
+      getAccountOperations: () => marmotAccountOperations
+    })
+    if (result.stale || !isCurrentOnboarding()) return
+    marmotOnboardingSnapshot = result.snapshot
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     dismissOnboardingEditor(editor)
     message('Proposal prepared. Review every field below before approving it.')
   } catch (error) {
+    if (!isCurrentOnboarding()) return
     marmotAccountError = error?.message || String(error)
-    try { marmotOnboardingSnapshot = await accountOperations.onboardingSnapshot() } catch {}
+    try {
+      const snapshot = await accountOperations.onboardingSnapshot()
+      if (!isCurrentOnboarding()) return
+      marmotOnboardingSnapshot = snapshot
+    } catch {}
+    if (!isCurrentOnboarding()) return
     marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
     message(marmotAccountError, true)
   } finally {
