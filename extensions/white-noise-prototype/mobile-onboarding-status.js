@@ -85,6 +85,16 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
     note.textContent = 'No Nostr follow list (kind 3) was found for this account on its discovery relays. If you recently published one, retry discovery. You can also enter followed public keys for review; nothing is published until you approve the proposal.'
     actionsTarget.append(note)
   }
+  if (['Profile', 'Follows'].includes(firstActionable.step) &&
+      (firstActionable.status === 'RetryableFailure' ||
+        firstActionable.findings?.some(value => value.issue === 'DiscoveryIncomplete')) &&
+      offered.includes('Retry')) {
+    const itemName = firstActionable.step === 'Profile' ? 'profile metadata' : 'follow list'
+    const note = documentRef.createElement('p')
+    note.className = 'field-hint'
+    note.textContent = `NCC could not finish checking the discovery relays for this account's ${itemName}. This does not mean the event is missing. Retry the check${offered.includes('EditDiscoveryRelays') ? ' or change the discovery relays and search again' : ''}. No account metadata is changed or published by a retry.`
+    actionsTarget.append(note)
+  }
   for (const action of offered) {
     const button = documentRef.createElement('button')
     button.type = 'button'

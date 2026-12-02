@@ -73,3 +73,26 @@ test('missing follow metadata explains kind-3 retry and reviewed manual entry', 
     'Retry this setup check', 'Edit follow list'
   ])
 })
+
+test('incomplete discovery is distinct from a missing profile or follow event', () => {
+  for (const step of ['Profile', 'Follows']) {
+    const steps = new Stub('ol')
+    const actions = new Stub('div')
+    renderMobileOnboardingStatus(steps, actions, {
+      revision: 6,
+      steps: [{
+        step,
+        status: 'RetryableFailure',
+        findings: [{ issue: 'DiscoveryIncomplete' }],
+        actions: ['Retry', 'EditDiscoveryRelays']
+      }]
+    }, { hasSetup: true, showActions: true, documentRef })
+
+    const note = actions.children.find(child => child.tagName === 'p')
+    assert.match(note.textContent, /could not finish checking/)
+    assert.match(note.textContent, /does not mean the event is missing/)
+    assert.match(note.textContent, /change the discovery relays/)
+    assert.match(note.textContent, /no account metadata is changed or published/i)
+    assert.doesNotMatch(note.textContent, /No Nostr (profile|follow list)/)
+  }
+})

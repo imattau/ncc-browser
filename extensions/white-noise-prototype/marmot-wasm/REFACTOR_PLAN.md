@@ -3633,6 +3633,18 @@ logged a connection failure for `relay.damus.io`; the UI check did not depend
 on that relay's result. No proposal was submitted. This improves one onboarding
 state; it does not close the Phase 8 screen/flow parity gate.
 
+**Incomplete discovery explanation (2026-12-02):** Profile and Follow setup
+now distinguish `DiscoveryIncomplete` from a confirmed `Missing` event. The
+mobile-derived status view explains that an incomplete relay query is not
+evidence that profile/follow metadata is absent, offers retry and relay-source
+editing when MarmotApp exposes those actions, and clarifies that retry does not
+change or publish account metadata. Component tests cover both Profile and
+Follows, alongside the separate confirmed-missing kind-3 guidance. The complete
+companion regression suite passes; packaging regenerated the `.nccx` and the
+five generated-WASM codec tests passed. The prior live Dev observation covered
+the confirmed-missing state; this distinct incomplete-search wording has not
+yet been exercised in the browser.
+
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
 the shared panel runtime. It opens the existing account-encrypted IndexedDB
