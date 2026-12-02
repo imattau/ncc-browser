@@ -86,6 +86,23 @@ export function mountMobileFolderAssignmentDialog(parent, documentRef = globalTh
   return backdrop
 }
 
+/** Populate the folder-assignment select with the mobile folder choices. */
+export function renderMobileFolderAssignmentOptions(select, folders, selectedFolderId = '', {
+  documentRef = globalThis.document
+} = {}) {
+  select.replaceChildren()
+  const addOption = (id, label) => {
+    const option = documentRef.createElement('option')
+    option.value = id
+    option.textContent = label
+    select.append(option)
+  }
+  addOption('', 'No folder')
+  for (const folder of folders) addOption(folder.id, folder.name)
+  select.value = selectedFolderId || ''
+  return select
+}
+
 /** Render the folder list with browser-native mobile cards and injected actions. */
 export function renderMobileFolderManagerList(parent, folders, chats, {
   onEdit = () => {},

@@ -51,7 +51,7 @@ import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
-import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
+import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { createMobileModalController, handleMobileModalKeydown, mountMobileSidebarDialogs } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
@@ -921,16 +921,7 @@ async function deleteFolder(folderId, button) {
 
 function openFolderAssignment(group) {
   const select = $('folderAssignmentSelect')
-  select.replaceChildren()
-  const addOption = (id, label) => {
-    const option = document.createElement('option')
-    option.value = id
-    option.textContent = label
-    select.append(option)
-  }
-  addOption('', 'No folder')
-  for (const folder of folders) addOption(folder.id, folder.name)
-  select.value = group.folderId || ''
+  renderMobileFolderAssignmentOptions(select, folders, group.folderId)
   $('folderAssignmentForm').dataset.groupId = group.idStr
   $('groupMenu').classList.add('hidden')
   openModal('folderAssignmentDialog')

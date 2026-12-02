@@ -3996,3 +3996,10 @@ The latest 0.1.25 package again passed all five WASM codec tests. In a clean
 Dev profile, Escape closed the unsaved chat-relay discard dialog while keeping
 the draft and Chat settings page open; the renderer console was empty. This
 checks the extracted modal keyboard contract in the actual packaged sidebar.
+
+Folder-assignment option rendering now also lives in `mobile-folder-manager.js`;
+the panel supplies the active folder collection and current chat selection.
+Focused coverage verifies the no-folder option, dynamic folder choices, and
+resetting the selection when folders are empty. This removes another piece of
+mobile UI construction from the shell without changing assignment persistence
+or menu/modal ownership.

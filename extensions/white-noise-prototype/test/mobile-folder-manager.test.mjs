@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mountMobileFolderAssignmentDialog, renderMobileFolderBar, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
+import { mountMobileFolderAssignmentDialog, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from '../mobile-folder-manager.js'
 import { parseFolderParticipantInput } from '../folder-participant-input.js'
 
 class ElementStub {
@@ -145,6 +145,25 @@ test('folder assignment dialog mounts accessible mobile dialog semantics', () =>
   assert.equal(cancel.id, 'cancelFolderAssignment')
   assert.equal(cancel.type, 'button')
   assert.equal(save.type, 'submit')
+})
+
+test('folder assignment choices render mobile folder data and preserve the current selection', () => {
+  const select = new ElementStub('select')
+  const stale = new ElementStub('option')
+  select.append(stale)
+  renderMobileFolderAssignmentOptions(select, [
+    { id: 'work', name: 'Work' },
+    { id: 'quiet', name: 'Quiet' }
+  ], 'quiet', { documentRef })
+
+  assert.deepEqual(select.children.map(option => [option.value, option.textContent]), [
+    ['', 'No folder'], ['work', 'Work'], ['quiet', 'Quiet']
+  ])
+  assert.equal(select.value, 'quiet')
+
+  renderMobileFolderAssignmentOptions(select, [], null, { documentRef })
+  assert.deepEqual(select.children.map(option => [option.value, option.textContent]), [['', 'No folder']])
+  assert.equal(select.value, '')
 })
 
 test('folder participant input accepts hex and decoded npub keys, removes duplicates, and enforces bounds', () => {
