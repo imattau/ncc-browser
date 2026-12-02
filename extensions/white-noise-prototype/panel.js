@@ -1490,7 +1490,9 @@ function renderMarmotDeviceStatus() {
   })
   if (hasSetup) renderMobileOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
   renderLinkedDevices()
-  $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
+  const cancelSetup = $('cancelMarmotSetup')
+  cancelSetup.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
+  cancelSetup.disabled = connectionAttempt
   renderMobileAccountDeviceSummary(target, {
     accountRef: marmotAccountRef,
     accountError: marmotAccountError,
@@ -3902,10 +3904,13 @@ $('linkedDeviceList').addEventListener('click', async event => {
 })
 $('cancelMarmotSetup').addEventListener('click', async event => {
   const button = event.currentTarget
-  if (!marmotAccountRef || !marmotAccountOperations || !marmotOnboardingPending) return
+  const accountRef = marmotAccountRef
+  const accountOperations = marmotAccountOperations
+  if (!accountRef || !accountOperations || !marmotOnboardingPending || connectionAttempt) return
   button.disabled = true
   try {
-    await marmotAccountOperations.cancelOnboarding()
+    await accountOperations.cancelOnboarding()
+    if (marmotAccountRef !== accountRef || marmotAccountOperations !== accountOperations) return
     marmotOnboardingPending = false
     marmotAccountError = null
     marmotAccountRef = null
@@ -3914,11 +3919,12 @@ $('cancelMarmotSetup').addEventListener('click', async event => {
     renderMarmotDeviceStatus()
     message('MarmotApp account setup cancelled.')
   } catch (error) {
+    if (marmotAccountRef !== accountRef || marmotAccountOperations !== accountOperations) return
     marmotAccountError = error?.message || String(error)
     renderMarmotDeviceStatus()
     message(marmotAccountError, true)
   } finally {
-    button.disabled = false
+    if (button.isConnected) button.disabled = connectionAttempt
   }
 })
 $('marmotOnboardingActions').addEventListener('click', async event => {

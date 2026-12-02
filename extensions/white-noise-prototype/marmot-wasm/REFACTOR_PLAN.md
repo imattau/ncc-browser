@@ -4498,6 +4498,9 @@ and linked-device controls now capture the connected runtime and its Rust
 account reference before mutation. After each asynchronous operation, they
 refresh account/device state or show feedback only while both still identify
 the same account; stale errors are suppressed and detached controls are not
-updated. Source syntax, the full companion suite, and production build pass.
-Live linking between the Android and NCC Browser clients remains an open
-cross-device release check.
+updated. The cancel-onboarding control is disabled during a setup mutation and
+its completion/error handling checks that the captured account still owns the
+onboarding state, preventing cancellation from racing a pending setup action.
+Source syntax, the full companion suite, and production build pass. Live linking
+between the Android and NCC Browser clients remains an open cross-device release
+check.
