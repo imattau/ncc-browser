@@ -886,6 +886,9 @@ function openFolderEditor(folderId = null) {
   $('folderSort').value = ['recent', 'name', 'unread'].includes(folder?.sort) ? folder.sort : 'recent'
   $('folderShowWhenEmpty').checked = Boolean(folder?.showWhenEmpty)
   const rule = folder?.rule || {}
+  const hasAdvancedFilter = Boolean(normalizeFolderRule(rule)?.smartFilter)
+  $('folderAdvancedRuleNotice').classList.toggle('hidden', !hasAdvancedFilter)
+  $('folderRuleEditor').disabled = hasAdvancedFilter
   $('folderKeyword').value = typeof rule.keyword === 'string' ? rule.keyword : ''
   $('folderIncludeAll').checked = Boolean(rule.includeAll)
   $('folderUnreadOnly').checked = Boolean(rule.unreadOnly)

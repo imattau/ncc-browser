@@ -10,7 +10,8 @@ export function mountMobileFolderManagerView(parent, documentRef = globalThis.do
       <label for="folderDescription">Description</label><textarea id="folderDescription" maxlength="180" rows="3" placeholder="Optional description"></textarea>
       <label for="folderSort">Sort chats</label><select id="folderSort"><option value="recent">Most recent</option><option value="name">Name</option><option value="unread">Unread first</option></select>
       <label class="folder-show-empty"><input id="folderShowWhenEmpty" type="checkbox"><span>Show this folder when it is empty</span></label>
-      <fieldset class="folder-rules"><legend>Automatically include chats</legend>
+      <fieldset id="folderRuleEditor" class="folder-rules"><legend>Automatically include chats</legend>
+        <p id="folderAdvancedRuleNotice" class="field-hint hidden">This folder has an advanced filter tree. The current editor preserves it, but cannot edit its conditions yet.</p>
         <label><span>Title or description contains</span><input id="folderKeyword" maxlength="256" placeholder="Optional keyword"></label>
         <label><input id="folderIncludeAll" type="checkbox"><span>All chats</span></label>
         <label><input id="folderUnreadOnly" type="checkbox"><span>Unread chats</span></label>

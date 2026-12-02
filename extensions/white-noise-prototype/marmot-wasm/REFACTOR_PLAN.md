@@ -2929,7 +2929,9 @@ existing advanced tree. The tree codec and evaluator have focused unit tests.
 The complete mobile tree editor is not ported yet, and the sidebar evaluates
 filters over loaded chat rows rather than using MarmotKit's SQL query/paging
 path. Participant conditions still depend on a loaded roster, so full Android
-filter and count parity remains open.
+filter and count parity remains open. Until the tree editor is ported, editing
+an advanced folder now labels its filter as read-only and disables the legacy
+condition controls, while still allowing the folder's other settings to change.
 
 **Account overview facade progress (2026-12-02):** chat and invitation refresh
 now ask the session facade for an account overview when that runtime provides
