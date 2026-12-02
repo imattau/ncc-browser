@@ -206,6 +206,7 @@ let groupWatchStop = null
 let selectedRelays = defaults.relays
 let groupRefreshTimer = null
 let showArchived = false
+let showGroupChats = false
 let pendingAttachments = []
 let renderedMediaUrls = []
 const mediaUrlCache = new Map()
@@ -774,12 +775,21 @@ function renderGroups(filter = '') {
   const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
   const archivedScope = showArchived || Boolean(selectedFolder?.rule?.archivedOnly)
   const matching = sortChatsForFolder(groups
-    .filter(group => Boolean(group.archived) === archivedScope && (selectedFolderId === 'all' || chatMatchesFolder(selectedFolder, group)) && (group.name || 'Untitled group').toLowerCase().includes(query)), selectedFolder)
+    .filter(group => {
+      const conversationKind = String(group.conversationKind || '').toLowerCase()
+      const isGroup = conversationKind === 'group'
+      return Boolean(group.archived) === archivedScope &&
+        (showGroupChats ? isGroup : !isGroup) &&
+        (selectedFolderId === 'all' || chatMatchesFolder(selectedFolder, group)) &&
+        (group.name || 'Untitled group').toLowerCase().includes(query)
+    }), selectedFolder)
   $('toggleArchived').textContent = archivedScope ? 'Chats' : 'Archived'
   $('chatSectionTitle').textContent = archivedScope ? 'Archived chats' : 'Chats'
   $('toggleArchived').setAttribute('aria-selected', String(archivedScope))
   $('chatTabChats').setAttribute('aria-selected', String(!archivedScope))
+  $('chatTabGroups').setAttribute('aria-selected', String(showGroupChats && !archivedScope))
   $('chatTabChats').classList.toggle('selected', !archivedScope)
+  $('chatTabGroups').classList.toggle('selected', showGroupChats && !archivedScope)
   $('toggleArchived').classList.toggle('selected', archivedScope)
   if (!matching.length) {
     const automaticFolder = Boolean(selectedFolder?.rule)
@@ -3556,16 +3566,19 @@ $('toggleArchived').addEventListener('click', () => {
   const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
   const currentlyArchived = showArchived || Boolean(selectedFolder?.rule?.archivedOnly)
   showArchived = !currentlyArchived
+  showGroupChats = false
   selectedFolderId = 'all'
   renderGroups($('search').value)
 })
 $('chatTabChats').addEventListener('click', () => {
   showArchived = false
+  showGroupChats = false
   selectedFolderId = 'all'
   renderGroups($('search').value)
 })
 $('chatTabGroups').addEventListener('click', () => {
   showArchived = false
+  showGroupChats = true
   selectedFolderId = 'all'
   renderGroups($('search').value)
 })
