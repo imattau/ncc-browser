@@ -17,7 +17,7 @@ import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from '.
 import { createMobileChatRow } from './mobile-chat-row.js'
 import { renderMobileProfileAvatar } from './mobile-profile-avatar.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
-import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
+import { renderMobileInviteInbox } from './mobile-invite-inbox.js'
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
 import { mountMobileComposerMenu } from './mobile-composer-menu.js'
 import { mountMobileComposerField } from './mobile-composer-field.js'
@@ -1149,44 +1149,45 @@ async function loadInvites() {
 
 function renderInvites() {
   const section = $('incomingInvites')
-  section.replaceChildren()
-  const inviteCount = pendingInvites.length + pendingMarmotInvites.length
-  section.classList.toggle('hidden', inviteCount === 0)
-  if (!inviteCount) return
-  section.append(createMobileInviteSectionHeader(inviteCount, {
-    onDismissAll: dismissAll => void dismissAllInvites(dismissAll)
-  }))
-  for (const item of pendingInvites) {
-    const inviter = item.preview.inviter
-    const relayCount = item.preview.group?.relays?.length || item.preview.relays?.length || 0
-    const inviterName = inviter ? formatPubkey(inviter) : null
-    const detail = !item.canJoin
-      ? 'This account no longer has the information needed to accept this invite.'
-      : inviterName ? `Invited by ${inviterName} · ${relayCount} group relays` : `${relayCount} group relays`
-    const inviteId = item.rumor.id
-    const inviteConnection = connection
-    const { element: card, details } = createMobileInviteCard({
-      title: item.preview.group?.name || 'Encrypted group invitation',
-      detail,
-      onAction: review => openInviteReview('compatibility', item, review)
+  const invitations = [
+    ...pendingInvites.map(item => {
+      const inviter = item.preview.inviter
+      const relayCount = item.preview.group?.relays?.length || item.preview.relays?.length || 0
+      const inviterName = inviter ? formatPubkey(inviter) : null
+      const detail = !item.canJoin
+        ? 'This account no longer has the information needed to accept this invite.'
+        : inviterName ? `Invited by ${inviterName} · ${relayCount} group relays` : `${relayCount} group relays`
+      return {
+        kind: 'compatibility',
+        item,
+        inviter,
+        relayCount,
+        title: item.preview.group?.name || 'Encrypted group invitation',
+        detail
+      }
+    }),
+    ...pendingMarmotInvites.map(chat => {
+      const row = chat.row
+      return {
+        kind: 'marmot-app',
+        item: chat,
+        title: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation',
+        detail: 'Review this authenticated White Noise group invitation.'
+      }
     })
-    if (item.canJoin && inviter) {
-      void profileFor(inviter).then(profile => {
-        if (!profile?.name || !card.isConnected || connection !== inviteConnection ||
-            !pendingInvites.some(pending => pending.rumor.id === inviteId)) return
-        details.textContent = `Invited by ${profile.name} · ${relayCount} group relays`
-      })
-    }
-    section.append(card)
-  }
-  for (const chat of pendingMarmotInvites) {
-    const row = chat.row
-    const { element: card } = createMobileInviteCard({
-      title: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation',
-      detail: 'Review this authenticated White Noise group invitation.',
-      onAction: review => openInviteReview('marmot-app', chat, review)
+  ]
+  const inviteConnection = connection
+  const rendered = renderMobileInviteInbox(section, invitations, {
+    onDismissAll: button => void dismissAllInvites(button),
+    onReview: (invitation, button) => openInviteReview(invitation.kind, invitation.item, button)
+  })
+  for (const { invitation, element, details } of rendered) {
+    if (invitation.kind !== 'compatibility' || !invitation.item.canJoin || !invitation.inviter) continue
+    void profileFor(invitation.inviter).then(profile => {
+      if (!profile?.name || !element.isConnected || connection !== inviteConnection ||
+          !pendingInvites.includes(invitation.item)) return
+      details.textContent = `Invited by ${profile.name} · ${invitation.relayCount} group relays`
     })
-    section.append(card)
   }
 }
 

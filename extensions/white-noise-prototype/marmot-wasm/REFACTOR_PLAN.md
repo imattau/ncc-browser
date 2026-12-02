@@ -3850,3 +3850,13 @@ the compatibility group's instance state or invoking its hydration method
 directly. Recovery metadata and retry behavior stay behind the session facade,
 and the UI reports a backend-neutral failure message. Focused coverage checks
 compatibility quarantine metadata, retry dispatch, and unavailable recovery.
+
+**Mobile invitation inbox extraction (2026-12-02):** invitation section
+composition, empty-state visibility, header, and card rendering now live in
+`mobile-invite-inbox.js`. The sidebar supplies projected compatibility and
+MarmotApp invitation rows plus injected review/dismiss callbacks; it retains
+asynchronous inviter profile discovery and account operations. Tests cover
+mixed-backend cards, callback routing, and clearing the empty inbox. This moves
+the shared invitation list UI into the mobile component layer; NCC Browser Dev
+verification of live invitation review and acceptance remains an open Phase 8
+gate.
