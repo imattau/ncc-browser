@@ -4730,3 +4730,49 @@ could be mislabeled unsaved when the ID list was empty. Rust send copy now
 honors the disposition first; a published result without an ID asks for a chat
 refresh before retrying. Seven focused delivery-copy tests and the full
 companion suite pass. Live relay convergence remains open.
+
+**Fresh-key profile recovery Dev check (2026-12-03):** in a clean physical
+`/tmp` Dev profile with the supplied throwaway automation identity, Connect
+account entered MarmotApp onboarding and showed Profile `NeedsInput · Missing`
+with Retry profile discovery and reviewed profile metadata entry available.
+Retry kept the step recoverable and did not publish metadata. The explicit
+metadata proposal was previewed and approved, but the signer handoff remained
+`Waiting For Signer · Signer Unavailable`; retrying opened the kind-0 signing
+prompt again without completing onboarding. This confirms the missing-profile
+recovery UI and no-publish-on-retry behavior only. Successful signer completion,
+kind-0 discovery, follow completion, and connected-session startup remain
+next-minor release gates. The temporary profile and Dev process were stopped;
+no key material or profile data was retained in the repository.
+
+## Next minor release focus
+
+Prioritize release blockers over the remaining compatibility/WASM parity work:
+
+1. **Complete fresh-account onboarding in the actual Dev build.** Verify the
+   active NCC signer can complete a reviewed profile proposal, that newly
+   published kind-0 metadata is discovered, and that follow setup can be
+   completed or retried without losing the MarmotApp account. Cover both an
+   account with existing metadata and a fresh key with no kind-0 event. The
+   fresh-key check above currently stops at `Signer Unavailable` after approval.
+2. **Prove two distinct accounts work end to end on desktop Dev builds.** From
+   one account, batch-invite the second account; accept its Welcome; confirm
+   group membership and subsequent message fanout on both accounts. The earlier
+   `missing inbox route` regression has a directory-relay fix, but this exact
+   two-account gate still needs a live pass.
+3. **Keep the shipped Rust account route fail-closed and restart-safe.** Retain
+   coverage for invite outcomes, Rust send/mutation dispositions, account and
+   operation fencing, populated-profile restart, and relay recovery. Existing
+   local fixes do not substitute for live relay interruption/reconnect and
+   publication-convergence evidence.
+4. **Continue the shared mobile-to-sidebar UI refactor only where it closes a
+   release flow or incompatibility.** The mobile-derived destinations and
+   components already cover much of settings, group management, invites,
+   polls, and shared media; prioritize remaining onboarding and account-backed
+   usability gaps. Defer broad compatibility/WASM feature parity that is not
+   needed by the desktop release path.
+
+Do not call the next minor release ready until items 1 and 2 pass in the
+isolated desktop Dev builds and the release-critical regressions in item 3 are
+covered. The Android/NCC same-account identity and selected history gate is
+already recorded as passed above; Android implementation work is not part of
+this desktop release focus.
