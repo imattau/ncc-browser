@@ -4466,3 +4466,12 @@ failures still retry from the first page. Pager tests cover initial and later
 page recovery; the focused test, full companion suite, and production companion
 build pass. Live paginated voter verification remains part of the Phase 7/8
 release gates.
+
+**Stale media result cleanup (2026-12-03):** attachment downloads now keep
+plaintext buffers only through preview creation and wipe every returned buffer,
+including stale or failed view results. Downloads are fenced to the captured
+account and open group before rendering or caching, preventing an account
+switch from placing old-account media under a new-account cache key. Group-photo
+loads use the same session fence, account-scoped cache keys, and byte cleanup;
+disconnect revokes cached Rust-backed group-photo URLs. Lifecycle regression
+tests cover buffer wiping and stale-result suppression.

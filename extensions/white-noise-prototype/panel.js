@@ -70,6 +70,7 @@ import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapS
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
+import { consumeMediaDownloadResults } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
@@ -1553,6 +1554,10 @@ async function disconnectCurrentAccount() {
   marmotDeviceLinkRefreshTimer = null
   marmotAccountError = null
   marmotOnboardingPending = false
+  for (const cached of marmotGroupPhotoCache.values()) {
+    if (cached?.url) URL.revokeObjectURL(cached.url)
+  }
+  marmotGroupPhotoCache.clear()
   profiles.clear()
   photoFailures.clear()
   outbox.clear()
@@ -2273,6 +2278,7 @@ function discardPendingMessage(entry) {
 }
 
 function renderAttachments(area, row, rumor, group) {
+  const session = connection
   const attachmentOutcomes = getMediaAttachmentOutcomes(rumor.tags || [])
   const acceptedOutcomes = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted')
   const attachments = acceptedOutcomes.map(outcome => outcome.attachment)
@@ -2283,20 +2289,32 @@ function renderAttachments(area, row, rumor, group) {
       button.disabled = true
       button.textContent = 'Downloading and decrypting…'
       try {
-        const results = await connection.operations.downloadAttachments(group, rumor, accepted)
-        content.replaceChildren()
-        for (const [index, result] of results.entries()) {
-          if (result.status !== 'ready') continue
-          const url = rememberMediaUrl(mediaKeys[index], result.attachment, result.data)
-          if (url) appendMobileAttachmentPreview(content, { url, attachment: result.attachment })
+        const results = await session.operations.downloadAttachments(group, rumor, accepted)
+        const isCurrent = () => connection === session && activeGroup?.idStr?.toLowerCase() === group.idStr?.toLowerCase()
+        if (!isCurrent()) {
+          await consumeMediaDownloadResults(results, { isCurrent })
+          return
         }
-        if (results.some(result => result.status === 'unavailable')) message('Some attachments could not be downloaded or decrypted.', true)
+        content.replaceChildren()
+        const outcome = await consumeMediaDownloadResults(results, {
+          isCurrent,
+          onReady: (result, index) => {
+            const url = rememberMediaUrl(mediaKeys[index], result.attachment, result.data)
+            if (!url) return false
+            appendMobileAttachmentPreview(content, { url, attachment: result.attachment })
+            return true
+          }
+        })
+        if (outcome.stale) return
+        if (outcome.failed) message('Some attachments could not be downloaded or decrypted.', true)
         button.disabled = false
         button.textContent = 'Reload attachments'
       } catch (error) {
-        button.disabled = false
-        button.textContent = 'Retry download'
-        message(error?.message || String(error), true)
+        if (connection === session && activeGroup?.idStr?.toLowerCase() === group.idStr?.toLowerCase()) {
+          button.disabled = false
+          button.textContent = 'Retry download'
+          message(error?.message || String(error), true)
+        }
       }
     }
   })
@@ -2942,18 +2960,19 @@ async function renderGroupSettings(group) {
 }
 
 async function loadGroupPhoto(group, image) {
-  if (!connection || !image) return false
-  const attempt = `${group.idStr}:${group.epoch}`
+  const session = connection
+  if (!session || !image) return false
+  const attempt = `${session.pubkey}:${group.idStr}:${group.epoch}`
   if (Date.now() - (photoFailures.get(attempt) ?? -PHOTO_RETRY) < PHOTO_RETRY) return false
+  let result
   try {
-    await connection.blossomReady
-    const result = await connection.operations.readGroupImage(group, connection.blossomServers)
+    await session.blossomReady
+    if (connection !== session || !image.isConnected) return false
+    result = await session.operations.readGroupImage(group, session.blossomServers)
     if (result.kind !== 'available' && result.reason !== 'no-image') photoFailures.set(attempt, Date.now())
-    if (result.kind !== 'available' || !image.isConnected) return false
+    if (result.kind !== 'available' || connection !== session || !image.isConnected) return false
     if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
-    let url
-    try { url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType })) }
-    finally { result.bytes.fill(0) }
+    const url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType }))
     if (image.dataset.imageUrl) URL.revokeObjectURL(image.dataset.imageUrl)
     image.dataset.imageUrl = url
     if (image instanceof HTMLImageElement) image.src = url
@@ -2964,19 +2983,24 @@ async function loadGroupPhoto(group, image) {
   } catch (error) {
     photoFailures.set(attempt, Date.now())
     console.debug('[white-noise] group image unavailable:', error?.message || error)
+  } finally {
+    result?.bytes?.fill?.(0)
   }
   return false
 }
 
 async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
-  if (!marmotAccountRef || !image) return false
+  const session = connection
+  if (!session?.accountRef || !image) return false
   try {
-    const details = knownDetails || await connection.operations.groupDetails(group)
+    const details = knownDetails || await session.operations.groupDetails(group)
+    if (connection !== session || !image.isConnected) return false
     if (!details.image_present) {
-      invalidateMarmotGroupPhoto(group.idStr)
+      invalidateMarmotGroupPhoto(group.idStr, session)
       return false
     }
-    const cached = marmotGroupPhotoCache.get(group.idStr.toLowerCase())
+    const cacheKey = `${session.pubkey}:${group.idStr.toLowerCase()}`
+    const cached = marmotGroupPhotoCache.get(cacheKey)
     if (cached?.hash === details.image_hash_hex) {
       image.dataset.imageUrl = cached.url
       if (image instanceof HTMLImageElement) image.src = cached.url
@@ -2985,13 +3009,14 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
       if (image.classList.contains('chat-avatar')) image.textContent = ''
       return true
     }
-    const downloaded = await connection.operations.downloadGroupImage(group)
+    const downloaded = await session.operations.downloadGroupImage(group)
     const bytes = base64ToBytes(downloaded.plaintext_base64)
     try {
+      if (connection !== session || !image.isConnected) return false
       if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
       const url = URL.createObjectURL(new Blob([bytes], { type: details.image_media_type || 'image/png' }))
       if (cached?.url) URL.revokeObjectURL(cached.url)
-      marmotGroupPhotoCache.set(group.idStr.toLowerCase(), { hash: details.image_hash_hex, url })
+      marmotGroupPhotoCache.set(cacheKey, { hash: details.image_hash_hex, url })
       image.dataset.imageUrl = url
       if (image instanceof HTMLImageElement) image.src = url
       else image.style.backgroundImage = `url("${url}")`
@@ -3005,8 +3030,9 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
   }
 }
 
-function invalidateMarmotGroupPhoto(groupId) {
-  const key = String(groupId).toLowerCase()
+function invalidateMarmotGroupPhoto(groupId, session = connection) {
+  if (!session?.pubkey) return
+  const key = `${session.pubkey}:${String(groupId).toLowerCase()}`
   const cached = marmotGroupPhotoCache.get(key)
   if (cached?.url) URL.revokeObjectURL(cached.url)
   marmotGroupPhotoCache.delete(key)
