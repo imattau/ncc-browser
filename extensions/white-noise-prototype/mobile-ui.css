@@ -1398,8 +1398,9 @@ textarea:focus {
 .chat-home-profile-button .account-copy{display:none}
 .chat-home-header .status-dot,.chat-home-header .connection-row{display:none}
 .chat-home-header .search{width:42px;height:42px;margin:0;padding:0;justify-content:center;border:0;background:transparent;color:var(--wn-on-surface);font-size:0}
-.chat-home-header .search>span{font-size:23px}
-.chat-home-header .search input,.chat-home-header .search kbd{display:none}
+.chat-home-search-button{display:grid;width:42px;height:42px;padding:0;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--wn-on-surface);font:inherit}
+.chat-home-search-button>span{font-size:23px}
+.chat-home-header .search input{display:none}
 .mobile-chat-tabs{position:relative;height:54px;flex:0 0 54px;align-items:center;gap:4px;padding:0 16px 8px}
 .mobile-chat-view-tabs{display:flex;min-width:0;align-items:center;gap:4px}
 .mobile-chat-tab{display:flex;min-width:72px;height:38px;align-items:center;justify-content:center;padding:0 14px;border:0;border-radius:var(--wn-corner-full);background:transparent;color:var(--wn-on-surface-variant);font-size:14px;font-weight:650}
@@ -1431,7 +1432,7 @@ textarea:focus {
 .primary{border-color:transparent}
 .secondary{border-color:transparent;background:var(--wn-surface-container)}
 .message-bubble{border:0;border-radius:16px;background:var(--wn-surface-container);box-shadow:none}
-.chat-home-header .search{border:0;border-radius:50%;background:transparent}
+.chat-home-header .search{border:0;border-radius:var(--wn-corner-medium);background:transparent}
 .chat-home-header .search:focus-within{border:0}
 /* Match White Noise's dark home/settings surfaces: charcoal canvas, black rows. */
 :root[data-theme="dark"]{--bg:#171717;--surface:#000;--line:#343434;--soft:#000;--bubble:#000;--wn-background:#171717;--wn-surface:#000;--wn-surface-bright:#262626;--wn-surface-container:#000;--wn-outline-variant:#343434}
@@ -1443,6 +1444,7 @@ textarea:focus {
 .chat-home-header.search-open{grid-template-columns:1fr}
 .chat-home-header.search-open>.account{display:none}
 .chat-home-header.search-open>.search{grid-column:1;width:100%;height:42px;justify-content:flex-start;padding:0 14px;border-radius:var(--wn-corner-medium);background:var(--wn-surface-container);color:var(--wn-on-surface)}
+.chat-home-header.search-open>.search .chat-home-search-button{width:32px;height:32px;flex:0 0 32px}
 .chat-home-header.search-open>.search input{display:block;min-width:0;min-height:32px;height:32px;flex:1;padding:0;border:0;font-size:14px;line-height:32px}
 #settingsButton{display:none}
 #mainView>footer{display:none}

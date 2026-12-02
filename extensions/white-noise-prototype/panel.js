@@ -54,6 +54,7 @@ import { mountMobileInviteForm } from './mobile-invite-form.js'
 import { mountMobileContactPicker, renderMobileContactChoices, renderMobileContactPickerStep, renderMobileContactLoading, renderMobileContactFailure } from './mobile-contact-picker.js'
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
+import { createMobileChatSearch } from './mobile-chat-search.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { createMobileSettingsSearch } from './mobile-settings-search.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
@@ -4981,37 +4982,14 @@ $('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White
 $('search').addEventListener('input', debounce(() => renderGroups($('search').value)))
 const chatHomeHeader = $('chatHomeHeaderMount')
 const mobileChatSearch = chatHomeHeader.querySelector('.search')
-const openMobileChatSearch = () => {
-  chatHomeHeader.classList.add('search-open')
-  mobileChatSearch.removeAttribute('role')
-  mobileChatSearch.removeAttribute('tabindex')
-  mobileChatSearch.querySelector('input')?.focus()
-}
-const closeMobileChatSearch = () => {
-  if ($('search').value) return
-  chatHomeHeader.classList.remove('search-open')
-  mobileChatSearch.setAttribute('role', 'button')
-  mobileChatSearch.tabIndex = 0
-}
-mobileChatSearch.addEventListener('click', () => {
-  if (!chatHomeHeader.classList.contains('search-open')) openMobileChatSearch()
+const mobileChatSearchButton = $('chatHomeSearchButton')
+createMobileChatSearch({
+  heading: chatHomeHeader,
+  container: mobileChatSearch,
+  trigger: mobileChatSearchButton,
+  input: $('search'),
+  onQuery: query => renderGroups(query)
 })
-mobileChatSearch.addEventListener('keydown', event => {
-  if (chatHomeHeader.classList.contains('search-open')) return
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    openMobileChatSearch()
-  }
-})
-$('search').addEventListener('keydown', event => {
-  if (event.key === 'Escape') {
-    $('search').value = ''
-    renderGroups('')
-    $('search').blur()
-    closeMobileChatSearch()
-  }
-})
-$('search').addEventListener('blur', closeMobileChatSearch)
 async function initialize() {
   const { connectedSignerPubkey } = await chrome.storage.local.get('connectedSignerPubkey')
   if (connectedSignerPubkey) await connect()

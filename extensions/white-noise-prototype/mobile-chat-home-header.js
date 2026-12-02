@@ -44,9 +44,12 @@ export function mountMobileChatHomeHeader(parent, documentRef = globalThis.docum
 
   const searchBar = documentRef.createElement('div')
   searchBar.className = 'search'
-  searchBar.setAttribute('role', 'button')
-  searchBar.tabIndex = 0
-  searchBar.setAttribute('aria-label', 'Search chats')
+  const searchTrigger = documentRef.createElement('button')
+  searchTrigger.id = 'chatHomeSearchButton'
+  searchTrigger.type = 'button'
+  searchTrigger.className = 'chat-home-search-button'
+  searchTrigger.setAttribute('aria-label', 'Search chats')
+  searchTrigger.setAttribute('aria-expanded', 'false')
   const icon = documentRef.createElement('span')
   icon.setAttribute('aria-hidden', 'true')
   icon.textContent = '⌕'
@@ -55,10 +58,9 @@ export function mountMobileChatHomeHeader(parent, documentRef = globalThis.docum
   search.placeholder = 'Search chats'
   search.autocomplete = 'off'
   search.setAttribute('aria-label', 'Search chats')
-  const shortcut = documentRef.createElement('kbd')
-  shortcut.textContent = '⌘ K'
-  searchBar.append(icon, search, shortcut)
+  searchTrigger.append(icon)
+  searchBar.append(searchTrigger, search)
 
   parent.append(account, searchBar, connection)
-  return { account, profileButton, avatar, name, key, dot, connection, status, connect, searchBar, search }
+  return { account, profileButton, avatar, name, key, dot, connection, status, connect, searchBar, searchTrigger, search }
 }

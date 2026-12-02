@@ -4909,6 +4909,15 @@ Escape to clear then close. Search resets when leaving Settings. Focused
 search/navigation tests, the full companion suite, and the root desktop build
 pass. The live Dev screenshot check remains open.
 
+**Chat-home search control parity (2026-12-03):** the mobile reference shows a
+single unboxed search icon in the profile row. The sidebar now uses a native
+button for that icon and opens the existing chat filter inline on activation;
+Escape clears a query first and closes on the next press, and moving focus out
+closes an empty search. The visible keyboard-shortcut pill and nested
+clickable-container/input pattern were removed. The root production build
+passes, including companion packaging and its five existing WASM codec checks.
+Live Dev visual and keyboard review remain open.
+
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
 `#262626` selection/compose surface. The sidebar's explicit Dark and
