@@ -4216,3 +4216,20 @@ recipient invitation, Welcome acceptance, or message fanout. Continue by
 relaunching the isolated Dev profile in an environment where its local server
 can bind, retry the KeyPackage publication, then onboard another distinct
 account and exercise the batch invitation and acceptance flow.
+
+**Recipient profile runtime retry diagnosis (2026-12-03):** with authorized
+elevated local access, the same profile launched successfully on renderer port
+5174 and its existing local identity was confirmed in Identity & signer
+settings. Reconnecting the companion produced a `getPublicKey` prompt for that
+recipient identity; the one-time request was reviewed and approved with
+“Always allow” unchecked. The sidecar then returned `RuntimeBusy` twice and
+exited. Its profile contained an empty `.marmot-runtime.lock` dated from the
+earlier run, with no live `ncc-marmot` process; removing only that confirmed
+stale lock did not revive the exited sidecar. The Dev process subsequently
+terminated, so no KeyPackage retry could be completed. This narrows the blocker
+to stale MarmotApp runtime ownership/startup for this persisted profile; it
+does not change the failed second-account or multi-recipient gate. The live
+code already exposes the multi-member selector and routes account-backed
+`inviteMembers` through MarmotApp, but batch Welcome acceptance and message
+fanout still require live verification with healthy independent recipient
+profiles.
