@@ -4591,3 +4591,17 @@ profile had no browser signer, so account onboarding, relays, and populated
 Rust flows were not exercised. The profile and restored toolchain were removed
 after verification; do not count this as closing the remaining live release
 gates.
+
+**Throwaway-account profile discovery retry (2026-12-03):** repeated the clean
+Dev run with the supplied throwaway signer and an isolated profile. Clicking
+Connect account entered MarmotApp onboarding; the account snapshot reported
+`Profile: NeedsInput · Follows: Pending · Relays: Pending · InboxRelays:
+Pending · SingleDevice: Pending · KeyPackage: Pending`. The Account page showed
+an enabled **Retry profile discovery** action for `Profile: Needs Input ·
+Malformed`. Invoking it returned a discovery-relay failure, kept retry and
+discovery-relay editing enabled, and explicitly stated that the failure does
+not prove the kind-0 event is missing and that no account metadata was changed
+or published. The panel console remained empty. This verifies retryable UI and
+non-mutating failure handling for discovery failure; it does not establish
+whether this identity has a kind-0 event, or complete account onboarding.
+The Dev profile was stopped and removed after the check.
