@@ -3477,6 +3477,18 @@ connect. Neither direct EOSE nor a successful relay report identifies a
 specific Welcome or proves MarmotApp processed/accepted it; delivery and
 acceptance remain open.
 
+**Dev sidebar inspection retry (2026-12-02):** rebuilt and relaunched the
+isolated clean profile with `NCC_AUTOMATION`, browser-control auto-approval,
+the registered disposable agent, and the refreshed local extension directory.
+The automation endpoint authenticated and `tabs_list` returned one blank tab.
+Requests to inspect the extension panel did not return before the Dev process
+terminated. A second launch set Electron's X11 extra-argument hint, but the
+process still logged the Wayland/Vulkan incompatibility and terminated. The
+global NCC Browser connector still returns HTTP 401 for its separate configured
+credential. This run verifies local package/build and endpoint authentication,
+but not panel rendering, inbox diagnostics, onboarding, or relay connectivity;
+the live UI and Welcome gates remain open.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same
