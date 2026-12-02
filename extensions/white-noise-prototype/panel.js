@@ -2952,7 +2952,7 @@ async function requestLeaveGroup(group) {
     const plan = await session.operations.leavePlan(group)
     if (connection !== session) return
     if (plan.requiresAdminHandoff) {
-      openAdminHandoff(group, session)
+      await openAdminHandoff(group, session)
       return
     }
     if (!await confirmSidebarAction({
@@ -3367,11 +3367,21 @@ async function updateGroupMember(group, member, action, isAdmin) {
   }
 }
 
-function openAdminHandoff(group, session = connection) {
+async function openAdminHandoff(group, session = connection) {
   if (!session || connection !== session) return
-  const members = group.instance.snapshot.members || []
-  const admins = group.instance.snapshot.groupData?.adminPubkeys || []
-  const candidates = members.filter(pubkey => pubkey !== connection.pubkey)
+  const details = await session.operations.groupDetails(group)
+  if (connection !== session) return
+  if (!details.self_is_admin) {
+    message('You are no longer an admin of this group. Refresh group details and try again.', true)
+    return
+  }
+  const members = details.members || []
+  const candidates = members
+    .filter(member => /^[0-9a-f]{64}$/i.test(member.member_id_hex || '') &&
+      member.is_self !== true &&
+      String(member.member_id_hex).toLowerCase() !== session.pubkey.toLowerCase())
+    .map(member => member.member_id_hex)
+  const admins = members.filter(member => member.is_admin).map(member => member.member_id_hex)
   if (!candidates.length) {
     message('You are the only group member and admin. This group cannot be left through a member handoff.', true)
     return
@@ -3404,7 +3414,7 @@ $('adminHandoffForm').addEventListener('submit', async event => {
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
-    await session.operations.transferAdminAndLeave(group, $('adminSuccessor').value)
+    const result = await session.operations.transferAdminAndLeave(group, $('adminSuccessor').value)
     if (connection !== session) {
       adminHandoffState = null
       closeModal('adminHandoffDialog')
@@ -3412,11 +3422,17 @@ $('adminHandoffForm').addEventListener('submit', async event => {
     }
     adminHandoffState = null
     closeModal('adminHandoffDialog')
-    activeGroup = null
-    $('conversationView').classList.add('hidden')
-    mainView.classList.remove('hidden')
+    if (result?.status !== 'unknown') {
+      activeGroup = null
+      $('conversationView').classList.add('hidden')
+      mainView.classList.remove('hidden')
+    }
     await refreshGroups()
-    message('Admin transferred and leave request acknowledged.')
+    message(result?.status === 'unknown'
+      ? 'The successor is an admin, but the leave outcome is unknown. Refresh group details before retrying.'
+      : result?.status === 'pending'
+        ? 'Admin transferred. The leave request is pending.'
+        : 'Admin transferred. The leave request was submitted.')
   } catch (error) {
     message(error?.message || String(error), true)
   } finally {

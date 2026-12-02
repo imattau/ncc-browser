@@ -1124,23 +1124,34 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
 
 test('shared leave plan and action normalize outcomes across the account and compatibility runtimes', async () => {
   const calls = []
-  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
-  const operations = createMarmotUiOperations(session, {
-    marmot: {
-      groupDetails: async (...args) => { calls.push(['rust-details', ...args]); return { self_is_admin: true } },
-      chatAction: async (...args) => { calls.push(['rust', ...args]); return { accept_disposition: 'accepted_pending' } }
+  const ownPubkey = 'a'.repeat(64)
+  const session = createMarmotAppSession(ownPubkey, 'account-ref')
+  const marmot = {
+    groupDetails: async (...args) => {
+      calls.push(['rust-details', ...args])
+      return {
+        self_is_admin: true,
+        members: [
+          { member_id_hex: ownPubkey, is_self: true, is_admin: true },
+          { member_id_hex: 'b'.repeat(64), is_self: false, is_admin: false }
+        ]
+      }
     },
-    compatibility: { leaveGroup: async (...args) => { calls.push(['compat', ...args]); return { variant: 'LeaveRequested' } } }
-  })
+    chatAction: async (...args) => { calls.push(['rust', ...args]); return { accept_disposition: 'accepted_pending' } }
+  }
+  const compatibility = {
+    leaveGroup: async (...args) => { calls.push(['compat', ...args]); return { variant: 'LeaveRequested' } }
+  }
+  const operations = createMarmotUiOperations(session, { marmot, compatibility })
   const rustGroup = { marmotApp: true, idStr: 'rust-group', name: 'Rust group' }
   const compatibilityGroup = {
     id: new Uint8Array([3, 4]), idStr: 'compat-group', name: 'Compat group',
-    instance: { snapshot: { groupData: { adminPubkeys: ['nostr-pubkey'] } } }
+    instance: { snapshot: { groupData: { adminPubkeys: [ownPubkey] } } }
   }
   const client = { backend: 'marmot-wasm' }
   session.client = client
 
-  assert.match((await operations.leavePlan(rustGroup)).confirmation, /last active admin/)
+  assert.deepEqual(await operations.leavePlan(rustGroup), { requiresAdminHandoff: true, confirmation: null })
   assert.deepEqual(await operations.leaveGroup(rustGroup), { status: 'pending' })
   assert.match((await operations.leavePlan(compatibilityGroup)).confirmation, /step down your admin role/)
   assert.deepEqual(await operations.leaveGroup(compatibilityGroup), { status: 'requested' })
@@ -1152,6 +1163,26 @@ test('shared leave plan and action normalize outcomes across the account and com
     ['rust', 'account-ref', 'rust-group', 'leave'],
     ['compat', client, compatibilityGroup.id]
   ])
+})
+
+test('MarmotApp leave planning trusts the Rust self flag when selecting a handoff successor', async () => {
+  const session = createMarmotAppSession('browser-signer-key-does-not-match-roster', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async () => ({
+        self_is_admin: true,
+        members: [
+          { member_id_hex: 'a'.repeat(64), is_self: true, is_admin: true }
+        ]
+      })
+    },
+    compatibility: {}
+  })
+
+  assert.deepEqual(await operations.leavePlan({ marmotApp: true, idStr: 'group-id', name: 'Rust group' }), {
+    requiresAdminHandoff: false,
+    confirmation: 'Leave “Rust group”? MarmotApp will submit the request to the group. The request may be blocked when you are the last active admin.'
+  })
 })
 
 test('shared reaction action binds add and remove to the MarmotApp account', async () => {
@@ -1615,6 +1646,92 @@ test('compatibility member removal dispatches through the common operation and a
     ['remove', client, group.id, 'member-pubkey'],
     ['handoff', client, group.id, 'successor-pubkey']
   ])
+})
+
+test('MarmotApp admin handoff confirms successor promotion before requesting leave', async () => {
+  const calls = []
+  const successor = 'b'.repeat(64)
+  let promoted = false
+  const details = () => ({
+    self_is_admin: true,
+    members: [
+      { member_id_hex: 'self-pubkey', is_self: true, is_admin: true },
+      { member_id_hex: successor, is_self: false, is_admin: promoted }
+    ]
+  })
+  const session = createMarmotAppSession('self-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async (...args) => { calls.push(['details', ...args]); return details() },
+      setGroupMemberAdmin: async (...args) => { calls.push(['promote', ...args]); promoted = true },
+      chatAction: async (...args) => { calls.push(['leave', ...args]); return { accept_disposition: 'accepted_pending' } }
+    },
+    compatibility: {}
+  })
+
+  assert.deepEqual(await operations.transferAdminAndLeave({ marmotApp: true, idStr: 'group-id' }, successor), {
+    status: 'pending',
+    successorPromoted: true
+  })
+  assert.deepEqual(calls, [
+    ['details', 'account-ref', 'group-id'],
+    ['promote', 'account-ref', 'group-id', successor, true],
+    ['details', 'account-ref', 'group-id'],
+    ['leave', 'account-ref', 'group-id', 'leave']
+  ])
+})
+
+test('MarmotApp admin handoff does not leave on an unconfirmed promotion and explains partial failure', async () => {
+  const successor = 'b'.repeat(64)
+  let detailsReads = 0
+  const session = createMarmotAppSession('self-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async () => {
+        detailsReads += 1
+        return {
+          self_is_admin: true,
+          members: [
+            { member_id_hex: 'self-pubkey', is_self: true, is_admin: true },
+            { member_id_hex: successor, is_self: false, is_admin: detailsReads > 1 }
+          ]
+        }
+      },
+      setGroupMemberAdmin: async () => {},
+      chatAction: async () => { throw new Error('runtime refused leave') }
+    },
+    compatibility: {}
+  })
+
+  await assert.rejects(
+    operations.transferAdminAndLeave({ marmotApp: true, idStr: 'group-id' }, successor),
+    /successor is an admin, but the leave request failed: runtime refused leave/i
+  )
+  assert.equal(detailsReads, 2)
+
+  detailsReads = 0
+  const unconfirmed = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async () => {
+        detailsReads += 1
+        return {
+          self_is_admin: true,
+          members: [
+            { member_id_hex: 'self-pubkey', is_self: true, is_admin: true },
+            { member_id_hex: successor, is_self: false, is_admin: false }
+          ]
+        }
+      },
+      setGroupMemberAdmin: async () => {},
+      chatAction: async () => { throw new Error('leave must not run') }
+    },
+    compatibility: {}
+  })
+  await assert.rejects(
+    unconfirmed.transferAdminAndLeave({ marmotApp: true, idStr: 'group-id' }, successor),
+    /Admin transfer was not confirmed. The group was not left\./
+  )
+  assert.equal(detailsReads, 2)
 })
 
 test('media forwarding materializes once, sends fresh copies per destination, and clears plaintext bytes', async () => {

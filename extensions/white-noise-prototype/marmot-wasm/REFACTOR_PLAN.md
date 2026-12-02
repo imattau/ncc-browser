@@ -40,6 +40,22 @@ out on the recipient profile. The isolated Dev browser's local automation
 endpoint is available again and the desktop-to-desktop Welcome gate now passes
 as recorded in §6.
 
+**Rust admin handoff implementation (2026-12-02):** the shared sidebar now
+routes MarmotApp admin departure through the Rust group roster and Rust admin
+mutation: it promotes a selected existing member, reloads the roster to
+confirm promotion, then submits the Rust leave action. The dialog now uses
+backend-neutral group details, and its feedback distinguishes submitted,
+pending, and unknown leave outcomes. Unit coverage checks promotion ordering,
+confirmation before leaving, and partial failure after promotion; the focused
+session suite passes. The Dev package was rebuilt and installed as 0.1.23 in
+the disposable profile. On the two-member test group, the dialog selected the
+linked desktop account, the Rust roster confirmed that account as Admin after
+submission, and the UI reported that the leave request was submitted. A fresh
+roster still showed the original account as a member, so leave completion is
+not yet proved. Determine whether the request is pending convergence or the
+account's linked device preserves membership, then verify the resulting roster
+on both devices before closing this gate.
+
 **Rust account inbox binding (2026-12-02):** MarmotApp already owns the
 persisted inbox-relay list and its signed kind-10050 publication operation.
 The NCC sidecar previously exposed onboarding snapshots/actions but not this

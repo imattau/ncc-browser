@@ -610,10 +610,16 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     async leavePlan(group) {
       if (group?.marmotApp) {
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-        const details = await marmot.groupDetails(session.accountRef, group.idStr)
+        const details = await this.groupDetails(group)
+        const hasSuccessor = (details.members || []).some(member =>
+          /^[0-9a-f]{64}$/i.test(member.member_id_hex || '') &&
+          member.is_self !== true &&
+          String(member.member_id_hex).toLowerCase() !== session.pubkey.toLowerCase())
         return {
-          requiresAdminHandoff: false,
-          confirmation: `Leave “${group.name}”? MarmotApp will submit the request to the group.${details.self_is_admin ? ' The request may be blocked when you are the last active admin.' : ''}`
+          requiresAdminHandoff: Boolean(details.self_is_admin && hasSuccessor),
+          confirmation: details.self_is_admin && hasSuccessor
+            ? null
+            : `Leave “${group.name}”? MarmotApp will submit the request to the group.${details.self_is_admin ? ' The request may be blocked when you are the last active admin.' : ''}`
         }
       }
       if (!session.client || !compatibility || !group?.instance?.snapshot) {
@@ -693,8 +699,38 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       }
       throw new Error('Unsupported member action.')
     },
-    transferAdminAndLeave(group, successorId) {
-      if (group?.marmotApp) throw new Error('Admin handoff is not available for this group runtime.')
+    async transferAdminAndLeave(group, successorId) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !session.pubkey || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        const details = await this.groupDetails(group)
+        if (!details?.self_is_admin) throw new Error('You are no longer an admin of this group.')
+        const successor = (details.members || []).find(member =>
+          String(member.member_id_hex || '').toLowerCase() === String(successorId || '').toLowerCase())
+        const successorPubkey = String(successor?.member_id_hex || '').toLowerCase()
+        if (!successor || !/^[0-9a-f]{64}$/.test(successorPubkey) || successor.is_self || successorPubkey === session.pubkey.toLowerCase()) {
+          throw new Error('Choose another existing group member as the new admin.')
+        }
+        let promoted = false
+        if (!successor.is_admin) {
+          await marmot.setGroupMemberAdmin(session.accountRef, group.idStr, successorPubkey, true)
+          const refreshed = await marmot.groupDetails(session.accountRef, group.idStr)
+          const confirmed = (refreshed.members || []).find(member =>
+            String(member.member_id_hex || '').toLowerCase() === successorPubkey)
+          if (!confirmed?.is_admin) throw new Error('Admin transfer was not confirmed. The group was not left.')
+          promoted = true
+        }
+        try {
+          const result = await marmot.chatAction(session.accountRef, group.idStr, 'leave')
+          return {
+            status: result?.accept_disposition === 'completion_unknown' ? 'unknown'
+              : result?.accept_disposition === 'accepted_pending' ? 'pending' : 'sent',
+            successorPromoted: promoted
+          }
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error)
+          throw new Error(`The successor is an admin, but the leave request failed: ${detail}`)
+        }
+      }
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
       return compatibility.transferAdminAndLeave(session.client, group.id, successorId)
     },
