@@ -116,6 +116,30 @@ test('a refresh supersedes an older in-flight page without allowing stale replac
   assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['current'])
 })
 
+test('releases a stale read so the pager can resume if its view becomes current again', async () => {
+  let current = true
+  let finishStaleRead
+  let calls = 0
+  const pager = createMobilePollVotesPager({
+    isCurrent: () => current,
+    read: () => {
+      calls++
+      if (calls === 1) return new Promise(resolve => { finishStaleRead = resolve })
+      return Promise.resolve({ votes: [{ voter: 'current', voted_at: 2, option_ids: [] }], has_more_after: false })
+    }
+  })
+
+  const staleRefresh = pager.refresh()
+  current = false
+  finishStaleRead({ votes: [{ voter: 'stale', voted_at: 1, option_ids: [] }], has_more_after: true })
+  await staleRefresh
+  assert.deepEqual(pager.snapshot().votes, [])
+
+  current = true
+  await pager.refresh()
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['current'])
+})
+
 test('renders retry, empty, and voter choice rows', async () => {
   const root = new Element('root')
   const base = { documentRef, onRetry: () => {}, onLoadMore: () => {} }

@@ -4654,3 +4654,11 @@ and packaged-module validation. Generated hashed compatibility chunks and
 their asset manifest are refreshed for the package. This is local
 recovery/lifecycle coverage and does not replace live relay outage and
 publication-convergence verification.
+
+**Poll voter pager stale-read recovery (2026-12-03):** a page request that
+finished after its dialog/session became stale could leave the pager's shared
+busy flag set. Read ownership is now tied to the request generation, so a
+stale completion releases only its own busy state and cannot unlock a newer
+request. A regression invalidates a pending read, restores the view, and
+confirms that a fresh voter page loads. The focused pager test passes; live
+multi-voter Rust-backed verification remains open.

@@ -43,10 +43,17 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
   const state = { votes: [], phase: 'loading', hasMore: false, error: null }
   let generation = 0
   let reading = false
+  let readingGeneration = null
   let disposed = false
 
   const publish = () => onChange({ ...state, votes: [...state.votes] })
   const current = mine => !disposed && mine === generation && isCurrent()
+  const releaseRead = mine => {
+    if (readingGeneration !== mine) return false
+    reading = false
+    readingGeneration = null
+    return true
+  }
   const readPage = async (mine, cursor) => {
     try {
       const page = await read(cursor, POLL_VOTES_PAGE_SIZE)
@@ -63,6 +70,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
       if (disposed) return
       const mine = ++generation
       reading = true
+      readingGeneration = mine
       const hadVotes = state.votes.length > 0
       state.error = null
       if (!hadVotes) {
@@ -81,10 +89,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
           state.phase = hadVotes ? 'refresh_failed' : 'failed'
         }
       } finally {
-        if (current(mine)) {
-          reading = false
-          publish()
-        }
+        if (releaseRead(mine) && current(mine)) publish()
       }
     },
     async loadMore() {
@@ -93,6 +98,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
       const last = state.votes.at(-1)
       const cursor = { voted_at: last.voted_at, voter: last.voter }
       reading = true
+      readingGeneration = mine
       state.phase = 'loading_more'
       state.error = null
       publish()
@@ -108,10 +114,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
           state.phase = 'more_failed'
         }
       } finally {
-        if (current(mine)) {
-          reading = false
-          publish()
-        }
+        if (releaseRead(mine) && current(mine)) publish()
       }
     },
     retry() {
@@ -121,6 +124,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
       disposed = true
       generation += 1
       reading = false
+      readingGeneration = null
     }
   }
   return pager
