@@ -3828,3 +3828,10 @@ account group, while the compatibility facade uses its own direct-chat reuse
 path. The UI now always delegates creation/reuse through the active session,
 then refreshes and opens the returned canonical group id. This keeps backend
 group membership inspection out of the mobile interaction shell.
+
+**Shared group-photo editor cleanup (2026-12-02):** removed the stale
+`data-wasm-feature="group-image"` marker and its panel-side class toggle from
+the mobile group settings form. The photo editor is shared by MarmotApp and
+compatibility sessions, and there was no selector hiding the control for either
+backend; the old backend label was a no-op display projection. Backend-specific
+photo loading, upload, and caching remain behind their session operations.

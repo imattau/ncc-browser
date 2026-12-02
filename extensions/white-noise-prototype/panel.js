@@ -2845,7 +2845,6 @@ async function renderGroupSettings(group) {
   $('groupSettingsForm').dataset.originalRelays = JSON.stringify(details.relays || [])
   $('editGroupRelays').value = (details.relays || []).join('\n')
   $('groupRelayEditor').classList.remove('hidden')
-  document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
   $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
