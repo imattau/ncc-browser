@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, replacePhotoCacheEntry } from '../media-download-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, releasePhotoTarget, replacePhotoCacheEntry } from '../media-download-lifecycle.js'
 
 test('consumes current media results and clears every plaintext buffer', async () => {
   const first = new Uint8Array([1, 2])
@@ -75,4 +75,23 @@ test('assigning a photo revokes the target previous URL but retains a shared cac
   assignPhotoUrl(target, 'blob:cached', url => revoked.push(url))
   assert.deepEqual(revoked, ['blob:old'])
   assert.equal(target.dataset.imageUrl, 'blob:cached')
+})
+
+test('replacing a target does not revoke the previous URL while the cache owns it', () => {
+  const target = { dataset: { imageUrl: 'blob:cached' } }
+  const revoked = []
+  assignPhotoUrl(target, 'blob:new', url => revoked.push(url), url => url === 'blob:cached')
+  assert.deepEqual(revoked, [])
+  assert.equal(target.dataset.imageUrl, 'blob:new')
+})
+
+test('releasing a target preserves cache-owned URLs and revokes unowned URLs', () => {
+  const cachedTarget = { dataset: { imageUrl: 'blob:cached' }, style: { removeProperty() {} } }
+  const temporaryTarget = { dataset: { imageUrl: 'blob:temporary' }, style: { removeProperty() {} } }
+  const revoked = []
+  releasePhotoTarget(cachedTarget, url => revoked.push(url), url => url === 'blob:cached')
+  releasePhotoTarget(temporaryTarget, url => revoked.push(url), url => url === 'blob:cached')
+  assert.deepEqual(revoked, ['blob:temporary'])
+  assert.equal('imageUrl' in cachedTarget.dataset, false)
+  assert.equal('imageUrl' in temporaryTarget.dataset, false)
 })

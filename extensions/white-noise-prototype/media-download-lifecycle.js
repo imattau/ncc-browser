@@ -51,12 +51,25 @@ export function replacePhotoCacheEntry(cache, key, entry, revoke = URL.revokeObj
 }
 
 /** Assign a cached photo URL to an image-like target and release its old URL. */
-export function assignPhotoUrl(target, url, revoke = URL.revokeObjectURL) {
+export function assignPhotoUrl(target, url, revoke = URL.revokeObjectURL, isOwned = () => false) {
   if (!target?.dataset || typeof url !== 'string' || typeof revoke !== 'function') {
     throw new TypeError('Photo assignment requires a dataset target, URL, and revoke callback.')
   }
   const previous = target.dataset.imageUrl
-  if (previous && previous !== url) revoke(previous)
+  if (previous && previous !== url && !isOwned(previous)) revoke(previous)
   target.dataset.imageUrl = url
+  return previous
+}
+
+/** Detach a photo target, revoking its URL only when no cache owns it. */
+export function releasePhotoTarget(target, revoke = URL.revokeObjectURL, isOwned = () => false) {
+  if (!target?.dataset || typeof revoke !== 'function' || typeof isOwned !== 'function') {
+    throw new TypeError('Photo release requires a dataset target and lifecycle callbacks.')
+  }
+  const previous = target.dataset.imageUrl
+  if (previous && !isOwned(previous)) revoke(previous)
+  delete target.dataset.imageUrl
+  target.style?.removeProperty?.('background-image')
+  if ('src' in target) target.removeAttribute?.('src')
   return previous
 }

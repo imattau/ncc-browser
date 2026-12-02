@@ -70,7 +70,7 @@ import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapS
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
-import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, replacePhotoCacheEntry } from './media-download-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
@@ -687,7 +687,7 @@ function clearMediaUrlCache() {
 }
 
 function setGroupPhotoTarget(image, url) {
-  assignPhotoUrl(image, url)
+  assignPhotoUrl(image, url, URL.revokeObjectURL, isCachedMarmotGroupPhotoUrl)
   if (image instanceof HTMLImageElement) image.src = url
   else image.style.backgroundImage = `url("${url}")`
   image.classList.remove('hidden')
@@ -696,6 +696,14 @@ function setGroupPhotoTarget(image, url) {
 
 function replaceMarmotGroupPhotoCache(key, entry) {
   replacePhotoCacheEntry(marmotGroupPhotoCache, key, entry)
+}
+
+function isCachedMarmotGroupPhotoUrl(url) {
+  return [...marmotGroupPhotoCache.values()].some(entry => entry?.url === url)
+}
+
+function releaseGroupPhotoTarget(image) {
+  releasePhotoTarget(image, URL.revokeObjectURL, isCachedMarmotGroupPhotoUrl)
 }
 
 function rememberMediaUrl(key, attachment, data) {
@@ -737,7 +745,7 @@ function withWhiteNoiseFallbacks(primaryRelays) {
 
 function renderGroups(filter = '') {
   const list = $('chatList')
-  for (const image of list.querySelectorAll('[data-image-url]')) URL.revokeObjectURL(image.dataset.imageUrl)
+  for (const image of list.querySelectorAll('[data-image-url]')) releaseGroupPhotoTarget(image)
   for (const group of groups) {
     const optimistic = hasOptimisticPendingSend(optimisticPendingSends, group)
     group.pendingSend = pendingSendForChat(group, outbox.pending(group.idStr).length + Number(optimistic))

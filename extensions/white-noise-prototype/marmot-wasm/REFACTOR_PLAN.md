@@ -4482,3 +4482,13 @@ an editor/avatar target from one cached group photo to another revokes its prior
 target URL while retaining the URL owned by the cache. The seven lifecycle
 checks, full companion suite, and production build pass; live account-switch
 and photo-refresh behavior remains part of sidebar verification.
+
+**Cached chat-avatar URL ownership (2026-12-03):** chat-list rerenders revoked
+every avatar URL, including URLs still owned and reused by the Rust-backed
+group-photo cache. A later rerender could therefore reuse an already-revoked
+URL. Avatar teardown now detaches the URL and revokes it only when no cache
+owns it; assigning a new photo follows the same ownership rule. The focused
+lifecycle suite now covers cache-owned and temporary target URLs, cache
+replacement and clearing, and latest-request sequencing. All nine focused
+checks, the full companion suite, and production build pass. Live Rust-backed
+photo rerender and account-switch review remains part of the desktop gate.
