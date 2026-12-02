@@ -10,3 +10,23 @@ export function captureSettingsOrigin({ conversationVisible, activeGroup, sessio
 export function canRestoreSettingsConversation(origin, session, activeGroup) {
   return origin?.view === 'conversation' && origin.session === session && origin.activeGroup === activeGroup
 }
+
+/** Restore one sidebar destination and return focus to the saved entry point. */
+export function restoreSettingsOrigin({ origin, session, activeGroup, settingsView, mainView, conversationView, findById }) {
+  settingsView.classList.add('hidden')
+  if (canRestoreSettingsConversation(origin, session, activeGroup)) {
+    mainView.classList.add('hidden')
+    conversationView.classList.remove('hidden')
+    const target = origin.focusedElementId && findById(origin.focusedElementId)?.isConnected
+      ? findById(origin.focusedElementId)
+      : findById('backConversation')
+    target?.focus()
+    return 'conversation'
+  }
+  conversationView.classList.add('hidden')
+  mainView.classList.remove('hidden')
+  if (origin?.focusedElementId && findById(origin.focusedElementId)?.isConnected) {
+    findById(origin.focusedElementId).focus()
+  }
+  return 'main'
+}

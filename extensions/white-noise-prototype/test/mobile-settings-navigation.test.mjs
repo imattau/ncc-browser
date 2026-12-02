@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canRestoreSettingsConversation, captureSettingsOrigin } from '../mobile-settings-navigation.js'
+import { captureSettingsOrigin, restoreSettingsOrigin } from '../mobile-settings-navigation.js'
+
+function createView(hidden = false) {
+  const classes = new Set(hidden ? ['hidden'] : [])
+  return { classes, classList: {
+    add: name => classes.add(name),
+    remove: name => classes.delete(name)
+  } }
+}
+
+function createFocusTarget() {
+  let focused = false
+  return { isConnected: true, focus: () => { focused = true }, get focused() { return focused } }
+}
 
 test('settings captures the visible conversation and focused control as its origin', () => {
   const session = {}
@@ -13,7 +26,23 @@ test('settings captures the visible conversation and focused control as its orig
   })
 
   assert.deepEqual(origin, { view: 'conversation', activeGroup, session, focusedElementId: 'groupActions' })
-  assert.equal(canRestoreSettingsConversation(origin, session, activeGroup), true)
+  const settingsView = createView()
+  const mainView = createView()
+  const conversationView = createView(true)
+  const focusTarget = createFocusTarget()
+  assert.equal(restoreSettingsOrigin({
+    origin,
+    session,
+    activeGroup,
+    settingsView,
+    mainView,
+    conversationView,
+    findById: id => id === 'groupActions' ? focusTarget : null
+  }), 'conversation')
+  assert.equal(settingsView.classes.has('hidden'), true)
+  assert.equal(mainView.classes.has('hidden'), true)
+  assert.equal(conversationView.classes.has('hidden'), false)
+  assert.equal(focusTarget.focused, true)
 })
 
 test('settings falls back to chat home when account or group changed', () => {
@@ -21,12 +50,43 @@ test('settings falls back to chat home when account or group changed', () => {
   const activeGroup = {}
   const origin = captureSettingsOrigin({ conversationVisible: true, activeGroup, session })
 
-  assert.equal(canRestoreSettingsConversation(origin, {}, activeGroup), false)
-  assert.equal(canRestoreSettingsConversation(origin, session, {}), false)
+  for (const [nextSession, nextGroup] of [[{}, activeGroup], [session, {}]]) {
+    const settingsView = createView()
+    const mainView = createView(true)
+    const conversationView = createView()
+    assert.equal(restoreSettingsOrigin({
+      origin,
+      session: nextSession,
+      activeGroup: nextGroup,
+      settingsView,
+      mainView,
+      conversationView,
+      findById: () => null
+    }), 'main')
+    assert.equal(settingsView.classes.has('hidden'), true)
+    assert.equal(mainView.classes.has('hidden'), false)
+    assert.equal(conversationView.classes.has('hidden'), true)
+  }
 })
 
 test('settings opened from chat home restores chat home', () => {
-  const origin = captureSettingsOrigin({ conversationVisible: false, activeGroup: {}, session: {} })
+  const origin = captureSettingsOrigin({ conversationVisible: false, activeGroup: {}, session: {}, focusedElementId: 'setupButton' })
   assert.equal(origin.view, 'main')
-  assert.equal(canRestoreSettingsConversation(origin, {}, {}), false)
+  const settingsView = createView()
+  const mainView = createView(true)
+  const conversationView = createView(true)
+  const focusTarget = createFocusTarget()
+  assert.equal(restoreSettingsOrigin({
+    origin,
+    session: {},
+    activeGroup: {},
+    settingsView,
+    mainView,
+    conversationView,
+    findById: id => id === 'setupButton' ? focusTarget : null
+  }), 'main')
+  assert.equal(settingsView.classes.has('hidden'), true)
+  assert.equal(mainView.classes.has('hidden'), false)
+  assert.equal(conversationView.classes.has('hidden'), true)
+  assert.equal(focusTarget.focused, true)
 })

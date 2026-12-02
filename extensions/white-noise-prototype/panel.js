@@ -53,7 +53,7 @@ import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
-import { canRestoreSettingsConversation, captureSettingsOrigin } from './mobile-settings-navigation.js'
+import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin } from './mobile-settings-navigation.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -409,22 +409,15 @@ function showMain() {
 function restoreSettingsOrigin() {
   const origin = settingsOrigin
   settingsOrigin = null
-  settingsView.classList.add('hidden')
-  if (canRestoreSettingsConversation(origin, connection, activeGroup)) {
-    mainView.classList.add('hidden')
-    $('conversationView').classList.remove('hidden')
-    const focusTarget = origin.focusedElementId && $(origin.focusedElementId)?.isConnected
-      ? $(origin.focusedElementId)
-      : $('backConversation')
-    focusTarget.focus()
-    return
-  }
-  $('conversationView').classList.add('hidden')
-  mainView.classList.remove('hidden')
-  const focusTarget = origin?.focusedElementId && $(origin.focusedElementId)?.isConnected
-    ? $(origin.focusedElementId)
-    : null
-  focusTarget?.focus()
+  restoreMobileSettingsOrigin({
+    origin,
+    session: connection,
+    activeGroup,
+    settingsView,
+    mainView,
+    conversationView: $('conversationView'),
+    findById: $
+  })
 }
 
 function openSettingsSubview(id, returnFocusId, returnViewId = '') {

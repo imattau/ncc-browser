@@ -1585,7 +1585,8 @@ subview only while the initiating account session and group are still active,
 and restores focus to the control that opened Settings when it remains
 available. A stale account/group returns to chat home. This preserves in-place
 editor drafts while following the mobile pattern of returning to the originating
-page; focused tests cover capture and stale-session/group handling.
+page; focused tests verify the restored view visibility, stale-session/group
+fallback, and focus target.
 **Onboarding proposal/editor extraction (2026-12-02):** proposal review copy
 and the profile, follows, device-discovery, read/write-relay, and inbox-relay
 editor fields now render from `mobile-account-settings.js`. The sidebar keeps
