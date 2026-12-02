@@ -4108,3 +4108,12 @@ uses projected compatibility votes only for fallback sessions. It preserves
 retry, load-more, voter profile/avatar discovery, and stale-session fencing.
 Focused automated coverage exercises paging, duplicate voters, retry, disposal,
 and rendering. The live multi-voter Dev poll gate remains open.
+
+**Current package and Dev check (2026-12-02):** the full companion suite and
+sidebar production build pass. Root TypeScript checks pass. A fresh
+`companion:package` run rebuilt the pinned Rust/WASM asset using an isolated
+Cargo cache under `/tmp`, passed all five generated WASM codec tests, and
+produced companion 0.1.25. A clean source Dev launch reached the Vite renderer
+server, but no native NCC Browser window was observable through CUA, so it
+provides no live UI evidence. The temporary profile and Cargo cache were
+removed; the live Dev flow gates remain open.
