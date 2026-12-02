@@ -3063,6 +3063,12 @@ deduplication, filtering, selected state, and both no-results explanations.
 Contact refresh, profile discovery, roster eligibility, and selection mutation
 remain shell/session responsibilities.
 
+**Muted-chat settings component extraction (2026-12-02):** the chat settings
+module now owns muted-chat sorting, empty copy, and row/button construction.
+The shell supplies the connection state and an unmute callback that invokes
+the existing account operation and refreshes the list. Focused coverage checks
+sorting, empty states, and callback routing.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

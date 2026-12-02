@@ -37,7 +37,7 @@ import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobil
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
 import { mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
-import { mountMobileChatSettings } from './mobile-chat-settings.js'
+import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
@@ -808,32 +808,14 @@ function renderGroups(filter = '') {
 
 function renderMutedChats() {
   const list = $('mutedChatsList')
-  list.replaceChildren()
-  const muted = groups.filter(group => group.muted).sort((left, right) => (left.name || '').localeCompare(right.name || ''))
-  if (!muted.length) {
-    const empty = document.createElement('p')
-    empty.className = 'field-hint'
-    empty.textContent = connection ? 'No chats are muted.' : 'Connect your account to manage muted chats.'
-    list.append(empty)
-    return
-  }
-  for (const group of muted) {
-    const row = document.createElement('div')
-    row.className = 'muted-chat-row'
-    const name = document.createElement('strong')
-    name.textContent = group.name || 'Encrypted group'
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'secondary'
-    button.textContent = 'Unmute'
-    button.addEventListener('click', async () => {
+  renderMobileMutedChats(list, groups, {
+    connected: Boolean(connection),
+    onUnmute: async (group, button) => {
       button.disabled = true
       await manageGroup(group, 'mute')
       renderMutedChats()
-    })
-    row.append(name, button)
-    list.append(row)
-  }
+    },
+  })
 }
 
 function renderFolderBar() {

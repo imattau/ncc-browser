@@ -16,3 +16,30 @@ export function mountMobileChatSettings(parent, documentRef = globalThis.documen
   parent.replaceChildren(template.content)
   return parent
 }
+
+/** Render the muted-chat settings list; account mutations are injected by the shell. */
+export function renderMobileMutedChats(list, groups, { connected = false, onUnmute = () => {} } = {}, documentRef = globalThis.document) {
+  list.replaceChildren()
+  const muted = groups.filter(group => group.muted).sort((left, right) => (left.name || '').localeCompare(right.name || ''))
+  if (!muted.length) {
+    const empty = documentRef.createElement('p')
+    empty.className = 'field-hint'
+    empty.textContent = connected ? 'No chats are muted.' : 'Connect your account to manage muted chats.'
+    list.append(empty)
+    return muted
+  }
+  for (const group of muted) {
+    const row = documentRef.createElement('div')
+    row.className = 'muted-chat-row'
+    const name = documentRef.createElement('strong')
+    name.textContent = group.name || 'Encrypted group'
+    const button = documentRef.createElement('button')
+    button.type = 'button'
+    button.className = 'secondary'
+    button.textContent = 'Unmute'
+    button.addEventListener('click', () => onUnmute(group, button))
+    row.append(name, button)
+    list.append(row)
+  }
+  return muted
+}
