@@ -1447,7 +1447,9 @@ sender run, selected state, delivery status, and reply affordance structure.
 now verify the initiating account after each asynchronous operation and only
 update or close the review instance that started the action. A delayed action
 from a dismissed invitation can no longer close a newer invitation review or
-re-enable its controls. Live invite acceptance and dismissal remain unverified.
+re-enable its controls. Desktop acceptance and linked-Android membership are
+verified in §6; live dismissal and broader multi-account invitation review
+remain open.
 Incoming compatibility and MarmotApp invitations now share a browser-native
 mobile card and section-header component; each backend supplies its own title,
 detail, and review callback, while compatibility inviter profile discovery can
@@ -3860,8 +3862,9 @@ MarmotApp invitation rows plus injected review/dismiss callbacks; it retains
 asynchronous inviter profile discovery and account operations. Tests cover
 mixed-backend cards, callback routing, and clearing the empty inbox. This moves
 the shared invitation list UI into the mobile component layer; NCC Browser Dev
-verification of live invitation review and acceptance remains an open Phase 8
-gate.
+has verified acceptance for the linked desktop account, with membership on its
+Android device recorded in §6. Live dismissal and populated inbox-card
+presentation across distinct invitee accounts remain open Phase 8 gates.
 
 **Clean Dev onboarding check (2026-12-02):** launched NCC Browser Dev with a
 physical clean profile under `/tmp`, `NCC_AUTOMATION=1`, and the current
