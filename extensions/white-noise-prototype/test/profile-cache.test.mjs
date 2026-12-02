@@ -98,6 +98,31 @@ test('a missing kind-0 profile can appear before retry and be imported on the fr
   assert.deepEqual(cache.getCached('account'), { name: 'New profile' })
 })
 
+test('missing kind-0 lookups expire so a later contact profile becomes visible', async () => {
+  let time = 100
+  let published = false
+  let requestCount = 0
+  const connection = { relays: ['wss://relay.example'] }
+  const cache = createProfileLookupCache({
+    getConnection: () => connection,
+    now: () => time,
+    negativeTtlMs: 5_000,
+    requestProfile: async () => {
+      requestCount += 1
+      return published ? { name: 'Published later' } : null
+    }
+  })
+
+  assert.equal(await cache.get('contact'), null)
+  assert.equal(await cache.get('contact'), null)
+  assert.equal(requestCount, 1, 'the negative result is cached during its retry window')
+  published = true
+  time += 5_000
+  assert.equal(cache.has('contact'), false, 'expired missing profiles are not reported as cached')
+  assert.deepEqual(await cache.get('contact'), { name: 'Published later' })
+  assert.equal(requestCount, 2)
+})
+
 test('profile retry leaves an empty kind-0 lookup uncached for another attempt', async () => {
   let requestCount = 0
   const cache = createProfileLookupCache({

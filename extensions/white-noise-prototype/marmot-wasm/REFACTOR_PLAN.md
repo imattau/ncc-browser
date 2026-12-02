@@ -4399,3 +4399,11 @@ showing the error or offering retry. It now preserves the last successful page
 and renders a refresh-specific failure with a retry action. The poll-vote UI
 suite covers retained rows and retry; the full companion suite passes. Live
 multi-voter relay verification remains open.
+
+**Late contact-profile discovery (2026-12-03):** missing kind-0 lookups for
+contacts previously stayed cached until reconnect or explicit invalidation.
+Negative profile results now expire after 60 seconds, while positive metadata
+remains cached for the session and concurrent lookups still coalesce. A focused
+cache test verifies that a profile published after an initial miss becomes
+visible after the expiry. Live relay discovery remains part of the onboarding
+and profile verification gates.

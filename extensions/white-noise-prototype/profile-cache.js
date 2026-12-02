@@ -10,14 +10,36 @@ export function isCurrentProfileLookup(requests, pubkey, request) {
 }
 
 /** Cache profile reads while fencing late results from retries or account changes. */
-export function createProfileLookupCache({ getConnection, requestProfile, onProfile, onError }) {
+export function createProfileLookupCache({
+  getConnection,
+  requestProfile,
+  onProfile,
+  onError,
+  now = Date.now,
+  negativeTtlMs = 60_000
+}) {
+  if (typeof now !== 'function') throw new TypeError('A profile-cache clock is required.')
+  if (!Number.isFinite(negativeTtlMs) || negativeTtlMs < 0) {
+    throw new RangeError('The missing-profile cache lifetime must be a non-negative number.')
+  }
   const cache = new Map()
   const requests = new Map()
+
+  function readCached(pubkey) {
+    const entry = cache.get(pubkey)
+    if (!entry) return { found: false }
+    if (entry.expiresAt !== null && entry.expiresAt <= now()) {
+      cache.delete(pubkey)
+      return { found: false }
+    }
+    return { found: true, profile: entry.profile }
+  }
 
   async function get(pubkey) {
     const connection = getConnection()
     if (!connection || !pubkey) return null
-    if (cache.has(pubkey)) return cache.get(pubkey)
+    const cached = readCached(pubkey)
+    if (cached.found) return cached.profile
     const pending = requests.get(pubkey)
     if (pending) return pending
 
@@ -26,12 +48,15 @@ export function createProfileLookupCache({ getConnection, requestProfile, onProf
       try {
         const profile = await requestProfile(pubkey, connection)
         if (getConnection() !== connection || !isCurrentProfileLookup(requests, pubkey, request)) return null
-        cache.set(pubkey, profile)
+        cache.set(pubkey, {
+          profile,
+          expiresAt: profile ? null : now() + negativeTtlMs
+        })
         onProfile?.(pubkey, profile, connection)
         return profile
       } catch (error) {
         if (getConnection() === connection && isCurrentProfileLookup(requests, pubkey, request)) {
-          cache.set(pubkey, null)
+          cache.set(pubkey, { profile: null, expiresAt: now() + negativeTtlMs })
           onError?.(error, pubkey, connection)
         }
         return null
@@ -45,8 +70,8 @@ export function createProfileLookupCache({ getConnection, requestProfile, onProf
 
   return Object.freeze({
     get,
-    getCached: pubkey => cache.get(pubkey),
-    has: pubkey => cache.has(pubkey),
+    getCached: pubkey => readCached(pubkey).profile ?? null,
+    has: pubkey => readCached(pubkey).found,
     hasPending: pubkey => requests.has(pubkey),
     invalidate: pubkey => invalidateProfileLookup(cache, requests, pubkey),
     clear() {
