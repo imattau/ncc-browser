@@ -24,8 +24,10 @@ last-admin leave guard now pass live; leaving from one of two linked desktop
 account devices preserved that account's group membership on the other device.
 The live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
 message exchange now pass in §6. A follow-up invite selected both devices on
-the recipient account and was accepted on its desktop device; receipt on the
-linked Android device remains unverified. Everything
+the recipient account, was accepted on its desktop device, and appeared as
+group membership on the linked Android device. The verified case covers one
+invitee account linked across two devices; multiple distinct invitee accounts
+remain open. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
@@ -1298,7 +1300,7 @@ helper fixed invite rendering. The full companion suite passed, and the
 corrected package was installed and reloaded in the recipient Dev profile.
 This closes desktop-to-desktop invite publication, Welcome receipt/acceptance,
 and group-message interoperability for one member/device. It does not close
-Android multi-member invitation parity, relay outage recovery, or other
+multiple distinct invitee accounts, relay outage recovery, or other
 attachment gates.
 
 **Two-device invite selection and desktop-device acceptance (2026-12-02):** a
