@@ -4869,5 +4869,8 @@ selection and folder management from that icon in an unboxed dark menu, keeping
 folder filtering available without adding persistent controls absent from the
 mobile home. Focused folder-manager and chat-home tests pass, and the complete
 prescribed companion `npm test` suite passes with the menu change included.
-Recheck in the isolated Dev sidebar at supported narrow width as part of the
-remaining visual parity review.
+The root `npm run build` also passes through NCC Search and site-publisher
+builds, companion packaging plus five WASM codec checks, Marmot sidecar staging,
+TypeScript checks, Electron bundles, and packaged-module verification. The
+source-folder UI still needs a fresh isolated Dev screenshot at supported
+narrow width as part of the remaining visual parity review.
