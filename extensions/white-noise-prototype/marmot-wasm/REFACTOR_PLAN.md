@@ -3988,3 +3988,8 @@ passes the current dialog's cancellation action so confirmation-specific state
 remains owned by the host. The full companion suite, source syntax checks, and
 diff whitespace check pass, including nested-dialog focus and modal keyboard
 coverage.
+
+The latest 0.1.25 package again passed all five WASM codec tests. In a clean
+Dev profile, Escape closed the unsaved chat-relay discard dialog while keeping
+the draft and Chat settings page open; the renderer console was empty. This
+checks the extracted modal keyboard contract in the actual packaged sidebar.
