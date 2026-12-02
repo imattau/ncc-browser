@@ -3941,5 +3941,10 @@ to mounting accessible dialog structure and trapping Tab. `panel.js` delegates
 modal transitions to that controller while retaining each confirmation's
 business decision. Tests cover stacked-dialog focus restoration and closing a
 modal back to its launcher; the full companion suite, syntax checks, and diff
-whitespace check pass. The packaged Dev run above predates this last dialog
-slice; rebuild and live startup verification remain required for it.
+whitespace check pass. Rebuilt the package with the pinned MDK/WASM toolchain
+and five codec tests passing. In a fresh Dev profile, changed an unsaved chat
+relay draft, verified the mobile discard dialog appeared, chose Keep editing
+and confirmed the draft remained, then discarded it and returned to Settings.
+The 380 px panel's renderer console stayed empty. This verifies the live dialog
+transition and discard flow; confirmation dialogs tied to populated account
+and conversation actions remain part of broader flow parity.
