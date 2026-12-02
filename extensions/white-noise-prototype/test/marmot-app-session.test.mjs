@@ -808,13 +808,13 @@ test('device-link snapshots and mutations stay bound to the active MarmotApp acc
   const methods = [
     'startDeviceLink', 'confirmDeviceLinkMatch', 'cancelDeviceLink', 'linkDevice',
     'declineDeviceLink', 'renameLinkedDevice', 'updateLinkedDeviceSettings', 'removeLinkedDevice',
-    'waitForUpdate', 'checkAccountRelays'
+    'linkedDevices', 'waitForUpdate', 'checkAccountRelays'
   ]
   const marmot = Object.fromEntries(methods.map(method => [method, async (...args) => { calls.push([method, ...args]); return method }]))
   marmot.accountOverview = async (...args) => { calls.push(['accountOverview', ...args]); return overview }
   marmot.deviceLinkSnapshot = async (...args) => { calls.push(['deviceLinkSnapshot', ...args]); return linkSnapshot }
   const operations = createMarmotUiOperations(session, { marmot, compatibility: {} })
-  assert.deepEqual(await operations.deviceLinkState(), { linkState: linkSnapshot, accountState: overview })
+  assert.deepEqual(await operations.deviceLinkState(), { linkState: linkSnapshot, devices: 'linkedDevices' })
   await operations.startDeviceLink()
   await operations.deviceLinkAction('confirm')
   await operations.deviceLinkAction('cancel')
@@ -830,7 +830,7 @@ test('device-link snapshots and mutations stay bound to the active MarmotApp acc
   assert.throws(() => operations.updateLinkedDevice('unknown', 'slot'), /Unsupported linked-device action/)
   assert.deepEqual(calls, [
     ['deviceLinkSnapshot', 'account-ref'],
-    ['accountOverview', 'account-ref'],
+    ['linkedDevices', 'account-ref'],
     ['startDeviceLink', 'account-ref'],
     ['confirmDeviceLinkMatch', 'account-ref'],
     ['cancelDeviceLink', 'account-ref'],

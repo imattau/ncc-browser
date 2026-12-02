@@ -1543,11 +1543,13 @@ async function refreshDeviceLinkState() {
   const accountRef = marmotAccountRef
   const session = connection
   if (!session?.operations) return
-  const { linkState, accountState } = await session.operations.deviceLinkState()
+  const { linkState, devices } = await session.operations.deviceLinkState()
   if (connection !== session) return
   if (marmotAccountRef !== accountRef) return
   marmotDeviceLinkState = linkState
-  marmotDeviceState = accountState
+  if (devices?.available !== false && Array.isArray(devices?.devices)) {
+    marmotDeviceState = { ...marmotDeviceState, devices: devices.devices }
+  }
   renderMarmotDeviceStatus()
   renderDeviceLinkState()
 }

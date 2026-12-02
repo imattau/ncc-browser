@@ -363,11 +363,11 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     },
     async deviceLinkState() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      const [linkState, accountState] = await Promise.all([
+      const [linkState, devices] = await Promise.all([
         marmot.deviceLinkSnapshot(session.accountRef),
-        marmot.accountOverview(session.accountRef)
+        marmot.linkedDevices(session.accountRef)
       ])
-      return { linkState, accountState }
+      return { linkState, devices }
     },
     startDeviceLink() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

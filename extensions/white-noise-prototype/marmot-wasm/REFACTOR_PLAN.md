@@ -3734,6 +3734,18 @@ pending-send membership in the Dev sidebar remains to be checked once the
 isolated profile can write reliably; the latest launch still encountered OS
 error `-122` for `/tmp` user-data writes.
 
+**Linked-device polling now uses the scoped Rust binding (2026-12-02):** the
+Settings refresh used to request a full `accountOverview` every five seconds
+to update the linked-device list, even though `ncc-marmot` already exposes the
+dedicated `linkedDevices` projection. The account session now fetches that
+projection alongside the device-link snapshot and updates only the device
+roster, retaining the last roster if the scoped query reports unavailable.
+This avoids rebuilding account chat projections on each device poll. The
+focused session suite verifies device polling uses the linked-device binding;
+the full companion suite (52 tests), repository typecheck, production package,
+and five generated-WASM codec checks pass. Live Dev polling remains
+unverified.
+
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
 the shared panel runtime. It opens the existing account-encrypted IndexedDB
