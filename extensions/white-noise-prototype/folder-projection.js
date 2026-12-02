@@ -40,7 +40,9 @@ export function normalizeFolderRule(raw) {
     pendingSendOnly: raw.pendingSendOnly === true,
     participantPubkeys: Array.isArray(raw.participantPubkeys)
       ? raw.participantPubkeys.filter(value => typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)).slice(0, 64).map(value => value.toLowerCase())
-      : []
+      : [],
+    participantMode: ['ANY_OF', 'ALL_OF', 'EXCLUDES'].includes(raw.participantMode) ? raw.participantMode : 'ANY_OF',
+    participantNot: raw.participantNot === true
   }
   return rule.keyword || rule.includeAll || rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly || rule.participantPubkeys.length
     ? rule
@@ -74,7 +76,12 @@ export function folderRuleSummary(folder) {
   if (rule.mentionsOnly) labels.push('unread mentions')
   if (rule.draftOnly) labels.push('drafts')
   if (rule.pendingSendOnly) labels.push('pending sends')
-  if (rule.participantPubkeys.length) labels.push(`${rule.participantPubkeys.length} ${rule.participantPubkeys.length === 1 ? 'participant' : 'participants'}`)
+  if (rule.participantPubkeys.length) {
+    const count = `${rule.participantPubkeys.length} ${rule.participantPubkeys.length === 1 ? 'participant' : 'participants'}`
+    const people = rule.participantMode === 'ALL_OF' ? `all ${count}`
+      : rule.participantMode === 'EXCLUDES' ? `exclude ${count}` : count
+    labels.push(rule.participantNot ? `not ${people}` : people)
+  }
   if (labels.length && !rule.includeMuted) labels.push('muted excluded')
   return labels.join(', ')
 }
@@ -85,17 +92,17 @@ export function chatMatchesFolderRule(folder, chat) {
   if (!rule || typeof rule !== 'object') return false
   const keyword = String(rule.keyword || '').trim().toLowerCase()
   const hasCategory = Boolean(rule.unreadOnly || rule.groupsOnly || rule.directChatsOnly || rule.pinnedOnly || rule.archivedOnly || rule.mentionsOnly || rule.draftOnly || rule.pendingSendOnly)
-  const participantMatch = rule.participantPubkeys.length > 0 && Array.isArray(chat.memberPubkeys) && chat.memberPubkeys.some(pubkey => rule.participantPubkeys.includes(String(pubkey).toLowerCase()))
+  const participantMatch = participantRuleMatches(rule, chat.memberPubkeys)
   const automaticBase = Boolean(rule.includeAll || keyword || hasCategory || rule.participantPubkeys.length)
   if (!automaticBase) return false
   if (Boolean(chat.archived) !== Boolean(rule.archivedOnly)) return false
   if (!rule.includeMuted && chat.muted) return false
-  if (keyword || rule.participantPubkeys.length) {
+  if (keyword) {
     const title = String(chat.name || '').toLowerCase()
     const description = String(chat.description || chat.instance?.snapshot?.groupData?.description || '').toLowerCase()
-    if (!(keyword && (title.includes(keyword) || description.includes(keyword))) && !participantMatch) return false
+    if (!(title.includes(keyword) || description.includes(keyword))) return false
   }
-  if (!keyword && rule.participantPubkeys.length && !participantMatch) return false
+  if (rule.participantPubkeys.length && !participantMatch) return false
   if (rule.unreadOnly && !chat.unread) return false
   if (rule.mentionsOnly && !chat.unreadMentions) return false
   if (rule.draftOnly && !chat.hasDraft) return false
@@ -107,6 +114,18 @@ export function chatMatchesFolderRule(folder, chat) {
   if (rule.pinnedOnly && !chat.pinned) return false
   if (rule.archivedOnly && !chat.archived) return false
   return true
+}
+
+/** Match only against a loaded roster; missing rosters stay false, including negated rules. */
+export function participantRuleMatches(rule, memberPubkeys) {
+  if (!rule?.participantPubkeys?.length || !Array.isArray(memberPubkeys)) return false
+  const roster = new Set(memberPubkeys.filter(value => typeof value === 'string').map(value => value.toLowerCase()))
+  const mode = ['ANY_OF', 'ALL_OF', 'EXCLUDES'].includes(rule.participantMode) ? rule.participantMode : 'ANY_OF'
+  const found = rule.participantPubkeys.map(value => roster.has(value.toLowerCase()))
+  const matches = mode === 'ALL_OF' ? found.every(Boolean)
+    : mode === 'EXCLUDES' ? found.every(value => !value)
+      : found.some(Boolean)
+  return rule.participantNot === true ? !matches : matches
 }
 
 /** A manually assigned chat stays included; automatic matches follow the folder's current rule. */

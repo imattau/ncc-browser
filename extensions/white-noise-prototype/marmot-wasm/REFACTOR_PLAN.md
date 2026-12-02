@@ -2919,8 +2919,13 @@ signals for folder rules and requests roster pages only for participant-based
 folders. The base account overview remains roster-free. Pending send still
 does not include the MarmotApp process's optimistic reservation state, so that
 specific filter can miss a just-submitted send before its row projection
-updates. The rule editor currently supports include-any participant keys;
-Android's richer any/all/exclude modes and tri-state UX are not yet ported.
+updates. The rule editor now supports Android's `ANY_OF`, `ALL_OF`, and
+`EXCLUDES` participant modes plus an inversion toggle, with legacy rules
+defaulting to `ANY_OF`. Missing rosters fail closed, including inverted rules,
+and keyword and participant conditions combine with AND. Focused projection
+tests and the full companion suite pass. This ports participant condition
+modes only; Android's broader nested smart-folder rule tree and live roster
+matching parity remain open.
 
 **Account overview facade progress (2026-12-02):** chat and invitation refresh
 now ask the session facade for an account overview when that runtime provides

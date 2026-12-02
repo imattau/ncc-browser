@@ -22,9 +22,12 @@ export function mountMobileFolderManagerView(parent, documentRef = globalThis.do
         <label><input id="folderPinnedOnly" type="checkbox"><span>Pinned chats</span></label>
         <label><input id="folderArchivedOnly" type="checkbox"><span>Archived chats</span></label>
         <label><input id="folderIncludeMuted" type="checkbox"><span>Include muted chats</span></label>
-        <label for="folderParticipants">Any group participant</label>
+        <label for="folderParticipants">Group participants</label>
         <textarea id="folderParticipants" maxlength="4608" rows="3" placeholder="npub or 64-character key, separated by commas or spaces"></textarea>
-        <p class="field-hint">Include groups that contain any listed participant. Up to 64 keys.</p>
+        <label for="folderParticipantMode">Match people</label>
+        <select id="folderParticipantMode"><option value="ANY_OF">Any selected person</option><option value="ALL_OF">All selected people</option><option value="EXCLUDES">Exclude selected people</option></select>
+        <label><input id="folderParticipantNot" type="checkbox"><span>Invert this people condition</span></label>
+        <p class="field-hint">Choose how the selected people match. Up to 64 keys.</p>
       </fieldset>
       <div class="invite-actions"><button id="cancelFolderEdit" class="secondary" type="button">Cancel</button><button id="saveFolderEdit" class="primary" type="submit">Save folder</button></div>
     </form>

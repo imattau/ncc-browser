@@ -898,6 +898,8 @@ function openFolderEditor(folderId = null) {
   $('folderArchivedOnly').checked = Boolean(rule.archivedOnly)
   $('folderIncludeMuted').checked = Boolean(rule.includeMuted)
   $('folderParticipants').value = Array.isArray(rule.participantPubkeys) ? rule.participantPubkeys.join('\n') : ''
+  $('folderParticipantMode').value = ['ANY_OF', 'ALL_OF', 'EXCLUDES'].includes(rule.participantMode) ? rule.participantMode : 'ANY_OF'
+  $('folderParticipantNot').checked = Boolean(rule.participantNot)
   $('folderName').focus()
 }
 
@@ -3723,6 +3725,8 @@ $('folderEditorForm').addEventListener('submit', async event => {
     pinnedOnly: $('folderPinnedOnly').checked,
     archivedOnly: $('folderArchivedOnly').checked,
     participantPubkeys,
+    participantMode: $('folderParticipantMode').value,
+    participantNot: $('folderParticipantNot').checked,
     includeMuted: $('folderIncludeMuted').checked
   })
   const updatedFolder = {

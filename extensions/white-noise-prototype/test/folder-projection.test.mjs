@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { chatMatchesFolder, chatMatchesFolderRule, folderRuleSummary, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from '../folder-projection.js'
+import { chatMatchesFolder, chatMatchesFolderRule, folderRuleSummary, missingDefaultFolders, normalizeFolderRule, participantRuleMatches, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from '../folder-projection.js'
 
 test('empty folders are hidden unless the folder is configured to remain visible', () => {
   const folders = [
@@ -77,6 +77,30 @@ test('participant rules match only when a loaded roster contains a selected key'
   assert.equal(chatMatchesFolderRule(folder, { memberPubkeys: undefined }), false)
 })
 
+test('participant filters support any, all, exclude, and negated modes against loaded rosters', () => {
+  const a = 'a'.repeat(64)
+  const b = 'b'.repeat(64)
+  const c = 'c'.repeat(64)
+  const keys = [a, b]
+  const roster = [a, b, c]
+
+  assert.equal(participantRuleMatches({ participantPubkeys: keys }, [a]), true)
+  assert.equal(participantRuleMatches({ participantPubkeys: keys, participantMode: 'ALL_OF' }, [a]), false)
+  assert.equal(participantRuleMatches({ participantPubkeys: keys, participantMode: 'ALL_OF' }, [a, b]), true)
+  assert.equal(participantRuleMatches({ participantPubkeys: keys, participantMode: 'EXCLUDES' }, [c]), true)
+  assert.equal(participantRuleMatches({ participantPubkeys: keys, participantMode: 'EXCLUDES' }, [a, c]), false)
+  assert.equal(participantRuleMatches({ participantPubkeys: keys, participantMode: 'EXCLUDES', participantNot: true }, [a, c]), true)
+  assert.equal(participantRuleMatches({ participantPubkeys: keys, participantNot: true }, undefined), false)
+  assert.match(folderRuleSummary({ rule: { participantPubkeys: keys, participantMode: 'ALL_OF' } }), /all 2 participants/)
+})
+
+test('keyword and participant conditions combine with AND like the Android smart-folder rule group', () => {
+  const folder = { id: 'team-release', rule: { keyword: 'release', participantPubkeys: ['a'.repeat(64)] } }
+  assert.equal(chatMatchesFolderRule(folder, { name: 'Release notes', memberPubkeys: ['a'.repeat(64)] }), true)
+  assert.equal(chatMatchesFolderRule(folder, { name: 'Release notes', memberPubkeys: ['b'.repeat(64)] }), false)
+  assert.equal(chatMatchesFolderRule(folder, { name: 'Team chat', memberPubkeys: ['a'.repeat(64)] }), false)
+})
+
 test('automatic folder rules stay on the matching active or archived side', () => {
   const activeFolder = { id: 'active', rule: { unreadOnly: true, includeMuted: true } }
   const archivedFolder = { id: 'archived', rule: { archivedOnly: true, includeMuted: true } }
@@ -109,6 +133,7 @@ test('folder rules discard unsupported shapes and non-boolean fields', () => {
   assert.deepEqual(normalizeFolderRule({ unreadOnly: true, includeMuted: 'true', unknown: true }), {
     keyword: '', includeAll: false, unreadOnly: true, groupsOnly: false,
     directChatsOnly: false, pinnedOnly: false, archivedOnly: false, includeMuted: false,
-    mentionsOnly: false, draftOnly: false, pendingSendOnly: false, participantPubkeys: []
+    mentionsOnly: false, draftOnly: false, pendingSendOnly: false, participantPubkeys: [],
+    participantMode: 'ANY_OF', participantNot: false
   })
 })
