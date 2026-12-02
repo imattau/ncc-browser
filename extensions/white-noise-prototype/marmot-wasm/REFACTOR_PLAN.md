@@ -4851,3 +4851,13 @@ a 32 px input target. A transient test query rendered through the chat list.
 The wider phase remains open for populated chats, live account setup, invite
 acceptance and fanout, relay outage recovery, and the other mobile-derived
 destinations.
+
+**Current Dev account setup after restart (2026-12-03):** after closing and
+relaunching the source-installed Dev build on the same physical disposable
+profile, the companion attached the active browser signer to MarmotApp. The
+rendered setup snapshot reports Profile Passed, Follow list Skipped, Relays
+Passed, Inbox relays Passed, Device setup Passed, and Encryption keys Passed;
+the runtime reports zero conversations. This verifies current-profile
+restore, optional follows skip, required setup completion, and reconnection
+after an app restart for the existing-metadata test account. It does not prove
+profile-less onboarding, two-account invitations, or message fanout.
