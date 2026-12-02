@@ -1710,8 +1710,7 @@ impl MarmotHost {
             }
             "EditProfile" => {
                 let edit = edit.ok_or(AppError::OnboardingActionUnavailable)?;
-                let profile = serde_json::from_value::<UserProfileMetadata>(edit)
-                    .map_err(|_| AppError::OnboardingActionUnavailable)?;
+                let profile = onboarding_profile_edit(edit)?;
                 setup.propose_onboarding_profile(account_ref, profile).await
             }
             "EditRelays" => {
@@ -1800,6 +1799,72 @@ impl MarmotHost {
             .account_setup()
             .cancel_onboarding(account_ref)
             .await
+    }
+}
+
+/// MarmotApp's profile patch writer preserves unknown profile fields only
+/// when they are in the flattened `extra` map. `website` is not a typed field
+/// in this pinned binding, but onboarding validates it as a URL. Keep the
+/// sidebar's explicit website edit in `extra` so it survives the Rust writer;
+/// blank/null explicitly clears a legacy website value.
+fn onboarding_profile_edit(edit: serde_json::Value) -> Result<UserProfileMetadata, AppError> {
+    let Some(mut object) = edit.as_object().cloned() else {
+        return Err(AppError::OnboardingActionUnavailable);
+    };
+    let website = object.remove("website");
+    let mut profile = serde_json::from_value::<UserProfileMetadata>(
+        serde_json::Value::Object(object),
+    )
+    .map_err(|_| AppError::OnboardingActionUnavailable)?;
+    if let Some(website) = website {
+        match website {
+            serde_json::Value::String(value) if !value.trim().is_empty() => {
+                profile.extra.insert(
+                    "website".to_owned(),
+                    serde_json::Value::String(value.trim().to_owned()),
+                );
+            }
+            serde_json::Value::Null | serde_json::Value::String(_) => {
+                profile.extra.insert("website".to_owned(), serde_json::Value::Null);
+            }
+            _ => return Err(AppError::OnboardingActionUnavailable),
+        }
+    }
+    Ok(profile)
+}
+
+#[cfg(test)]
+mod onboarding_profile_edit_tests {
+    use super::onboarding_profile_edit;
+    use serde_json::json;
+
+    #[test]
+    fn website_edit_survives_the_pinned_marmot_profile_projection() {
+        let profile = onboarding_profile_edit(json!({
+            "name": "Alice",
+            "website": "https://example.org"
+        }))
+        .unwrap();
+        assert_eq!(profile.name.as_deref(), Some("Alice"));
+        assert_eq!(
+            profile.extra.get("website"),
+            Some(&json!("https://example.org"))
+        );
+    }
+
+    #[test]
+    fn website_edit_can_clear_an_unsupported_legacy_value() {
+        let profile = onboarding_profile_edit(json!({
+            "name": "Alice",
+            "website": null
+        }))
+        .unwrap();
+        assert_eq!(profile.extra.get("website"), Some(&serde_json::Value::Null));
+    }
+
+    #[test]
+    fn website_edit_rejects_non_string_values() {
+        assert!(onboarding_profile_edit(json!({ "website": false })).is_err());
     }
 }
 

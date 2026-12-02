@@ -44,8 +44,9 @@ export function renderMobileOnboardingProposal(target, proposal, documentRef = g
   details.className = 'onboarding-proposal-details'
   const lines = []
   if (proposal.profile) {
-    for (const key of ['name', 'display_name', 'about', 'picture', 'banner', 'nip05', 'lud16']) {
+    for (const key of ['name', 'display_name', 'about', 'picture', 'banner', 'website', 'nip05', 'lud16']) {
       if (typeof proposal.profile[key] === 'string' && proposal.profile[key]) lines.push(`${key}: ${proposal.profile[key]}`)
+      else if (key === 'website' && proposal.profile[key] === null) lines.push('website: clear')
     }
   }
   if (Array.isArray(proposal.read_relays) && proposal.read_relays.length) lines.push(`Read relays:\n${proposal.read_relays.join('\n')}`)

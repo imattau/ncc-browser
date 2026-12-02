@@ -135,7 +135,7 @@ test('mobile onboarding proposal preserves safe review copy and complete relay/f
   const target = new ElementStub('div')
   renderMobileOnboardingProposal(target, {
     inconclusive: true,
-    profile: { name: 'Alice', ignored: { unsafe: true } },
+    profile: { name: 'Alice', website: 'https://example.org', ignored: { unsafe: true } },
     read_relays: ['wss://read'],
     write_relays: ['wss://write'],
     follows: ['a'.repeat(64)],
@@ -145,10 +145,17 @@ test('mobile onboarding proposal preserves safe review copy and complete relay/f
   const [card] = target.children
   assert.match(card.children[1].textContent, /inconclusive/)
   assert.match(card.children[2].textContent, /name: Alice/)
+  assert.match(card.children[2].textContent, /website: https:\/\/example.org/)
   assert.doesNotMatch(card.children[2].textContent, /ignored/)
   assert.match(card.children[2].textContent, /Read relays:/)
   assert.match(card.children[2].textContent, /Followed public keys \(1\)/)
   assert.match(card.children[2].textContent, /Removed · wss:\/\/bad · read/)
+})
+
+test('mobile onboarding proposal makes an explicit website clear visible for approval', () => {
+  const target = new ElementStub('div')
+  renderMobileOnboardingProposal(target, { profile: { name: 'Alice', website: null } }, documentRef)
+  assert.match(target.children[0].children[2].textContent, /website: clear/)
 })
 
 test('mobile linked-device cards preserve settings and action routing metadata', () => {
