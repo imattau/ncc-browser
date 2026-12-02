@@ -4373,3 +4373,13 @@ build all pass; an archive read confirms the validated `.nccx` contains the
 guard. This closes the
 malformed-reference cutover leak but does not replace the open live Dev
 invitation and cross-device gates above.
+
+**WASM durable-send publication settlement (2026-12-03):** extracted the
+regenerated application-message publish/settle path into a deterministic
+helper. Regression tests prove that partial relay success confirms the durable
+MDK intent, while zero acknowledgements re-arm it for a later reconnect. The
+focused outbox tests, full companion suite, root TypeScript checks, companion
+package validation, and all five WASM codec checks pass. The packaged archive
+contains the helper and all 18 generated bundle-manifest entries. This verifies
+the local outcome decisions; offline-to-online delivery, retry after reload,
+and visible relay-convergence status still require live Dev verification.

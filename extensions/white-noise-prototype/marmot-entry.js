@@ -13,7 +13,7 @@ import { createOutbox } from './outbox.js'
 import { createKeyedList } from './keyed-list.js'
 import { createLiveRelays } from './relay-live.js'
 import { createRelayRequester } from './relay-request.js'
-import { drainQueuedWasmOutbound } from './wasm-outbox-recovery.js'
+import { drainQueuedWasmOutbound, publishWasmApplicationMessage } from './wasm-outbox-recovery.js'
 import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
 import { createRustKeyPackageEvent, selectRustInviteKeyPackage } from './key-package-event.js'
@@ -297,17 +297,11 @@ async function publishWasmSendResult(engine, relays, resultJson, signer) {
   }
   if (variant === 'ApplicationMessage' || variant === 'Proposal' || variant === 'GroupEvolution') {
     const event = transportMessageEvent(value?.msg)
-    const responses = await network.publish(relays, event)
-    const accepted = Object.values(responses).some(response => response.ok)
-    if (variant === 'ApplicationMessage' && value?.msg?.id) {
-      const queued = JSON.parse(await engine.regenerated_queued_intent_for_message_json(JSON.stringify(value.msg.id)))
-      if (queued) {
-        const [groupId, intentId] = queued
-        if (accepted) await engine.confirm_queued_outbound_intent_json(JSON.stringify(intentId))
-        else await engine.retry_queued_outbound_intent_json(JSON.stringify(groupId), JSON.stringify(intentId))
-        return { variant, eventId: event.id, responses, accepted, queuedDelivery: { appEventId: value.app_event_id, accepted } }
-      }
-    }
+    const publication = variant === 'ApplicationMessage'
+      ? await publishWasmApplicationMessage(engine, value?.msg?.id, value?.app_event_id, event, event => network.publish(relays, event))
+      : await network.publish(relays, event).then(responses => ({ responses, accepted: Object.values(responses).some(response => response.ok) }))
+    const { responses, accepted, queuedDelivery } = publication
+    if (queuedDelivery) return { variant, eventId: event.id, responses, accepted, queuedDelivery }
     if (variant === 'GroupEvolution') {
       if (accepted) await engine.confirm_published_json(BigInt(value.pending))
       else await engine.publish_failed(BigInt(value.pending))
