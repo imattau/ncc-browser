@@ -45,3 +45,22 @@ export function renderMobileMessageSelectionToolbar(elements, {
   elements.toolbar.classList.toggle('hidden', !active)
   elements.header.classList.toggle('hidden', active)
 }
+
+/** Render the selected-message detail fields from a shell-prepared view model. */
+export function renderMobileSelectedMessageInfo(elements, {
+  content,
+  sender,
+  timeLabel,
+  timeText,
+  messageId,
+  expiry = null,
+}) {
+  elements.content.textContent = content || 'No text content'
+  elements.sender.textContent = sender
+  elements.timeLabel.textContent = timeLabel
+  elements.time.textContent = timeText
+  elements.id.textContent = messageId
+  const showExpiry = typeof expiry === 'string' && expiry.length > 0
+  elements.expiryRow.classList.toggle('hidden', !showExpiry)
+  if (showExpiry) elements.expiry.textContent = expiry
+}

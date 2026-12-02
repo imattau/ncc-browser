@@ -3083,6 +3083,13 @@ fenced profile completion, and the MarmotApp reaction mutation. Focused tests
 cover selected filters, reactor rows, profile hooks, removal callbacks, and
 clearing an unavailable selection.
 
+**Selected-message info projection (2026-12-02):** message-details field
+rendering now belongs to `mobile-message-selection-toolbar.js`. The shell
+passes a safe display model containing visible text, sender label, local time,
+event ID, and an optional retention-expiry label, then opens the dialog. Tests
+cover empty content fallback and showing/hiding expiry; selected-message
+eligibility and formatting inputs remain shell responsibilities.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

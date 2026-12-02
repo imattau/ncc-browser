@@ -32,7 +32,7 @@ import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-p
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
-import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
+import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
 import { mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
@@ -1877,14 +1877,23 @@ function replyToSelectedMessage() {
 function showSelectedMessageInfo() {
   const rumor = selectedMessages()[0]
   if (!rumor || selectedMessages().length !== 1) return
-  $('selectedMessageInfoText').textContent = visibleChatContent(rumor.content).trim() || 'No text content'
-  $('selectedMessageInfoSender').textContent = rumor.pubkey === connection?.pubkey ? 'You' : formatPubkey(rumor.pubkey)
-  $('selectedMessageInfoTimeLabel').textContent = rumor.pubkey === connection?.pubkey ? 'Sent' : 'Received'
-  $('selectedMessageInfoTime').textContent = new Date(rumor.created_at * 1000).toLocaleString()
-  $('selectedMessageInfoId').textContent = rumor.id
   const expiry = Number(rumor.retention_expires_at)
-  $('selectedMessageInfoExpiryRow').classList.toggle('hidden', !Number.isFinite(expiry) || expiry <= 0)
-  if (Number.isFinite(expiry) && expiry > 0) $('selectedMessageInfoExpiry').textContent = new Date(expiry * 1000).toLocaleString()
+  renderMobileSelectedMessageInfo({
+    content: $('selectedMessageInfoText'),
+    sender: $('selectedMessageInfoSender'),
+    timeLabel: $('selectedMessageInfoTimeLabel'),
+    time: $('selectedMessageInfoTime'),
+    id: $('selectedMessageInfoId'),
+    expiryRow: $('selectedMessageInfoExpiryRow'),
+    expiry: $('selectedMessageInfoExpiry'),
+  }, {
+    content: visibleChatContent(rumor.content).trim(),
+    sender: rumor.pubkey === connection?.pubkey ? 'You' : formatPubkey(rumor.pubkey),
+    timeLabel: rumor.pubkey === connection?.pubkey ? 'Sent' : 'Received',
+    timeText: new Date(rumor.created_at * 1000).toLocaleString(),
+    messageId: rumor.id,
+    expiry: Number.isFinite(expiry) && expiry > 0 ? new Date(expiry * 1000).toLocaleString() : null,
+  })
   openModal('selectedMessageInfoDialog')
 }
 
