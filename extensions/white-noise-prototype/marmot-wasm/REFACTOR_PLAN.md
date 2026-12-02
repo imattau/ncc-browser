@@ -4744,16 +4744,37 @@ kind-0 discovery, follow completion, and connected-session startup remain
 next-minor release gates. The temporary profile and Dev process were stopped;
 no key material or profile data was retained in the repository.
 
+**Fresh-account onboarding completion in Dev (2026-12-03):** resumed the clean
+physical profile with the supplied throwaway automation identity and the
+separate local browser identity. MarmotApp showed Profile `Passed` after the
+earlier reviewed kind-0 proposal. Follow discovery was `NeedsInput · Missing`;
+entered the automation account's public key as a reviewed kind-3 proposal,
+approved the exact event once, and MarmotApp advanced Follow list to `Passed`.
+Reviewed and approved the configured White Noise read/write relay list (kind
+10002) and the EU inbox relay declaration (kind 10050); both steps advanced to
+`Passed · Inspection Completed`. The unpaired profile selected Continue with
+single-device setup; after approving the displayed kind-450 account identity
+proof, Device setup passed. KeyPackage initially reported a retryable
+publication failure while its kind-30443 signer prompt awaited approval.
+Retrying and approving that exact KeyPackage event advanced Encryption keys to
+`Passed`. All six onboarding steps then showed Passed, the sidebar connected to
+the Rust runtime, and the account showed 0 conversations with no linked devices,
+as expected for this fresh single-device profile. Signer approvals were
+one-time; `Always allow` stayed unchecked. This verifies the actual Dev UI path
+through onboarding and connection, but not successful relay delivery/fanout,
+restart recovery of this fresh profile, or the two-distinct-account invite
+gate.
+
 ## Next minor release focus
 
 Prioritize release blockers over the remaining compatibility/WASM parity work:
 
-1. **Complete fresh-account onboarding in the actual Dev build.** Verify the
-   active NCC signer can complete a reviewed profile proposal, that newly
-   published kind-0 metadata is discovered, and that follow setup can be
-   completed or retried without losing the MarmotApp account. Cover both an
-   account with existing metadata and a fresh key with no kind-0 event. The
-   fresh-key check above currently stops at `Signer Unavailable` after approval.
+1. **Complete fresh-account onboarding in the actual Dev build.** The fresh
+   throwaway account now completed Profile and Follow list, read/write relay,
+   inbox relay, device, and KeyPackage steps, then connected to the Rust runtime
+   after the one-time signer approvals described above. Verify the same flow
+   from an account with existing metadata and repeat after a clean restart;
+   confirm newly published kind-0 metadata is discoverable from the relays.
 2. **Prove two distinct accounts work end to end on desktop Dev builds.** From
    one account, batch-invite the second account; accept its Welcome; confirm
    group membership and subsequent message fanout on both accounts. The earlier
