@@ -2684,6 +2684,16 @@ onboarding-gate errors and the renderer log was empty. The cause of the profile
 lookup failure and successful kind-0/kind-3 import remain live verification
 items.
 
+**Live retryable-profile and action-fence check (2026-12-02):** on the
+physical `/tmp` Dev profile, the connected disposable account reported
+`Profile: Needs Input · Missing` and offered both Retry and Set profile
+metadata. Clicking Retry reran MarmotApp discovery and left the missing state
+visible with both actions still available; no profile was published. An
+immediate automation click on Set profile metadata during the retry was
+rejected because that control had been disabled. The renderer console remained
+empty. This verifies the sidebar's retry path and onboarding action fence, not
+successful kind-0/kind-3 import or account-ready continuation.
+
 **Relay-answer diagnosis (2026-12-01):** the saved checkpoint identified
 `relay.damus.io` as unreachable. NCC's `nostr.requestEvents` uses the event-only
 `RelayPool.query` API, which can return `[]` for both an answered empty relay
