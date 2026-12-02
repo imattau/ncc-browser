@@ -54,7 +54,7 @@ import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
-import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
+import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
 import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
@@ -423,13 +423,14 @@ function restoreSettingsOrigin() {
 }
 
 function openSettingsSubview(id, returnFocusId, returnViewId = '') {
-  openSettingsPage({
-    settingsView,
+  openMobileSubview({
+    container: settingsView,
     pages: [...document.querySelectorAll('#settingsView > .settings-subview')],
     findById: $,
     id,
     returnFocusId,
-    returnViewId
+    returnViewId,
+    containerClass: 'settings-subview-open'
   })
 }
 
@@ -450,10 +451,12 @@ function closeSettingsSubview() {
 }
 
 function closeSettingsSubviewPage() {
-  closeSettingsPage({
-    settingsView,
+  closeMobileSubview({
+    container: settingsView,
     pages: [...document.querySelectorAll('#settingsView > .settings-subview')],
-    findById: $
+    findById: $,
+    containerClass: 'settings-subview-open',
+    fallbackFocusId: 'manageMutedChats'
   })
 }
 

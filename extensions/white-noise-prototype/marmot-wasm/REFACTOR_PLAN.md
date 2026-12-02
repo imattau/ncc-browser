@@ -3918,3 +3918,9 @@ cleanup hook and other page-specific operations. Tests cover opening, closing,
 state cleanup, visible focus restoration, and hidden launchers; the companion
 suite, source syntax checks, and `git diff --check` pass. Live sidebar checks
 and remaining screen/flow parity are still open.
+
+Settings subpages now use the same mobile subview component, including nested
+account-to-device/settings returns. `mobile-settings-navigation.js` retains
+only the account/session-fenced top-level origin and view-stack behavior; the
+shell still confirms unsaved edits before delegating page close. Companion
+tests cover nested parent restoration through the shared component.
