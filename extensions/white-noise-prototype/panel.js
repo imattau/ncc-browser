@@ -28,7 +28,7 @@ import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, handleMobileSharedMediaTabKeydown, mountMobileSharedMediaView, renderMobileSharedMediaFailure, renderMobileSharedMediaItems, renderMobileSharedMediaLoading, renderMobileSharedMediaPagination, selectMobileSharedMediaTab } from './mobile-shared-media.js'
-import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
+import { mountMobileInviteReview, projectMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
@@ -1194,25 +1194,12 @@ function renderInvites() {
 function openInviteReview(kind, item, returnFocus) {
   activeInviteReview = { kind, item, connection, accountRef: marmotAccountRef }
   inviteReviewReturnFocus = returnFocus
-  const title = kind === 'marmot-app'
-    ? marmotPresentationTitle(item.presentation?.title) || marmotPresentationTitle(item.row?.title) || item.row?.group_name || 'Encrypted group invitation'
-    : item.preview.group?.name || 'Encrypted group invitation'
-  const inviter = kind === 'marmot-app' ? null : item.preview.inviter
-  const relayCount = kind === 'marmot-app'
-    ? (item.row?.relays || []).length
-    : item.preview.group?.relays?.length || item.preview.relays?.length || 0
-  renderMobileInviteReview(inviteReviewElements, {
-    title,
-    details: [inviter ? `Invited by ${formatPubkey(inviter)}` : '', `${relayCount} group relay${relayCount === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
-    notice: kind === 'marmot-app'
-      ? 'This authenticated White Noise invitation will add the group to this MarmotApp account.'
-      : item.canJoin
-        ? 'Joining adds this encrypted group to the connected account.'
-        : 'This account no longer has the information needed to accept this invitation. You can dismiss it.',
-    canAccept: kind === 'marmot-app' || item.canJoin,
-    acceptLabel: kind === 'marmot-app' ? 'Join group' : 'Accept invitation',
-    declineLabel: kind === 'marmot-app' ? 'Decline' : item.canJoin ? 'Dismiss' : 'Dismiss invitation'
-  })
+  renderMobileInviteReview(inviteReviewElements, projectMobileInviteReview({
+    kind,
+    item,
+    formatPubkey,
+    formatTitle: marmotPresentationTitle
+  }))
   $('incomingInvites').classList.add('hidden')
   $('mainView').classList.add('invite-review-open')
   $('inviteReviewView').classList.remove('hidden')

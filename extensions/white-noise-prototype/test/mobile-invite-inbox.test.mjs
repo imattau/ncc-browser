@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { renderMobileInviteInbox } from '../mobile-invite-inbox.js'
+import { projectMobileInviteReview } from '../mobile-invite-review.js'
 
 class Element {
   constructor(tagName) {
@@ -56,4 +57,47 @@ test('mobile invitation inbox clears and hides when no invitations remain', () =
   assert.deepEqual(renderMobileInviteInbox(section, [], { documentRef }), [])
   assert.deepEqual(section.children, [])
   assert.equal(section.classes.has('hidden'), true)
+})
+
+test('mobile invite review projects compatibility acceptance and dismissal copy', () => {
+  const joinable = projectMobileInviteReview({
+    kind: 'compatibility',
+    item: {
+      canJoin: true,
+      preview: { inviter: 'author-key', group: { name: 'Field notes', relays: ['wss://one', 'wss://two'] } }
+    },
+    formatPubkey: () => 'Alice'
+  })
+  assert.deepEqual(joinable, {
+    title: 'Field notes',
+    details: 'Invited by Alice · 2 group relays',
+    notice: 'Joining adds this encrypted group to the connected account.',
+    canAccept: true,
+    acceptLabel: 'Accept invitation',
+    declineLabel: 'Dismiss'
+  })
+
+  const unavailable = projectMobileInviteReview({
+    kind: 'compatibility',
+    item: { canJoin: false, preview: {} }
+  })
+  assert.equal(unavailable.canAccept, false)
+  assert.equal(unavailable.declineLabel, 'Dismiss invitation')
+  assert.match(unavailable.notice, /no longer has the information/i)
+})
+
+test('mobile invite review projects authenticated MarmotApp invitation copy', () => {
+  const review = projectMobileInviteReview({
+    kind: 'marmot-app',
+    item: { row: { group_name: 'Fallback title', relays: ['wss://one'] }, presentation: { title: 'Community' } },
+    formatTitle: value => value
+  })
+  assert.deepEqual(review, {
+    title: 'Community',
+    details: '1 group relay',
+    notice: 'This authenticated White Noise invitation will add the group to this MarmotApp account.',
+    canAccept: true,
+    acceptLabel: 'Join group',
+    declineLabel: 'Decline'
+  })
 })

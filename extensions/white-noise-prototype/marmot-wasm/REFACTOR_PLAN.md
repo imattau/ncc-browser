@@ -3882,3 +3882,12 @@ Discard actions. Discard returned the step to `Needs Input · Missing`; the test
 did not approve or publish the profile. The renderer console stayed empty. This
 verifies proposal preparation and discard in Dev, but not public approval or
 completion of the remaining onboarding steps.
+
+**Invitation review presentation extraction (2026-12-02):** `panel.js` now
+passes invitation data and injected formatting helpers into
+`projectMobileInviteReview`; the mobile review component owns the title, relay
+summary, notice, and accept/dismiss labels for compatibility and MarmotApp
+invitations. The shell retains active-invitation state, focus, navigation, and
+response operations. Component tests cover joinable, unavailable, and
+authenticated invitation copy. Live review/acceptance still needs a populated
+invitation in Dev.
