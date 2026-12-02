@@ -3889,6 +3889,14 @@ directly. Recovery metadata and retry behavior stay behind the session facade,
 and the UI reports a backend-neutral failure message. Focused coverage checks
 compatibility quarantine metadata, retry dispatch, and unavailable recovery.
 
+**Native recovery RPC verification (2026-12-02):** downloaded the official
+Odin `dev-2026-10` Linux archive required by the pinned MDK, verified its
+published SHA-256, then ran `cargo test -p ncc-marmot --lib` (11 passed) and
+`cargo check -p ncc-marmot --bin ncc-marmot` successfully. The compiler was
+removed from `/tmp` after the checks. The native dispatch now compiles; the
+remaining recovery gate is exercising a quarantined group in the NCC Browser
+Dev UI.
+
 **Chat-list preview timeline boundary (2026-12-02):** chat-list preview loading
 now uses the session timeline operation for compatibility conversations rather
 than reading history and retention policy separately from the panel. The shared
@@ -3909,9 +3917,10 @@ sidebar now projects quarantined Rust groups as recovery-only rows and routes
 retries through the selected account session; rewind-restore failures retain
 the reconnect guidance. Compatibility recovery remains on its existing path.
 Focused session/row tests, the full companion test suite, and TypeScript checks
-pass. A clean native build and live Dev recovery check remain open because the
-pinned Marmot build requires Odin `dev-2026-10`, which is not installed in this
-workspace now.
+pass. Native `ncc-marmot` library tests (11/11) and the sidecar binary check
+also pass using the official Odin `dev-2026-10:84bc3fc` release; its published
+SHA-256 was verified before use, and the temporary compiler was removed after
+testing. Live Dev recovery verification remains open.
 
 **Mobile invitation inbox extraction (2026-12-02):** invitation section
 composition, empty-state visibility, header, and card rendering now live in
