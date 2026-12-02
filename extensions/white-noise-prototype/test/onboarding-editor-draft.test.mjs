@@ -109,9 +109,15 @@ test('mobile onboarding editor renders profile, follows, discovery, and relay fi
   assert.equal(fields.children.length, 2)
 })
 
-test('profile edit can clear an unsupported legacy website value', () => {
-  const editor = makeEditor([makeField('profileField', 'website', '  ')])
-  assert.deepEqual(collectMobileOnboardingEdit(editor, 'EditProfile'), { website: null })
+test('profile edit sends explicit clears for typed fields and null for legacy website', () => {
+  const editor = makeEditor([
+    makeField('profileField', 'about', '  '),
+    makeField('profileField', 'picture', ''),
+    makeField('profileField', 'website', '  ')
+  ])
+  assert.deepEqual(collectMobileOnboardingEdit(editor, 'EditProfile'), {
+    about: '', picture: '', website: null
+  })
 })
 
 test('malformed profile editor can use discovered metadata without overriding a Rust proposal', () => {
@@ -162,7 +168,11 @@ test('mobile onboarding proposal preserves safe review copy and complete relay/f
 
 test('mobile onboarding proposal makes an explicit website clear visible for approval', () => {
   const target = new ElementStub('div')
-  renderMobileOnboardingProposal(target, { profile: { name: 'Alice', website: null } }, documentRef)
+  renderMobileOnboardingProposal(target, {
+    profile: { name: 'Alice', about: '', picture: '', website: null }
+  }, documentRef)
+  assert.match(target.children[0].children[2].textContent, /about: clear/)
+  assert.match(target.children[0].children[2].textContent, /picture: clear/)
   assert.match(target.children[0].children[2].textContent, /website: clear/)
 })
 

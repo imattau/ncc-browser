@@ -46,7 +46,8 @@ export function renderMobileOnboardingProposal(target, proposal, documentRef = g
   if (proposal.profile) {
     for (const key of ['name', 'display_name', 'about', 'picture', 'banner', 'website', 'nip05', 'lud16']) {
       if (typeof proposal.profile[key] === 'string' && proposal.profile[key]) lines.push(`${key}: ${proposal.profile[key]}`)
-      else if (key === 'website' && proposal.profile[key] === null) lines.push('website: clear')
+      else if ((key === 'website' && proposal.profile[key] === null) ||
+        (key !== 'website' && proposal.profile[key] === '')) lines.push(`${key}: clear`)
     }
   }
   if (Array.isArray(proposal.read_relays) && proposal.read_relays.length) lines.push(`Read relays:\n${proposal.read_relays.join('\n')}`)
@@ -332,7 +333,14 @@ export function collectMobileOnboardingEdit(editor, action) {
   const lines = value => value.split(/\r?\n/).map(item => item.trim()).filter(Boolean)
   if (action === 'EditProfile') {
     return Object.fromEntries(fields.filter(field => field.dataset.profileField)
-      .map(field => [field.dataset.profileField, field.value.trim() || null]))
+      .map(field => {
+        const key = field.dataset.profileField
+        const value = field.value.trim()
+        // Typed Option<String> fields use Some("") for explicit clearing;
+        // None/null means preserve the previous metadata. `website` is an
+        // extra field in the pinned MarmotApp model, so null clears it.
+        return [key, key === 'website' && !value ? null : value]
+      }))
   }
   if (action === 'EditFollows') {
     return { follows: lines(fields.find(field => field.dataset.followList)?.value || '') }
