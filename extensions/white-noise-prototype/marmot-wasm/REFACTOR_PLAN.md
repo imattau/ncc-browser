@@ -3902,8 +3902,10 @@ states and initial focus.
 and closing now live in `mobile-settings-navigation.js`. The component owns
 page visibility, nested return-page behavior, launcher focus, and focus
 restoration; `panel.js` retains unsaved-edit confirmation and onboarding
-editor dismissal before delegating the close transition. Focused tests cover
-opening, focus, top-level close, and nested page return. The companion suite
-and `panel.js` syntax check pass. This removes another group of mobile-view
-mutations from the sidebar shell, while main/settings/conversation transitions
-and the remaining Phase 8 live flow gates stay open.
+editor dismissal before delegating the close transition. The same component
+now owns the top-level transition between chat home, conversation, and
+settings, including clearing stale settings subpages. Focused tests cover
+opening, focus, top-level close, nested page return, and the top-level view
+stack. The companion suite and `panel.js` syntax check pass. This removes
+another group of mobile-view mutations from the sidebar shell, while remaining
+conversation subviews and Phase 8 live flow gates stay open.

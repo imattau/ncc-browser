@@ -11,6 +11,24 @@ export function canRestoreSettingsConversation(origin, session, activeGroup) {
   return origin?.view === 'conversation' && origin.session === session && origin.activeGroup === activeGroup
 }
 
+/** Replace chat home or conversation with the top-level mobile settings page. */
+export function showSettingsView({ settingsView, mainView, conversationView, pages }) {
+  if (!settingsView.classList.contains('hidden')) return false
+  mainView.classList.add('hidden')
+  conversationView.classList.add('hidden')
+  for (const page of pages) page.classList.add('hidden')
+  settingsView.classList.remove('settings-subview-open')
+  settingsView.classList.remove('hidden')
+  return true
+}
+
+/** Return to chat home and clear any conversation or settings page. */
+export function showChatHomeView({ settingsView, mainView, conversationView }) {
+  settingsView.classList.add('hidden')
+  conversationView.classList.add('hidden')
+  mainView.classList.remove('hidden')
+}
+
 /** Open a mobile settings page and remember the control that launched it. */
 export function openSettingsPage({ settingsView, pages, findById, id, returnFocusId, returnViewId = '' }) {
   for (const page of pages) page.classList.add('hidden')

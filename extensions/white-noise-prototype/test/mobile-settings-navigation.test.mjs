@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin } from '../mobile-settings-navigation.js'
+import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin, showChatHomeView, showSettingsView } from '../mobile-settings-navigation.js'
 
 function createView(hidden = false) {
   const classes = new Set(hidden ? ['hidden'] : [])
@@ -137,4 +137,22 @@ test('closing a nested settings page restores its parent before focusing the lau
   assert.equal(parent.focused, true)
   assert.equal(launcher.focused, true)
   assert.equal(settingsView.classes.has('settings-subview-open'), true)
+})
+
+test('top-level settings and chat-home transitions update the mobile view stack', () => {
+  const settingsView = createView(true)
+  const mainView = createView()
+  const conversationView = createView()
+  const page = createView()
+  assert.equal(showSettingsView({ settingsView, mainView, conversationView, pages: [page] }), true)
+  assert.equal(settingsView.classes.has('hidden'), false)
+  assert.equal(mainView.classes.has('hidden'), true)
+  assert.equal(conversationView.classes.has('hidden'), true)
+  assert.equal(page.classes.has('hidden'), true)
+  assert.equal(showSettingsView({ settingsView, mainView, conversationView, pages: [page] }), false)
+
+  showChatHomeView({ settingsView, mainView, conversationView })
+  assert.equal(settingsView.classes.has('hidden'), true)
+  assert.equal(mainView.classes.has('hidden'), false)
+  assert.equal(conversationView.classes.has('hidden'), true)
 })

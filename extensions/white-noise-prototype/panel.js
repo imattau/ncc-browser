@@ -54,7 +54,7 @@ import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
-import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin as restoreMobileSettingsOrigin } from './mobile-settings-navigation.js'
+import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -386,11 +386,13 @@ function showSettings() {
     session: connection,
     focusedElementId: document.activeElement?.id
   })
-  mainView.classList.add('hidden')
-  $('conversationView').classList.add('hidden')
-  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
-  settingsView.classList.remove('settings-subview-open')
-  settingsView.classList.remove('hidden')
+  const opened = showSettingsView({
+    settingsView,
+    mainView,
+    conversationView: $('conversationView'),
+    pages: [...document.querySelectorAll('#settingsView > .settings-subview')]
+  })
+  if (!opened) return
   void refreshDeviceLinkState().catch(error => console.warn('[white-noise] MarmotApp device-link refresh failed', error?.message || error))
   if (!marmotDeviceLinkRefreshTimer) {
     marmotDeviceLinkRefreshTimer = setInterval(() => {
@@ -401,9 +403,7 @@ function showSettings() {
   }
 }
 function showMain() {
-  settingsView.classList.add('hidden')
-  $('conversationView').classList.add('hidden')
-  mainView.classList.remove('hidden')
+  showChatHomeView({ settingsView, mainView, conversationView: $('conversationView') })
   settingsOrigin = null
 }
 
