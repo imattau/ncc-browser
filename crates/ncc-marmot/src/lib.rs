@@ -1831,29 +1831,48 @@ fn directory_read_relays(operational: &[String], discovery_indexers: &[String]) 
 #[cfg(test)]
 mod directory_read_relay_tests {
     use super::marmot_app_config;
+    use marmot_app::MarmotApp;
     use std::collections::HashSet;
 
     #[test]
-    fn host_config_reads_operational_relays_and_deployment_indexers() {
+    fn host_directory_uses_operational_and_deployment_indexer_relays() {
         let operational = vec![
             "wss://relay.eu.whitenoise.chat".to_owned(),
             "wss://relay.us.whitenoise.chat".to_owned(),
             "wss://relay.ditto.pub".to_owned(),
         ];
+        let root = std::env::temp_dir().join(format!(
+            "ncc-marmot-directory-relays-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("system clock should be after UNIX epoch")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).expect("temporary MarmotApp root should be created");
         let config = marmot_app_config(&operational);
-        let configured = config
-            .directory_relay_urls
+        let discovery_indexers = config.deployment.discovery_indexer_relays.clone();
+        let app = MarmotApp::with_relays_and_config(&root, operational.clone(), config);
+        let directory_relays = app
+            .directory()
+            .directory_source_relays(&[])
             .iter()
-            .map(String::as_str)
+            .map(|relay| relay.0.clone())
             .collect::<HashSet<_>>();
 
-        assert!(operational.iter().all(|relay| configured.contains(relay.as_str())));
-        assert!(config
-            .deployment
-            .discovery_indexer_relays
+        assert!(operational
             .iter()
-            .all(|relay| configured.contains(relay.as_str())));
-        assert_eq!(configured.len(), config.directory_relay_urls.len());
+            .all(|relay| directory_relays.contains(relay)));
+        assert!(discovery_indexers
+            .iter()
+            .all(|relay| directory_relays.contains(relay)));
+        assert_eq!(
+            directory_relays.len(),
+            app.directory().directory_source_relays(&[]).len(),
+            "directory relay configuration should not contain duplicates"
+        );
+        drop(app);
+        std::fs::remove_dir_all(root).expect("temporary MarmotApp root should be removed");
     }
 }
 

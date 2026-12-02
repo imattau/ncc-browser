@@ -4616,3 +4616,12 @@ Retry profile discovery and discovery-relay editing available. Renderer logs
 were empty. No metadata was published. This run cannot verify the confirmed
 missing-kind-0 case or subsequent discovery after publishing kind-0; those
 remain open live release checks.
+
+**Directory lookup regression scope (2026-12-03):** strengthened the
+`ncc-marmot` regression from checking only the host config fields to building
+the pinned `MarmotApp` with that host config and asserting the effective
+`Directory::directory_source_relays()` result contains every operational and
+deployment discovery relay with no duplicates. This directly covers the
+lookup source set used by member resolution. The targeted Rust test passes
+with Odin `dev-2026-10-nightly:84bc3fc`; it does not replace the still-open
+multi-recipient Welcome and message-fanout Dev gate.
