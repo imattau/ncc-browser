@@ -4531,6 +4531,17 @@ active account. It still reconnects whichever account is currently active.
 Source syntax, the full companion suite, and production build pass. Live vault
 restore across signer changes remains part of desktop recovery verification.
 
+**Relay-restart signer serialization (2026-12-03):** saving relay settings now
+holds the connection-attempt guard while the singleton Marmot runtime restarts
+and while the new preferences persist, preventing periodic signer detection
+from attaching a different account mid-restart. It checks the active signer
+immediately after releasing the guard and applies the returned subscriptions
+and watcher state only to the runtime that initiated the change. If the signer
+changed, the saved relay list is used by the account reconnect and the old
+runtime result is discarded. Syntax checks, the full companion suite, and
+production build pass; live relay-change recovery remains part of the desktop
+release gate.
+
 **Group-management stale-result fencing (2026-12-03):** group creation and
 settings saves now capture their Rust-backed session before reading files or
 calling the sidecar. They stop before mutation if the account/editor changed,

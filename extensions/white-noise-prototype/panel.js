@@ -4742,6 +4742,8 @@ async function messageFailed(entry) {
 }
 $('composer').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); $('sendButton').click() } })
 $('saveButton').addEventListener('click', async () => {
+  if (connectionAttempt) return
+  const session = connection
   const relays = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
   if (!relays.length || !relays.every(value => /^wss:\/\//i.test(value))) { message('Relay addresses must start with wss://.', true); return }
   const normalizedRelays = [...new Set(relays.map(value => {
@@ -4752,43 +4754,64 @@ $('saveButton').addEventListener('click', async () => {
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
   const fallbackRelays = withWhiteNoiseFallbacks(normalizedRelays)
   let relayOutcome = null
-  if (connection) {
-    if (connection.accountRef && !sameRelays(connection.relays, normalizedRelays)) marmotUpdateGeneration += 1
-    try {
-      relayOutcome = await connection.operations.applyRelaySettings({
-        previousRelays: connection.relays,
+  if (session) {
+    connectionAttempt = true
+    renderMarmotDeviceStatus()
+  }
+  try {
+    if (session) {
+      if (session.accountRef && !sameRelays(session.relays, normalizedRelays)) marmotUpdateGeneration += 1
+      relayOutcome = await session.operations.applyRelaySettings({
+        previousRelays: session.relays,
         relays: normalizedRelays,
         fallbackRelays,
-        live: liveConnection,
-        inviteListener: connection.inviteListener
+        live: session.live,
+        inviteListener: session.inviteListener
       })
     }
-    catch (error) {
-      if (connection.accountRef) void watchMarmotAppUpdates(connection)
-      message(error?.message || String(error), true)
+    await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, keyPackageEncoding })
+  } catch (error) {
+    if (session?.accountRef && connection === session) void watchMarmotAppUpdates(session)
+    if (!session || connection === session) message(error?.message || String(error), true)
+    return
+  } finally {
+    if (session) {
+      connectionAttempt = false
+      renderMarmotDeviceStatus()
+    }
+  }
+  window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
+  selectedRelays = normalizedRelays
+  if (session) {
+    await checkActiveSigner()
+    if (connection !== session) {
+      message(connection
+        ? 'Relay list saved and the active account reconnected with the new relays.'
+        : 'Relay list saved. Reconnect your browser account to apply the new relays.')
       return
     }
   }
-  await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, keyPackageEncoding })
-  window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
-  selectedRelays = normalizedRelays
-  if (connection && relayOutcome) {
+  if (session && relayOutcome) {
     liveConnection = relayOutcome.live
-    connection = {
-      ...connection,
+    const updatedSession = {
+      ...session,
       relays: selectedRelays,
       fallbackRelays,
       live: relayOutcome.live,
       inviteListener: relayOutcome.inviteListener
     }
+    connection = updatedSession
     if (relayOutcome.refreshGroupWatcher) {
       groupWatchStop?.()
       watchClient(connection)
     }
     await refreshGroups()
+    if (connection !== updatedSession) return
     await refreshInvites()
-    if (relayOutcome.refreshAccountWatcher) void watchMarmotAppUpdates(connection)
+    if (connection !== updatedSession) return
+    if (relayOutcome.refreshAccountWatcher) void watchMarmotAppUpdates(updatedSession)
     if (relayOutcome.refreshDeviceLinkState) await refreshDeviceLinkState()
+    if (connection !== updatedSession) return
     message(relayOutcome.summary, relayOutcome.error)
   } else message('Relay list saved. It will be used when you connect your browser account.')
 })
