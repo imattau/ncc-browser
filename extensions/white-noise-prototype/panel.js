@@ -9,6 +9,7 @@ import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompati
 import { messageDeliveryCopy } from './message-delivery-copy.js'
 import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
 import { runFencedOnboardingAction } from './onboarding-operation.js'
+import { createLatestRequestFence } from './latest-request-fence.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
@@ -214,6 +215,7 @@ let inviteRefreshTimer = null
 let signerWatchTimer = null
 let pendingInvites = []
 let pendingMarmotInvites = []
+const inviteDeliveryStatusRequests = createLatestRequestFence()
 let activeInviteReview = null
 let inviteReviewReturnFocus = null
 let contactAction = 'invite'
@@ -329,16 +331,20 @@ function message(text, error = false, warning = false) {
 }
 
 async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStatus')) {
+  const requestToken = inviteDeliveryStatusRequests.begin(target)
   target.replaceChildren()
   target.classList.add('hidden')
   const usesActiveStatusTarget = target === $('inviteDeliveryStatus')
   const session = connection
   if (!session || !group?.marmotApp || !session.operations.inviteDeliveries) return
+  const operations = session.operations
   const [deliveriesResult, pendingResult] = await Promise.allSettled([
-    session.operations.inviteDeliveries(group),
-    session.operations.pendingWelcomeDeliveries()
+    operations.inviteDeliveries(group),
+    operations.pendingWelcomeDeliveries()
   ])
-  if (connection !== session || (usesActiveStatusTarget && activeGroup !== group)) return
+  if (!inviteDeliveryStatusRequests.isCurrent(target, requestToken) ||
+    connection !== session || session.operations !== operations ||
+    (usesActiveStatusTarget && activeGroup !== group)) return
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
   const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)

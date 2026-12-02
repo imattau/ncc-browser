@@ -4713,3 +4713,11 @@ prompt. Unknown Rust recipient statuses no longer claim the invite was not
 submitted; their detail directs the user to inspect delivery status. All ten
 focused invite-outcome tests pass. Distinct-account Welcome acceptance and
 message fanout remain live release gates.
+
+**Latest invite-delivery refresh fencing (2026-12-03):** delivery history can
+refresh from invite submission, group details, and Welcome retry. Overlapping
+reads against the same panel target could complete out of order and let an
+older delivery snapshot replace a newer one. The sidebar now keeps a per-target
+request generation and also checks the captured account operation object
+before rendering. The full companion suite passes with two focused generation
+tests; live Welcome delivery checks remain open.
