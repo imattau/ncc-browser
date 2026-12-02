@@ -4576,3 +4576,18 @@ account flow was verified. The empty profile was removed after stopping the
 Dev process. Restore the pinned Odin toolchain and a registered disposable
 Agent Control identity before another live release check; do not count this
 attempt as UI or onboarding evidence.
+
+**Pinned-toolchain Dev smoke follow-up (2026-12-03):** restored the official
+Linux `dev-2026-10` Odin archive in `/tmp` and verified the compiler reports
+`dev-2026-10-nightly:84bc3fc`. With that `ODIN` path, MarmotApp sidecar
+staging succeeds and the full root `npm run build` passes, including the
+White Noise 0.1.25 package, five WASM codec checks, TypeScript checks, Electron
+main/preload/renderer builds, and packaged-module validation. The source-folder
+extension installed in a fresh physical Dev profile. Using the previously
+authorized disposable Agent Control identity, local MCP opened the companion
+at 380 px and read the disconnected “Connect account” state; its renderer
+console was empty. This verifies Dev startup and the empty sidebar only. The
+profile had no browser signer, so account onboarding, relays, and populated
+Rust flows were not exercised. The profile and restored toolchain were removed
+after verification; do not count this as closing the remaining live release
+gates.
