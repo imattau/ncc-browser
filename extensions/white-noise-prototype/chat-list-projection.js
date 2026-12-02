@@ -60,7 +60,12 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
     accepted: !row.pending_invite && !row.pending_confirmation && !row.pending_leave && !row.left && !row.disbanding,
     instance: null,
     marmotApp: true,
-    last: last ? { id: last.message_id_hex, content: last.deleted ? 'Message deleted' : last.plaintext, created_at: last.timeline_at } : null,
+    last: last ? {
+      id: last.message_id_hex,
+      content: last.deleted ? 'Message deleted' : last.plaintext,
+      created_at: last.timeline_at,
+      deliveryState: String(last.delivery_state || '').toLowerCase()
+    } : null,
     ...state,
     unread: Boolean(row.has_unread),
     archived: Boolean(row.archived),
@@ -72,6 +77,28 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
     pendingSend: chat.derived?.pending_send === true || last?.delivery_state === 'Pending' || last?.delivery_state === 'pending',
     order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder
   }
+}
+
+/** Latest Rust-projected message IDs whose local publication is still pending. */
+export function pendingMarmotMessageIds(chats) {
+  return new Set([...marmotLatestMessageDeliveryByGroup(chats).values()].flatMap(message =>
+    message.deliveryState === 'pending' ? [message.messageId.toLowerCase()] : []
+  ))
+}
+
+/** Current last-message identity and publication state for each Rust chat. */
+export function marmotLatestMessageDeliveryByGroup(chats) {
+  const result = new Map()
+  for (const chat of Array.isArray(chats) ? chats : []) {
+    const groupId = chat?.row?.group_id_hex
+    const message = chat?.row?.last_message
+    if (typeof groupId !== 'string' || !groupId || typeof message?.message_id_hex !== 'string' || !message.message_id_hex) continue
+    result.set(groupId.toLowerCase(), {
+      messageId: message.message_id_hex.toLowerCase(),
+      deliveryState: String(message.delivery_state || '').toLowerCase()
+    })
+  }
+  return result
 }
 
 export function pendingSendForChat(chat, inFlightCount = 0) {

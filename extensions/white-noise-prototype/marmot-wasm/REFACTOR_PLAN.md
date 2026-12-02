@@ -4448,3 +4448,13 @@ revoking the account's cached object URLs. A lifecycle regression test covers
 document-wide cleanup; the focused test, full companion suite, and production
 companion build pass. Live playback and account-switch behavior remain part of
 the sidebar verification gate.
+
+**Rust pending-send timeline status (2026-12-03):** the MarmotApp chat-list
+projection already reports the latest message's `delivery_state`, but the
+sidebar discarded it before building the conversation timeline. The adapter
+now retains the state, maps Rust's current pending message IDs into timeline
+delivery markers, and refreshes the open Rust conversation when its latest
+message or pending state changes. The status follows current Rust projections
+instead of a permanent local warning. Projection tests and the full companion
+suite pass, as does the production companion build; live offline-to-online
+status transitions remain part of the release verification gate.

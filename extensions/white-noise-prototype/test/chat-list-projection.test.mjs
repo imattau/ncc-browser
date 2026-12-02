@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasOptimisticPendingSend, marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from '../chat-list-projection.js'
+import { hasOptimisticPendingSend, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from '../chat-list-projection.js'
 
 test('compatibility chat projection presents latest message, member count, and local state', () => {
   const group = {
@@ -32,7 +32,7 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
       group_id_hex: 'aa', conversation_kind: 'group', member_count: 3,
       pending_confirmation: false, disbanding: false, archived: true,
       pinned: false, muted: true, has_unread: true, unread_mention: true,
-      last_message: { message_id_hex: 'message', plaintext: 'Secret text', timeline_at: 5 }
+      last_message: { message_id_hex: 'message', plaintext: 'Secret text', timeline_at: 5, delivery_state: 'pending' }
     },
     preview: { kind: 'draft', text: 'draft text', attachment_count: 0 },
     derived: { pending_send: true }
@@ -41,6 +41,7 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
   assert.equal(projection.name, 'Shared room')
   assert.equal(projection.memberCountStable, true)
   assert.equal(projection.last.content, 'Secret text')
+  assert.equal(projection.last.deliveryState, 'pending')
   assert.equal(projection.archived, true)
   assert.equal(projection.muted, true)
   assert.equal(projection.unread, true)
@@ -54,6 +55,20 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
   assert.equal(projectMarmotAppChat({ row: { group_id_hex: 'bb', pending_invite: true } }, {}, 0).accepted, false)
   assert.equal(projectCompatibilityChat({ idStr: '02', status: 'left', snapshot: { id: new Uint8Array([2]), members: [] } }, [], {}, 0).accepted, false)
   assert.equal(projectMarmotAppChat({ row: {} }, {}, 0), null)
+})
+
+test('pending MarmotApp timeline markers follow current Rust delivery projections', () => {
+  const chats = [
+    { row: { group_id_hex: '01', last_message: { message_id_hex: 'AA', delivery_state: 'pending' } } },
+    { row: { group_id_hex: '02', last_message: { message_id_hex: 'bb', delivery_state: 'delivered' } } },
+    { row: { group_id_hex: '03', last_message: { message_id_hex: 'cc', delivery_state: 'failed' } } },
+    { row: { group_id_hex: '04', last_message: { delivery_state: 'pending' } } },
+  ]
+  assert.deepEqual([...pendingMarmotMessageIds(chats)], ['aa'])
+  assert.deepEqual(marmotLatestMessageDeliveryByGroup(chats).get('02'), {
+    messageId: 'bb', deliveryState: 'delivered'
+  })
+  assert.deepEqual([...pendingMarmotMessageIds(null)], [])
 })
 
 test('pending-send folder state includes the live outbox without losing Rust delivery state', () => {

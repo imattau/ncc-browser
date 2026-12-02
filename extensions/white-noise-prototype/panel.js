@@ -11,7 +11,7 @@ import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
 import { isWithinMessageRetention, nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
-import { hasOptimisticPendingSend, marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
+import { hasOptimisticPendingSend, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
 import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
@@ -237,6 +237,8 @@ let unconfirmed = new Set()
 const UNCONFIRMED_LIMIT = 200
 const unconfirmedKey = pubkey => `marmot:unconfirmed:${pubkey}`
 const optimisticPendingSends = new Map()
+let pendingMarmotMessageIdsForTimeline = new Set()
+let marmotLatestMessageDeliveryForGroup = new Map()
 
 async function loadUnconfirmed(session) {
   const key = unconfirmedKey(session.pubkey)
@@ -1086,8 +1088,19 @@ async function loadGroups() {
   }
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
+  const previousLatestDelivery = marmotLatestMessageDeliveryForGroup
+  marmotLatestMessageDeliveryForGroup = marmotLatestMessageDeliveryByGroup(runtimeChats)
+  pendingMarmotMessageIdsForTimeline = pendingMarmotMessageIds(runtimeChats)
+  const activeGroupId = activeGroup?.marmotApp ? activeGroup.idStr.toLowerCase() : null
+  const previousActiveDelivery = activeGroupId ? previousLatestDelivery.get(activeGroupId) : null
+  const nextActiveDelivery = activeGroupId ? marmotLatestMessageDeliveryForGroup.get(activeGroupId) : null
+  const activeDeliveryChanged = Boolean(activeGroupId && (
+    previousActiveDelivery?.messageId !== nextActiveDelivery?.messageId ||
+    previousActiveDelivery?.deliveryState !== nextActiveDelivery?.deliveryState
+  ))
   groups = [...runtimeGroups, ...loadedGroups]
   renderGroups($('search').value)
+  if (activeDeliveryChanged && connection === current) void showMessages()
 }
 
 function notifyIncomingMessage(rumor, group, session = connection) {
@@ -1545,6 +1558,8 @@ async function disconnectCurrentAccount() {
   outbox.clear()
   optimisticPendingSends.clear()
   unconfirmed = new Set()
+  pendingMarmotMessageIdsForTimeline = new Set()
+  marmotLatestMessageDeliveryForGroup = new Map()
   forgetDrafts()
   messageRows.clear()
   renderedChat = null
@@ -2190,7 +2205,7 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
     renderReplyContext,
     renderContactCard,
     visibleChatContent,
-    isUnconfirmed: id => unconfirmed.has(id),
+    isUnconfirmed: id => unconfirmed.has(id) || pendingMarmotMessageIdsForTimeline.has(String(id).toLowerCase()),
     onDiscardFailedSend: (rumor, group) => void discardFailedSend(rumor, group),
     selectReplyTarget,
     getMediaAttachmentOutcomes,
