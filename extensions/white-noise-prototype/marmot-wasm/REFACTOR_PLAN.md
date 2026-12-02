@@ -3970,3 +3970,9 @@ the New menu in a fresh NCC Browser Dev profile at 380 px. Its three actions
 were visible; Escape closed the menu and restored chat home. The renderer
 console remained empty. Group and composer menu execution still require a
 connected populated conversation for live coverage.
+
+Outside-click dismissal for the same three menus now also lives in
+`mobile-menus.js`; the panel supplies each menu's allowed trigger/content
+region and close callback. Tests check that clicks inside one menu preserve it
+while closing unrelated menus, and verify that the listener can be removed.
+The full companion suite and syntax/whitespace checks pass.

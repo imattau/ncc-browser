@@ -43,3 +43,14 @@ export function closeMobileMenu(menu, trigger, { restoreFocus = false } = {}) {
   if (wasOpen && restoreFocus && trigger?.isConnected && !trigger.closest?.('.hidden')) trigger.focus()
   return wasOpen
 }
+
+/** Close popup menus when a click lands outside each menu's trigger/content region. */
+export function bindMobileMenuOutsideDismissal(documentRef, entries) {
+  const onClick = event => {
+    for (const { insideSelector, close } of entries) {
+      if (!event.target.closest?.(insideSelector)) close()
+    }
+  }
+  documentRef.addEventListener('click', onClick)
+  return () => documentRef.removeEventListener('click', onClick)
+}

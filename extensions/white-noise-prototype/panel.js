@@ -56,7 +56,7 @@ import { createMobileModalController, mobileModalFocusables, mountMobileSidebarD
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
 import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
-import { closeMobileMenu, handleMobileMenuKeydown, openMobileMenu } from './mobile-menus.js'
+import { bindMobileMenuOutsideDismissal, closeMobileMenu, handleMobileMenuKeydown, openMobileMenu } from './mobile-menus.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -3510,17 +3510,11 @@ $('groupSettingsForm').addEventListener('submit', async event => {
     submit.disabled = false
   }
 })
-document.addEventListener('click', event => {
-  if (!event.target.closest('#groupMenu, #groupActions, .row-menu')) {
-    closeGroupMenu()
-  }
-  if (!event.target.closest('#newChatMenu, #newChat')) {
-    closeNewChatMenu()
-  }
-  if (!event.target.closest('#composerMenu, #plusButton')) {
-    closeComposerMenu()
-  }
-})
+bindMobileMenuOutsideDismissal(document, [
+  { insideSelector: '#groupMenu, #groupActions, .row-menu', close: closeGroupMenu },
+  { insideSelector: '#newChatMenu, #newChat', close: closeNewChatMenu },
+  { insideSelector: '#composerMenu, #plusButton', close: closeComposerMenu }
+])
 document.addEventListener('keydown', event => {
   const modal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
   if (event.key === 'Escape' && modal) {

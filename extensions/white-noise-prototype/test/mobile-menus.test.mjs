@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { closeMobileMenu, handleMobileMenuKeydown, openMobileMenu } from '../mobile-menus.js'
+import { bindMobileMenuOutsideDismissal, closeMobileMenu, handleMobileMenuKeydown, openMobileMenu } from '../mobile-menus.js'
 
 function createItem({ hidden = false, disabled = false } = {}) {
   const classes = new Set(hidden ? ['hidden'] : [])
@@ -90,4 +90,25 @@ test('mobile menu open and close synchronize visibility, expanded state, and foc
   assert.equal(attributes['aria-expanded'], 'false')
   assert.equal(trigger.focused, true)
   assert.equal(closeMobileMenu(menu, trigger), false)
+})
+
+test('outside clicks close only menus whose trigger/content region was missed', () => {
+  let listener
+  let removed
+  const documentRef = {
+    addEventListener: (name, callback) => { assert.equal(name, 'click'); listener = callback },
+    removeEventListener: (name, callback) => { removed = name === 'click' && callback === listener }
+  }
+  const closed = []
+  const dispose = bindMobileMenuOutsideDismissal(documentRef, [
+    { insideSelector: '#groupMenu, .row-menu', close: () => closed.push('group') },
+    { insideSelector: '#newChatMenu, #newChat', close: () => closed.push('new') }
+  ])
+  listener({ target: { closest: () => null } })
+  assert.deepEqual(closed, ['group', 'new'])
+  closed.length = 0
+  listener({ target: { closest: selector => selector.includes('#newChat') ? {} : null } })
+  assert.deepEqual(closed, ['group'])
+  dispose()
+  assert.equal(removed, true)
 })
