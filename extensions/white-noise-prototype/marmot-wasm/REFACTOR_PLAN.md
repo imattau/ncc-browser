@@ -3962,3 +3962,9 @@ The same module now owns menu opening and closing: it synchronizes visibility,
 still performs geometry placement for the group menu and decides each menu's
 business actions. Focused tests cover this open/close lifecycle; the companion
 suite passes after the integration.
+
+Rebuilt the 0.1.25 package with all five WASM codec tests passing, then opened
+the New menu in a fresh NCC Browser Dev profile at 380 px. Its three actions
+were visible; Escape closed the menu and restored chat home. The renderer
+console remained empty. Group and composer menu execution still require a
+connected populated conversation for live coverage.
