@@ -2070,7 +2070,10 @@ async function loadSharedMediaPage(reset = false) {
     state.pages.set(category, pageState)
     if (state.category === category) renderSharedMediaItems(pageState.items)
   } catch (error) {
-    if (sharedMediaViewState === state) renderMobileSharedMediaFailure(list, error)
+    if (sharedMediaViewState === state) {
+      state.pages.set(category, pageState)
+      renderMobileSharedMediaFailure(list, error, { preserveItems: !reset })
+    }
   } finally {
     state.loading = false
     const visiblePage = state.pages.get(state.category)

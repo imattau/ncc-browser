@@ -114,16 +114,21 @@ export function renderMobileSharedMediaLoading(list, loadMore, { reset = false, 
     status.className = 'field-hint'
     status.textContent = 'Loading…'
     list.append(status)
+  } else {
+    list.querySelector('[data-shared-media-error]')?.remove()
   }
   loadMore.disabled = true
   loadMore.classList.remove('hidden')
   loadMore.textContent = 'Loading…'
 }
 
-export function renderMobileSharedMediaFailure(list, error, documentRef = globalThis.document) {
-  list.replaceChildren()
+export function renderMobileSharedMediaFailure(list, error, { preserveItems = false, documentRef = globalThis.document } = {}) {
+  list.querySelector('[data-shared-media-error]')?.remove()
+  if (!preserveItems) list.replaceChildren()
   const failure = documentRef.createElement('p')
   failure.className = 'field-hint'
+  failure.dataset.sharedMediaError = 'true'
+  failure.setAttribute('role', 'status')
   failure.textContent = error?.message || String(error)
   list.append(failure)
 }

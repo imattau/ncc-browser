@@ -4423,3 +4423,11 @@ focused session tests pass. Rust formatting passes; the new sidecar parser unit
 test could not run because this environment lacks the pinned Odin dev-2026-10
 compiler and the temporary official archive transfer was truncated. Retry
 `cargo test -p ncc-marmot --locked` once that compiler is available.
+
+**Retryable shared-media paging (2026-12-03):** a failed first shared-media
+request previously left no visible retry control, and a failed later page
+replaced media already loaded with the error. The failed category now retains
+its cursor and remains retryable through the existing Load more action; later
+page failures append an accessible status while preserving previously loaded
+items. Focused component tests and the full companion test suite pass. Live
+relay pagination and media rendering remain part of the open Phase 7/8 gates.
