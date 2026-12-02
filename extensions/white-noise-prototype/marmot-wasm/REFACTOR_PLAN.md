@@ -4989,22 +4989,25 @@ pending invitations. Its inbox check reported one recent addressed encrypted
 message, without a pending invitation. The recipient's published kind-10050
 list contained `relay.eu.whitenoise.chat`; the sender's delivery record showed
 one accepted relay, while a public kind-1059 query found the matching delivery
-event on `relay.us.whitenoise.chat` and not EU. For the fresh group, the
-matching event's timestamp also predated the delivery record by nearly a day.
-This is insufficient evidence to claim the invitation reached or was processed
-by the recipient. Investigate MarmotApp's durable Welcome reuse and actual
-publish routes, then repeat acceptance, membership, and message-fanout checks.
-Do not treat relay acknowledgement or an inbox diagnostic count as a successful
-invite.
+event on `relay.us.whitenoise.chat` and not EU. Follow-up exact-ID reads on
+both White Noise relays found both Welcome IDs on both EU and US; each event is
+kind 1059 and has the recipient's `p` tag. This supersedes the earlier relay
+location observation: the EU absence was specific to the `#p` query, not proof
+that EU lacked the events. For the fresh group, the matching event's timestamp
+also predated the delivery record by nearly a day. This is insufficient
+evidence to claim the invitation reached or was processed by the recipient.
+Investigate the query/index discrepancy and the actual inbox subscription,
+then repeat acceptance, membership, and message-fanout checks. Do not treat
+relay acknowledgement or an inbox diagnostic count as a successful invite.
 
-**Final sidebar screenshot review remains open (2026-12-03):** the supplied
-mobile Settings and chat-home references drove the dark canvas/surface colors,
-filled grouped Settings rows, unboxed search/profile controls, chat tabs/rows,
-and floating compose treatment. Companion and root build checks passed for
-those changes, but the isolated Dev automation endpoint is no longer available
-and a fresh screenshot comparison at the supported narrow sidebar width has
-not been captured. Keep this visual release check open until the rebuilt Dev
-package is launched and both screens are inspected live.
+**Final sidebar screenshot review completed at 380px (2026-12-03):** the
+supplied mobile Settings and chat-home references drove the dark canvas/surface
+colors, filled grouped Settings rows, unboxed search/profile controls, chat
+tabs/rows, and floating compose treatment. The rebuilt unpacked extension was
+inspected live at the supported narrow sidebar width: Settings matched the
+supplied reference, Groups showed flat rows and readable system previews, and
+empty Chats had no white pill action. A populated direct conversation was
+unavailable in the disposable account, so that screenshot remains unverified.
 
 **Narrow-sidebar chat-row parity (2026-12-03):** the live 380px Dev screenshot
 showed that the shared mobile chat-row component was still wrapped in a black
@@ -5024,15 +5027,15 @@ The focused projection/style tests, full companion suite, and root
 `npm run build` pass; the root build includes the packaged extension, five
 WASM codec checks, MarmotApp sidecar, typechecks, and production desktop bundle.
 
-**Relay-location discrepancy reproduced after a clean Dev restart (2026-12-03):**
-the recipient's current kind-10002 list names EU and US, and its kind-10050
-list names EU. The sender's persisted directory cache also contained those
-same relay lists. Separate public queries answered on both White Noise relays,
-but found both list events and both Welcome event IDs only on US; EU returned
-no matching kind-1059 events. MarmotApp recorded each Welcome as accepted on
-one relay. Since the observed recipient inbox route is EU and the accepted
-Welcome is visible on US only, receipt is still unproven. The NIP-59 gift-wrap
-timestamp is randomized, so its age relative to the delivery record alone is
-not evidence of stale Welcome reuse. Investigate the Rust transport's selected
-publish endpoint and relay acknowledgement before repeating recipient
-acceptance and message fanout.
+**Relay query discrepancy remains under investigation (2026-12-03):** the
+recipient's kind-10002 list names EU and US, and kind-10050 names EU. The
+sender's persisted directory cache agrees. The original `#p` query found the
+Welcome events on US but not EU; a later exact-ID query retrieved both kind
+1059 Welcome events from both relays, with the recipient's `p` tag. This points
+to a relay query/index discrepancy or query-shape issue, rather than missing
+EU storage. MarmotApp recorded each Welcome as accepted on one relay, while
+the recipient still showed no chats or pending invitations. Receipt and
+processing remain unproven. The NIP-59 gift-wrap timestamp is randomized, so
+its age relative to the delivery record alone does not establish stale reuse.
+Repeat controlled `#p` and exact-ID queries, inspect the recipient inbox
+subscription, then verify acceptance, membership, and message fanout.
