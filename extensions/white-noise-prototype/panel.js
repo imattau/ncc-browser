@@ -36,7 +36,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { mountMobileAccountSettings, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
+import { mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
@@ -1545,31 +1545,11 @@ function renderMarmotDeviceStatus() {
   if (hasSetup) renderMobileOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
   renderLinkedDevices()
   $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
-  if (marmotAccountError) {
-    target.textContent = `MarmotApp account setup: ${marmotAccountError}`
-    return
-  }
-  if (!marmotAccountRef) {
-    target.textContent = 'MarmotApp account setup and linked-device status appear here after connecting.'
-    return
-  }
-  if (!marmotDeviceState?.available) {
-    target.textContent = marmotDeviceState?.error
-      ? `MarmotApp account is set up, but linked-device status could not be loaded: ${marmotDeviceState.error}`
-      : 'MarmotApp account is set up. No linked-device group is available yet.'
-    return
-  }
-  const devices = marmotDeviceState.devices || []
-  const runtimeSummary = `MarmotApp runtime: ${marmotDeviceState.chat_count || 0} conversations.`
-  if (!devices.length) {
-    target.textContent = `${runtimeSummary} No linked devices were reported.`
-    return
-  }
-  const names = devices.map(device => {
-    const label = device.label || device.client || device.platform || (device.is_this_device ? 'This device' : 'Linked device')
-    return device.is_this_device ? `${label} (this device)` : label
+  renderMobileAccountDeviceSummary(target, {
+    accountRef: marmotAccountRef,
+    accountError: marmotAccountError,
+    deviceState: marmotDeviceState,
   })
-  target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
 }
 
 function openMarmotOnboardingEditor(action, step) {

@@ -206,6 +206,36 @@ export function renderMobileDeviceLinkState(target, linkState, documentRef = glo
   }
 }
 
+/** Project the Rust account/device snapshot into the account settings status line. */
+export function renderMobileAccountDeviceSummary(target, { accountRef, accountError, deviceState }) {
+  if (!target) return
+  if (accountError) {
+    target.textContent = `MarmotApp account setup: ${accountError}`
+    return
+  }
+  if (!accountRef) {
+    target.textContent = 'MarmotApp account setup and linked-device status appear here after connecting.'
+    return
+  }
+  if (!deviceState?.available) {
+    target.textContent = deviceState?.error
+      ? `MarmotApp account is set up, but linked-device status could not be loaded: ${deviceState.error}`
+      : 'MarmotApp account is set up. No linked-device group is available yet.'
+    return
+  }
+  const devices = deviceState.devices || []
+  const runtimeSummary = `MarmotApp runtime: ${deviceState.chat_count || 0} conversations.`
+  if (!devices.length) {
+    target.textContent = `${runtimeSummary} No linked devices were reported.`
+    return
+  }
+  const names = devices.map(device => {
+    const label = device.label || device.client || device.platform || (device.is_this_device ? 'This device' : 'Linked device')
+    return device.is_this_device ? `${label} (this device)` : label
+  })
+  target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
+}
+
 /** Build the mobile account editor's fields; the shell owns drafts and submit behavior. */
 export function renderMobileOnboardingEditorFields(fields, action, step, proposal, documentRef = globalThis.document) {
   fields.replaceChildren()

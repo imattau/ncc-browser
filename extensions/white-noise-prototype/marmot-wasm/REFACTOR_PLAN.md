@@ -3037,6 +3037,14 @@ prompt metadata consumed by the sidebar's existing account-bound Rust
 dispatcher. Focused tests and the full companion suite pass; live device-link
 regression remains part of the Phase 8 flow gate.
 
+**Account device-summary projection (2026-12-02):** account settings now
+delegate the linked-device and conversation summary text to the mobile account
+component. The sidebar passes the Rust account reference, error, and device
+snapshot as display inputs; focused coverage checks disconnected, unavailable,
+and populated-device states. Rust state acquisition and all settings actions
+remain in the sidebar. This completes presentation extraction for the summary
+line, not the broader account screen or Phase 8 parity gate.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

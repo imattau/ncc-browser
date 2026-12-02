@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -173,4 +173,19 @@ test('mobile device-link cards render comparison codes and preserve shell action
     ['link', 'prompt-1'], ['decline', 'prompt-1'],
   ])
   assert.equal(target.children[2].children[0].textContent, 'Device group needs repair')
+})
+
+test('mobile account summary explains connection, unavailable state, and linked devices', () => {
+  const target = new ElementStub('p')
+  renderMobileAccountDeviceSummary(target, { accountRef: null })
+  assert.match(target.textContent, /appear here after connecting/)
+  renderMobileAccountDeviceSummary(target, { accountRef: 'account', deviceState: { available: false, error: 'offline' } })
+  assert.match(target.textContent, /could not be loaded: offline/)
+  renderMobileAccountDeviceSummary(target, {
+    accountRef: 'account',
+    deviceState: { available: true, chat_count: 3, devices: [
+      { label: 'Desktop', is_this_device: true }, { platform: 'Android' },
+    ] },
+  })
+  assert.equal(target.textContent, 'MarmotApp runtime: 3 conversations. Linked devices (2): Desktop (this device), Android')
 })
