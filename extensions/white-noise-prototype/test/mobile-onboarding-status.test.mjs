@@ -39,6 +39,10 @@ test('onboarding retry and edit actions are disabled while an account action is 
     documentRef
   })
 
+  assert.equal(steps.attributes['aria-live'], 'polite')
+  assert.equal(steps.attributes['aria-atomic'], 'false')
+  assert.equal(actions.attributes['aria-live'], 'polite')
+  assert.equal(actions.attributes['aria-atomic'], 'false')
   const buttons = actions.children.filter(child => child.tagName === 'button')
   assert.deepEqual(buttons.map(button => button.textContent), [
     'Retry profile discovery',

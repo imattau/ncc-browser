@@ -7,6 +7,10 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
 } = {}) {
   steps.replaceChildren()
   actionsTarget.replaceChildren()
+  steps.setAttribute('aria-live', 'polite')
+  steps.setAttribute('aria-atomic', 'false')
+  actionsTarget.setAttribute('aria-live', 'polite')
+  actionsTarget.setAttribute('aria-atomic', 'false')
   steps.classList.toggle('hidden', !hasSetup)
   actionsTarget.classList.toggle('hidden', !showActions)
   if (!hasSetup) return

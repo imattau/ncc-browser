@@ -1379,6 +1379,13 @@ in flight, so a stale or synthetic event cannot open or fetch an editor against
 an onboarding snapshot that is changing. A focused component test checks that
 both profile Retry and EditProfile controls are disabled during the operation;
 the physical-/tmp Dev run confirmed the concurrent editor click is rejected.
+**Onboarding status accessibility (2026-12-02):** the rebuilt step list and
+offered-action region now announce updates politely without replacing the
+entire region, so retry results and newly available actions are available to
+assistive technology. The companion suite and packaged extension build pass.
+The next Dev launch emitted a Wayland/Vulkan startup error and exited before
+the automation endpoint became available, so live rendering remains
+unverified.
 **Chat-row component update (2026-12-02):** the mobile-style list row now has
 its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks
