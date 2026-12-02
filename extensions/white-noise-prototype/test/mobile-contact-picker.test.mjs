@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { renderMobileContactPickerStep } from '../mobile-contact-picker.js'
+import { renderMobileContactChoices, renderMobileContactPickerStep } from '../mobile-contact-picker.js'
 
 class Stub {
   constructor() {
@@ -9,8 +9,13 @@ class Stub {
     this.disabled = false
     this.attributes = {}
     this.classes = new Set()
+    this.children = []
+    this.dataset = {}
   }
   setAttribute(name, value) { this.attributes[name] = value }
+  append(...children) { this.children.push(...children) }
+  replaceChildren(...children) { this.children = [...children] }
+  addEventListener() {}
   classList = {
     toggle: (name, enabled) => enabled ? this.classes.add(name) : this.classes.delete(name),
     contains: name => this.classes.has(name),
@@ -53,4 +58,45 @@ test('invite review hides selection tools and returns a count-aware action', () 
   assert.equal(nodes.reviewAction.textContent, 'Use 2 selected members')
   assert.equal(nodes.reviewAction.disabled, false)
   assert.equal(renderedReview, true)
+})
+
+test('contact choices merge duplicate relay profiles, filter, and retain selected state', () => {
+  const list = new Stub()
+  const contacts = [
+    { pubkey: 'aa', displayName: 'Alice', nip05: 'alice.example' },
+    { pubkey: 'bb', name: 'Bob' },
+  ]
+  const relayProfiles = [{ pubkey: 'aa', name: 'Relay Alice' }, { pubkey: 'cc', name: 'Carol' }]
+  const rendered = renderMobileContactChoices(list, {
+    contacts,
+    relayProfiles,
+    query: 'alice',
+    purpose: 'invite',
+    eligibleKeys: new Set(['aa', 'cc']),
+    selectedKeys: new Set(['aa']),
+    formatAddress: value => `short-${value}`,
+    documentRef: { createElement: () => new Stub() },
+  })
+
+  assert.deepEqual(rendered, [contacts[0]])
+  assert.equal(list.children.length, 1)
+  assert.equal(list.children[0].children[1].children[0].textContent, 'Alice')
+  assert.equal(list.children[0].children[1].children[1].textContent, 'alice.example')
+  assert.equal(list.children[0].attributes['aria-pressed'], 'true')
+  assert.equal(list.children[0].classes.has('contact-choice-selected'), true)
+})
+
+test('contact choices explain ineligible invite matches and empty contact lists', () => {
+  const list = new Stub()
+  renderMobileContactChoices(list, {
+    contacts: [{ pubkey: 'aa', name: 'Alice' }],
+    query: 'alice', purpose: 'invite', eligibleKeys: new Set(),
+    documentRef: { createElement: () => new Stub() },
+  })
+  assert.match(list.children[0].textContent, /already members or have an outstanding invitation/)
+
+  renderMobileContactChoices(list, {
+    purpose: 'chat', documentRef: { createElement: () => new Stub() },
+  })
+  assert.match(list.children[0].textContent, /Follow someone or enter their npub/)
 })

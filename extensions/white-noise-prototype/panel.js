@@ -31,7 +31,6 @@ import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invi
 import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
-import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-contact-choice.js'
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
@@ -43,7 +42,7 @@ import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
-import { mountMobileContactPicker, renderMobileContactPickerStep } from './mobile-contact-picker.js'
+import { mountMobileContactPicker, renderMobileContactChoices, renderMobileContactPickerStep } from './mobile-contact-picker.js'
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
@@ -4268,49 +4267,32 @@ function renderContactChoices(query = '') {
       })
     }
   }, { root: list, rootMargin: '80px 0px' })
-  list.replaceChildren()
-  const term = query.trim().toLocaleLowerCase()
   const eligibleKeys = contactPickerPurpose === 'invite'
     ? new Set(filterInvitePubkeys(contactEntries.map(contact => contact.pubkey), [...inviteGroupMemberIds, ...invitePendingRecipientIds], connection?.pubkey).eligible)
     : null
-  const combined = new Map()
-  for (const contact of [...contactEntries, ...relayProfileEntries]) {
-    const key = String(contact.pubkey || '').toLowerCase()
-    if (key && !combined.has(key)) combined.set(key, contact)
-  }
-  const matchingContacts = [...combined.values()].filter(contact => [contact.displayName, contact.name, contact.nip05, contact.pubkey].some(value => String(value || '').toLocaleLowerCase().includes(term)))
-  const matches = eligibleKeys ? matchingContacts.filter(contact => eligibleKeys.has(String(contact.pubkey).toLowerCase())) : matchingContacts
-  if (!matches.length) {
-    const emptyText = contactPickerPurpose === 'invite' && matchingContacts.length
-      ? 'Matching contacts are already members or have an outstanding invitation.'
-      : contactEntries.length ? 'No matching contacts.' : contactPickerPurpose === 'invite'
-      ? 'No contacts found. Follow someone to add them from contacts.'
-      : 'No contacts found. Follow someone or enter their npub below.'
-    renderMobileContactEmpty(list, emptyText)
-    return
-  }
-  for (const contact of matches.slice(0, 200)) {
-    const name = contact.displayName?.trim() || contact.name?.trim() || contact.nip05?.trim() || shortPubkey(contact.pubkey)
-    const button = createMobileContactChoice(contact, {
-      name,
-      detail: contact.nip05 || shortPubkey(contact.pubkey),
-      selected: contactPickerPurpose === 'invite' ? selectedInviteContacts.has(contact.pubkey.toLowerCase()) : null,
-      onAvatar: setAvatar,
-      onSelect: choice => {
-        if (contactPickerPurpose === 'invite') {
-          const key = contact.pubkey.toLowerCase()
-          if (selectedInviteContacts.has(key)) selectedInviteContacts.delete(key)
-          else selectedInviteContacts.set(key, contact.pubkey)
-          renderContactPickerStep()
-          renderContactChoices($('contactSearch').value)
-        } else {
-          void startDirectChat(contact.pubkey, name, choice)
-        }
+  renderMobileContactChoices(list, {
+    contacts: contactEntries,
+    relayProfiles: relayProfileEntries,
+    query,
+    purpose: contactPickerPurpose,
+    eligibleKeys,
+    selectedKeys: new Set(selectedInviteContacts.keys()),
+    nameFor: contact => contact.displayName?.trim() || contact.name?.trim() || contact.nip05?.trim() || shortPubkey(contact.pubkey),
+    formatAddress: shortPubkey,
+    onAvatar: setAvatar,
+    observe: button => contactAvatarObserver.observe(button),
+    onSelect: (contact, name, choice) => {
+      if (contactPickerPurpose === 'invite') {
+        const key = contact.pubkey.toLowerCase()
+        if (selectedInviteContacts.has(key)) selectedInviteContacts.delete(key)
+        else selectedInviteContacts.set(key, contact.pubkey)
+        renderContactPickerStep()
+        renderContactChoices($('contactSearch').value)
+      } else {
+        void startDirectChat(contact.pubkey, name, choice)
       }
-    })
-    contactAvatarObserver.observe(button)
-    list.append(button)
-  }
+    },
+  })
 }
 $('useSelectedInviteContacts').addEventListener('click', () => {
   if (!inviteSelectionReviewOpen) {

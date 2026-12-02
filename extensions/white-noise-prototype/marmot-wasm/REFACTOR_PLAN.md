@@ -3054,6 +3054,15 @@ callbacks that render or submit the selected members. Focused tests cover
 direct-chat and multi-member review states; the package module collector will
 include the imported UI module automatically.
 
+**Contact results presentation extraction (2026-12-02):** contact and relay
+profile candidate merging, case-insensitive matching, result cap, invite-empty
+copy, and accessible row construction now live in `mobile-contact-picker.js`.
+The panel passes Rust/relay-derived eligible keys, current selection, display
+formatters, lazy-avatar observation, and chat/invite callbacks. Tests cover
+deduplication, filtering, selected state, and both no-results explanations.
+Contact refresh, profile discovery, roster eligibility, and selection mutation
+remain shell/session responsibilities.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

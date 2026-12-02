@@ -1,3 +1,5 @@
+import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-contact-choice.js'
+
 /** Mount the mobile contact selection page; filtering and contact actions stay in the sidebar. */
 export function mountMobileContactPicker(parent, documentRef = globalThis.document) {
   const page = documentRef.createElement('section')
@@ -103,4 +105,58 @@ export function renderMobileContactPickerStep({ page, title, back, tools, list, 
     : `Review ${selectedCount} selected member${selectedCount === 1 ? '' : 's'}`
   if (reviewing) onRenderReview()
   return page
+}
+
+/** Render filtered contact and relay-profile candidates; search and actions are injected. */
+export function renderMobileContactChoices(list, {
+  contacts = [],
+  relayProfiles = [],
+  query = '',
+  purpose = 'chat',
+  eligibleKeys = null,
+  selectedKeys = new Set(),
+  nameFor = contact => contact.displayName?.trim() || contact.name?.trim() || contact.nip05?.trim() || contact.pubkey,
+  formatAddress = value => value,
+  onAvatar = () => {},
+  onSelect = () => {},
+  observe = () => {},
+  documentRef = globalThis.document,
+} = {}) {
+  const combined = new Map()
+  for (const contact of [...contacts, ...relayProfiles]) {
+    const key = String(contact.pubkey || '').toLowerCase()
+    if (key && !combined.has(key)) combined.set(key, contact)
+  }
+  const term = query.trim().toLocaleLowerCase()
+  const matching = [...combined.values()].filter(contact =>
+    [contact.displayName, contact.name, contact.nip05, contact.pubkey]
+      .some(value => String(value || '').toLocaleLowerCase().includes(term)))
+  const matches = eligibleKeys ? matching.filter(contact => eligibleKeys.has(String(contact.pubkey).toLowerCase())) : matching
+  if (!matches.length) {
+    const emptyText = purpose === 'invite' && matching.length
+      ? 'Matching contacts are already members or have an outstanding invitation.'
+      : contacts.length ? 'No matching contacts.' : purpose === 'invite'
+        ? 'No contacts found. Follow someone to add them from contacts.'
+        : 'No contacts found. Follow someone or enter their npub below.'
+    renderMobileContactEmpty(list, emptyText, documentRef)
+    return []
+  }
+
+  list.replaceChildren()
+  const rendered = []
+  for (const contact of matches.slice(0, 200)) {
+    const name = nameFor(contact)
+    const button = createMobileContactChoice(contact, {
+      name,
+      detail: contact.nip05 || formatAddress(contact.pubkey),
+      selected: purpose === 'invite' ? selectedKeys.has(contact.pubkey.toLowerCase()) : null,
+      onAvatar,
+      onSelect: choice => onSelect(contact, name, choice),
+      documentRef,
+    })
+    observe(button)
+    list.append(button)
+    rendered.push(contact)
+  }
+  return rendered
 }
