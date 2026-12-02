@@ -26,7 +26,7 @@ import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
-import { createMobileSharedMediaCard, mountMobileSharedMediaView, renderMobileSharedMediaItems } from './mobile-shared-media.js'
+import { createMobileSharedMediaCard, handleMobileSharedMediaTabKeydown, mountMobileSharedMediaView, renderMobileSharedMediaFailure, renderMobileSharedMediaItems, renderMobileSharedMediaLoading, renderMobileSharedMediaPagination, selectMobileSharedMediaTab } from './mobile-shared-media.js'
 import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
@@ -2040,14 +2040,9 @@ async function showSharedMedia(group) {
   if (!connection) return
   const accountRef = connection.pubkey
   const list = $('sharedMediaList')
-  list.replaceChildren()
   sharedMediaViewState = { accountRef, groupId: group.idStr, group, operations: connection.operations, category: 'Image', pages: new Map(), loading: false }
   $('sharedMediaTitle').textContent = `Shared media · ${group.name || 'Group'}`
-  for (const tab of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
-    const selected = tab.dataset.mediaFilter === 'Image'
-    tab.setAttribute('aria-selected', String(selected))
-    tab.tabIndex = selected ? 0 : -1
-  }
+  selectMobileSharedMediaTab($('sharedMediaFilters'), 'Image')
   openConversationSubview('sharedMediaView')
   await loadSharedMediaPage(true)
 }
@@ -2061,19 +2056,12 @@ async function loadSharedMediaPage(reset = false) {
   state.loading = true
   const list = $('sharedMediaList')
   const loadMore = $('loadMoreSharedMedia')
-  loadMore.disabled = true
-  loadMore.classList.remove('hidden')
-  loadMore.textContent = 'Loading…'
   if (reset) {
     pageState.items = []
     pageState.cursor = null
     pageState.hasMore = true
-    list.replaceChildren()
   }
-  const status = document.createElement('p')
-  status.className = 'field-hint'
-  status.textContent = 'Loading…'
-  if (reset) list.append(status)
+  renderMobileSharedMediaLoading(list, loadMore, { reset })
   try {
     const page = await state.operations.sharedMediaPage(state.group, {
       limit: 50,
@@ -2092,19 +2080,11 @@ async function loadSharedMediaPage(reset = false) {
     state.pages.set(category, pageState)
     if (state.category === category) renderSharedMediaItems(pageState.items)
   } catch (error) {
-    if (sharedMediaViewState === state) {
-      list.replaceChildren()
-      const failure = document.createElement('p')
-      failure.className = 'field-hint'
-      failure.textContent = error?.message || String(error)
-      list.append(failure)
-    }
+    if (sharedMediaViewState === state) renderMobileSharedMediaFailure(list, error)
   } finally {
     state.loading = false
-    loadMore.disabled = false
     const visiblePage = state.pages.get(state.category)
-    loadMore.classList.toggle('hidden', !visiblePage?.hasMore)
-    loadMore.textContent = 'Load more'
+    renderMobileSharedMediaPagination(loadMore, { hasMore: visiblePage?.hasMore })
     if (sharedMediaViewState === state && state.category !== category && !visiblePage) void loadSharedMediaPage(true)
   }
 }
@@ -3524,33 +3504,18 @@ $('sharedMediaFilters').addEventListener('click', event => {
   selectSharedMediaCategory(tab)
 })
 $('sharedMediaFilters').addEventListener('keydown', event => {
-  const tabs = [...$('sharedMediaFilters').querySelectorAll('[data-media-filter]')]
-  const current = tabs.indexOf(document.activeElement)
-  if (current < 0) return
-  let next = null
-  if (event.key === 'ArrowRight') next = (current + 1) % tabs.length
-  else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = tabs.length - 1
-  if (next == null) return
-  event.preventDefault()
-  tabs[next].focus()
-  tabs[next].click()
+  handleMobileSharedMediaTabKeydown(event, $('sharedMediaFilters'))
 })
 
 function selectSharedMediaCategory(tab) {
   if (!tab || !sharedMediaViewState) return
   stopSharedMediaPlayback($('sharedMediaList'))
   sharedMediaViewState.category = tab.dataset.mediaFilter
-  for (const candidate of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
-    const selected = candidate === tab
-    candidate.setAttribute('aria-selected', String(selected))
-    candidate.tabIndex = selected ? 0 : -1
-  }
+  selectMobileSharedMediaTab($('sharedMediaFilters'), tab.dataset.mediaFilter)
   const cached = sharedMediaViewState.pages.get(sharedMediaViewState.category)
   if (cached) {
     renderSharedMediaItems(cached.items)
-    $('loadMoreSharedMedia').classList.toggle('hidden', !cached.hasMore)
+    renderMobileSharedMediaPagination($('loadMoreSharedMedia'), { hasMore: cached.hasMore })
   } else void loadSharedMediaPage(true)
 }
 $('cancelGroupSettings').addEventListener('click', closeGroupSettings)

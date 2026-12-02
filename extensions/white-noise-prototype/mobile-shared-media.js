@@ -83,6 +83,57 @@ export function renderMobileSharedMediaItems(list, items, category, { createCard
   list.append(label)
 }
 
+export function selectMobileSharedMediaTab(filters, category) {
+  for (const tab of filters.querySelectorAll('[data-media-filter]')) {
+    const selected = tab.dataset.mediaFilter === category
+    tab.setAttribute('aria-selected', String(selected))
+    tab.tabIndex = selected ? 0 : -1
+  }
+}
+
+export function handleMobileSharedMediaTabKeydown(event, filters, activeElement = globalThis.document?.activeElement) {
+  const tabs = [...filters.querySelectorAll('[data-media-filter]')]
+  const current = tabs.indexOf(activeElement)
+  if (current < 0 || !tabs.length) return false
+  let next = null
+  if (event.key === 'ArrowRight') next = (current + 1) % tabs.length
+  else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length
+  else if (event.key === 'Home') next = 0
+  else if (event.key === 'End') next = tabs.length - 1
+  if (next == null) return false
+  event.preventDefault()
+  tabs[next].focus()
+  tabs[next].click()
+  return true
+}
+
+export function renderMobileSharedMediaLoading(list, loadMore, { reset = false, documentRef = globalThis.document } = {}) {
+  if (reset) {
+    list.replaceChildren()
+    const status = documentRef.createElement('p')
+    status.className = 'field-hint'
+    status.textContent = 'Loading…'
+    list.append(status)
+  }
+  loadMore.disabled = true
+  loadMore.classList.remove('hidden')
+  loadMore.textContent = 'Loading…'
+}
+
+export function renderMobileSharedMediaFailure(list, error, documentRef = globalThis.document) {
+  list.replaceChildren()
+  const failure = documentRef.createElement('p')
+  failure.className = 'field-hint'
+  failure.textContent = error?.message || String(error)
+  list.append(failure)
+}
+
+export function renderMobileSharedMediaPagination(button, { loading = false, hasMore = false } = {}) {
+  button.disabled = loading
+  button.classList.toggle('hidden', !loading && !hasMore)
+  button.textContent = loading ? 'Loading…' : 'Load more'
+}
+
 export function createMobileSharedMediaCard(item, {
   visual = false,
   author = '',

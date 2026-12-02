@@ -3090,6 +3090,13 @@ event ID, and an optional retention-expiry label, then opens the dialog. Tests
 cover empty content fallback and showing/hiding expiry; selected-message
 eligibility and formatting inputs remain shell responsibilities.
 
+**Shared-media view-state extraction (2026-12-02):** mobile shared-media UI now
+owns category-tab ARIA selection and arrow/Home/End keyboard navigation,
+loading and failure copy, and load-more button state. The sidebar retains
+category/page state, account-fenced queries, and media downloads. Focused tests
+cover keyboard selection, accessible tab state, loading, failure, and
+pagination visibility.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results
