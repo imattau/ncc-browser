@@ -22,7 +22,9 @@ and other attachment types remain open. Desktop admin-role changes and the
 last-admin leave guard now pass live; leaving from one of two linked desktop
 account devices preserved that account's group membership on the other device.
 The live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
-message exchange now pass in §6. Everything
+message exchange now pass in §6. A follow-up invite selected both devices on
+the recipient account and was accepted on its desktop device; receipt on the
+linked Android device remains unverified. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
@@ -1170,8 +1172,26 @@ helper fixed invite rendering. The full companion suite passed, and the
 corrected package was installed and reloaded in the recipient Dev profile.
 This closes desktop-to-desktop invite publication, Welcome receipt/acceptance,
 and group-message interoperability for one member/device. It does not close
-Android multi-member invitation parity, relay outage recovery, multi-device
-invite fanout, or other attachment gates.
+Android multi-member invitation parity, relay outage recovery, or other
+attachment gates.
+
+**Two-device invite selection and desktop-device acceptance (2026-12-02):** a
+new disposable MarmotApp group exposed a missing sender Inbox declaration. The
+sender account had two linked devices and MarmotApp's relay-health inspection
+reported its configured Inbox relay as passed, but no public kind-10050 event
+was found and the in-app Inbox check timed out. After the user-confirmed
+MarmotApp republish operation, a public relay query found the sender's signed
+kind-10050 declaration. Retrying the invite resolved two compatible devices;
+the UI stated that Welcome delivery and joining were not confirmed, and
+MarmotApp submitted the one-member invite across both devices with Welcome
+delivery pending. The sender's desktop Dev profile then displayed the
+authenticated invitation; accepting it returned to the chat list with
+`Joined the encrypted group.` After the inviter profile refreshed, its group
+showed a `member_added` timeline row. This verifies account-level selection of
+two devices and Welcome receipt/acceptance on the desktop device. The linked
+Android device was not inspected in this run, so second-device receipt and
+acceptance remain open; relay recovery and in-app Inbox query timeouts also
+remain separate open issues.
 
 **Desktop admin-role mutation gate (2026-12-02):** in the same disposable
 two-member Rust-backed Dev group, the sender used the sidebar's confirmed
