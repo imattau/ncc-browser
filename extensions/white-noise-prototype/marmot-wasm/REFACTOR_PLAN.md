@@ -1025,11 +1025,24 @@ conditions compile to native SQL filters and return complete chat ID sets over
 both active and archived views. The sidebar applies these IDs to MarmotApp
 chat projections, while title and participant rules continue using loaded
 presentation/roster evidence. Query preparation errors leave the projected
-fallback in place for the next refresh. Companion tests pass, Rust formatting
-and diff checks pass; `cargo check -p ncc-marmot` currently stops before this
-crate compiles because this environment has no Odin executable, required by
-the pinned MDK `marmot-markdown` build script. Live Dev verification remains
-open.
+fallback in place for the next refresh. Companion tests pass, and Rust
+formatting, compilation, and parser tests pass with the pinned Odin
+`dev-2026-10:84bc3fc` from `/tmp/odin-dev-2026-10/odin`. Live Dev verification
+of the SQL-backed matching operation remains open pending a populated
+account-backed test profile.
+
+**Smart-folder native verification follow-up (2026-12-02):** compiled the
+sidecar with the pinned Odin `dev-2026-10:84bc3fc`, and all 13 Rust sidecar
+tests passed, including parser tests for accepted/pending states, `NONE`,
+negation, limits, and unsupported title/participant conditions. The full
+`npm run build` also passed: companion `.nccx` packaging and WASM codec tests,
+release sidecar build, TypeScript checks, Electron renderer/main/preload builds,
+and packaged-module checks. In a fresh `/tmp` NCC Browser Dev profile, the
+staged extension opened at 380 px with no renderer-console errors. The
+disposable account reached retryable MarmotApp onboarding, but its relay
+connections failed with `ETIMEDOUT`/`ENETUNREACH`; therefore the live
+SQL-backed matching operation could not be exercised against a populated
+account. That populated live-query gate remains open.
 
 **Sidebar UI follow-up (2026-11-30):** the chat row now keeps the group title
 and latest-message preview together, with timestamp and unread state trailing;
@@ -2947,10 +2960,12 @@ roster pages when a participant condition is present, and summarizes advanced
 rules in the folder list. In the isolated NCC Dev build, the 0.1.25 staged
 extension rendered the advanced mode and root group at the 380 px sidebar
 width; adding a condition rendered its field and mode controls, and the panel
-renderer logged no errors. The sidebar still evaluates filters over loaded chat
-rows rather than using MarmotKit's SQL query/paging path. Participant conditions
-still depend on a loaded roster, so full Android filter and count parity remains
-open.
+renderer logged no errors. Supported advanced conditions now delegate folder
+membership to MarmotKit's SQL select-all query across active and archived
+views. Title and participant conditions still use loaded presentation and
+roster evidence because their Android semantics are not represented by the
+native query conditions. The editor does not yet expose Android's full dynamic
+match counts, and live Dev verification of the SQL-backed path remains open.
 
 **Account overview facade progress (2026-12-02):** chat and invitation refresh
 now ask the session facade for an account overview when that runtime provides

@@ -27,6 +27,75 @@ use url::Url;
 
 static NEXT_SIGNER_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+#[cfg(test)]
+mod smart_folder_query_tests {
+    use super::compile_smart_folder_filter;
+    use marmot_app::{ChatListCondition as C, ChatListFilter as F};
+    use serde_json::json;
+
+    fn filter(condition: serde_json::Value) -> serde_json::Value {
+        json!({"version": 1, "root": {"kind": "group", "all": true, "not": false, "children": [condition]}})
+    }
+
+    fn condition(field: &str, mode: &str, not: bool) -> serde_json::Value {
+        json!({"kind": "condition", "field": field, "mode": mode, "values": [], "not": not})
+    }
+
+    #[test]
+    fn compiles_supported_native_conditions_and_negation() {
+        assert_eq!(
+            compile_smart_folder_filter(&filter(condition("UNREAD", "PRESENT", false))).unwrap(),
+            F::All(vec![F::Condition(C::Unread)])
+        );
+        assert_eq!(
+            compile_smart_folder_filter(&filter(condition("MUTED", "NONE", false))).unwrap(),
+            F::All(vec![F::Not(Box::new(F::Condition(C::Muted)))])
+        );
+        assert_eq!(
+            compile_smart_folder_filter(&filter(condition("TYPE", "GROUP", true))).unwrap(),
+            F::All(vec![F::Not(Box::new(F::Condition(C::Group)))])
+        );
+    }
+
+    #[test]
+    fn accepted_maps_to_pending_and_departure_states() {
+        let accepted = F::All(vec![
+            F::Not(Box::new(F::Condition(C::PendingInvite))),
+            F::Not(Box::new(F::Condition(C::Left))),
+            F::Not(Box::new(F::Condition(C::PendingLeave))),
+            F::Not(Box::new(F::Condition(C::Disbanding))),
+        ]);
+        assert_eq!(
+            compile_smart_folder_filter(&filter(condition("ACCEPTED", "PRESENT", false))).unwrap(),
+            F::All(vec![accepted.clone()])
+        );
+        assert_eq!(
+            compile_smart_folder_filter(&filter(condition("ACCEPTED", "NONE", false))).unwrap(),
+            F::All(vec![F::Any(vec![
+                F::Condition(C::PendingInvite),
+                F::Condition(C::Left),
+                F::Condition(C::PendingLeave),
+                F::Condition(C::Disbanding)
+            ])])
+        );
+    }
+
+    #[test]
+    fn rejects_unsupported_and_malformed_filter_trees() {
+        assert!(compile_smart_folder_filter(&filter(
+            json!({"kind":"condition","field":"TITLE","mode":"CONTAINS","values":["x"],"not":false})
+        ))
+        .is_err());
+        assert!(compile_smart_folder_filter(&filter(json!({"kind":"condition","field":"PARTICIPANTS","mode":"ANY_OF","values":["a".repeat(64)],"not":false}))).is_err());
+        assert!(
+            compile_smart_folder_filter(&filter(condition("UNREAD", "DIRECT", false))).is_err()
+        );
+        assert!(
+            compile_smart_folder_filter(&json!({"version":2,"root":{"kind":"group"}})).is_err()
+        );
+    }
+}
+
 fn parse_timeline_attachment_type(value: Option<&str>) -> Result<TimelineAttachmentType, AppError> {
     match value.unwrap_or("any") {
         "any" => Ok(TimelineAttachmentType::Any),
