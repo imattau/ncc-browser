@@ -1018,6 +1018,22 @@ and media flows. Remaining work includes auditing every trait method and
 real-browser coverage against populated group state; an API existing is not
 proof that its application flow is correct.
 
+**Pinned `CgkaEngine` trait audit (2026-12-02):** compared the trait at the
+crate's pinned MDK revision with `MarmotEngineHandle`. Inbound ingestion,
+event and publication drains, convergence timers, message/group intents,
+publish confirmation and rollback, Welcome acceptance, capability
+inspection/upgrades, group/member/epoch inspection, app-component reads,
+local leaf/signature identity, group recovery source, and KeyPackage
+creation/deletion all have WASM entry points. Three lower-level surfaces are
+intentionally not exposed: `safe_export_secret` returns forward-secure key
+material; raw `group_context` includes engine-internal exporter state; and
+device-group Welcome expectations are mutated only by native MarmotApp's
+device-link flow. The uniffi/session binding is not a wasm substitute because
+its storage/runtime dependencies fail the target check in Phase 0. This closes
+the API inventory portion of the trait audit; malformed-input behavior,
+recovery repair, and populated browser flows remain application verification
+gates.
+
 ### Phase 4 — Data-shape translation layer
 The adapter projects engine group/member/epoch state into the panel's existing
 data model and stores authenticated inbound application rumors in an
