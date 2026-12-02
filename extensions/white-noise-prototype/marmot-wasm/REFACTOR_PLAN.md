@@ -3889,6 +3889,14 @@ directly. Recovery metadata and retry behavior stay behind the session facade,
 and the UI reports a backend-neutral failure message. Focused coverage checks
 compatibility quarantine metadata, retry dispatch, and unavailable recovery.
 
+**Chat-list preview timeline boundary (2026-12-02):** chat-list preview loading
+now uses the session timeline operation for compatibility conversations rather
+than reading history and retention policy separately from the panel. The shared
+projection carries the facade-returned retention duration, so notification
+retention checks no longer inspect a compatibility group snapshot. Companion
+tests cover retention metadata on the shared compatibility projection; the full
+companion suite passes.
+
 **MarmotApp group-recovery bridge (2026-12-02):** exposed the pinned Rust
 runtime's `quarantined_groups` and `retry_hydrate_quarantined_group` operations
 through the desktop host, extension SDK, preload, and runtime allowlist. The

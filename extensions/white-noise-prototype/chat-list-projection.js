@@ -9,7 +9,7 @@ function localChatState(uiState = {}) {
   }
 }
 
-export function projectCompatibilityChat(group, history, uiState, fallbackOrder = 0) {
+export function projectCompatibilityChat(group, history, uiState, fallbackOrder = 0, retentionSeconds = 0) {
   const state = localChatState(uiState)
   const lastMessage = history.find(rumor => rumor.kind === 9 || rumor.kind === 1068)
   const preview = lastMessage?.kind === 1068
@@ -27,6 +27,7 @@ export function projectCompatibilityChat(group, history, uiState, fallbackOrder 
     status: group.status || 'active',
     accepted: (group.status || 'active') === 'active',
     instance: group,
+    retentionSeconds: Number.isSafeInteger(Number(retentionSeconds)) ? Number(retentionSeconds) : 0,
     last: lastMessage ? { ...lastMessage, content: preview } : null,
     ...state,
     order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder

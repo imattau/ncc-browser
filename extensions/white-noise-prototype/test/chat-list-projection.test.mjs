@@ -11,7 +11,7 @@ test('compatibility chat projection presents latest message, member count, and l
     { id: 'poll', kind: 1068, content: 'Lunch?', created_at: 10 },
     { id: 'old', kind: 9, content: 'Earlier', created_at: 9 }
   ]
-  const projection = projectCompatibilityChat(group, history, { pinned: true, folderId: 'friends' }, 4)
+  const projection = projectCompatibilityChat(group, history, { pinned: true, folderId: 'friends' }, 4, 3600)
   assert.equal(projection.id, group.snapshot.id)
   assert.equal(projection.idStr, '01ab')
   assert.equal(projection.name, 'Room')
@@ -22,6 +22,7 @@ test('compatibility chat projection presents latest message, member count, and l
   assert.equal(projection.pinned, true)
   assert.equal(projection.folderId, 'friends')
   assert.equal(projection.order, 4)
+  assert.equal(projection.retentionSeconds, 3600)
 })
 
 test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat state', () => {

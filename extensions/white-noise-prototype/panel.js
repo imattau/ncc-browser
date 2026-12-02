@@ -1000,7 +1000,7 @@ async function loadGroups() {
   catch (error) { console.warn('[white-noise] MarmotApp recovery list refresh failed', error?.message || error) }
   const loaded = await current.operations.compatibilityGroups()
   const loadedGroups = await Promise.all(loaded.map(async group => {
-    const history = retainedHistory(group, await current.operations.compatibilityHistory(group))
+    const historyPage = await current.operations.timelinePage(group, { limit: 200 })
     if (!groupInstanceStops.has(group)) {
       const isCurrentSession = () => connection?.client === current.client
       const historyChanged = () => {
@@ -1024,7 +1024,7 @@ async function loadGroups() {
     }
     const key = `marmot:chat-ui:${current.pubkey}:${group.idStr}`
     const uiState = (await chrome.storage.local.get(key))[key] || {}
-    return projectCompatibilityChat(group, history, uiState, loaded.indexOf(group))
+    return projectCompatibilityChat(group, historyPage.messages, uiState, loaded.indexOf(group), historyPage.retention_seconds)
   }))
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
@@ -2310,18 +2310,12 @@ async function sendReaction(target, emoji, group, control) {
   }
 }
 
-function retainedHistory(group, history) {
-  const retention = Number(group.snapshot.groupData?.messageRetention ?? 0n)
-  if (!Number.isSafeInteger(retention) || retention <= 0) return history
-  return history.filter(rumor => rumorIsRetained(group, rumor))
-}
-
 function isMarmotAppGroup(group) {
   return Boolean(connection?.operations.isMarmotAppGroup(group))
 }
 
 function rumorIsRetained(group, rumor, now = Math.floor(Date.now() / 1000)) {
-  const retention = Number(group.snapshot.groupData?.messageRetention ?? 0n)
+  const retention = Number(group.retentionSeconds ?? 0)
   return !Number.isSafeInteger(retention) || retention <= 0 || !Number.isSafeInteger(rumor.created_at) || rumor.created_at + retention > now
 }
 
