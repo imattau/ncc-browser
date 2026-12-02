@@ -80,7 +80,9 @@ export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRela
   const inbox = relaysFromEvent(inboxEvent, 'relay')
   return {
     ...messaging,
-    inboxRelays: inbox.length ? inbox : messaging.relays,
+    // The messaging list is not an inbox declaration. If kind 10050 is absent
+    // or unusable, keep inbox setup on the configured/White Noise fallback.
+    inboxRelays: inbox.length ? inbox : fallback,
     messagingKnown: Boolean(messagingEvent),
     inboxKnown: Boolean(inboxEvent && inbox.length)
   }

@@ -60,3 +60,27 @@ test('account onboarding preserves verified NIP-65 roles and inbox relays', asyn
     inboxKnown: true
   })
 })
+
+test('missing inbox declaration uses White Noise defaults instead of messaging relays', async () => {
+  const secretKey = generateSecretKey()
+  const pubkey = getPublicKey(secretKey)
+  const messaging = finalizeEvent({
+    kind: 10002,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [['r', 'wss://personal.example']],
+    content: ''
+  }, secretKey)
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport(_relays, filter) {
+      return { events: filter.kinds[0] === 10002 ? [messaging] : [], answered: 1, asked: 1, unanswered: [] }
+    }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, pubkey, defaults, defaults, verifyEvent)
+
+  assert.deepEqual(result.inboxRelays, defaults)
+  assert.deepEqual(result.relays, ['wss://personal.example'])
+  assert.equal(result.messagingKnown, true)
+  assert.equal(result.inboxKnown, false)
+})
