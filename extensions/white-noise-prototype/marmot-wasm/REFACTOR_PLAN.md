@@ -1156,10 +1156,11 @@ two-member Rust-backed Dev group, the sender used the sidebar's confirmed
 `admin_added` system event. The sender next confirmed `Remove admin`; the chat
 list displayed the corresponding `admin_removed` event and the sidebar reported
 `Admin role updated.` This verifies both promote and demote request paths and
-their Rust-produced group events on a populated desktop group. The roster's
-immediate details view retained its pre-mutation role label during the first
-render, so fresh roster hydration remains a follow-up check; this does not cover
-admin transfer, last-admin rejection, Android parity, or multi-member fanout.
+their Rust-produced group events on a populated desktop group. After navigating
+away and reopening the details view, the recipient displayed `Member` and the
+`Make admin` action, confirming the demotion in fresh roster state. This does
+not cover admin transfer, last-admin rejection, Android parity, or multi-member
+fanout.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
