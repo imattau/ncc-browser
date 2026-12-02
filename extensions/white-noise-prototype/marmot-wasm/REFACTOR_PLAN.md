@@ -3741,10 +3741,16 @@ dedicated `linkedDevices` projection. The account session now fetches that
 projection alongside the device-link snapshot and updates only the device
 roster, retaining the last roster if the scoped query reports unavailable.
 This avoids rebuilding account chat projections on each device poll. The
-focused session suite verifies device polling uses the linked-device binding;
-the full companion suite (52 tests), repository typecheck, production package,
-and five generated-WASM codec checks pass. Live Dev polling remains
-unverified.
+session and mobile account-settings tests verify device polling uses the
+linked-device binding and preserves the prior account projection after an
+unavailable or malformed response. The full companion suite (52 tests),
+repository typecheck, production package, and five generated-WASM codec checks
+pass. Live Dev polling remains
+unverified. A fresh isolated Dev launch with the automation flag reached its
+local automation server, but the scratch profile had no configured agent and
+the CUA host reported no X11 or Wayland session; it exposed no app window to
+inspect. The earlier authorized local endpoint was no longer listening, so no
+account action or live polling assertion was performed.
 
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into

@@ -236,6 +236,12 @@ export function renderMobileAccountDeviceSummary(target, { accountRef, accountEr
   target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
 }
 
+/** Merge a scoped linked-device response without discarding the last usable account projection. */
+export function mergeMobileLinkedDeviceRoster(deviceState, linkedDevices) {
+  if (linkedDevices?.available === false || !Array.isArray(linkedDevices?.devices)) return deviceState
+  return { ...(deviceState || {}), devices: linkedDevices.devices }
+}
+
 /** Build the mobile account editor's fields; the shell owns drafts and submit behavior. */
 export function renderMobileOnboardingEditorFields(fields, action, step, proposal, documentRef = globalThis.document) {
   fields.replaceChildren()

@@ -35,7 +35,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
+import { mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
@@ -1547,9 +1547,7 @@ async function refreshDeviceLinkState() {
   if (connection !== session) return
   if (marmotAccountRef !== accountRef) return
   marmotDeviceLinkState = linkState
-  if (devices?.available !== false && Array.isArray(devices?.devices)) {
-    marmotDeviceState = { ...marmotDeviceState, devices: devices.devices }
-  }
+  marmotDeviceState = mergeMobileLinkedDeviceRoster(marmotDeviceState, devices)
   renderMarmotDeviceStatus()
   renderDeviceLinkState()
 }

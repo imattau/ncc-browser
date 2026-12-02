@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { mergeMobileLinkedDeviceRoster, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -188,4 +188,17 @@ test('mobile account summary explains connection, unavailable state, and linked 
     ] },
   })
   assert.equal(target.textContent, 'MarmotApp runtime: 3 conversations. Linked devices (2): Desktop (this device), Android')
+})
+
+test('scoped linked-device refresh merges only a valid roster and retains prior account state on failure', () => {
+  const prior = { available: true, chat_count: 3, chats: ['chat'], devices: [{ label: 'Laptop' }] }
+  assert.equal(mergeMobileLinkedDeviceRoster(prior, { available: false, devices: [], error: 'offline' }), prior)
+  assert.equal(mergeMobileLinkedDeviceRoster(prior, { available: true }), prior)
+
+  const devices = [{ label: 'Phone' }]
+  assert.deepEqual(mergeMobileLinkedDeviceRoster(prior, { available: true, devices }), {
+    ...prior,
+    devices,
+  })
+  assert.deepEqual(mergeMobileLinkedDeviceRoster(null, { available: true, devices }), { devices })
 })
