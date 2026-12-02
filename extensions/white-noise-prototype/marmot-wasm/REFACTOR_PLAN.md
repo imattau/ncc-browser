@@ -3897,3 +3897,13 @@ inbox, exposes and focuses the review page, then hides that page on close. The
 sidebar still controls the selected invitation and restores focus to its
 trigger after refreshing the inbox. A component test covers both visibility
 states and initial focus.
+
+**Settings-page navigation extraction (2026-12-02):** settings subpage opening
+and closing now live in `mobile-settings-navigation.js`. The component owns
+page visibility, nested return-page behavior, launcher focus, and focus
+restoration; `panel.js` retains unsaved-edit confirmation and onboarding
+editor dismissal before delegating the close transition. Focused tests cover
+opening, focus, top-level close, and nested page return. The companion suite
+and `panel.js` syntax check pass. This removes another group of mobile-view
+mutations from the sidebar shell, while main/settings/conversation transitions
+and the remaining Phase 8 live flow gates stay open.

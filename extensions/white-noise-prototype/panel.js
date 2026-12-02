@@ -54,7 +54,7 @@ import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
-import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin } from './mobile-settings-navigation.js'
+import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin as restoreMobileSettingsOrigin } from './mobile-settings-navigation.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -422,13 +422,14 @@ function restoreSettingsOrigin() {
 }
 
 function openSettingsSubview(id, returnFocusId, returnViewId = '') {
-  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
-  const page = $(id)
-  page.classList.remove('hidden')
-  page.dataset.returnFocusId = returnFocusId
-  page.dataset.returnViewId = returnViewId
-  settingsView.classList.add('settings-subview-open')
-  page.focus()
+  openSettingsPage({
+    settingsView,
+    pages: [...document.querySelectorAll('#settingsView > .settings-subview')],
+    findById: $,
+    id,
+    returnFocusId,
+    returnViewId
+  })
 }
 
 function closeSettingsSubview() {
@@ -448,24 +449,11 @@ function closeSettingsSubview() {
 }
 
 function closeSettingsSubviewPage() {
-  if (!settingsView.classList.contains('settings-subview-open')) return
-  const activePage = document.querySelector('#settingsView > .settings-subview:not(.hidden)')
-  const returnFocusId = activePage?.dataset.returnFocusId
-  const returnViewId = activePage?.dataset.returnViewId
-  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) {
-    page.classList.add('hidden')
-    delete page.dataset.returnFocusId
-    delete page.dataset.returnViewId
-  }
-  if (returnViewId && $(returnViewId)) {
-    const parent = $(returnViewId)
-    parent.classList.remove('hidden')
-    parent.focus()
-    if (returnFocusId) $(returnFocusId).focus()
-    return
-  }
-  settingsView.classList.remove('settings-subview-open')
-  $(returnFocusId || 'manageMutedChats').focus()
+  closeSettingsPage({
+    settingsView,
+    pages: [...document.querySelectorAll('#settingsView > .settings-subview')],
+    findById: $
+  })
 }
 
 function chatSettingsDraft() {

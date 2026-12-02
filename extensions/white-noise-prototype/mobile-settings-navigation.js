@@ -11,6 +11,40 @@ export function canRestoreSettingsConversation(origin, session, activeGroup) {
   return origin?.view === 'conversation' && origin.session === session && origin.activeGroup === activeGroup
 }
 
+/** Open a mobile settings page and remember the control that launched it. */
+export function openSettingsPage({ settingsView, pages, findById, id, returnFocusId, returnViewId = '' }) {
+  for (const page of pages) page.classList.add('hidden')
+  const page = findById(id)
+  page.classList.remove('hidden')
+  page.dataset.returnFocusId = returnFocusId
+  page.dataset.returnViewId = returnViewId
+  settingsView.classList.add('settings-subview-open')
+  page.focus()
+}
+
+/** Close the active settings page, restoring its parent page or launcher. */
+export function closeSettingsPage({ settingsView, pages, findById, fallbackFocusId = 'manageMutedChats' }) {
+  if (!settingsView.classList.contains('settings-subview-open')) return false
+  const activePage = pages.find(page => !page.classList.contains('hidden'))
+  const returnFocusId = activePage?.dataset.returnFocusId
+  const returnViewId = activePage?.dataset.returnViewId
+  for (const page of pages) {
+    page.classList.add('hidden')
+    delete page.dataset.returnFocusId
+    delete page.dataset.returnViewId
+  }
+  if (returnViewId && findById(returnViewId)) {
+    const parent = findById(returnViewId)
+    parent.classList.remove('hidden')
+    parent.focus()
+    if (returnFocusId) findById(returnFocusId)?.focus()
+    return true
+  }
+  settingsView.classList.remove('settings-subview-open')
+  findById(returnFocusId || fallbackFocusId)?.focus()
+  return true
+}
+
 /** Restore one sidebar destination and return focus to the saved entry point. */
 export function restoreSettingsOrigin({ origin, session, activeGroup, settingsView, mainView, conversationView, findById }) {
   settingsView.classList.add('hidden')

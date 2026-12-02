@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { captureSettingsOrigin, restoreSettingsOrigin } from '../mobile-settings-navigation.js'
+import { captureSettingsOrigin, closeSettingsPage, openSettingsPage, restoreSettingsOrigin } from '../mobile-settings-navigation.js'
 
 function createView(hidden = false) {
   const classes = new Set(hidden ? ['hidden'] : [])
-  return { classes, classList: {
-    add: name => classes.add(name),
-    remove: name => classes.delete(name)
-  } }
+  return {
+    classes,
+    dataset: {},
+    classList: {
+      add: name => classes.add(name),
+      remove: name => classes.delete(name),
+      contains: name => classes.has(name)
+    },
+    focus() { this.focused = true }
+  }
 }
 
 function createFocusTarget() {
@@ -89,4 +95,46 @@ test('settings opened from chat home restores chat home', () => {
   assert.equal(mainView.classes.has('hidden'), false)
   assert.equal(conversationView.classes.has('hidden'), true)
   assert.equal(focusTarget.focused, true)
+})
+
+test('settings page navigation opens and focuses a page, then restores its launcher', () => {
+  const settingsView = createView()
+  const page = createView(true)
+  const launcher = createFocusTarget()
+  openSettingsPage({
+    settingsView,
+    pages: [page],
+    findById: id => id === 'accountSettingsView' ? page : launcher,
+    id: 'accountSettingsView',
+    returnFocusId: 'openAccountSettings'
+  })
+  assert.equal(settingsView.classes.has('settings-subview-open'), true)
+  assert.equal(page.classes.has('hidden'), false)
+  assert.equal(page.focused, true)
+
+  closeSettingsPage({ settingsView, pages: [page], findById: () => launcher })
+  assert.equal(settingsView.classes.has('settings-subview-open'), false)
+  assert.equal(page.classes.has('hidden'), true)
+  assert.equal('returnFocusId' in page.dataset, false)
+  assert.equal(launcher.focused, true)
+})
+
+test('closing a nested settings page restores its parent before focusing the launcher', () => {
+  const settingsView = createView()
+  settingsView.classList.add('settings-subview-open')
+  const child = createView()
+  const parent = createView(true)
+  const launcher = createFocusTarget()
+  child.dataset.returnFocusId = 'manageDevicesButton'
+  child.dataset.returnViewId = 'accountSettingsView'
+
+  closeSettingsPage({
+    settingsView,
+    pages: [child, parent],
+    findById: id => id === 'accountSettingsView' ? parent : launcher
+  })
+  assert.equal(parent.classes.has('hidden'), false)
+  assert.equal(parent.focused, true)
+  assert.equal(launcher.focused, true)
+  assert.equal(settingsView.classes.has('settings-subview-open'), true)
 })
