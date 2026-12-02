@@ -3658,6 +3658,19 @@ available during this retry, and no live onboarding or invitation action was
 performed. The package build succeeded when its temporary staging directory
 was placed under workspace `.tmp`; all five generated-WASM codec checks passed.
 
+**Pending-send folder refresh (2026-12-02):** the chat list previously
+recomputed its local outbox signal only on an unrelated refresh, so the
+pending-send smart-folder membership could stay stale while the user remained
+in a conversation. Submitting a send now refreshes the coalesced chat list;
+completion and failure refresh it again, as do moving a pending message back to
+the composer and discarding it. This keeps the projected folder state aligned
+with the outbox lifecycle while avoiding stale-session refreshes. Repository
+typecheck passed, the full suite passed (1,156 passed, 6 skipped), and the
+rebuilt companion package passed all five generated-WASM codec checks. Live
+pending-send membership in the Dev sidebar remains to be checked once the
+isolated profile can write reliably; the latest launch still encountered OS
+error `-122` for `/tmp` user-data writes.
+
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
 the shared panel runtime. It opens the existing account-encrypted IndexedDB

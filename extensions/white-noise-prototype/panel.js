@@ -2174,11 +2174,13 @@ function movePendingToComposer(entry) {
   drafts.set(entry.chatId, { text: entry.text, reply: entry.reply, attachments: [...entry.attachments] })
   showDraft(entry.chatId)
   void showMessages()
+  if (connection === entry.session) void refreshGroups()
 }
 
 function discardPendingMessage(entry) {
   outbox.discard(entry.key)
   void showMessages()
+  if (connection === entry.session) void refreshGroups()
 }
 
 function renderAttachments(area, row, rumor, group) {
@@ -4453,6 +4455,7 @@ $('sendButton').addEventListener('click', () => {
   // before sending finishes.
   const chat = activeGroup
   outbox.submit(chat.idStr, { text, reply: replyTarget, attachments: [...pendingAttachments], group: chat, session: connection })
+  void refreshGroups()
   $('composer').value = ''
   composerField.resize()
   pendingAttachments = []
@@ -4487,6 +4490,7 @@ function messageSent(entry, result) {
   else if (entry.attachments.length && result.acceptDisposition === 'completion_unknown') message('MarmotApp could not confirm attachment delivery. Check the chat before retrying.', true)
   else if (entry.attachments.length && result.acceptDisposition === 'published') message(`Attachment sent; ${result.published} relay${result.published === 1 ? '' : 's'} accepted it.`)
   else message(entry.reply ? 'Reply sent.' : entry.attachments.length ? 'Attachment sent.' : 'Message sent.')
+  if (connection === entry.session) void refreshGroups()
   if (activeGroup?.idStr === entry.chatId) void showMessages()
 }
 
@@ -4512,6 +4516,7 @@ async function messageFailed(entry) {
     if (open) showDraft(entry.chatId)
   }
   message(`${saved ? `No relay confirmed your message to ${entry.group.name}.` : `Not sent to ${entry.group.name}.`} ${entry.error}`, true)
+  if (connection === entry.session) void refreshGroups()
   if (activeGroup?.idStr === entry.chatId) void showMessages()
 }
 $('composer').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); $('sendButton').click() } })
