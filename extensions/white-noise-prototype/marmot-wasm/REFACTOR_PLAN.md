@@ -3976,3 +3976,9 @@ Outside-click dismissal for the same three menus now also lives in
 region and close callback. Tests check that clicks inside one menu preserve it
 while closing unrelated menus, and verify that the listener can be removed.
 The full companion suite and syntax/whitespace checks pass.
+
+The follow-up package build passed all five WASM codec tests. In a fresh
+NCC Browser Dev profile, opening New and then clicking Settings closed the New
+menu and displayed the settings list at 380 px; the renderer console remained
+empty. This verifies the new outside-click dismissal alongside the top-level
+settings transition.
