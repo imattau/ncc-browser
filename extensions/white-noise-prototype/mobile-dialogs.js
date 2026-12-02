@@ -91,6 +91,23 @@ export function trapMobileModalTab(event, modal, focusables = mobileModalFocusab
   return true
 }
 
+/** Apply Escape and Tab behavior for the currently active mobile modal. */
+export function handleMobileModalKeydown(event, modal, {
+  onEscape = () => {},
+  documentRef = globalThis.document
+} = {}) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    onEscape(modal)
+    return true
+  }
+  if (event.key === 'Tab') {
+    trapMobileModalTab(event, modal, mobileModalFocusables(modal), documentRef?.activeElement)
+    return true
+  }
+  return false
+}
+
 /** Mount shared mobile-style confirmation and message-detail dialogs into the sidebar. */
 export function mountMobileSidebarDialogs(parent, documentRef = globalThis.document) {
   const discardTitle = createElement(documentRef, 'h2', { id: 'editorDiscardTitle', text: 'Discard changes?' })

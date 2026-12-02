@@ -3982,3 +3982,9 @@ NCC Browser Dev profile, opening New and then clicking Settings closed the New
 menu and displayed the settings list at 380 px; the renderer console remained
 empty. This verifies the new outside-click dismissal alongside the top-level
 settings transition.
+
+Modal Escape and Tab routing now also lives in `mobile-dialogs.js`; the shell
+passes the current dialog's cancellation action so confirmation-specific state
+remains owned by the host. The full companion suite, source syntax checks, and
+diff whitespace check pass, including nested-dialog focus and modal keyboard
+coverage.

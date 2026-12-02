@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createMobileModalController, mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from '../mobile-dialogs.js'
+import { createMobileModalController, handleMobileModalKeydown, mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from '../mobile-dialogs.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -145,4 +145,25 @@ test('mobile modal controller restores focus through nested dialogs and back to 
   assert.equal(controller.close('parent'), true)
   assert.equal(documentRef.activeElement, launcher)
   assert.equal(controller.close('parent'), false)
+})
+
+test('mobile modal key handling owns Escape and Tab while delegating cancellation', () => {
+  const escape = tabEvent()
+  escape.key = 'Escape'
+  const modal = { querySelectorAll: () => [] }
+  let cancelled = null
+  assert.equal(handleMobileModalKeydown(escape, modal, { onEscape: active => { cancelled = active } }), true)
+  assert.equal(escape.prevented, true)
+  assert.equal(cancelled, modal)
+
+  const first = focusTarget()
+  const last = focusTarget()
+  const tab = tabEvent()
+  assert.equal(handleMobileModalKeydown(tab, {
+    querySelectorAll: () => [first, last],
+    contains: target => target === first || target === last
+  }, { documentRef: { activeElement: last } }), true)
+  assert.equal(tab.prevented, true)
+  assert.equal(first.focused, true)
+  assert.equal(handleMobileModalKeydown({ key: 'ArrowDown' }, modal), false)
 })

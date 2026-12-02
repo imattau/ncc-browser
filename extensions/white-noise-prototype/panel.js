@@ -52,7 +52,7 @@ import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
-import { createMobileModalController, mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
+import { createMobileModalController, handleMobileModalKeydown, mountMobileSidebarDialogs } from './mobile-dialogs.js'
 import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
 import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
@@ -3517,21 +3517,18 @@ bindMobileMenuOutsideDismissal(document, [
 ])
 document.addEventListener('keydown', event => {
   const modal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
-  if (event.key === 'Escape' && modal) {
-    event.preventDefault()
-    if (modal.id === 'sidebarActionConfirmDialog') {
-      finishSidebarActionConfirmation(false)
-      return
+  if (modal && handleMobileModalKeydown(event, modal, {
+    documentRef: document,
+    onEscape: activeModal => {
+      if (activeModal.id === 'sidebarActionConfirmDialog') {
+        finishSidebarActionConfirmation(false)
+        return
+      }
+      if (activeModal.id === 'adminHandoffDialog') adminHandoffState = null
+      if (activeModal.id === 'editorDiscardDialog') finishEditorDiscard(false)
+      else closeModal(activeModal.id)
     }
-    if (modal.id === 'adminHandoffDialog') adminHandoffState = null
-    if (modal.id === 'editorDiscardDialog') finishEditorDiscard(false)
-    else closeModal(modal.id)
-    return
-  }
-  if (event.key === 'Tab' && modal) {
-    trapMobileModalTab(event, modal, mobileModalFocusables(modal), document.activeElement)
-    return
-  }
+  })) return
   if (event.key === 'Escape' && messageSelectionMode && !$('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
     exitMessageSelection()
