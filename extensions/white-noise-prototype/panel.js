@@ -1624,15 +1624,17 @@ document.addEventListener('visibilitychange', () => {
 })
 
 async function publishKeyPackage() {
-  if (!connection) return
+  const session = connection
+  if (!session) return
   const button = $('newChat')
   button.disabled = true
   try {
     message('Preparing your invitation setup…')
-    const entry = await connection.operations.publishKeyPackage(connection.relays)
-    message(entry.summary, entry.error, entry.warning)
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+    const entry = await session.operations.publishKeyPackage(session.relays)
+    if (connection === session) message(entry.summary, entry.error, entry.warning)
+  } catch (error) {
+    if (connection === session) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 }
 
 async function renderMessages(group) {
@@ -4496,16 +4498,20 @@ $('cancelPoll').addEventListener('click', closeConversationSubview)
 $('pollForm').addEventListener('submit', async event => {
   event.preventDefault()
   if (!connection || !activeGroup) { message('Open a group and connect your browser account first.', true); return }
+  const session = connection
+  const group = activeGroup
   const button = $('pollForm').querySelector('button[type="submit"]')
   const options = [...$('pollOptions').querySelectorAll('input')].map(input => input.value)
   button.disabled = true
   try {
-    await connection.operations.createPoll(activeGroup, $('pollQuestion').value, options, $('pollType').value)
+    await session.operations.createPoll(group, $('pollQuestion').value, options, $('pollType').value)
+    if (connection !== session || activeGroup !== group) return
     closeConversationSubview()
     await showMessages()
-    message('Poll posted.')
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+    if (connection === session && activeGroup === group) message('Poll posted.')
+  } catch (error) {
+    if (connection === session && activeGroup === group) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('inviteForm').addEventListener('submit', async event => {
   event.preventDefault()
@@ -4569,8 +4575,9 @@ $('inviteForm').addEventListener('submit', async event => {
       message(summary.text || 'Invite delivery could not be confirmed.', summary.error, summary.warning)
       await refreshGroups()
     }
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === submissionSession && activeGroup === submissionGroup) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 
 function renderInviteOutcomeResults(rows) {

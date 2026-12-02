@@ -4504,3 +4504,11 @@ onboarding state, preventing cancellation from racing a pending setup action.
 Source syntax, the full companion suite, and production build pass. Live linking
 between the Android and NCC Browser clients remains an open cross-device release
 check.
+
+**Core action stale-result fencing (2026-12-03):** poll creation, batch invite
+submission, and KeyPackage publication now retain their starting account (and
+chat where relevant) and only update the active sidebar when that same context
+still owns the result. Stale failures no longer appear as errors for the newly
+selected account. Source syntax, the full companion suite, and production
+build pass; live poll, invitation, and KeyPackage publication results remain
+part of the Dev release checks.
