@@ -3746,11 +3746,16 @@ linked-device binding and preserves the prior account projection after an
 unavailable or malformed response. The full companion suite (52 tests),
 repository typecheck, production package, and five generated-WASM codec checks
 pass. Live Dev polling remains
-unverified. A fresh isolated Dev launch with the automation flag reached its
-local automation server, but the scratch profile had no configured agent and
-the CUA host reported no X11 or Wayland session; it exposed no app window to
-inspect. The earlier authorized local endpoint was no longer listening, so no
-account action or live polling assertion was performed.
+unverified. In a fresh 380×932 Dev sidebar using the supplied throwaway
+automation identity, MarmotApp rendered `Profile: Needs Input · Malformed`
+with retry, metadata, and discovery-relay actions; later steps remained
+pending. Invoking profile discovery retry kept the step recoverable, updated
+the account summary, and produced no extension renderer logs. This verifies the
+Rust onboarding UI path, but the account had no linked-device group yet, so it
+does not exercise periodic linked-device polling. Its identity also did not
+match the already-connected Android emulator account, so this run does not
+exercise the paired-device gate in §8. The CUA host itself had no X11 or Wayland
+session; the app's local automation API provided the live UI checks.
 
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
