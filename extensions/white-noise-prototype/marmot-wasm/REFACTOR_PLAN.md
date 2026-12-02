@@ -4513,6 +4513,15 @@ selected account. Source syntax, the full companion suite, and production
 build pass; live poll, invitation, and KeyPackage publication results remain
 part of the Dev release checks.
 
+**Timeline, menu, and contact session fencing (2026-12-03):** group opening,
+poll votes, reactions, bulk deletion, chat-menu mutations, member changes,
+encrypted-media actions, direct-chat creation, and group details/settings now
+stay bound to the initiating account/chat across asynchronous Rust calls and
+refreshes. Stale results no longer reopen an old group or report completion in
+a newly selected account. Syntax checks, the full companion suite, and
+production build pass. Live timeline, contact, and menu interaction review
+remains open in the desktop release gate.
+
 **Group-management stale-result fencing (2026-12-03):** group creation and
 settings saves now capture their Rust-backed session before reading files or
 calling the sidecar. They stop before mutation if the account/editor changed,

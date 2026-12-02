@@ -2962,6 +2962,7 @@ async function renderGroupDetails(group) {
       console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
     }
   }
+  if (connection !== session || activeGroup?.idStr !== group.idStr) return
   openConversationSubview('groupDetailsView')
 }
 
@@ -2992,7 +2993,10 @@ async function retryGroupRecovery(group, session, button) {
 }
 
 function openGroupSettings(group) {
-  return renderGroupSettings(group).catch(error => message(error?.message || String(error), true))
+  const session = connection
+  return renderGroupSettings(group).catch(error => {
+    if (connection === session) message(error?.message || String(error), true)
+  })
 }
 
 async function renderGroupSettings(group) {
@@ -4358,7 +4362,8 @@ $('useSelectedInviteContacts').addEventListener('click', () => {
   message(`${selected.length} member${selected.length === 1 ? '' : 's'} added. Review the addresses before inviting.`)
 })
 async function startDirectChat(address, name, button = null) {
-  if (!connection) { message('Connect your browser account first.', true); return }
+  const session = connection
+  if (!session) { message('Connect your browser account first.', true); return }
   let pubkey
   try { pubkey = decodeContactNpub(address) }
   catch (error) { message(error?.message || String(error), true); return }
@@ -4367,16 +4372,23 @@ async function startDirectChat(address, name, button = null) {
   $('contactsList').setAttribute('aria-busy', 'true')
   try {
     message(`Starting an encrypted chat with ${name}.`)
-    const groupId = (await connection.operations.startDirectConversation(pubkey, name, connection.relays)).group_id_hex
+    const groupId = (await session.operations.startDirectConversation(pubkey, name, session.relays)).group_id_hex
+    if (connection !== session) return
     closeContactsPicker()
     await refreshGroups()
+    if (connection !== session) return
     const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
-    if (entry) await openGroup(entry)
-    message(`Chat started with ${name}.`)
-  } catch (error) { message(error?.message || String(error), true) }
+    if (entry) {
+      await openGroup(entry)
+      if (connection !== session || activeGroup !== entry) return
+    }
+    if (connection === session) message(`Chat started with ${name}.`)
+  } catch (error) {
+    if (connection === session) message(error?.message || String(error), true)
+  }
   finally {
-    $('contactsList').removeAttribute('aria-busy')
-    if (button) button.disabled = false
+    if ($('contactsList').isConnected) $('contactsList').removeAttribute('aria-busy')
+    if (button?.isConnected) button.disabled = false
   }
 }
 $('closeContactsPicker').addEventListener('click', () => {
