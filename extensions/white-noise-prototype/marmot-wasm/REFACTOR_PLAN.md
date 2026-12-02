@@ -3029,6 +3029,14 @@ that boundary. Focused tests cover the three preference values and suppressing
 removal for this device or a pending removal. Companion tests and TypeScript
 typecheck pass; live sidebar regression remains part of the Phase 8 flow gate.
 
+**Device-link review component extraction (2026-12-02):** the mobile account
+settings module now renders the seven-emoji comparison cards, waiting and
+completed states, incoming device prompts, and stalled-device-group status.
+Confirmation, cancellation, link, and decline buttons retain the action and
+prompt metadata consumed by the sidebar's existing account-bound Rust
+dispatcher. Focused tests and the full companion suite pass; live device-link
+regression remains part of the Phase 8 flow gate.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -147,4 +147,30 @@ test('mobile linked-device cards preserve settings and action routing metadata',
   ])
   assert.equal(phone.children[0].textContent, 'Phone · This device')
   assert.equal(phone.children.some(child => child.dataset?.deviceAction === 'remove'), false)
+})
+
+test('mobile device-link cards render comparison codes and preserve shell actions', () => {
+  const target = new ElementStub('div')
+  renderMobileDeviceLinkState(target, {
+    new_device: {
+      state: 'comparing',
+      code: [{ emoji: '🔐', description: 'lock' }],
+    },
+    prompts: [{
+      prompt_id: 'prompt-1',
+      status: { state: 'comparing', code: [{ emoji: '🌙', description: 'moon' }] },
+    }],
+    device_group_stalled: true,
+  }, documentRef)
+
+  assert.equal(target.children.length, 3)
+  assert.equal(target.children[0].children[0].textContent, 'Compare device codes')
+  assert.equal(target.children[0].children[2].getAttribute('aria-label'), 'lock')
+  assert.deepEqual(target.children[0].children.slice(3).map(button => [button.dataset.deviceAction, button.textContent]), [
+    ['confirm', 'They match'], ['cancel', 'Cancel link'],
+  ])
+  assert.deepEqual(target.children[1].children.slice(3).map(button => [button.dataset.deviceAction, button.dataset.promptId]), [
+    ['link', 'prompt-1'], ['decline', 'prompt-1'],
+  ])
+  assert.equal(target.children[2].children[0].textContent, 'Device group needs repair')
 })

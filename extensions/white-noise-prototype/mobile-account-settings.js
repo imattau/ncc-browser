@@ -130,6 +130,82 @@ export function renderMobileLinkedDevices(target, devices, documentRef = globalT
   }
 }
 
+/** Render device-link status cards; operation dispatch remains in the sidebar. */
+export function renderMobileDeviceLinkState(target, linkState, documentRef = globalThis.document) {
+  if (!target) return
+  target.replaceChildren()
+  if (!linkState) return
+  const addCode = (card, code) => {
+    if (!Array.isArray(code) || !code.length) return
+    const row = documentRef.createElement('div')
+    row.className = 'device-link-code'
+    row.setAttribute('aria-label', code.map(item => item.description).join(', '))
+    for (const item of code) {
+      const emoji = documentRef.createElement('span')
+      emoji.textContent = item.emoji
+      emoji.title = item.description
+      row.append(emoji)
+    }
+    card.append(row)
+  }
+  const addAction = (card, action, label, promptId = '') => {
+    const button = documentRef.createElement('button')
+    button.type = 'button'
+    button.className = action === 'link' || action === 'confirm' ? 'primary' : 'secondary'
+    button.dataset.deviceAction = action
+    if (promptId) button.dataset.promptId = promptId
+    button.textContent = label
+    card.append(button)
+  }
+  const addCard = (heading, text) => {
+    const card = documentRef.createElement('section')
+    card.className = 'device-link-card'
+    const title = documentRef.createElement('strong')
+    title.textContent = heading
+    const detail = documentRef.createElement('p')
+    detail.textContent = text
+    card.append(title, detail)
+    target.append(card)
+    return card
+  }
+
+  const own = linkState.new_device
+  if (own) {
+    const details = {
+      waiting_for_answer: ['Waiting for your other device', 'Keep this screen open while the device already using this account checks for the request.'],
+      waiting_for_other_device: ['Waiting for confirmation', 'You confirmed the matching code. The other device must also confirm before linking continues.'],
+      joining: ['Joining your device group', 'MarmotApp is finishing the secure link and syncing the account device group.'],
+      linked: ['Device linked', 'This device has joined the MarmotApp device group.'],
+      ended: ['Device link ended', `The link ended: ${(own.reason || 'unknown').replaceAll('_', ' ')}.`]
+    }[own.state]
+    if (own.state === 'comparing') {
+      const card = addCard('Compare device codes', 'Compare all seven emoji with the device already signed in. Continue only if they match on both screens.')
+      addCode(card, own.code)
+      addAction(card, 'confirm', 'They match')
+      addAction(card, 'cancel', 'Cancel link')
+    } else if (details) addCard(details[0], details[1])
+  }
+  for (const prompt of linkState.prompts || []) {
+    const status = prompt.status || {}
+    const title = status.state === 'comparing' ? 'Confirm this device' : `Device request: ${(status.state || 'unknown').replaceAll('_', ' ')}`
+    const text = status.state === 'comparing'
+      ? 'Compare all seven emoji with the new device. Link it only if both screens match.'
+      : status.state === 'cannot_link' ? `This device cannot link yet: ${(status.missing || []).join(', ')}`
+        : status.state === 'rate_limited' ? `Try again after ${new Date(status.retry_at * 1000).toLocaleTimeString()}.`
+          : status.state === 'too_many_devices' ? 'Remove a linked device before adding another.'
+            : 'Refresh to check this request again.'
+    const card = addCard(title, text)
+    if (status.state === 'comparing') {
+      addCode(card, status.code)
+      addAction(card, 'link', 'Link device', prompt.prompt_id)
+      addAction(card, 'decline', 'Not now', prompt.prompt_id)
+    }
+  }
+  if (linkState.device_group_stalled) {
+    addCard('Device group needs repair', 'MarmotApp could not recover this device group. This device must be repaired before it can link another device.')
+  }
+}
+
 /** Build the mobile account editor's fields; the shell owns drafts and submit behavior. */
 export function renderMobileOnboardingEditorFields(fields, action, step, proposal, documentRef = globalThis.document) {
   fields.replaceChildren()
