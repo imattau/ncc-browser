@@ -54,6 +54,7 @@ test('chat home keeps folder choices behind the icon menu', () => {
   const views = template.innerHTML.match(/<button[^>]+role="tab"/g) || []
   assert.equal(views.length, 3)
   assert.match(template.innerHTML, /id="manageFolders"[^>]+aria-haspopup="menu"/)
+  assert.match(template.innerHTML, /<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path/)
   assert.match(template.innerHTML, /id="folderBar" class="folder-bar hidden"[^>]+role="menu"/)
   assert.doesNotMatch(template.innerHTML, /folder-chip|folder-menu-item/)
   assert.deepEqual(parent.children, [template.content])

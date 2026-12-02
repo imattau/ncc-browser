@@ -4891,6 +4891,11 @@ covers radio-item keyboard navigation. A chat-home markup regression check
 also asserts exactly three view tabs, the icon-triggered folder menu, and no
 persistent folder chips. Both focused UI tests pass; the full companion
 `npm test` and root `npm run build` pass after the keyboard fix.
+The folder trigger now uses a stroke-based folder/edit SVG in place of the
+Unicode placeholder, retaining its accessible name and unboxed button styling;
+the chat-home markup regression test asserts the decorative icon is hidden
+from assistive technology. The full companion suite and packaged root build
+pass with this update.
 
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
