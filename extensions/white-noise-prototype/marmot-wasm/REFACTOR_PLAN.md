@@ -18,8 +18,10 @@ sidebar coverage now includes populated group details, reactions, polls, a text
 attachment, and group-photo write/read/clear synchronized to the linked Android
 device. A restart of the populated disposable profile also restored its account,
 group, timeline messages, attachment entry, and poll projection. Relay recovery
-and other attachment types remain open. The
-live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
+and other attachment types remain open. Desktop admin-role changes and the
+last-admin leave guard now pass live; leaving from one of two linked desktop
+account devices preserved that account's group membership on the other device.
+The live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
 message exchange now pass in §6. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
@@ -305,8 +307,9 @@ the confirmation/admin-handoff plan and normalizes runtime-specific results
 (`pending`, `queued`, `requested`, `acknowledged`, or `unknown`) for shared UI
 feedback. MarmotTS admin handoff stays an explicit plan outcome; wasm and
 MarmotApp admin leave remain engine/runtime decisions. Focused session tests
-cover these paths and panel syntax validation passes. Live leave and
-last-active-admin rejection remain part of the populated Dev verification.
+cover these paths and panel syntax validation passes. Last-active-admin
+rejection and linked-device local leave were verified live on 2026-12-02 below;
+admin transfer and account-wide departure remain distinct cases.
 
 **CI packaging progress (2026-11-30):** the CI workflow now has a dedicated
 job that installs the Rust wasm target, `wasm-pack`, and clang, then runs the
@@ -780,8 +783,9 @@ MarmotApp-backed chats now expose group leave through the Rust runtime as
 well. The sidebar asks for confirmation, closes the active conversation, and
 reports whether MarmotApp queued the request or could not confirm completion;
 the runtime remains responsible for membership rules such as the last-active-
-admin guard. The last-admin rejection was verified live on 2026-12-02 below;
-successful leave and admin handoff remain open live verification gates.
+admin guard. The last-admin rejection and local-device leave with a sibling
+device remaining in the group were verified live on 2026-12-02 below; explicit
+admin handoff and account-wide departure remain open live verification gates.
 
 MarmotApp-backed group settings now edit the message-retention component via
 Rust `update_message_retention`, alongside profile and image changes. Admin
@@ -795,8 +799,20 @@ two-member MarmotApp group, the sole admin confirmed `Leave group`. The Rust
 runtime rejected the request with `commit would deplete group admins`; the
 conversation remained available afterward. This verifies the runtime guard and
 that the panel surfaces its rejection without deleting the local conversation.
-A successful leave with another active admin, and the leave handoff flow, remain
-separate verification cases.
+The successful leave case with another active admin is recorded below; explicit
+admin handoff and account-wide departure remain separate verification cases.
+
+**Linked-device local leave (2026-12-02):** after making the recipient an
+admin, the sender confirmed `Leave group` from its clean desktop Dev profile.
+MarmotApp returned `Leave request sent.` and removed the group from that local
+chat list. The recipient's separate Dev profile still showed the group and a
+fresh roster with the sender account as `Member`; the sender account had
+previously appeared with two devices in the group's admin roster. This is
+consistent with the desktop device leaving while the linked Android device
+keeps the same account's membership. It verifies local-device leave propagation
+and preservation of the remaining linked-device membership; it does not prove
+that the Android client received the update live or cover a full account-wide
+departure.
 
 **Rust retention mutation on the live sidebar (2026-12-01):** using the
 onboarded disposable `d57…` Dev account, created a one-member group named
@@ -1167,8 +1183,7 @@ list displayed the corresponding `admin_removed` event and the sidebar reported
 their Rust-produced group events on a populated desktop group. After navigating
 away and reopening the details view, the recipient displayed `Member` and the
 `Make admin` action, confirming the demotion in fresh roster state. This does
-not cover admin transfer, last-admin rejection, Android parity, or multi-member
-fanout.
+not cover admin transfer, Android parity, or multi-member fanout.
 
 ### Phase 7 — Cutover
 Only once Phases 1–6 are solid for at least the single-device, single-group
