@@ -4419,10 +4419,11 @@ requires a non-empty array of distinct 64-character account public keys and
 validates the initial-admin subset before either backend is called. The Rust
 sidecar dispatcher now rejects a missing recipient array and any non-string
 array member instead of silently filtering it into a partial invite. The
-focused session tests pass. Rust formatting passes; the new sidecar parser unit
-test could not run because this environment lacks the pinned Odin dev-2026-10
-compiler and the temporary official archive transfer was truncated. Retry
-`cargo test -p ncc-marmot --locked` once that compiler is available.
+focused session tests pass. The sidecar parser test now passes with the pinned
+Odin `dev-2026-10-nightly:84bc3fc` restored under `/tmp`:
+`ODIN=/tmp/odin-dev-2026-10/odin cargo test -p ncc-marmot --locked` passed all
+15 library and dispatcher tests. The temporary compiler and archive were
+removed after verification.
 
 **Retryable shared-media paging (2026-12-03):** a failed first shared-media
 request previously left no visible retry control, and a failed later page
