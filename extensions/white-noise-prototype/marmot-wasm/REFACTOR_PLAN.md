@@ -3241,11 +3241,14 @@ shown per contact. Focused projection tests cover selected, skipped, and
 failed outcomes. MarmotApp's persisted invitation-delivery records now exclude
 recipients with a waiting, sending, or relay-accepted Welcome from both the
 contact picker and the final submission check; cancelled or undeliverable
-records remain eligible for a fresh invitation. The compatibility bridge still
-does not expose outgoing pending-invite records. Recipient acceptance remains
+records remain eligible for a fresh invitation. Recipient acceptance remains
 a separate status from relay delivery. Both reads now use the account-bound
 `inviteRoster` session operation; focused tests cover its Rust and compatibility
-projections plus the delivery-state filtering.
+projections plus the delivery-state filtering. The Rust-backed path excludes
+recipients with waiting, sending, or relay-accepted Welcome deliveries from
+selection and the final submit check. The older compatibility path still
+cannot exclude outgoing pending invitations because its runtime does not expose
+those records.
 
 **Initial admin invitation review (2026-12-01):** the invite form now shows a
 review list for valid invitees in MarmotApp groups and lets the sender select
@@ -3305,8 +3308,10 @@ and the connected account before selection. Typed addresses receive the same
 filter immediately before invite dispatch, with duplicate keys removed. A
 session/group identity check fences roster reads and contact-sharing operations
 across account or conversation changes. Focused tests cover self, existing,
-and duplicate candidates. The NCC bridge still does not expose a pending-invite
-projection for excluding outstanding invitations before submission.
+and duplicate candidates. Rust-backed invite selection also excludes active
+outgoing Welcome deliveries through MarmotApp's persisted invite-delivery
+projection. The compatibility path still cannot exclude outstanding
+invitations because that runtime does not expose them.
 
 **Forwarded attachment budget (2026-12-01):** forwarding now imports the
 shared attachment count and per-file/message byte limits rather than duplicating
