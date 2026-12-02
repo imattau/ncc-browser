@@ -3835,3 +3835,11 @@ the mobile group settings form. The photo editor is shared by MarmotApp and
 compatibility sessions, and there was no selector hiding the control for either
 backend; the old backend label was a no-op display projection. Backend-specific
 photo loading, upload, and caching remain behind their session operations.
+
+**Group-settings form projection (2026-12-02):** relay and disappearing-message
+fields are now part of the shared mobile group form's normal visible structure.
+The shell no longer unhides them after loading group details; the entire
+settings subview remains closed until the authorized Rust or compatibility
+projection has loaded and the current account is confirmed as an admin. This
+removes two more presentation mutations from `panel.js` without changing the
+backend-owned data fill or save boundary.

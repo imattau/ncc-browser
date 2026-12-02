@@ -2844,8 +2844,6 @@ async function renderGroupSettings(group) {
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
   $('groupSettingsForm').dataset.originalRelays = JSON.stringify(details.relays || [])
   $('editGroupRelays').value = (details.relays || []).join('\n')
-  $('groupRelayEditor').classList.remove('hidden')
-  $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
   $('editGroupPhoto').value = ''
