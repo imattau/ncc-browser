@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { mountMobileGroupSettingsForm } from '../mobile-group-settings.js'
+import { mountMobileGroupSettingsForm, selectMobileGroupRetention } from '../mobile-group-settings.js'
 
 class Parent {
   replaceChildren(...children) { this.children = children }
@@ -21,4 +21,26 @@ test('group relay and retention controls belong to the shared visible mobile for
   assert.match(template.markup, /<div id="groupRelayEditor">/)
   assert.match(template.markup, /<label for="editGroupRetention">Disappearing messages<\/label>/)
   assert.doesNotMatch(template.markup, /id="groupRelayEditor" class="hidden"/)
+})
+
+test('group retention selection preserves known values and labels Rust-only durations', () => {
+  const options = ['0', '3600'].map(value => ({ value, textContent: value }))
+  const select = {
+    options,
+    appended: [],
+    append(option) { this.appended.push(option); this.options.push(option) }
+  }
+  const documentRef = { createElement: tag => ({ tag, value: '', textContent: '' }) }
+
+  selectMobileGroupRetention(select, 3600, documentRef)
+  assert.equal(select.value, '3600')
+  assert.equal(select.appended.length, 0)
+
+  selectMobileGroupRetention(select, 43200, documentRef)
+  assert.equal(select.value, '43200')
+  assert.deepEqual(select.appended, [{ tag: 'option', value: '43200', textContent: '43200 seconds' }])
+
+  selectMobileGroupRetention(select, null, documentRef)
+  assert.equal(select.value, '0')
+  assert.equal(select.appended.length, 1)
 })

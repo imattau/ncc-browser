@@ -26,7 +26,7 @@ import { renderMobileReactionControls, renderMobileReactionDetails } from './mob
 import { renderMobilePollCard } from './mobile-poll-card.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
-import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
+import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor, selectMobileGroupRetention } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, handleMobileSharedMediaTabKeydown, mountMobileSharedMediaView, renderMobileSharedMediaFailure, renderMobileSharedMediaItems, renderMobileSharedMediaLoading, renderMobileSharedMediaPagination, selectMobileSharedMediaTab } from './mobile-shared-media.js'
 import { hideMobileInviteReview, mountMobileInviteReview, projectMobileInviteReview, renderMobileInviteReview, showMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
@@ -2746,12 +2746,6 @@ async function retryGroupRecovery(group, session, button) {
   }
 }
 
-function retentionLabel(value) {
-  const seconds = Number(value ?? 0)
-  const labels = new Map([[0, 'Off'], [3600, '1 hour'], [86400, '1 day'], [604800, '1 week'], [2419200, '4 weeks']])
-  return labels.get(seconds) || `${seconds} seconds`
-}
-
 function openGroupSettings(group) {
   return renderGroupSettings(group).catch(error => message(error?.message || String(error), true))
 }
@@ -2771,15 +2765,7 @@ async function renderGroupSettings(group) {
   resetMobileGroupPhotoEditor($('groupSettingsForm'), $('editGroupPhotoPreview'), $('clearGroupPhoto'), {
     hasPhoto: isMarmotAppGroup(group) ? Boolean(details.image_present) : true
   })
-  const retention = String(details.retention_seconds ?? 0)
-  const select = $('editGroupRetention')
-  if (![...select.options].some(option => option.value === retention)) {
-    const option = document.createElement('option')
-    option.value = retention
-    option.textContent = retentionLabel(Number(retention))
-    select.append(option)
-  }
-  select.value = retention
+  selectMobileGroupRetention($('editGroupRetention'), details.retention_seconds)
   $('groupSettingsForm').dataset.groupId = group.idStr
   $('groupSettingsForm').dataset.initialDraft = groupSettingsDraft($('groupSettingsForm'))
   openConversationSubview('groupSettingsView')

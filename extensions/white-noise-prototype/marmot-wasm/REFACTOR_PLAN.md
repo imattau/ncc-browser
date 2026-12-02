@@ -4003,3 +4003,9 @@ Focused coverage verifies the no-folder option, dynamic folder choices, and
 resetting the selection when folders are empty. This removes another piece of
 mobile UI construction from the shell without changing assignment persistence
 or menu/modal ownership.
+
+Group-settings retention selection is now part of `mobile-group-settings.js`.
+The component preserves the five standard choices and adds a readable option
+for a duration returned by Rust that is not in the preset list; the shell only
+passes the account-backed value. Focused coverage checks standard, custom, and
+unset durations.
