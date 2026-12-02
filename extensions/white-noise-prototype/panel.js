@@ -1155,7 +1155,7 @@ async function loadInvites() {
     }
     renderInvites()
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === current) message(error?.message || String(error), true)
   }
 }
 
@@ -2818,7 +2818,7 @@ async function requestLeaveGroup(group) {
     }[result.status] || ['Leave request submitted.', false]
     message(feedback[0], feedback[1])
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   }
 }
 
@@ -3215,15 +3215,16 @@ $('adminHandoffForm').addEventListener('submit', async event => {
       mainView.classList.remove('hidden')
     }
     await refreshGroups()
+    if (connection !== session) return
     message(result?.status === 'unknown'
       ? 'The successor is an admin, but the leave outcome is unknown. Refresh group details before retrying.'
       : result?.status === 'pending'
         ? 'Admin transferred. The leave request is pending.'
         : 'Admin transferred. The leave request was submitted.')
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   } finally {
-    submit.disabled = false
+    if (submit.isConnected) submit.disabled = false
   }
 })
 
@@ -3640,7 +3641,9 @@ $('groupSettingsForm').addEventListener('submit', async event => {
   event.preventDefault()
   const form = event.currentTarget
   const group = groups.find(item => item.idStr === form.dataset.groupId)
-  if (!group || !connection) return
+  const session = connection
+  if (!group || !session) return
+  const isCurrentEdit = () => connection === session && form.dataset.groupId === group.idStr && !$('groupSettingsView').classList.contains('hidden')
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
@@ -3659,40 +3662,59 @@ $('groupSettingsForm').addEventListener('submit', async event => {
       try { photoData = { plaintext_base64: bytesToBase64(bytes), media_type: photo.type } }
       finally { bytes.fill(0) }
     }
-    const result = await connection.operations.saveGroupSettings(group, {
+    if (!isCurrentEdit()) return
+    const result = await session.operations.saveGroupSettings(group, {
       name: $('editGroupName').value.trim(),
       description: $('editGroupDescription').value.trim(),
       retentionSeconds: retention,
       relays: relayListChanged ? requestedRelays : null,
       photo: photoData,
       clearPhoto,
-      blossomReady: connection.blossomReady,
-      blossomServers: connection.blossomServers
+      blossomReady: session.blossomReady,
+      blossomServers: session.blossomServers
     })
+    if (connection !== session) return
     if (photo || clearPhoto) {
       if (isMarmotAppGroup(group)) invalidateMarmotGroupPhoto(group.idStr)
       else photoFailures.clear()
     }
+    if (!isCurrentEdit()) {
+      message(result.acceptDisposition === 'completion_unknown'
+        ? 'The group update may not have propagated. Check the group before retrying.'
+        : result.acceptDisposition === 'accepted_pending'
+          ? 'Group update queued; relay delivery is pending.'
+          : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
+      return
+    }
     closeConversationSubview()
     await refreshGroups()
+    if (connection !== session) return
     const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
     if (refreshed) {
       if (activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase()) {
         activeGroup = refreshed
         $('conversationTitle').textContent = refreshed.name
         await showMessages()
+        if (connection !== session || activeGroup !== refreshed) return
+        showGroupDetails(refreshed)
+      } else {
+        message(result.acceptDisposition === 'completion_unknown'
+          ? 'The group update may not have propagated. Check the group before retrying.'
+          : result.acceptDisposition === 'accepted_pending'
+            ? 'Group update queued; relay delivery is pending.'
+            : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
+        return
       }
-      showGroupDetails(refreshed)
-    }
+    } else return
     message(result.acceptDisposition === 'completion_unknown'
       ? 'The group update may not have propagated. Check the group before retrying.'
       : result.acceptDisposition === 'accepted_pending'
         ? 'Group update queued; relay delivery is pending.'
         : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   } finally {
-    submit.disabled = false
+    if (submit.isConnected) submit.disabled = false
   }
 })
 bindMobileMenuOutsideDismissal(document, [
@@ -4345,7 +4367,8 @@ $('cancelCreateGroup').addEventListener('click', () => {
 })
 $('createGroupForm').addEventListener('submit', async event => {
   event.preventDefault()
-  if (!connection) { message('Connect your browser account first.', true); return }
+  const session = connection
+  if (!session) { message('Connect your browser account first.', true); return }
   const name = $('groupName').value.trim()
   if (!name) { message('Enter a group name.', true); return }
   const initialPhoto = $('groupInitialImage').files?.[0]
@@ -4363,17 +4386,19 @@ $('createGroupForm').addEventListener('submit', async event => {
       try { initialImage = { plaintext_base64: bytesToBase64(bytes), media_type: initialPhoto.type } }
       finally { bytes.fill(0) }
     }
-    const created = await connection.operations.createGroup(
+    if (connection !== session) return
+    const created = await session.operations.createGroup(
       name,
       $('groupDescription').value,
       Number($('groupRetention').value),
       initialImage,
       {
-        relays: connection.relays,
-        blossomReady: connection.blossomReady,
-        blossomServers: connection.blossomServers
+        relays: session.relays,
+        blossomReady: session.blossomReady,
+        blossomServers: session.blossomServers
       }
     )
+    if (connection !== session) return
     const groupId = created.group_id_hex
     photoWarning = created.photo_warning || ''
     if (!groupId) throw new Error('MarmotApp did not create the group. Check member readiness and try again.')
@@ -4382,11 +4407,16 @@ $('createGroupForm').addEventListener('submit', async event => {
     $('groupRetention').value = '0'
     $('groupInitialImage').value = ''
     await refreshGroups()
+    if (connection !== session) return
     const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
-    if (entry) await openGroup(entry)
+    if (entry) {
+      await openGroup(entry)
+      if (connection !== session || activeGroup !== entry) return
+    }
     message(photoWarning ? `Group created, but its photo could not be set: ${photoWarning}. You can retry in group settings.` : 'Group created.', Boolean(photoWarning))
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { $('createGroupButton').disabled = false }
+  } catch (error) {
+    if (connection === session) message(error?.message || String(error), true)
+  } finally { if ($('createGroupButton').isConnected) $('createGroupButton').disabled = false }
 })
 $('backConversation').addEventListener('click', () => {
   if ($('conversationView').classList.contains('conversation-subview-open')) {

@@ -4512,3 +4512,14 @@ still owns the result. Stale failures no longer appear as errors for the newly
 selected account. Source syntax, the full companion suite, and production
 build pass; live poll, invitation, and KeyPackage publication results remain
 part of the Dev release checks.
+
+**Group-management stale-result fencing (2026-12-03):** group creation and
+settings saves now capture their Rust-backed session before reading files or
+calling the sidecar. They stop before mutation if the account/editor changed,
+and avoid navigating to or refreshing stale chat state after completion. A
+photo cache is still invalidated after a successful same-account save even if
+the editor was closed while it ran; completion and partial-failure feedback
+remain visible for that account. Leave and admin-handoff errors/results also
+stop updating the sidebar after an account switch. Syntax checks, the full
+companion suite, and production build pass. Live group mutation and outcome
+verification remain open in the desktop release gate.
