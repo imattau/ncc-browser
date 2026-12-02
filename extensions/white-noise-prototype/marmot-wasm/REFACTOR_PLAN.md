@@ -4316,18 +4316,16 @@ This improves failure recovery copy without changing Rust outcomes or
 submitting an invitation for an unready account. Live sidebar review remains
 unverified because Dev browser-development access was denied.
 
-**Companion artifact pipeline (2026-12-03):** the full `npm run companion:package`
-step was attempted after the invite-readiness UI change. The companion Vite
-production build passed. The WASM release compilation also passed, but
-`wasm-pack` could not build the package because Cargo attempted to fetch the
-pinned `marmot-protocol/mdk` revision `b2037171456ae5725de69a65aac5491040287f5d`
-and network DNS was unavailable. Redirecting Cargo's home and temp paths to
-`/tmp` resolved the earlier read-only temp failure, but not the missing Git
-checkout. Therefore the `.nccx` package validation/packing and the WASM codec
-checks did not run; run this pipeline in a network-enabled environment with
-the pinned dependency available before release. The earlier full extension
-`npm test` and focused invite-outcome test pass, as do the Rust sidecar tests
-and root production build noted above.
+**Companion artifact pipeline failure (2026-12-03, superseded):** an earlier
+`npm run companion:package` attempt passed the companion Vite production build
+and WASM compilation but could not fetch pinned MDK revision
+`b2037171456ae5725de69a65aac5491040287f5d` because network DNS was unavailable.
+At that point package validation/packing and WASM codec checks had not run.
+This failure was superseded later the same day by the **Full desktop production
+build and companion artifact** entry below, which records successful pinned
+WASM packaging, all five codec checks, sidecar staging, TypeScript, and full
+root `npm run build`. Do not treat the earlier network failure as a current
+build blocker.
 
 **Full desktop production build and companion artifact (2026-12-03):** with
 network access and the pinned Odin dev-2026-10 toolchain available,
