@@ -49,6 +49,9 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
   assert.equal(projection.runtimePendingSend, true)
   assert.equal(projection.order, 2)
   assert.equal(projection.instance, null)
+  assert.equal(projection.accepted, true)
+  assert.equal(projectMarmotAppChat({ row: { group_id_hex: 'bb', pending_invite: true } }, {}, 0).accepted, false)
+  assert.equal(projectCompatibilityChat({ idStr: '02', status: 'left', snapshot: { id: new Uint8Array([2]), members: [] } }, [], {}, 0).accepted, false)
   assert.equal(projectMarmotAppChat({ row: {} }, {}, 0), null)
 })
 

@@ -1,4 +1,4 @@
-import { normalizeSmartFolderFilter, smartFolderFilterMatches } from './smart-folder-filter.js'
+import { normalizeSmartFolderFilter, smartFolderFilterMatches, smartFolderFilterSummary } from './smart-folder-filter.js'
 
 /** Keep empty folders out of the quick filter unless their owner chose to show them. */
 export function visibleChatFolders(folders, chats) {
@@ -70,6 +70,7 @@ export function restoreDefaultFolders(folders, { makeId = () => crypto.randomUUI
 
 export function folderRuleSummary(folder) {
   const rule = normalizeFolderRule(folder?.rule) || { participantPubkeys: [] }
+  if (rule.smartFilter) return smartFolderFilterSummary(rule.smartFilter)
   const labels = []
   if (rule.includeAll) labels.push('all chats')
   if (rule.keyword?.trim()) labels.push(`title contains “${rule.keyword.trim()}”`)

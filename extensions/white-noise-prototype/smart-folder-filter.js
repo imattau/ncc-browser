@@ -51,6 +51,45 @@ export function smartFolderFilterMatches(filter, chat) {
   return evaluate(normalized.root, chat)
 }
 
+export function smartFolderFilterReferences(filter, field) {
+  const normalized = normalizeSmartFolderFilter(filter)
+  if (!normalized || !FIELDS.has(field)) return false
+  const references = node => node.kind === 'group'
+    ? node.children.some(references)
+    : node.field === field
+  return references(normalized.root)
+}
+
+export function smartFolderFilterSummary(filter) {
+  const normalized = normalizeSmartFolderFilter(filter)
+  if (!normalized) return ''
+  const describe = node => {
+    if (node.kind === 'group') {
+      const children = node.children.map(describe)
+      const joined = `${node.all ? 'all' : 'any'} of (${children.join(node.all ? ' + ' : ' or ')})`
+      return node.not ? `not (${joined})` : joined
+    }
+    let value
+    switch (node.field) {
+      case 'UNREAD': value = 'unread'; break
+      case 'MENTIONS': value = 'unread mentions'; break
+      case 'PARTICIPANTS': value = `${node.mode === 'ALL_OF' ? 'all' : node.mode === 'EXCLUDES' ? 'exclude' : 'any'} of ${node.values.length} selected people`; break
+      case 'DRAFT': value = 'has a draft'; break
+      case 'PENDING_SEND': value = 'has a pending send'; break
+      case 'MUTED': value = 'muted'; break
+      case 'ARCHIVED': value = 'archived'; break
+      case 'ACCEPTED': value = 'accepted'; break
+      case 'TYPE': value = node.mode === 'DIRECT' ? 'direct chat' : 'group chat'; break
+      case 'TITLE': value = `title contains “${node.values[0]}”`; break
+      case 'PINNED': value = 'pinned'; break
+      default: value = 'condition'; break
+    }
+    if (node.mode === 'NONE') value = `not ${value}`
+    return node.not ? `not ${value}` : value
+  }
+  return describe(normalized.root)
+}
+
 function evaluate(node, chat) {
   if (node.kind === 'group') {
     if (!node.children.length) return false

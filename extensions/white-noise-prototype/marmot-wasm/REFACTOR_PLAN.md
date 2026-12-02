@@ -2926,12 +2926,17 @@ recursive smart-filter tree (AND/OR groups, negation, and all condition
 shapes) and evaluates supported conditions against its chat projection;
 invalid trees fail closed, and edits through the legacy editor preserve an
 existing advanced tree. The tree codec and evaluator have focused unit tests.
-The complete mobile tree editor is not ported yet, and the sidebar evaluates
-filters over loaded chat rows rather than using MarmotKit's SQL query/paging
-path. Participant conditions still depend on a loaded roster, so full Android
-filter and count parity remains open. Until the tree editor is ported, editing
-an advanced folder now labels its filter as read-only and disables the legacy
-condition controls, while still allowing the folder's other settings to change.
+The sidebar now includes a recursive editor for the mobile v1 tree, including
+group logic, negation, all condition types, per-condition modes, and participant
+inputs. The editor validates against the Android codec limits, requests Rust
+roster pages when a participant condition is present, and summarizes advanced
+rules in the folder list. In the isolated NCC Dev build, the 0.1.25 staged
+extension rendered the advanced mode and root group at the 380 px sidebar
+width; adding a condition rendered its field and mode controls, and the panel
+renderer logged no errors. The sidebar still evaluates filters over loaded chat
+rows rather than using MarmotKit's SQL query/paging path. Participant conditions
+still depend on a loaded roster, so full Android filter and count parity remains
+open.
 
 **Account overview facade progress (2026-12-02):** chat and invitation refresh
 now ask the session facade for an account overview when that runtime provides

@@ -12,6 +12,8 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { marmotPresentationTitle, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
+import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
+import { smartFolderFilterReferences } from './smart-folder-filter.js'
 import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
 import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
@@ -79,6 +81,7 @@ mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
 mountMobileChatHomeScreens($('mainView'))
 mountMobileFolderManagerView($('mainView'))
+const smartFolderTreeUi = mountSmartFolderTreeEditor($('smartFolderTreeEditor'), { decodeAddress: decodeContactNpub })
 mountMobileFolderAssignmentDialog($('folderAssignmentDialogMount'))
 mountMobileSidebarDialogs($('mobileDialogsMount'))
 mountMobileConversationHeader($('conversationHeaderMount'))
@@ -223,6 +226,7 @@ let retentionRefreshTimeout = null
 let folders = []
 let selectedFolderId = 'all'
 let folderEditor = null
+let folderEditorAdvanced = false
 const profiles = createProfileLookupCache({
   getConnection: () => connection,
   requestProfile: (pubkey, current) => ncc.nostr.getProfile(pubkey, current.relays),
@@ -872,6 +876,13 @@ async function saveFolders(session = connection, folderRows = folders) {
   await chrome.storage.local.set({ [key]: folderRows })
 }
 
+function renderFolderRuleMode() {
+  $('folderRuleEditor').classList.toggle('hidden', folderEditorAdvanced)
+  $('smartFolderEditorSection').classList.toggle('hidden', !folderEditorAdvanced)
+  $('toggleFolderRuleMode').textContent = folderEditorAdvanced ? 'Use basic filters' : 'Use advanced filters'
+  $('toggleFolderRuleMode').setAttribute('aria-expanded', String(folderEditorAdvanced))
+}
+
 function openFolderEditor(folderId = null) {
   const folder = folderId ? folders.find(item => item.id === folderId) : null
   if (folderId && !folder) return
@@ -886,9 +897,10 @@ function openFolderEditor(folderId = null) {
   $('folderSort').value = ['recent', 'name', 'unread'].includes(folder?.sort) ? folder.sort : 'recent'
   $('folderShowWhenEmpty').checked = Boolean(folder?.showWhenEmpty)
   const rule = folder?.rule || {}
-  const hasAdvancedFilter = Boolean(normalizeFolderRule(rule)?.smartFilter)
-  $('folderAdvancedRuleNotice').classList.toggle('hidden', !hasAdvancedFilter)
-  $('folderRuleEditor').disabled = hasAdvancedFilter
+  const advancedFilter = normalizeFolderRule(rule)?.smartFilter || null
+  folderEditorAdvanced = Boolean(advancedFilter)
+  smartFolderTreeUi.setFilter(advancedFilter)
+  renderFolderRuleMode()
   $('folderKeyword').value = typeof rule.keyword === 'string' ? rule.keyword : ''
   $('folderIncludeAll').checked = Boolean(rule.includeAll)
   $('folderUnreadOnly').checked = Boolean(rule.unreadOnly)
@@ -1106,7 +1118,10 @@ async function loadGroups() {
       return projected
     }]
   }).map(load => load()))
-  const needsParticipantRosters = folders.some(folder => normalizeFolderRule(folder.rule)?.participantPubkeys.length)
+  const needsParticipantRosters = folders.some(folder => {
+    const rule = normalizeFolderRule(folder.rule)
+    return rule?.participantPubkeys.length || smartFolderFilterReferences(rule?.smartFilter, 'PARTICIPANTS')
+  })
   if (needsParticipantRosters && runtimeGroups.length && current.operations.groupMemberIdsPage) {
     const rowsById = new Map(runtimeGroups.map(group => [group.id.toLowerCase(), group]))
     const ids = [...rowsById.keys()]
@@ -3689,6 +3704,23 @@ $('groupMenu').addEventListener('click', event => {
   }
 })
 $('createFolderButton').addEventListener('click', () => openFolderEditor())
+$('toggleFolderRuleMode').addEventListener('click', () => {
+  void (async () => {
+    const nextAdvanced = !folderEditorAdvanced
+    const confirmed = await confirmSidebarAction({
+      title: nextAdvanced ? 'Use advanced filters?' : 'Use basic filters?',
+      message: nextAdvanced
+        ? 'Switching replaces the current basic conditions. Add at least one condition to the new rule tree before saving.'
+        : 'Switching replaces the advanced rule tree with the basic filter settings.',
+      confirmLabel: nextAdvanced ? 'Use advanced' : 'Use basic',
+      destructive: true
+    })
+    if (!confirmed || !folderEditor) return
+    folderEditorAdvanced = nextAdvanced
+    if (nextAdvanced) smartFolderTreeUi.setFilter(null)
+    renderFolderRuleMode()
+  })()
+})
 $('cancelFolderEdit').addEventListener('click', () => closeFolderEditor())
 $('folderEditorForm').addEventListener('submit', async event => {
   event.preventDefault()
@@ -3707,18 +3739,30 @@ $('folderEditorForm').addEventListener('submit', async event => {
     $('folderName').focus()
     return
   }
-  let participantPubkeys
-  try { participantPubkeys = parseFolderParticipantInput($('folderParticipants').value, decodeContactNpub) }
-  catch (error) {
-    message(error?.message || String(error), true)
-    $('folderParticipants').focus()
-    return
+  let participantPubkeys = []
+  let advancedFilter = null
+  if (folderEditorAdvanced) {
+    try { advancedFilter = smartFolderTreeUi.getFilter() }
+    catch (error) {
+      message(error?.message || String(error), true)
+      smartFolderTreeUi.focus()
+      return
+    }
+    if (!advancedFilter) {
+      message('Add a complete condition to the advanced rule tree before saving.', true)
+      smartFolderTreeUi.focus()
+      return
+    }
+  } else {
+    try { participantPubkeys = parseFolderParticipantInput($('folderParticipants').value, decodeContactNpub) }
+    catch (error) {
+      message(error?.message || String(error), true)
+      $('folderParticipants').focus()
+      return
+    }
   }
   const description = $('folderDescription').value.trim().slice(0, 180)
   const sort = ['recent', 'name', 'unread'].includes($('folderSort').value) ? $('folderSort').value : 'recent'
-  const existingAdvancedFilter = editing.folderId
-    ? normalizeFolderRule(folders.find(folder => folder.id === editing.folderId)?.rule)?.smartFilter
-    : null
   const rule = normalizeFolderRule({
     keyword: $('folderKeyword').value.trim().slice(0, 256),
     includeAll: $('folderIncludeAll').checked,
@@ -3733,7 +3777,7 @@ $('folderEditorForm').addEventListener('submit', async event => {
     participantPubkeys,
     participantMode: $('folderParticipantMode').value,
     participantNot: $('folderParticipantNot').checked,
-    smartFilter: existingAdvancedFilter,
+    smartFilter: advancedFilter,
     includeMuted: $('folderIncludeMuted').checked
   })
   const updatedFolder = {
@@ -3758,7 +3802,7 @@ $('folderEditorForm').addEventListener('submit', async event => {
   $('folderManagerTitle').textContent = 'Chat folders'
   $('folderManagerSubtitle').textContent = 'Organize your chats'
   submit.disabled = false
-  if (rule.participantPubkeys.length) {
+  if (rule.participantPubkeys.length || smartFolderFilterReferences(rule.smartFilter, 'PARTICIPANTS')) {
     await refreshGroups()
     if (connection !== session) return
   }

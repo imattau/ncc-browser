@@ -107,6 +107,15 @@ footer {
 .folder-editor .folder-rules label:has(input:not([type="checkbox"])) input { display: block; margin-top: var(--wn-space-1); font-weight: 400; }
 .folder-editor > .invite-actions { position: sticky; bottom: calc(-1 * var(--wn-space-4)); margin-top: auto; padding: var(--wn-space-3) 0 var(--wn-space-4); background: var(--wn-background); }
 .folder-editor > .invite-actions > button { flex: 1; }
+.smart-folder-editor { margin: var(--wn-space-3) 0; }
+.smart-filter-group,.smart-filter-condition { min-width: 0; margin: var(--wn-space-2) 0; padding: var(--wn-space-3); border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); }
+.smart-filter-group > legend,.smart-filter-condition > legend { padding: 0 var(--wn-space-1); font-weight: 650; }
+.smart-filter-children { display: grid; gap: var(--wn-space-2); }
+.smart-filter-group label,.smart-filter-condition label { display: grid; gap: var(--wn-space-1); margin: var(--wn-space-2) 0; font-weight: 600; }
+.smart-filter-group label:has(input[type="checkbox"]),.smart-filter-condition label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: var(--wn-space-2); min-height: 36px; font-weight: 500; }
+.smart-filter-group input[type="checkbox"],.smart-filter-condition input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--wn-on-surface); }
+.smart-filter-group select,.smart-filter-condition select,.smart-filter-condition input,.smart-filter-condition textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); background: var(--wn-surface); color: var(--wn-on-surface); font: inherit; }
+.smart-filter-actions { display: flex; flex-wrap: wrap; gap: var(--wn-space-2); margin-top: var(--wn-space-2); }
 .folder-manager-view > .folder-manager-list { flex: 1; min-height: 0; max-width: 560px; width: 100%; margin: 0 auto; padding: var(--wn-space-4); overflow-y: auto; }
 .folder-manager-view .folder-manager-row { min-height: 56px; padding: var(--wn-space-3); border: 1px solid var(--wn-outline-variant); border-radius: var(--wn-corner-medium); background: var(--wn-surface); }
 .folder-manager-view .folder-manager-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; }
