@@ -3872,3 +3872,13 @@ retry UX in the real Dev build, but the account has no linked group or incoming
 invitation, so it does not verify populated inbox cards, invite review, or
 acceptance. The run used Odin `dev-2026-10:84bc3fc` required by the pinned MDK
 build.
+
+**Dev profile-proposal review (2026-12-02):** in a second clean Dev profile,
+connected a newly generated disposable browser identity and opened Account
+settings. The missing kind-0 profile state offered `Set profile metadata`;
+entering a test name and choosing `Preview changes` produced the Rust-backed
+review screen with the proposal rendered as text and explicit Approve and
+Discard actions. Discard returned the step to `Needs Input · Missing`; the test
+did not approve or publish the profile. The renderer console stayed empty. This
+verifies proposal preparation and discard in Dev, but not public approval or
+completion of the remaining onboarding steps.
