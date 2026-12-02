@@ -4561,3 +4561,18 @@ changes, encrypted-media enablement, and group details now apply the same stale
 result checks before refreshing or reporting completion. Syntax checks, the
 full companion suite, and production build pass; live timeline and menu review
 remains part of the open desktop gate.
+
+**Clean-profile Dev launch retry (2026-12-03):** with the current source
+extension and `NCC_AUTOMATION=1`, companion packaging completed and all five
+WASM codec checks passed. The first `npm run dev` attempt stopped in the
+MarmotApp sidecar build because the pinned Odin executable previously kept at
+`/tmp/odin-dev-2026-10/odin` had been removed during temporary-file cleanup.
+Starting Electron separately with the already staged sidecar kept the Dev
+process alive, but the host selected Wayland with a Vulkan incompatibility and
+exposed no window through the available CUA window service. The new physical
+`/tmp/ncc-refactor-next-minor` profile wrote `automation.json` with zero
+registered agents, so it cannot authenticate an MCP client. No sidebar or
+account flow was verified. The empty profile was removed after stopping the
+Dev process. Restore the pinned Odin toolchain and a registered disposable
+Agent Control identity before another live release check; do not count this
+attempt as UI or onboarding evidence.
