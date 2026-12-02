@@ -24,6 +24,7 @@ import { mountMobileComposerField } from './mobile-composer-field.js'
 import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { renderMobileReactionControls, renderMobileReactionDetails } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
+import { createMobilePollVotesPager, renderMobilePollVotesContent } from './mobile-poll-votes.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor, selectMobileGroupRetention } from './mobile-group-settings.js'
@@ -97,6 +98,7 @@ const folderEditorUi = createMobileFolderEditor($('folderManagerView'), {
 })
 mountMobileFolderAssignmentDialog($('folderAssignmentDialogMount'))
 mountMobileSidebarDialogs($('mobileDialogsMount'))
+$('closePollVotes').addEventListener('click', closePollVotes)
 mountMobileConversationHeader($('conversationHeaderMount'))
 mountMobileSharedMediaView($('conversationView'))
 mountMobileChatSettings($('chatSettingsMount'))
@@ -142,6 +144,7 @@ let editorDiscardOnConfirm = null
 let sidebarConfirmResolve = null
 let adminHandoffState = null
 let reactionDetailsState = null
+let pollVotesState = null
 let messageSelectionMode = false
 const selectedMessageIds = new Set()
 let selectableMessages = new Map()
@@ -1510,6 +1513,7 @@ function useBlossomServers(session) {
 }
 
 async function disconnectCurrentAccount() {
+  closePollVotes()
   groupWatchStop?.()
   groupWatchStop = null
   for (const stop of groupInstanceStops.values()) stop()
@@ -2307,17 +2311,68 @@ function renderContactCard(row, rumor) {
 }
 
 function renderPoll(row, poll, group, view) {
+  const owner = `${connection?.pubkey || ''}:${group.idStr || group.id}:${poll.id}`
+  if (pollVotesState?.owner === owner && pollVotesState.signature !== (view.signature || '')) {
+    pollVotesState.signature = view.signature || ''
+    pollVotesState.view = view
+    void pollVotesState.pager.refresh()
+  }
   renderMobilePollCard(row, poll, view, {
     onVote: async next => {
       await connection.operations.castPollVote(group, poll.id, next)
       await showMessages()
       message('Vote sent.')
     },
-    loadVotes: cursor => connection.operations.pollVotes(group, poll.id, cursor, 100),
+    onViewVotes: () => openPollVotes(group, poll, view),
     pubkey: connection.pubkey,
     formatPubkey,
     onError: error => message(error, true)
   })
+}
+
+function openPollVotes(group, poll, view) {
+  closePollVotes()
+  const session = connection
+  const owner = `${session?.pubkey || ''}:${group.idStr || group.id}:${poll.id}`
+  const state = { owner, session, group, poll, view, signature: view.signature || '', pager: null }
+  state.pager = createMobilePollVotesPager({
+    read: (cursor, limit) => readPollVotes(session, group, poll, state.view, cursor, limit),
+    isCurrent: () => pollVotesState === state && connection === session && activeGroup === group,
+    onChange: snapshot => {
+      if (pollVotesState !== state) return
+      renderMobilePollVotesContent($('pollVotesContent'), snapshot, state.view.options, {
+        pubkey: session?.pubkey,
+        formatPubkey,
+        profileFor,
+        setAvatar,
+        onRetry: () => state.pager.refresh(),
+        onLoadMore: () => state.pager.loadMore(),
+        documentRef: document
+      })
+    }
+  })
+  pollVotesState = state
+  openModal('pollVotesDialog')
+  void state.pager.refresh()
+}
+
+async function readPollVotes(session, group, poll, view, cursor, limit) {
+  if (session?.backend === 'marmot-app') return session.operations.pollVotes(group, poll.id, cursor, limit)
+  const all = [...(view.latestVotes || new Map()).entries()].map(([voter, entry]) => ({
+    voter,
+    voted_at: entry.vote?.created_at || 0,
+    option_ids: entry.responses || []
+  })).sort((left, right) => left.voted_at - right.voted_at || left.voter.localeCompare(right.voter))
+  const after = cursor
+    ? all.filter(vote => vote.voted_at > cursor.voted_at || (vote.voted_at === cursor.voted_at && vote.voter > cursor.voter))
+    : all
+  return { votes: after.slice(0, limit), has_more_after: after.length > limit }
+}
+
+function closePollVotes() {
+  if (pollVotesState) pollVotesState.pager.dispose()
+  pollVotesState = null
+  closeModal('pollVotesDialog')
 }
 
 function debounce(run, delay = 150) {
@@ -2359,6 +2414,7 @@ $('clearMessageSearch').addEventListener('click', () => {
 })
 
 async function openGroup(group) {
+  if (pollVotesState && pollVotesState.group !== group) closePollVotes()
   if (group.recoveryRequired) {
     closeConversationSubview()
     activeGroup = group
@@ -3504,6 +3560,7 @@ document.addEventListener('keydown', event => {
         return
       }
       if (activeModal.id === 'adminHandoffDialog') adminHandoffState = null
+      if (activeModal.id === 'pollVotesDialog') { closePollVotes(); return }
       if (activeModal.id === 'editorDiscardDialog') finishEditorDiscard(false)
       else closeModal(activeModal.id)
     }

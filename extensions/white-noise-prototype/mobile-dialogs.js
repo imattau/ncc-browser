@@ -1,3 +1,5 @@
+import { mountMobilePollVotesDialog } from './mobile-poll-votes.js'
+
 function createElement(documentRef, tag, { id, className, text, attributes = {}, type } = {}) {
   const element = documentRef.createElement(tag)
   if (id) element.id = id
@@ -110,6 +112,8 @@ export function handleMobileModalKeydown(event, modal, {
 
 /** Mount shared mobile-style confirmation and message-detail dialogs into the sidebar. */
 export function mountMobileSidebarDialogs(parent, documentRef = globalThis.document) {
+  mountMobilePollVotesDialog(parent, documentRef)
+
   const discardTitle = createElement(documentRef, 'h2', { id: 'editorDiscardTitle', text: 'Discard changes?' })
   const discardDescription = createElement(documentRef, 'p', { id: 'editorDiscardDescription', text: 'Your unsaved changes will be lost.' })
   const discardActions = createElement(documentRef, 'div', { className: 'invite-actions' })

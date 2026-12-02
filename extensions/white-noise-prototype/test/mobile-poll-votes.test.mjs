@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { createMobilePollVotesPager, mountMobilePollVotesDialog, renderMobilePollVotesContent } from '../mobile-poll-votes.js'
+
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.dataset = {}; this.attributes = {}; this.isConnected = true }
+  append(...children) { this.children.push(...children) }
+  replaceChildren(...children) { this.children = [...children] }
+  addEventListener(name, listener) { this.listeners[name] = listener }
+  setAttribute(name, value) { this.attributes[name] = value }
+  click() { return this.listeners.click?.() }
+}
+const documentRef = { createElement: tag => new Element(tag) }
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+test('mounts an accessible poll-votes dialog separate from timeline cards', () => {
+  const root = new Element('root')
+  const mounted = mountMobilePollVotesDialog(root, documentRef)
+  assert.equal(root.children[0], mounted.backdrop)
+  assert.equal(mounted.backdrop.id, 'pollVotesDialog')
+  assert.equal(mounted.dialog.attributes.role, 'dialog')
+  assert.equal(mounted.dialog.attributes['aria-modal'], 'true')
+  assert.equal(mounted.content.attributes['aria-live'], 'polite')
+  assert.equal(mounted.close.id, 'closePollVotes')
+})
+
+test('pages Rust voter rows by the last cursor and replaces repeated voters', async () => {
+  const requests = []
+  const pager = createMobilePollVotesPager({ read: async (cursor, limit) => {
+    requests.push({ cursor, limit })
+    return requests.length === 1
+      ? { votes: [{ voter: 'alice', voted_at: 1, option_ids: ['tea'] }, { voter: 'bob', voted_at: 2, option_ids: ['coffee'] }], has_more_after: true }
+      : { votes: [{ voter: 'bob', voted_at: 3, option_ids: ['tea'] }, { voter: 'carol', voted_at: 4, option_ids: ['coffee'] }], has_more_after: false }
+  } })
+  await pager.refresh()
+  await pager.loadMore()
+  assert.deepEqual(requests, [
+    { cursor: null, limit: 100 },
+    { cursor: { voted_at: 2, voter: 'bob' }, limit: 100 }
+  ])
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice', 'bob', 'carol'])
+  assert.deepEqual(pager.snapshot().votes[1].option_ids, ['tea'])
+  assert.equal(pager.snapshot().hasMore, false)
+})
+
+test('retries a failed initial page and a failed next page', async () => {
+  let calls = 0
+  const pager = createMobilePollVotesPager({ read: async cursor => {
+    calls++
+    if (calls === 1 || calls === 3) throw new Error('relay unavailable')
+    return cursor
+      ? { votes: [{ voter: 'bob', voted_at: 2, option_ids: ['b'] }], has_more_after: false }
+      : { votes: [{ voter: 'alice', voted_at: 1, option_ids: ['a'] }], has_more_after: true }
+  } })
+  await pager.refresh()
+  assert.equal(pager.snapshot().phase, 'failed')
+  await pager.refresh()
+  assert.equal(pager.snapshot().phase, 'ready')
+  await pager.loadMore()
+  assert.equal(pager.snapshot().phase, 'more_failed')
+  await pager.loadMore()
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice', 'bob'])
+  assert.equal(pager.snapshot().phase, 'ready')
+})
+
+test('ignores a page that completes after the voter sheet is disposed', async () => {
+  let resolve
+  const changes = []
+  const pager = createMobilePollVotesPager({
+    read: () => new Promise(done => { resolve = done }),
+    onChange: state => changes.push(state.phase)
+  })
+  const request = pager.refresh()
+  pager.dispose()
+  resolve({ votes: [{ voter: 'alice', voted_at: 1, option_ids: ['tea'] }], has_more_after: false })
+  await request
+  assert.deepEqual(pager.snapshot().votes, [])
+  assert.deepEqual(changes, ['loading'])
+})
+
+test('a refresh supersedes an older in-flight page without allowing stale replacement', async () => {
+  const resolves = []
+  const pager = createMobilePollVotesPager({
+    read: () => new Promise(resolve => resolves.push(resolve))
+  })
+  const first = pager.refresh()
+  const second = pager.refresh()
+  resolves[0]({ votes: [{ voter: 'stale', voted_at: 1, option_ids: [] }], has_more_after: false })
+  await first
+  resolves[1]({ votes: [{ voter: 'current', voted_at: 2, option_ids: [] }], has_more_after: false })
+  await second
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['current'])
+})
+
+test('renders retry, empty, and voter choice rows', async () => {
+  const root = new Element('root')
+  const base = { documentRef, onRetry: () => {}, onLoadMore: () => {} }
+  renderMobilePollVotesContent(root, { phase: 'failed', votes: [] }, [], base)
+  assert.equal(root.children[0].children[1].textContent, 'Retry')
+  renderMobilePollVotesContent(root, { phase: 'ready', votes: [] }, [], base)
+  assert.equal(root.children[0].textContent, 'No votes yet.')
+  renderMobilePollVotesContent(root, {
+    phase: 'ready', hasMore: true,
+    votes: [{ voter: 'alice', voted_at: 1, option_ids: ['tea'] }]
+  }, [{ id: 'tea', label: 'Tea' }], {
+    ...base,
+    formatPubkey: () => 'Alice',
+    profileFor: async () => null
+  })
+  assert.equal(root.children[0].children[1].children[0].textContent, 'Alice')
+  assert.equal(root.children[0].children[1].children[1].textContent, 'Tea')
+  assert.equal(root.children[1].textContent, 'Load more votes')
+  root.children[1].click()
+  await tick()
+})

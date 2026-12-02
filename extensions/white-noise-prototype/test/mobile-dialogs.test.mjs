@@ -28,7 +28,7 @@ test('mounts shared confirmation, reaction, and message-info dialogs with access
   const root = new ElementStub('div')
   mountMobileSidebarDialogs(root, documentRef)
 
-  for (const id of ['editorDiscardDialog', 'sidebarActionConfirmDialog', 'reactionDetailsDialog', 'selectedMessageInfoDialog']) {
+  for (const id of ['editorDiscardDialog', 'sidebarActionConfirmDialog', 'reactionDetailsDialog', 'selectedMessageInfoDialog', 'pollVotesDialog']) {
     const backdrop = findById(root, id)
     assert.ok(backdrop, `${id} is mounted`)
     assert.match(backdrop.className, /modal-backdrop/)
@@ -47,7 +47,8 @@ test('mounts shared confirmation, reaction, and message-info dialogs with access
   assert.equal(findById(root, 'selectedMessageInfoExpiryRow').className, 'field-hint hidden')
   assert.equal(findById(root, 'confirmSidebarAction').type, 'button')
   assert.equal(findById(root, 'discardEditorChanges').className, 'danger-action')
-  assert.equal(root.children.length, 4)
+  assert.equal(findById(root, 'pollVotesContent').attributes['aria-live'], 'polite')
+  assert.equal(root.children.length, 5)
 })
 
 function focusTarget({ visible = true } = {}) {

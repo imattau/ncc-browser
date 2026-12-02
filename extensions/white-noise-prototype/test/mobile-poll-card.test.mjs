@@ -8,6 +8,7 @@ class Element {
     this.tag = tag
     this.children = []
     this.listeners = {}
+    this.attributes = {}
     this.textContent = ''
     this.disabled = false
     this.hidden = false
@@ -15,6 +16,7 @@ class Element {
   }
 
   append(...children) { this.children.push(...children) }
+  setAttribute(name, value) { this.attributes[name] = value }
   replaceChildren(...children) { this.children = [...children] }
   addEventListener(name, listener) { this.listeners[name] = listener }
   click() { return this.listeners.click?.() }
@@ -29,80 +31,18 @@ const view = () => ({
   ended: false, paginatedVotes: true, latestVotes: new Map(),
 })
 
-test('mobile poll card loads voter pages on disclosure and advances the Rust cursor', async () => {
+test('mobile poll card opens a separate voter view for participants', async () => {
   const row = new Element('row')
-  const requests = []
-  renderMobilePollCard(row, poll, view(), {
-    documentRef,
-    pubkey: 'self',
-    formatPubkey: pubkey => ({ alice: 'Alice', bob: 'Bob' })[pubkey] || pubkey,
-    loadVotes: async cursor => {
-      requests.push(cursor)
-      return requests.length === 1
-        ? {
-            votes: [
-              { voted_at: 10, voter: 'alice', option_ids: ['tea'] },
-              { voted_at: 11, voter: 'self', option_ids: ['coffee'] },
-            ],
-            has_more_after: true,
-          }
-        : {
-            votes: [{ voted_at: 12, voter: 'bob', option_ids: ['tea', 'coffee'] }],
-            has_more_after: false,
-          }
-    }
-  })
-
-  const disclosure = row.children[3]
-  const results = disclosure.children[1]
-  const loadMore = disclosure.children[2]
-  disclosure.open = true
-  disclosure.toggle()
-  await new Promise(resolve => setImmediate(resolve))
-
-  assert.deepEqual(requests, [null])
-  assert.deepEqual(results.children.map(line => line.textContent), [
-    'Tea: Alice', 'Coffee: You'
-  ])
-  assert.equal(loadMore.textContent, 'Load more votes')
-  assert.equal(loadMore.hidden, false)
-
-  loadMore.click()
-  await new Promise(resolve => setImmediate(resolve))
-  assert.deepEqual(requests, [null, { voted_at: 11, voter: 'self' }])
-  assert.deepEqual(results.children.map(line => line.textContent), [
-    'Tea: Alice, Bob', 'Coffee: You, Bob'
-  ])
-  assert.equal(loadMore.textContent, 'All votes loaded')
-  assert.equal(loadMore.hidden, true)
+  let opened = 0
+  renderMobilePollCard(row, poll, { ...view(), participants: 2 }, { documentRef, onViewVotes: () => opened++ })
+  const action = row.children[2].children[1]
+  assert.equal(action.textContent, 'View votes')
+  action.click()
+  assert.equal(opened, 1)
 })
 
-test('mobile poll card keeps voter pagination retryable after a read failure', async () => {
+test('mobile poll card hides the voter action when there are no participants', () => {
   const row = new Element('row')
-  let attempts = 0
-  const errors = []
-  renderMobilePollCard(row, poll, view(), {
-    documentRef,
-    loadVotes: async () => {
-      attempts += 1
-      if (attempts === 1) throw new Error('relay unavailable')
-      return { votes: [], has_more_after: false }
-    },
-    onError: error => errors.push(error),
-  })
-
-  const disclosure = row.children[3]
-  const loadMore = disclosure.children[2]
-  disclosure.open = true
-  disclosure.toggle()
-  await new Promise(resolve => setImmediate(resolve))
-  assert.deepEqual(errors, ['relay unavailable'])
-  assert.equal(loadMore.textContent, 'Retry loading votes')
-  assert.equal(loadMore.disabled, false)
-
-  loadMore.click()
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(attempts, 2)
-  assert.equal(loadMore.textContent, 'All votes loaded')
-  assert.equal(loadMore.hidden, true)
+  renderMobilePollCard(row, poll, view(), { documentRef })
+  assert.equal(row.children[2].children.length, 1)
 })

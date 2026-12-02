@@ -1,0 +1,218 @@
+const POLL_VOTES_PAGE_SIZE = 100
+
+/** Mount the conversation-level poll voter sheet so it survives timeline row recycling. */
+export function mountMobilePollVotesDialog(parent, documentRef = globalThis.document) {
+  const backdrop = documentRef.createElement('div')
+  backdrop.id = 'pollVotesDialog'
+  backdrop.className = 'modal-backdrop hidden'
+  const dialog = documentRef.createElement('section')
+  dialog.className = 'modal-card poll-votes-card'
+  dialog.setAttribute('role', 'dialog')
+  dialog.setAttribute('aria-modal', 'true')
+  dialog.setAttribute('aria-labelledby', 'pollVotesTitle')
+  dialog.tabIndex = -1
+  const heading = documentRef.createElement('div')
+  heading.className = 'poll-votes-heading'
+  const title = documentRef.createElement('h2')
+  title.id = 'pollVotesTitle'
+  title.textContent = 'Poll votes'
+  const close = documentRef.createElement('button')
+  close.id = 'closePollVotes'
+  close.type = 'button'
+  close.className = 'icon-button'
+  close.setAttribute('aria-label', 'Close poll votes')
+  close.textContent = '×'
+  heading.append(title, close)
+  const notice = documentRef.createElement('p')
+  notice.className = 'field-hint poll-votes-notice'
+  notice.textContent = 'Votes are visible to group members.'
+  const content = documentRef.createElement('div')
+  content.id = 'pollVotesContent'
+  content.className = 'poll-votes-content'
+  content.setAttribute('role', 'status')
+  content.setAttribute('aria-live', 'polite')
+  dialog.append(heading, notice, content)
+  backdrop.append(dialog)
+  parent.append(backdrop)
+  return { backdrop, dialog, content, close }
+}
+
+/** Page the native per-voter projection without rebuilding ballots from relay history. */
+export function createMobilePollVotesPager({ read, isCurrent = () => true, onChange = () => {} }) {
+  if (typeof read !== 'function') throw new TypeError('A poll-votes page reader is required.')
+  const state = { votes: [], phase: 'loading', hasMore: false, error: null }
+  let generation = 0
+  let reading = false
+  let disposed = false
+
+  const publish = () => onChange({ ...state, votes: [...state.votes] })
+  const current = mine => !disposed && mine === generation && isCurrent()
+  const readPage = async (mine, cursor) => {
+    try {
+      const page = await read(cursor, POLL_VOTES_PAGE_SIZE)
+      return current(mine) ? page : null
+    } catch (error) {
+      if (current(mine)) state.error = error?.message || String(error)
+      return null
+    }
+  }
+
+  return {
+    snapshot: () => ({ ...state, votes: [...state.votes] }),
+    async refresh() {
+      if (disposed) return
+      const mine = ++generation
+      reading = true
+      const hadVotes = state.votes.length > 0
+      state.error = null
+      if (!hadVotes) {
+        state.phase = 'loading'
+        state.hasMore = false
+      }
+      publish()
+      try {
+        const page = await readPage(mine, null)
+        if (page) {
+          state.votes = [...page.votes]
+          state.hasMore = Boolean(page.has_more_after && page.votes.length)
+          state.phase = 'ready'
+          state.error = null
+        } else if (current(mine)) {
+          state.phase = hadVotes ? 'ready' : 'failed'
+        }
+      } finally {
+        if (current(mine)) {
+          reading = false
+          publish()
+        }
+      }
+    },
+    async loadMore() {
+      if (disposed || reading || !state.hasMore || !state.votes.length || !['ready', 'more_failed'].includes(state.phase)) return
+      const mine = ++generation
+      const last = state.votes.at(-1)
+      const cursor = { voted_at: last.voted_at, voter: last.voter }
+      reading = true
+      state.phase = 'loading_more'
+      state.error = null
+      publish()
+      try {
+        const page = await readPage(mine, cursor)
+        if (page) {
+          const repeated = new Set(page.votes.map(vote => String(vote.voter).toLowerCase()))
+          state.votes = state.votes.filter(vote => !repeated.has(String(vote.voter).toLowerCase())).concat(page.votes)
+          state.hasMore = Boolean(page.has_more_after && page.votes.length)
+          state.phase = 'ready'
+          state.error = null
+        } else if (current(mine)) {
+          state.phase = 'more_failed'
+        }
+      } finally {
+        if (current(mine)) {
+          reading = false
+          publish()
+        }
+      }
+    },
+    dispose() {
+      disposed = true
+      generation += 1
+      reading = false
+    }
+  }
+}
+
+/** Render loading, failure, empty, and paged voter states with injected identity lookups. */
+export function renderMobilePollVotesContent(parent, state, options, {
+  pubkey = '',
+  formatPubkey = value => value,
+  profileFor = async () => null,
+  setAvatar = () => {},
+  onRetry = () => {},
+  onLoadMore = () => {},
+  isBlocked = () => false,
+  documentRef = globalThis.document
+} = {}) {
+  parent.replaceChildren()
+  if (state.phase === 'loading' && !state.votes.length) {
+    appendStatus(parent, 'Loading votes…', 'poll-votes-loading', documentRef)
+    return
+  }
+  if (state.phase === 'failed' && !state.votes.length) {
+    appendFailure(parent, onRetry, documentRef)
+    return
+  }
+  if (!state.votes.length) {
+    appendStatus(parent, 'No votes yet.', 'poll-votes-empty', documentRef)
+    return
+  }
+
+  const labels = new Map(options.map(option => [String(option.id), String(option.label)]))
+  for (const vote of state.votes) {
+    const voter = String(vote.voter || '')
+    const row = documentRef.createElement('div')
+    row.className = 'poll-voter-row'
+    row.dataset.voter = voter
+    const name = voter.toLowerCase() === String(pubkey).toLowerCase() ? 'You' : formatPubkey(voter)
+    const avatar = documentRef.createElement('span')
+    avatar.className = 'chat-avatar poll-voter-avatar'
+    setAvatar(avatar, null, name.slice(0, 1).toUpperCase() || '•')
+    const identity = documentRef.createElement('span')
+    identity.className = 'poll-voter-identity'
+    const heading = documentRef.createElement('strong')
+    heading.textContent = name
+    const choiceLabels = (vote.option_ids || []).map(id => labels.get(String(id))).filter(Boolean)
+    const choices = documentRef.createElement('small')
+    choices.textContent = choiceLabels.join(', ') || 'No listed choices'
+    identity.append(heading, choices)
+    row.append(avatar, identity)
+    if (isBlocked(voter)) {
+      const blocked = documentRef.createElement('small')
+      blocked.className = 'poll-voter-blocked'
+      blocked.textContent = 'Blocked'
+      row.append(blocked)
+    }
+    parent.append(row)
+    if (voter && name !== 'You') {
+      Promise.resolve(profileFor(voter)).then(profile => {
+        if (!row.isConnected) return
+        const resolvedName = profile?.display_name || profile?.name
+        if (resolvedName) heading.textContent = resolvedName
+        setAvatar(avatar, profile, (resolvedName || name).slice(0, 1).toUpperCase() || '•')
+      }).catch(() => {})
+    }
+  }
+
+  if (state.phase === 'loading_more') appendStatus(parent, 'Loading more votes…', 'poll-votes-loading-more', documentRef)
+  else if (state.phase === 'more_failed') appendFailure(parent, onRetry, documentRef)
+  else if (state.hasMore) {
+    const more = documentRef.createElement('button')
+    more.type = 'button'
+    more.className = 'text-button poll-votes-load-more'
+    more.textContent = 'Load more votes'
+    more.addEventListener('click', onLoadMore)
+    parent.append(more)
+  }
+}
+
+function appendStatus(parent, text, className, documentRef) {
+  const status = documentRef.createElement('p')
+  status.className = `field-hint ${className}`
+  status.textContent = text
+  parent.append(status)
+}
+
+function appendFailure(parent, onRetry, documentRef) {
+  const failure = documentRef.createElement('div')
+  failure.className = 'poll-votes-failure'
+  const description = documentRef.createElement('p')
+  description.className = 'field-hint'
+  description.textContent = 'Couldn’t load votes.'
+  const retry = documentRef.createElement('button')
+  retry.type = 'button'
+  retry.className = 'text-button poll-votes-retry'
+  retry.textContent = 'Retry'
+  retry.addEventListener('click', onRetry)
+  failure.append(description, retry)
+  parent.append(failure)
+}
