@@ -4458,3 +4458,11 @@ message or pending state changes. The status follows current Rust projections
 instead of a permanent local warning. Projection tests and the full companion
 suite pass, as does the production companion build; live offline-to-online
 status transitions remain part of the release verification gate.
+
+**Poll voter pagination retry (2026-12-03):** the vote dialog's retry action
+now retries the failed next-page cursor after pagination errors, preserving
+already loaded voter rows and pages. Initial-load and background-refresh
+failures still retry from the first page. Pager tests cover initial and later
+page recovery; the focused test, full companion suite, and production companion
+build pass. Live paginated voter verification remains part of the Phase 7/8
+release gates.

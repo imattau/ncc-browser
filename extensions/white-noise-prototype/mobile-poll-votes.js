@@ -57,7 +57,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
     }
   }
 
-  return {
+  const pager = {
     snapshot: () => ({ ...state, votes: [...state.votes] }),
     async refresh() {
       if (disposed) return
@@ -114,12 +114,16 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
         }
       }
     },
+    retry() {
+      return state.phase === 'more_failed' ? pager.loadMore() : pager.refresh()
+    },
     dispose() {
       disposed = true
       generation += 1
       reading = false
     }
   }
+  return pager
 }
 
 /** Render loading, failure, empty, and paged voter states with injected identity lookups. */

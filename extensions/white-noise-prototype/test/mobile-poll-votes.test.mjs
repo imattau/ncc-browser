@@ -53,13 +53,13 @@ test('retries a failed initial page and a failed next page', async () => {
       ? { votes: [{ voter: 'bob', voted_at: 2, option_ids: ['b'] }], has_more_after: false }
       : { votes: [{ voter: 'alice', voted_at: 1, option_ids: ['a'] }], has_more_after: true }
   } })
-  await pager.refresh()
+  await pager.retry()
   assert.equal(pager.snapshot().phase, 'failed')
-  await pager.refresh()
+  await pager.retry()
   assert.equal(pager.snapshot().phase, 'ready')
   await pager.loadMore()
   assert.equal(pager.snapshot().phase, 'more_failed')
-  await pager.loadMore()
+  await pager.retry()
   assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice', 'bob'])
   assert.equal(pager.snapshot().phase, 'ready')
 })
