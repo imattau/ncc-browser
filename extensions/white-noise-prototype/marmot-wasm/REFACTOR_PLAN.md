@@ -13,7 +13,8 @@ messages, invitations, and implemented group operations. The wasm path passes
 a real Chrome IndexedDB hydration test and has connected in an NCC Browser dev
 build, but remains a compatibility fallback rather than a complete replacement.
 `marmot-ts` still supplies legacy-only features. The same-account Android/NCC
-device-link, identity, roster, and one-group history gate has passed. Live Rust
+device-link, identity, roster, one-group history, and a one-member invitation
+selected across two linked devices have passed. Live Rust
 sidebar coverage now includes populated group details, reactions, polls, a text
 attachment, and group-photo write/read/clear synchronized to the linked Android
 device. A restart of the populated disposable profile also restored its account,
@@ -493,8 +494,8 @@ reference points for the native sidecar route.
   `indexedDB` in headless Chrome. The same-account cross-device identity, roster,
   and one-group history gate passed (§8). Populated Rust group details,
   reactions, polls, one text attachment, group-photo write/read/clear, and
-populated-profile restart have live coverage; relay recovery, Android
-multi-member invite parity, admin transfer, and other attachment types remain
+populated-profile restart have live coverage; relay recovery, invitations to
+multiple distinct accounts, admin transfer, and other attachment types remain
 open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter uses MDK validation and
@@ -1189,9 +1190,19 @@ authenticated invitation; accepting it returned to the chat list with
 `Joined the encrypted group.` After the inviter profile refreshed, its group
 showed a `member_added` timeline row. This verifies account-level selection of
 two devices and Welcome receipt/acceptance on the desktop device. The linked
-Android device was not inspected in this run, so second-device receipt and
-acceptance remain open; relay recovery and in-app Inbox query timeouts also
-remain separate open issues.
+Android device was checked separately below; relay recovery and in-app Inbox
+query timeouts remain separate open issues.
+
+**Linked Android device received the same invite (2026-12-02):** restarted the
+repository-local `ncc-api-37-x86_64` emulator without clearing its existing
+White Noise Dev profile. Its settings header showed the same sender npub as the
+desktop sender account (`npub1lujav…7segt3qk`). The newly invited group appeared
+in Android Chats; opening it showed two members, `You` as `Member`, and the
+inviter as `Admin`. This confirms the linked Android device received the group
+membership state from the two-device account invitation, alongside the desktop
+device's authenticated invitation and join recorded above. The test covers one
+member account with two linked devices; multiple distinct invitee accounts,
+relay outage recovery, and the in-app Inbox query timeout remain open.
 
 **Desktop admin-role mutation gate (2026-12-02):** in the same disposable
 two-member Rust-backed Dev group, the sender used the sidebar's confirmed
