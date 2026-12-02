@@ -4786,10 +4786,13 @@ Prioritize release blockers over the remaining compatibility/WASM parity work:
 companion suite (`npm test`, including onboarding-operation and latest-request
 fences) passes. Focused checks also passed for account/session fencing,
 invite outcome summaries, outbox recovery, onboarding status and editor review,
-and retryable profile discovery. This confirms local regression coverage; it
-does not close the live Dev gates for publishing a reviewed malformed-profile
-repair, restart verification, two-distinct-account Welcome acceptance and
-message fanout, or relay outage/reconnect convergence.
+and retryable profile discovery. A current run of
+`ODIN=/tmp/odin-dev-2026-10/odin cargo test -p ncc-marmot --locked` also passes
+all 15 library and 3 dispatcher tests, including operational plus deployment
+directory-relay coverage. This confirms local regression coverage; it does not
+close the live Dev gates for publishing a reviewed malformed-profile repair,
+restart verification, two-distinct-account Welcome acceptance and message
+fanout, or relay outage/reconnect convergence.
 
 1. **Complete fresh-account onboarding in the actual Dev build.** The fresh
    throwaway account now completed Profile and Follow list, read/write relay,
