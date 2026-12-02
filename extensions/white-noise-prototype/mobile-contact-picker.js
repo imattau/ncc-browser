@@ -80,3 +80,27 @@ export function mountMobileContactPicker(parent, documentRef = globalThis.docume
   parent.append(page)
   return { page, title, search, refresh, discover, discoverStatus, list, selected, review, directForm, address }
 }
+
+/** Update the picker/review presentation while selection state stays in the shell. */
+export function renderMobileContactPickerStep({ page, title, back, tools, list, directForm, selectedReview, reviewAction }, {
+  purpose = 'chat',
+  reviewing = false,
+  selectedCount = 0,
+  onRenderReview = () => {},
+} = {}) {
+  title.textContent = reviewing
+    ? 'Review members'
+    : purpose === 'invite' ? 'Choose members to invite' : 'New chat'
+  back.setAttribute('aria-label', reviewing ? 'Back to member selection' : 'Back')
+  for (const item of tools) item.classList.toggle('hidden', reviewing)
+  list.classList.toggle('hidden', reviewing)
+  directForm.classList.toggle('hidden', purpose === 'invite' || reviewing)
+  selectedReview.classList.toggle('hidden', !reviewing)
+  reviewAction.classList.toggle('hidden', purpose !== 'invite' || selectedCount === 0)
+  reviewAction.disabled = selectedCount === 0
+  reviewAction.textContent = reviewing
+    ? `Use ${selectedCount} selected member${selectedCount === 1 ? '' : 's'}`
+    : `Review ${selectedCount} selected member${selectedCount === 1 ? '' : 's'}`
+  if (reviewing) onRenderReview()
+  return page
+}

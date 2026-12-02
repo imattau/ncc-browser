@@ -43,7 +43,7 @@ import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
-import { mountMobileContactPicker } from './mobile-contact-picker.js'
+import { mountMobileContactPicker, renderMobileContactPickerStep } from './mobile-contact-picker.js'
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
@@ -4158,24 +4158,21 @@ function closeContactsPicker() {
 }
 function renderContactPickerStep() {
   const reviewing = contactPickerPurpose === 'invite' && inviteSelectionReviewOpen
-  $('contactsPickerTitle').textContent = reviewing
-    ? 'Review members'
-    : contactPickerPurpose === 'invite' ? 'Choose members to invite' : 'New chat'
-  $('closeContactsPicker').setAttribute('aria-label', reviewing ? 'Back to member selection' : 'Back')
-  for (const tools of $('contactsPicker').querySelectorAll('.contacts-picker-tools')) {
-    tools.classList.toggle('hidden', reviewing)
-  }
-  $('contactsList').classList.toggle('hidden', reviewing)
-  $('directAddressForm').classList.toggle('hidden', contactPickerPurpose === 'invite' || reviewing)
-  $('selectedInviteReview').classList.toggle('hidden', !reviewing)
-  const action = $('useSelectedInviteContacts')
-  action.classList.toggle('hidden', contactPickerPurpose !== 'invite' || selectedInviteContacts.size === 0)
-  action.disabled = selectedInviteContacts.size === 0
-  const count = selectedInviteContacts.size
-  action.textContent = reviewing
-    ? `Use ${count} selected member${count === 1 ? '' : 's'}`
-    : `Review ${count} selected member${count === 1 ? '' : 's'}`
-  if (reviewing) renderSelectedInviteReview()
+  renderMobileContactPickerStep({
+    page: $('contactsPicker'),
+    title: $('contactsPickerTitle'),
+    back: $('closeContactsPicker'),
+    tools: $('contactsPicker').querySelectorAll('.contacts-picker-tools'),
+    list: $('contactsList'),
+    directForm: $('directAddressForm'),
+    selectedReview: $('selectedInviteReview'),
+    reviewAction: $('useSelectedInviteContacts'),
+  }, {
+    purpose: contactPickerPurpose,
+    reviewing,
+    selectedCount: selectedInviteContacts.size,
+    onRenderReview: renderSelectedInviteReview,
+  })
 }
 function renderSelectedInviteReview() {
   const target = $('selectedInviteReview')

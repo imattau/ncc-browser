@@ -3045,6 +3045,15 @@ and populated-device states. Rust state acquisition and all settings actions
 remain in the sidebar. This completes presentation extraction for the summary
 line, not the broader account screen or Phase 8 parity gate.
 
+**Contact picker review-state extraction (2026-12-02):** the mobile contact
+picker module now owns the browse-versus-review presentation: page title and
+back label, search/list visibility, direct-address form visibility, selected
+review surface, and singular/plural action copy. The shell still owns contact
+and relay search, invite eligibility, selected keys, profile loading, and the
+callbacks that render or submit the selected members. Focused tests cover
+direct-chat and multi-member review states; the package module collector will
+include the imported UI module automatically.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results
