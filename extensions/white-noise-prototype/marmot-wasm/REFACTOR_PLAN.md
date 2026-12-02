@@ -4233,3 +4233,35 @@ code already exposes the multi-member selector and routes account-backed
 `inviteMembers` through MarmotApp, but batch Welcome acceptance and message
 fanout still require live verification with healthy independent recipient
 profiles.
+
+**Correction and batch-invite route diagnosis (2026-12-03):** the empty
+`.marmot-runtime.lock` file observed during the earlier `RuntimeBusy` incident
+is the advisory-lock file itself, not evidence that a lock is stale. Never
+remove or replace that file: doing so can split advisory locks across inodes.
+A later direct sidecar launch returned `ready`, so the earlier transient
+ownership failure is not currently reproducible.
+
+Two isolated desktop Dev profiles now have distinct browser signer identities
+and MarmotApp onboarding snapshots with all six steps passed and `ready: true`.
+The second recipient's Profile and Follows were completed through reviewed
+kind-0/kind-3 inputs; its relay, inbox, single-device, and KeyPackage steps
+also completed. A fresh sender group accepted both distinct recipients in one
+batch-invite submission, but MarmotApp returned `missing inbox route` for each;
+no Welcome was submitted. Direct public queries found a kind-10050 event for
+each account on `relay.ditto.pub` (and for one account also
+`relay.damus.io`), despite both local onboarding snapshots recording
+`wss://relay.us.whitenoise.chat` as the recommended Inbox relay. This does not
+yet prove an NCC UI or binding defect. Pinned Rust source confirms member
+resolution requires a safe kind-10050 route obtained from a completed
+directory lookup, using configured discovery relays and, after a confirmed
+kind-10002 list, the account's advertised outboxes. The exact signed kind-10050
+`relay` tags and which completed lookup source served each event have not yet
+been captured. Next, inspect only those tags and compare them with each
+recipient's signed kind-10002 outboxes and sender discovery sources; retry the
+same invitation only after Rust can resolve a safe route. Do not count local
+`InboxRelays: Passed` or finding an event on an arbitrary relay as proof of
+invitation readiness.
+
+The desktop batch-invite release gate remains open: no acceptance or
+post-invite message fanout has been verified. The earlier stale-lock diagnosis
+above is superseded by this correction.
