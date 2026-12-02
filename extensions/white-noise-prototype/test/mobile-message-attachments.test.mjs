@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { appendMobileAttachmentPreview, renderMobileMessageAttachments } from '../mobile-message-attachments.js'
+
+class Stub {
+  constructor(tag = '') { this.tag = tag; this.children = []; this.listeners = {}; this.attributes = {}; this.textContent = '' }
+  append(...children) { this.children.push(...children) }
+  addEventListener(name, callback) { this.listeners[name] = callback }
+  setAttribute(name, value) { this.attributes[name] = value }
+}
+
+const documentRef = { createElement: tag => new Stub(tag) }
+
+test('mobile attachment view shows rejected metadata and delegates accepted downloads', async () => {
+  const root = new Stub('root')
+  const outcomes = [
+    { kind: 'rejected', attachmentIndex: 0, rejection: { kind: 'missing_field' } },
+    { kind: 'accepted', attachment: { filename: 'photo.png', mediaType: 'image/png' } }
+  ]
+  let load
+  const view = renderMobileMessageAttachments(root, outcomes, [null], {
+    documentRef,
+    onLoad: value => { load = value }
+  })
+
+  assert.equal(root.children[0].textContent, 'Attachment 1: missing attachment details.')
+  assert.equal(root.children[1].className, 'attachment-content')
+  assert.equal(root.children[2].textContent, 'Load photo.png')
+  assert.equal(view.shouldAutoLoad, true)
+  root.children[2].listeners.click()
+  assert.equal(load.accepted.length, 1)
+  assert.equal(load.button, root.children[2])
+  assert.equal(load.content, root.children[1])
+})
+
+test('mobile attachment view reports invalid-only messages without a download control', () => {
+  const root = new Stub('root')
+  renderMobileMessageAttachments(root, [
+    { kind: 'rejected', attachmentIndex: 1, rejection: { kind: 'unsupported_format' } }
+  ], [], { documentRef })
+  assert.equal(root.children.length, 1)
+  assert.equal(root.children[0].textContent, 'Attachment 2: unsupported attachment format.')
+})
+
+test('mobile attachment previews use accessible native media elements', () => {
+  const root = new Stub('root')
+  appendMobileAttachmentPreview(root, {
+    url: 'blob:audio', attachment: { filename: 'voice.ogg', mediaType: 'audio/ogg' }
+  }, documentRef)
+  assert.equal(root.children[0].tag, 'audio')
+  assert.equal(root.children[0].attributes['aria-label'], 'voice.ogg')
+  assert.equal(root.children[1].download, 'voice.ogg')
+})

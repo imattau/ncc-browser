@@ -40,6 +40,21 @@ out on the recipient profile. The isolated Dev browser's local automation
 endpoint is available again and the desktop-to-desktop Welcome gate now passes
 as recorded in §6.
 
+**Rust binding coverage map (2026-12-02):** the current sidebar adapter
+(`marmot-app-session.js`) already routes account onboarding and relay setup,
+device linking, account/group projections, history and timeline updates,
+group creation/settings/membership, invites and KeyPackages, message send and
+delivery state, reactions, polls, encrypted attachment download, and account
+recovery through the MarmotApp sidecar for account-backed sessions. The browser
+still owns the extension signer bridge, relay/event subscriptions and fanout,
+Blossom transport and URL/cache lifecycle, profile/contact discovery, local UI
+state, and compatibility-only flows (including the wasm engine fallback).
+Those host responsibilities are integration boundaries, not missing Rust
+business logic. Remaining migration work should be tracked per operation in the
+adapter: any account-backed path that still calls `marmot-ts` is a candidate
+for a Rust binding or host bridge; visual markup and interaction extraction
+belongs to Phase 8 and should not be counted as Rust work.
+
 **Rust admin handoff implementation (2026-12-02):** the shared sidebar now
 routes MarmotApp admin departure through the Rust group roster and Rust admin
 mutation: it promotes a selected existing member, reloads the roster to
@@ -1382,6 +1397,12 @@ and content mount now come from the same mobile module. The group editor page,
 poll creation page, and forward-message destination shells also mount from
 their corresponding mobile form/flow modules instead of static `panel.html`;
 the sidebar retains their navigation state and operation handlers.
+**Message attachment update (2026-12-02):** accepted/rejected attachment
+notices, load controls, and native audio/video/image/file previews now render
+through `mobile-message-attachments.js`. The sidebar continues to own the
+Rust-backed download operation, per-account object URL cache, retry feedback,
+and near-viewport auto-load. Focused component tests cover malformed metadata,
+download callback inputs, and accessible preview labels.
 
 **Sidebar mount lifecycle fix (2026-12-02):** live inspection of the prior
 Dev panel exposed a blank sidebar after opening New group, followed by a

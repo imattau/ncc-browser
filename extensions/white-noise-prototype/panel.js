@@ -40,6 +40,7 @@ import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './m
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
 import { renderMobileContactCard } from './mobile-contact-card.js'
+import { renderMobileMessageAttachments, appendMobileAttachmentPreview } from './mobile-message-attachments.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
@@ -705,57 +706,6 @@ function cachedMedia(key) {
   mediaUrlCache.delete(key)
   mediaUrlCache.set(key, entry)
   return entry
-}
-
-function appendMediaPreview(row, entry) {
-  const { url, attachment } = entry
-  if (attachment.mediaType.startsWith('audio/')) {
-    const audio = document.createElement('audio')
-    audio.src = url
-    audio.controls = true
-    audio.preload = 'metadata'
-    audio.setAttribute('aria-label', attachment.filename)
-    audio.className = 'attachment-audio'
-    const save = document.createElement('a')
-    save.href = url
-    save.download = attachment.filename
-    save.className = 'attachment-file'
-    save.textContent = `Save ${attachment.filename}`
-    row.append(audio, save)
-    return
-  }
-  if (attachment.mediaType.startsWith('video/')) {
-    const video = document.createElement('video')
-    video.src = url
-    video.controls = true
-    video.preload = 'metadata'
-    video.setAttribute('aria-label', attachment.filename)
-    video.className = 'attachment-video'
-    const caption = document.createElement('span')
-    caption.className = 'attachment-file'
-    caption.textContent = attachment.filename
-    const save = document.createElement('a')
-    save.href = url
-    save.download = attachment.filename
-    save.className = 'attachment-file'
-    save.textContent = 'Save video'
-    row.append(video, caption, save)
-    return
-  }
-  const link = document.createElement('a')
-  link.href = url
-  link.download = attachment.filename
-  link.className = 'attachment-file'
-  if (attachment.mediaType.startsWith('image/')) {
-    const img = document.createElement('img')
-    img.src = url
-    img.alt = attachment.filename
-    img.loading = 'lazy'
-    link.append(img)
-  } else {
-    link.textContent = `${attachment.filename} · ${attachment.mediaType} · click to save`
-  }
-  row.append(link)
 }
 
 function sameRelays(left, right) {
@@ -2215,61 +2165,37 @@ function renderAttachments(area, row, rumor, group) {
   const attachmentOutcomes = getMediaAttachmentOutcomes(rumor.tags || [])
   const acceptedOutcomes = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted')
   const attachments = acceptedOutcomes.map(outcome => outcome.attachment)
-  const rejectedAttachments = attachmentOutcomes.filter(outcome => outcome.kind === 'rejected')
-  if (rejectedAttachments.length) {
-    const reasons = {
-      invalid_structure: 'incomplete attachment data',
-      unsupported_format: 'unsupported attachment format',
-      missing_field: 'missing attachment details',
-      duplicate_field: 'duplicate attachment details',
-      malformed_field: 'invalid attachment data'
-    }
-    const warning = document.createElement('p')
-    warning.className = 'attachment-warning'
-    warning.setAttribute('role', 'status')
-    warning.textContent = rejectedAttachments.map(outcome => `Attachment ${outcome.attachmentIndex + 1}: ${reasons[outcome.rejection.kind] || 'could not be read'}.`).join(' ')
-    area.append(warning)
-  }
-  if (attachments.length) {
-    const mediaKeys = attachments.map((attachment, index) => `${connection.pubkey}:${group.idStr}:${rumor.id}:${index}:${attachment.url}`)
-    const ready = mediaKeys.map(cachedMedia)
-    const mediaContent = document.createElement('div')
-    mediaContent.className = 'attachment-content'
-    for (const entry of ready) if (entry) appendMediaPreview(mediaContent, entry)
-    area.append(mediaContent)
-    const open = document.createElement('button')
-    open.type = 'button'
-    open.className = 'attachment-download secondary'
-    open.textContent = ready.every(Boolean) ? 'Reload attachments' : `Load ${attachments.length === 1 ? attachments[0].filename : `${attachments.length} attachments`}`
-    open.addEventListener('click', async () => {
-      open.disabled = true
-      open.textContent = 'Downloading and decrypting…'
+  const mediaKeys = attachments.map((attachment, index) => `${connection.pubkey}:${group.idStr}:${rumor.id}:${index}:${attachment.url}`)
+  const ready = mediaKeys.map(cachedMedia)
+  const rendered = renderMobileMessageAttachments(area, attachmentOutcomes, ready, {
+    onLoad: async ({ button, content, accepted }) => {
+      button.disabled = true
+      button.textContent = 'Downloading and decrypting…'
       try {
-        const results = await connection.operations.downloadAttachments(group, rumor, acceptedOutcomes)
-        mediaContent.replaceChildren()
+        const results = await connection.operations.downloadAttachments(group, rumor, accepted)
+        content.replaceChildren()
         for (const [index, result] of results.entries()) {
           if (result.status !== 'ready') continue
           const url = rememberMediaUrl(mediaKeys[index], result.attachment, result.data)
-          if (url) appendMediaPreview(mediaContent, { url, attachment: result.attachment })
+          if (url) appendMobileAttachmentPreview(content, { url, attachment: result.attachment })
         }
         if (results.some(result => result.status === 'unavailable')) message('Some attachments could not be downloaded or decrypted.', true)
-        open.disabled = false
-        open.textContent = 'Reload attachments'
+        button.disabled = false
+        button.textContent = 'Reload attachments'
       } catch (error) {
-        open.disabled = false
-        open.textContent = 'Retry download'
+        button.disabled = false
+        button.textContent = 'Retry download'
         message(error?.message || String(error), true)
       }
-    })
-    area.append(open)
-    if (attachments.some(attachment => attachment.mediaType.startsWith('image/') || attachment.mediaType.startsWith('video/')) && !ready.every(Boolean)) {
-      const observer = new IntersectionObserver(entries => {
-        if (!entries.some(entry => entry.isIntersecting)) return
-        observer.disconnect()
-        if (!open.disabled && open.textContent.startsWith('Load ')) open.click()
-      }, { root: $('messageList'), rootMargin: '250px 0px' })
-      observer.observe(row)
     }
+  })
+  if (rendered?.shouldAutoLoad) {
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return
+      observer.disconnect()
+      if (!rendered.button.disabled && rendered.button.textContent.startsWith('Load ')) rendered.button.click()
+    }, { root: $('messageList'), rootMargin: '250px 0px' })
+    observer.observe(row)
   }
 }
 
