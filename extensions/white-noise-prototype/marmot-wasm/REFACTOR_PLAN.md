@@ -4328,3 +4328,19 @@ checks did not run; run this pipeline in a network-enabled environment with
 the pinned dependency available before release. The earlier full extension
 `npm test` and focused invite-outcome test pass, as do the Rust sidecar tests
 and root production build noted above.
+
+**Full desktop production build and companion artifact (2026-12-03):** with
+network access and the pinned Odin dev-2026-10 toolchain available,
+`npm run companion:package` completed: the MDK WASM release build passed, all
+5 WASM codec tests passed, and package validation produced
+`resources/extensions/white-noise-companion.nccx` at version 0.1.25. The full
+root `npm run build` then passed, including ncc-search and site-publisher
+builds, companion package and codec checks, release MarmotApp sidecar
+compilation/staging, node and web TypeScript checks, Electron main/preload/
+renderer builds, and the packaged-module check. The ncc-search clean install
+reported three npm audit advisories in its dev-only Vitest tree (two critical
+`tinypool`, one moderate `@vitest/mocker`); npm reports the available Vitest
+fix as a major-version upgrade to 5.1.2. Assess that toolchain upgrade
+separately before release. Live distinct-account invite acceptance/fanout,
+relay recovery/convergence, remaining media and poll-voter cases, and the
+broader Phase 8 live sidebar review remain open as listed above.
