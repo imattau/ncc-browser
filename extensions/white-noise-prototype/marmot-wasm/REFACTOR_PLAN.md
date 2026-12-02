@@ -4199,11 +4199,12 @@ package generation with five WASM codec tests, optimized Linux MarmotApp
 sidecar staging, TypeScript checks, Electron main/preload/renderer builds, and
 packaged-module validation. Repository `npm test` passes (1,156 passed, 6
 skipped); the extension-registry test regenerates the tracked runtime chunks,
-which are included in the current working release artifact. Ncc-search's full
-development dependency audit reports two critical and one moderate Vitest
-advisories; its production dependency audit reports no vulnerabilities. Live
-Dev UI smoke testing remains an open release gate because this run exposed no
-NCC Browser window through the available window automation.
+which are included in the current working release artifact. At that time the
+NCC Search development dependency audit reported two critical and one moderate
+Vitest advisory; that dev-only toolchain issue was later resolved by upgrading
+to Vitest 5.1.2 as recorded below. Live Dev UI smoke testing remained open
+because this run exposed no NCC Browser window through the available window
+automation.
 
 **Distinct invitee account onboarding retry (2026-12-03):** a second fresh
 isolated Dev profile completed the reviewed-input Profile and Follows paths,
@@ -4336,12 +4337,24 @@ root `npm run build` then passed, including ncc-search and site-publisher
 builds, companion package and codec checks, release MarmotApp sidecar
 compilation/staging, node and web TypeScript checks, Electron main/preload/
 renderer builds, and the packaged-module check. The ncc-search clean install
-reported three npm audit advisories in its dev-only Vitest tree (two critical
-`tinypool`, one moderate `@vitest/mocker`); npm reports the available Vitest
-fix as a major-version upgrade to 5.1.2. Assess that toolchain upgrade
-separately before release. Live distinct-account invite acceptance/fanout,
-relay recovery/convergence, remaining media and poll-voter cases, and the
-broader Phase 8 live sidebar review remain open as listed above.
+at that time reported three npm audit advisories in its dev-only Vitest tree
+(two critical `tinypool`, one moderate `@vitest/mocker`); the later clean audit
+and fixed toolchain are recorded immediately below. Live distinct-account
+invite acceptance/fanout, relay recovery/convergence, remaining media and
+poll-voter cases, and the broader Phase 8 live sidebar review remain open as
+listed above.
+
+**NCC Search test-runner advisories resolved (2026-12-03):** the pinned
+`ncc-server` submodule's ncc-search UI dev dependency upgraded from Vitest
+3.2.7 to npm's patched 5.1.2 in commit `0517994` on
+`codex/ncc-search-vitest5-security`. The regenerated lockfile retains all 16
+Rolldown platform bindings and every optional dependency reference. The UI
+test suite passes (49 tests), `build:nsite` passes, the root `nccsearch:build`
+passes, and `npm audit` reports zero vulnerabilities. A full root `npm run
+build` after the submodule update also passes with the same package, WASM,
+sidecar, typecheck, Electron, and packaged-module checks. This removes the
+NCC Search dev-tool advisory from the current desktop build; it does not close
+the live account invite, relay recovery, or sidebar release gates.
 
 **Root test suite (2026-12-03):** the first sandboxed `npm test` run could not
 open local test listeners or spawn the companion packager (`EPERM`), causing
