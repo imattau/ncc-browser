@@ -21,6 +21,12 @@ export function messageDeliveryCopy(entry, result) {
       error: false
     }
   }
+  if (entry.group?.marmotApp && result.acceptDisposition !== 'published') {
+    return {
+      text: `MarmotApp returned an unrecognized ${entry.attachments.length ? 'attachment' : 'message'} delivery status. Check the chat before retrying.`,
+      error: true
+    }
+  }
   if (entry.attachments.length && result.acceptDisposition === 'published') {
     return {
       text: `Attachment sent; ${result.published} relay${result.published === 1 ? '' : 's'} accepted it.`,

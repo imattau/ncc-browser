@@ -4677,3 +4677,11 @@ fails if a root-level sidebar/UI module imports that package directly, and
 included it in the standard companion suite. The full companion suite passes;
 this protects the Rust operation-facade boundary but does not replace live
 flow verification or remove the supported compatibility fallback.
+
+**Fail-closed Rust send confirmation (2026-12-03):** the pinned MarmotApp
+contract serializes send dispositions as `published`, `accepted_pending`, or
+`completion_unknown`. The sidebar already handled the latter two, but an
+absent or future disposition could fall through to “sent.” Rust-backed text
+and attachment sends now show an error and ask the user to check the chat for
+an unrecognized result; compatibility copy is unchanged. Six focused delivery
+copy tests pass. Live relay convergence remains open.
