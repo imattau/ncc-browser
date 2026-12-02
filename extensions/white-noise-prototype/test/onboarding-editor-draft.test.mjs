@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { mergeMobileLinkedDeviceRoster, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -104,6 +104,23 @@ test('mobile onboarding editor renders profile, follows, discovery, and relay fi
   renderMobileOnboardingEditorFields(fields, 'EditRelays', 'InboxRelays', { read_relays: ['wss://inbox'], write_relays: ['wss://ignored'] }, documentRef)
   assert.equal(fields.children[0].children[0].getAttribute('aria-label'), 'Inbox relays')
   assert.equal(fields.children.length, 2)
+})
+
+test('inbox relay edits send an explicit empty write-relay list to MarmotApp', () => {
+  const inbox = makeEditor([makeField('relayRole', 'read_relays', ' wss://inbox.example \n')])
+  assert.deepEqual(collectMobileOnboardingEdit(inbox, 'EditRelays'), {
+    read_relays: ['wss://inbox.example'],
+    write_relays: [],
+  })
+
+  const relays = makeEditor([
+    makeField('relayRole', 'read_relays', 'wss://read.example'),
+    makeField('relayRole', 'write_relays', 'wss://write.example'),
+  ])
+  assert.deepEqual(collectMobileOnboardingEdit(relays, 'EditRelays'), {
+    read_relays: ['wss://read.example'],
+    write_relays: ['wss://write.example'],
+  })
 })
 
 test('mobile onboarding proposal preserves safe review copy and complete relay/follow summary', () => {

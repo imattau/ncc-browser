@@ -37,7 +37,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
+import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
@@ -3856,26 +3856,10 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
     if (!marmotAccountRef || !marmotAccountOperations || connectionAttempt) return
     const action = editButton.dataset.onboardingEdit
     const step = editButton.dataset.onboardingStep
-    const accountOperations = marmotAccountOperations
-    if (action !== 'EditRelays' || marmotOnboardingSnapshot?.proposal?.step === step) {
-      openMarmotOnboardingEditor(action, step)
-      return
-    }
-    connectionAttempt = true
-    renderMarmotDeviceStatus()
-    try {
-      marmotOnboardingSnapshot = await accountOperations.onboardingAction(
-        action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch
-      )
-      renderMarmotDeviceStatus()
-      openMarmotOnboardingEditor(action, step)
-    } catch (error) {
-      marmotAccountError = error?.message || String(error)
-      message(marmotAccountError, true)
-    } finally {
-      connectionAttempt = false
-      renderMarmotDeviceStatus()
-    }
+    // EditRelays requires a concrete selection. Calling the Rust action while
+    // opening the form sends no selection and MarmotApp correctly rejects it.
+    // Show the editor first; submission then creates the reviewed proposal.
+    openMarmotOnboardingEditor(action, step)
     return
   }
   const button = event.target.closest('[data-onboarding-action]')
@@ -3961,13 +3945,7 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   const action = editor.dataset.action
   const step = editor.dataset.step
   const accountOperations = marmotAccountOperations
-  const edit = action === 'EditProfile'
-    ? Object.fromEntries([...editor.querySelectorAll('[data-profile-field]')].map(input => [input.dataset.profileField, input.value.trim() || null]))
-    : action === 'EditFollows'
-      ? { follows: editor.querySelector('[data-follow-list]').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
-      : action === 'EditDiscoveryRelays'
-        ? { discovery_relays: editor.querySelector('[data-discovery-relays]').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
-      : Object.fromEntries([...editor.querySelectorAll('[data-relay-role]')].map(input => [input.dataset.relayRole, input.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)]))
+  const edit = collectMobileOnboardingEdit(editor, action)
   connectionAttempt = true
   marmotAccountError = null
   const accountRef = marmotAccountRef

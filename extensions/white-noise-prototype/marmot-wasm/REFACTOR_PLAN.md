@@ -1408,6 +1408,28 @@ the remaining work is to prove the listed release gates in the current Dev
 build, not to repeat that evidence. Automated builds and tests are green, but a
 release claim stays open until the live Dev gates above have current evidence.
 
+**Current clean Dev onboarding gate (2026-12-02):** in an isolated physical
+`/tmp` profile, the current source-installed sidebar opened at 380 px with no
+renderer console errors. A generated disposable browser identity had no kind-0
+or kind-3 event, so onboarding exposed the retry and reviewed-input recovery
+paths. Explicit profile and one-entry follow-list proposals were reviewed and
+approved; the account's five configured read/write and inbox relays were also
+reviewed and approved. MarmotApp then reported Profile, Follows, Relays,
+InboxRelays, SingleDevice, and KeyPackage as passed, and the sidebar connected
+to the account. The later profile snapshot retained `Discovery Incomplete`
+alongside `Passed`, so this proves the reviewed-input recovery path, not
+complete profile discovery from relays. Device discovery found no paired
+installation and the disposable smoke account used the confirmed single-device
+option; this is not cross-device evidence. The runtime reported zero
+conversations, so invitations and populated-chat flows remain open.
+
+This run found and fixed an onboarding payload defect: the InboxRelays editor
+has no write-relay field, while the Rust bridge requires an explicit empty
+`write_relays` array. The editor now serializes both relay roles and opens the
+relay form without sending an incomplete preflight action. The live run
+verified both the read/write relay editor and the inbox-only editor through
+their MarmotApp review proposals.
+
 **Message deletion parity slice (2026-12-02):** the account-backed Rust path now
 exposes MarmotApp `delete_message` through the sidecar, preload bridge, and
 session facade. Phase 8 selection supports deleting the signed-in user's own

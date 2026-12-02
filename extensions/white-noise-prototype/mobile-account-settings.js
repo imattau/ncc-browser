@@ -317,3 +317,26 @@ export function renderMobileOnboardingEditorFields(fields, action, step, proposa
     fields.append(hint)
   }
 }
+
+/** Collect the reviewed onboarding edit in the shape expected by MarmotApp. */
+export function collectMobileOnboardingEdit(editor, action) {
+  const fields = [...editor.querySelectorAll('[data-profile-field], [data-follow-list], [data-discovery-relays], [data-relay-role]')]
+  const lines = value => value.split(/\r?\n/).map(item => item.trim()).filter(Boolean)
+  if (action === 'EditProfile') {
+    return Object.fromEntries(fields.filter(field => field.dataset.profileField)
+      .map(field => [field.dataset.profileField, field.value.trim() || null]))
+  }
+  if (action === 'EditFollows') {
+    return { follows: lines(fields.find(field => field.dataset.followList)?.value || '') }
+  }
+  if (action === 'EditDiscoveryRelays') {
+    return { discovery_relays: lines(fields.find(field => field.dataset.discoveryRelays)?.value || '') }
+  }
+  if (action === 'EditRelays') {
+    const relays = Object.fromEntries(fields.filter(field => field.dataset.relayRole)
+      .map(field => [field.dataset.relayRole, lines(field.value)]))
+    // InboxRelays has no write editor, but the Rust bridge requires both roles.
+    return { read_relays: relays.read_relays || [], write_relays: relays.write_relays || [] }
+  }
+  return {}
+}
