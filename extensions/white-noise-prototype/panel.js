@@ -3808,57 +3808,73 @@ $('connectButton').addEventListener('click', () => void connect())
 $('connectButtonSettings').addEventListener('click', () => { void connect() })
 $('refreshDeviceLink').addEventListener('click', async event => {
   const button = event.currentTarget
+  const session = connection
+  const accountRef = marmotAccountRef
+  if (!session?.accountRef || session.accountRef !== accountRef) return
   button.disabled = true
   try { await refreshDeviceLinkState() }
-  catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  }
+  finally { if (button.isConnected) button.disabled = false }
 })
 $('startDeviceLink').addEventListener('click', async event => {
   const button = event.currentTarget
-  if (!marmotAccountRef) return
+  const session = connection
+  const accountRef = marmotAccountRef
+  if (!session?.accountRef || !accountRef || session.accountRef !== accountRef) return
   button.disabled = true
   try {
-    await connection.operations.startDeviceLink()
+    await session.operations.startDeviceLink()
+    if (connection !== session || marmotAccountRef !== accountRef) return
     await refreshDeviceLinkState()
+    if (connection !== session || marmotAccountRef !== accountRef) return
     message('Device link request started. Confirm the matching code on both devices before linking.')
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('deviceLinkState').addEventListener('click', async event => {
   const button = event.target.closest('[data-device-action]')
-  if (!button || !marmotAccountRef) return
+  const session = connection
+  const accountRef = marmotAccountRef
+  if (!button || !session?.accountRef || !accountRef || session.accountRef !== accountRef) return
   button.disabled = true
   try {
     const action = button.dataset.deviceAction
     const promptId = button.dataset.promptId
-    await connection.operations.deviceLinkAction(action, {
+    await session.operations.deviceLinkAction(action, {
       promptId,
       label: $('deviceLinkLabel').value.trim() || 'NCC Browser',
       addAllChats: $('deviceLinkAddAll').checked,
       bringHistory: $('deviceLinkBringHistory').checked
     })
+    if (connection !== session || marmotAccountRef !== accountRef) return
     await refreshDeviceLinkState()
+    if (connection !== session || marmotAccountRef !== accountRef) return
     await refreshGroups()
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('linkedDeviceList').addEventListener('click', async event => {
   const button = event.target.closest('[data-device-action]')
   const session = connection
-  if (!button || !session?.accountRef) return
+  const accountRef = marmotAccountRef
+  if (!button || !session?.accountRef || session.accountRef !== accountRef) return
   const card = button.closest('.device-link-card')
   const slotIdHex = button.dataset.slotId
   button.disabled = true
   try {
     if (button.dataset.deviceAction === 'rename') {
       await session.operations.updateLinkedDevice('rename', slotIdHex, card.querySelector('[data-device-label]').value.trim())
-      if (connection !== session) return
+      if (connection !== session || marmotAccountRef !== accountRef) return
       message('Device name updated.')
     } else if (button.dataset.deviceAction === 'settings') {
       const settings = Object.fromEntries([...card.querySelectorAll('[data-device-setting]')]
         .map(input => [input.dataset.deviceSetting, input.checked]))
       await session.operations.updateLinkedDevice('settings', slotIdHex, settings)
-      if (connection !== session) return
+      if (connection !== session || marmotAccountRef !== accountRef) return
       message('Device settings updated.')
     } else if (button.dataset.deviceAction === 'remove') {
       const device = (marmotDeviceState?.devices || []).find(item => item.slot_id_hex === slotIdHex)
@@ -3870,21 +3886,19 @@ $('linkedDeviceList').addEventListener('click', async event => {
         destructive: true
       })
       if (!confirmed) return
-      if (connection !== session) {
-        message('The active account changed. Reopen linked devices before removing a device.', true)
-        return
-      }
+      if (connection !== session || marmotAccountRef !== accountRef) return
       await session.operations.updateLinkedDevice('remove', slotIdHex)
-      if (connection !== session) return
+      if (connection !== session || marmotAccountRef !== accountRef) return
       message('Device removal requested. MarmotApp will show when it is still pending.')
     }
-    if (connection !== session) return
+    if (connection !== session || marmotAccountRef !== accountRef) return
     marmotDeviceState = await session.operations.accountOverview()
-    if (connection !== session) return
+    if (connection !== session || marmotAccountRef !== accountRef) return
     renderMarmotDeviceStatus()
     await refreshDeviceLinkState()
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('cancelMarmotSetup').addEventListener('click', async event => {
   const button = event.currentTarget

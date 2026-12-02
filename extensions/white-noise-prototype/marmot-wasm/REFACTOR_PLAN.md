@@ -4492,3 +4492,12 @@ lifecycle suite now covers cache-owned and temporary target URLs, cache
 replacement and clearing, and latest-request sequencing. All nine focused
 checks, the full companion suite, and production build pass. Live Rust-backed
 photo rerender and account-switch review remains part of the desktop gate.
+
+**Device-link account-switch fencing (2026-12-03):** start-link, pending-link,
+and linked-device controls now capture the connected runtime and its Rust
+account reference before mutation. After each asynchronous operation, they
+refresh account/device state or show feedback only while both still identify
+the same account; stale errors are suppressed and detached controls are not
+updated. Source syntax, the full companion suite, and production build pass.
+Live linking between the Android and NCC Browser clients remains an open
+cross-device release check.
