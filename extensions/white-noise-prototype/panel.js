@@ -52,6 +52,7 @@ import { mountMobileSettingsView } from './mobile-settings-view.js'
 import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
 import { mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
 import { mobileModalFocusables, mountMobileSidebarDialogs, trapMobileModalTab } from './mobile-dialogs.js'
+import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
@@ -630,9 +631,7 @@ async function load() {
   $('marmotDeviceLink').classList.toggle('hidden', !connection || !marmotAccountRef)
   renderDeviceLinkState()
   renderMarmotDeviceStatus()
-  $('connectButton').textContent = 'Connect account'
-  $('connectButton').classList.toggle('hidden', Boolean(connection))
-  $('connectButton').disabled = Boolean(connection || connectionAttempt)
+  renderMobileAccountConnectButtons(document, { connected: Boolean(connection), connecting: connectionAttempt })
   if (connection) setStatus('Relay session active', true)
   else setStatus('Not connected')
   renderGroups()
@@ -1304,6 +1303,7 @@ async function dismissAllInvites(button) {
 async function connect() {
   if (connection || connectionAttempt) return
   connectionAttempt = true
+  renderMarmotDeviceStatus()
   marmotAccountError = null
   let requestedPubkey = null
   try {
@@ -1444,6 +1444,7 @@ async function watchMarmotAppUpdates(session) {
 function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
+  renderMobileAccountConnectButtons(document, { connected: Boolean(connection), connecting: connectionAttempt })
   const inboxCheckButton = $('checkInboxRelaysButton')
   const inboxRepublishButton = $('republishInboxRelaysButton')
   const inboxCheckStatus = $('inboxRelayHealth')

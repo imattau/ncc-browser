@@ -1573,6 +1573,11 @@ mounts through `mobile-account-settings.js`, including onboarding steps,
 proposal and editor mounts, linked-device and inbox actions, and identity
 comparison. The extension shell remains responsible for NCC identity access,
 onboarding state, host storage, and Rust account operations.
+**Account connect action state (2026-12-02):** the chat-home and Account
+settings entry buttons now share one mobile presentation helper. Both show a
+disabled, announced `Connecting…` state while MarmotApp signer/onboarding work
+is in progress, and disappear once the session is connected; failed or
+incomplete onboarding restores the action. Component tests cover each state.
 **Onboarding proposal/editor extraction (2026-12-02):** proposal review copy
 and the profile, follows, device-discovery, read/write-relay, and inbox-relay
 editor fields now render from `mobile-account-settings.js`. The sidebar keeps
