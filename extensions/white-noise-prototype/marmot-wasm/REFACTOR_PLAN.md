@@ -3103,6 +3103,12 @@ visibility. The sidebar still determines which folders are visible, corrects a
 stale selected folder, and handles navigation. Focused tests cover selection,
 manage dispatch, selected styling, and hiding the bar in Archived.
 
+**Shared-contact message card extraction (2026-12-02):** verified kind-14
+contact cards now render through `mobile-contact-card.js`, including the
+partially masked npub and copy action. The shell still validates that the
+embedded npub matches the signed `p` tag and owns clipboard access. Focused
+coverage checks the rendered address and copy callback.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results

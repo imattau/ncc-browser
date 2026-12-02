@@ -39,6 +39,7 @@ import { mountMobileAccountSettings, renderMobileAccountDeviceSummary, renderMob
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
+import { renderMobileContactCard } from './mobile-contact-card.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
@@ -2381,24 +2382,14 @@ function renderContactCard(row, rumor) {
   const npub = rumor.content.match(/^nostr:(npub1[023456789acdefghjklmnpqrstuvwxyz]+)$/i)?.[1]
   const taggedPubkey = (rumor.tags || []).find(tag => tag[0] === 'p')?.[1]
   if (!npub || !/^[0-9a-f]{64}$/i.test(taggedPubkey || '') || decodeContactNpub(npub) !== taggedPubkey.toLowerCase()) return false
-  const card = document.createElement('div')
-  card.className = 'contact-card'
-  const title = document.createElement('strong')
-  title.textContent = 'Shared contact'
-  const address = document.createElement('code')
-  address.textContent = `${npub.slice(0, 18)}…${npub.slice(-8)}`
-  const copy = document.createElement('button')
-  copy.type = 'button'
-  copy.className = 'secondary contact-copy'
-  copy.textContent = 'Copy profile address'
-  copy.addEventListener('click', async () => {
+  renderMobileContactCard(row, npub, {
+    onCopy: async address => {
     try {
-      await navigator.clipboard.writeText(npub)
+      await navigator.clipboard.writeText(address)
       message('Contact profile address copied.')
     } catch (error) { message(error?.message || 'Could not copy the profile address.', true) }
+    }
   })
-  card.append(title, address, copy)
-  row.append(card)
   return true
 }
 
