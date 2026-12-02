@@ -4315,3 +4315,16 @@ confirm Welcome delivery or joining. The focused invite-outcome test passes.
 This improves failure recovery copy without changing Rust outcomes or
 submitting an invitation for an unready account. Live sidebar review remains
 unverified because Dev browser-development access was denied.
+
+**Companion artifact pipeline (2026-12-03):** the full `npm run companion:package`
+step was attempted after the invite-readiness UI change. The companion Vite
+production build passed. The WASM release compilation also passed, but
+`wasm-pack` could not build the package because Cargo attempted to fetch the
+pinned `marmot-protocol/mdk` revision `b2037171456ae5725de69a65aac5491040287f5d`
+and network DNS was unavailable. Redirecting Cargo's home and temp paths to
+`/tmp` resolved the earlier read-only temp failure, but not the missing Git
+checkout. Therefore the `.nccx` package validation/packing and the WASM codec
+checks did not run; run this pipeline in a network-enabled environment with
+the pinned dependency available before release. The earlier full extension
+`npm test` and focused invite-outcome test pass, as do the Rust sidecar tests
+and root production build noted above.
