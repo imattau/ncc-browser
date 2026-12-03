@@ -5847,7 +5847,7 @@ reconciliation gap, and normal/stale retry behavior still needs live Dev proof.
 
 **Clean Dev automation recheck (2026-12-03):** launched the current source
 extension in a physical clean profile at `/tmp/ncc-browser-refactor-dev-profile`
-extension in a physical clean profile with `NCC_AUTOMATION=1`. The Dev build
+with `NCC_AUTOMATION=1`. The Dev build
 completed, including companion/WASM packaging and optimized MarmotApp sidecar
 compilation. The temporary profile was provisioned with only the previously
 authorized Codex automation identity; its local MCP endpoint responds and

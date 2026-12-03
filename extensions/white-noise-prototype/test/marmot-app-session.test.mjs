@@ -472,6 +472,62 @@ test('fresh onboarding skips absent profile and follows without requiring metada
   ])
 })
 
+test('fresh onboarding skips optional profile and follow lookup failures and continues setup', async () => {
+  const publicKey = 'D'.repeat(64)
+  const profileUnavailable = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 1,
+    recovery_epoch: 2,
+    steps: [{ step: 'Profile', status: 'RetryableFailure', actions: ['Retry', 'ContinueWithout'] }]
+  }
+  const followsUnavailable = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 3,
+    recovery_epoch: 2,
+    steps: [
+      { step: 'Profile', status: 'Skipped', actions: ['Retry'] },
+      { step: 'Follows', status: 'RetryableFailure', actions: ['Retry', 'ContinueWithout'] }
+    ]
+  }
+  const ready = {
+    account_id_hex: publicKey,
+    ready: true,
+    revision: 5,
+    recovery_epoch: 2,
+    steps: [
+      { step: 'Profile', status: 'Skipped' },
+      { step: 'Follows', status: 'Skipped' }
+    ]
+  }
+  const runSnapshots = [profileUnavailable, followsUnavailable]
+  const actions = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => profileUnavailable,
+    runOnboarding: async () => runSnapshots.shift(),
+    onboardingAction: async (_account, action, step) => {
+      actions.push([action, step])
+      return step === 'Profile' ? followsUnavailable : ready
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat'],
+    inboxRelays: ['wss://relay.eu.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat']
+  })
+
+  assert.equal(result.snapshot.ready, true)
+  assert.deepEqual(actions, [
+    ['ContinueWithout', 'Profile'],
+    ['ContinueWithout', 'Follows']
+  ])
+})
+
 test('account onboarding preserves MarmotApp-discovered profile and follows without asking the user', async () => {
   const publicKey = 'C'.repeat(64)
   const ready = {
