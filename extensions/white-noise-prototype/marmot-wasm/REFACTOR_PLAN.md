@@ -6750,3 +6750,14 @@ did not block connection. Temporary console tracing was removed. This verifies
 recovery to a connected chat list, but does not close per-relay Inbox health,
 outage/recovery, Welcome receipt/retry, media boundaries, live multi-voter
 pagination, or populated-chat visual gates.
+
+**Full-suite verification and blocked Welcome retry attempt (2026-12-04):**
+the latest branch passes the full root `npm test` run: 125 files passed, 5
+skipped; 1,165 tests passed, 6 skipped. A new isolated two-profile attempt
+could not reach invitation creation because the sender's first fresh-account
+onboarding and same-account retry both timed out into the generic Connect
+retry state. No Welcome was sent or retried in this attempt. The renderer
+reported no additional error detail; the Dev processes were stopped and the
+disposable profiles removed. Keep Welcome retry/receipt open and diagnose the
+environment or Rust onboarding timeout before spending another live run on
+the invitation flow.
