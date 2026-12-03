@@ -5677,3 +5677,25 @@ process, the local automation endpoint was no longer reachable and the desktop
 automation service reported no visible windows. The initially observed live
 retry failure is fixed in source and covered by the bound-adapter regression,
 but needs a single-process Dev UI rerun to close the live gate.
+
+**Single-process Dev verification after retry fix (2026-12-03):** reran from a
+new clean profile with one NCC Browser process and the authorized automation
+agent. At the 380 px sidebar width, fresh npub-only onboarding showed just the
+secure-account progress line and then reached the connected state. The saved
+MarmotApp snapshot is `ready: true`, with Profile and Follows both `Skipped`;
+the account did not need kind-0 or kind-3 data. “Refresh account details” now
+completes and reports “Account details refreshed.” The read-only Inbox health
+check used the default `relay.eu.whitenoise.chat`, reported 1 of 1 relay
+healthy, and found no pending invitation. This closes the live profile-free
+onboarding and optional-metadata retry gates for an account with no profile or
+follow records; it does not prove invitation receipt or processing.
+
+The same run captured the Settings hub and chat home at 380 px. Settings now
+shows the mobile profile header and grouped dark rows, and chat home shows the
+profile/search strip, Chats/Archived/Groups tabs, and floating compose action.
+The fresh account has no populated conversations, so populated-row visual
+parity remains open. The renderer recorded six transient MarmotApp
+“account must complete interactive onboarding” warnings during startup; the
+account subsequently reached `ready: true`, metadata refresh completed, and
+the Inbox check succeeded. Keep monitoring this startup window in the
+populated-account UI pass.
