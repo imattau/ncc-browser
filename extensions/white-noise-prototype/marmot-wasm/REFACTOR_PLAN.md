@@ -5879,11 +5879,14 @@ maintenance or an explicit retry records expiry, an elapsed-deadline Welcome
 can remain in the index, but `invite_deliveries` reports its terminal state
 and both sidebar and façade suppress Retry. The existing extension refresh
 after a rejected retry invokes both reads. This corrects the earlier wording
-that implied the stale row could not be reconciled by the binding. The focused
-upstream expiry regression could not be linked in this host: bundled SQLCipher
-`sqlite3.o` triggers an x86_64 TLS relocation overflow under both lld and GNU
-ld, including with dynamic TLS C flags. Full companion and facade checks pass;
-clean Dev expiry/retry verification remains open.
+that implied the stale row could not be reconciled by the binding. The pinned
+`marmot-session --test runtime`
+`a_redelivery_past_the_deadline_marks_the_welcome_expired` regression now
+passes on this host after compiling bundled SQLCipher with Clang 23 and linking
+with GNU ld; it confirms a late retry does not republish and maintenance keeps
+the Welcome expired after the test clock moves backward. Earlier GCC builds
+hit an x86_64 SQLCipher TLS relocation overflow. This is Rust regression
+evidence, not live Dev expiry/retry evidence; that remains open.
 
 **Next-minor gate summary reconciliation (2026-12-03):** updated the current
 release checklist to include later evidence: the separate-profile two-account
