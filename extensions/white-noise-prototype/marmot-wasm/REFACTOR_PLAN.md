@@ -7067,3 +7067,24 @@ registration; its temporary Dev browser session is stopped after verification.
 Other live release gates remain open: Welcome receipt and retry, relay
 outage/recovery and per-relay convergence, media boundaries and preview, live
 multi-voter pagination, and Android-to-desktop identity parity.
+
+**Do not auto-accept unknown device discovery (2026-12-04):** the isolated
+Dev account reached a `SingleDevice / NeedsInput` snapshot because the
+discovery query to `relay.damus.io` was unreachable, while both configured
+White Noise relays had passed their onboarding checks. The automatic action
+selection previously chose `ContinueAnyway` before `EditDiscoveryRelays`,
+which could silently acknowledge an unknown device state and bypass the
+explicit confirmation required by the UI. It now tries the configured
+discovery relay set and retries the SingleDevice check once, but never
+automatically accepts `ContinueAnyway`. If discovery remains unknown,
+onboarding returns through the generic retry path. The focused Marmot session
+suite passes (92 tests). After rebuilding and restarting the isolated Dev
+profile, the saved account completed onboarding and the panel reached “No
+chats yet”; the renderer console was empty. Its persisted snapshot reports
+SingleDevice Passed, discovery NoneFound and complete, and no acknowledgement
+timestamp. This verifies the safe no-other-device path after the earlier
+unreachable lookup without confirming Continue anyway. It does not verify
+discovery of an actually linked same-identity Android device, so
+Android-to-desktop Nostr/Marmot identity parity remains open. Patch release
+also remains gated on Welcome receipt/retry, relay outage and convergence,
+media previews/boundaries, and live multi-voter pagination.

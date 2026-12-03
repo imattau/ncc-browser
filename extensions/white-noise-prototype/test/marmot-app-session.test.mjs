@@ -247,6 +247,50 @@ test('account setup restores the matching signer and resumes onboarding through 
   assert.equal(observed[1][1], ready)
 })
 
+test('unknown device discovery retries configured relays without auto-confirming one device', async () => {
+  const publicKey = 'D'.repeat(64)
+  const calls = []
+  const unknown = revision => ({
+    account_id_hex: publicKey,
+    ready: false,
+    revision,
+    recovery_epoch: 1,
+    proposal: null,
+    steps: [
+      {
+        step: 'SingleDevice',
+        status: 'NeedsInput',
+        findings: [{ context: 'RecordDiscovery', issue: 'Unreachable', endpoint: 'wss://relay.damus.io' }],
+        actions: ['ContinueAnyway', 'Retry', 'EditDiscoveryRelays']
+      },
+      { step: 'KeyPackage', status: 'Pending', actions: ['CancelOnboarding'] }
+    ]
+  })
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => unknown(1),
+    runOnboarding: async () => { calls.push(['run']); return unknown(2) },
+    onboardingAction: async (_account, action, step, revision, epoch, options) => {
+      calls.push(['action', action, step, revision, epoch, options])
+      return unknown(revision + 1)
+    }
+  }
+
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat']
+  }), /Secure account setup did not finish/)
+
+  assert.deepEqual(calls.filter(([kind]) => kind === 'action').map(([, action]) => action), [
+    'EditDiscoveryRelays',
+    'Retry'
+  ])
+  assert.equal(calls.some(([, action]) => action === 'ContinueAnyway'), false)
+})
+
 test('new npub-only accounts set the complete White Noise Inbox defaults after onboarding', async () => {
   const publicKey = 'B'.repeat(64)
   const calls = []

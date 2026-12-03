@@ -107,6 +107,8 @@ export async function ensureMarmotAppAccount({
   }
   const assertSnapshotAccount = value => assertAccountReference(value?.account_id_hex)
   const maxAutomaticOnboardingRuns = 2
+  let discoveryRelaysEdited = false
+  let singleDeviceRetryAttempted = false
   const runOnboarding = async () => {
     for (let attempt = 0; attempt < maxAutomaticOnboardingRuns; attempt += 1) {
       try {
@@ -197,6 +199,7 @@ export async function ensureMarmotAppAccount({
         )
         await assertActiveSigner()
         assertSnapshotAccount(snapshot)
+        discoveryRelaysEdited = true
       }
     }
     await assertActiveSigner()
@@ -257,10 +260,11 @@ export async function ensureMarmotAppAccount({
         : null
     const action = ['Profile', 'Follows'].includes(step) && actions.includes('ContinueWithout')
       ? 'ContinueWithout'
-      : step === 'SingleDevice' && actions.includes('ContinueAnyway')
-        ? 'ContinueAnyway'
-        : actions.includes('EditDiscoveryRelays') && hasIncompleteRecordDiscovery(actionable)
+      : actions.includes('EditDiscoveryRelays') &&
+          hasIncompleteRecordDiscovery(actionable) && !discoveryRelaysEdited
           ? 'EditDiscoveryRelays'
+        : step === 'SingleDevice' && actions.includes('Retry') && !singleDeviceRetryAttempted
+          ? 'Retry'
         : selectedRelayLists && actions.includes('EditRelays')
           ? 'EditRelays'
         : step === 'Relays' && actions.includes('Retry')
@@ -282,6 +286,8 @@ export async function ensureMarmotAppAccount({
     await assertActiveSigner()
     assertSnapshotAccount(snapshot)
     onSnapshot(accountRef, snapshot)
+    if (action === 'EditDiscoveryRelays') discoveryRelaysEdited = true
+    if (step === 'SingleDevice' && action === 'Retry') singleDeviceRetryAttempted = true
     if (action === 'EditRelays') {
       const proposal = snapshot.proposal
       const proposalStep = (snapshot.steps || []).find(item => item.step === step)
