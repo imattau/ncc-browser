@@ -23,6 +23,37 @@ test('account onboarding defaults messaging and inbox to White Noise relays when
   })
 })
 
+test('unpublished account relay lists use White Noise defaults, not extension relay settings', async () => {
+  const extensionRelays = ['wss://personal.example']
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport() { return { events: [], answered: 1, asked: 1, unanswered: [] } }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, 'a'.repeat(64), extensionRelays, defaults)
+
+  assert.deepEqual(result.relays, defaults)
+  assert.deepEqual(result.readRelays, defaults)
+  assert.deepEqual(result.writeRelays, defaults)
+  assert.deepEqual(result.inboxRelays, defaults)
+  assert.equal(result.messagingKnown, false)
+  assert.equal(result.inboxKnown, false)
+})
+
+test('relay discovery failure still falls back to White Noise defaults', async () => {
+  const nostr = {
+    async getRelays() { throw new Error('relay directory unavailable') },
+    async requestEventsReport() { throw new Error('unreachable') }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, 'a'.repeat(64), ['wss://personal.example'], defaults)
+
+  assert.deepEqual(result.relays, defaults)
+  assert.deepEqual(result.inboxRelays, defaults)
+  assert.equal(result.messagingKnown, false)
+  assert.equal(result.inboxKnown, false)
+})
+
 test('account onboarding preserves verified NIP-65 roles and inbox relays', async () => {
   const secretKey = generateSecretKey()
   const pubkey = getPublicKey(secretKey)

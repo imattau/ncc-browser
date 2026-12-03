@@ -51,7 +51,10 @@ function messagingRelaysFromEvent(event, fallback) {
 export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRelays, defaultRelays, verify) {
   const safeDefaults = uniqueRelays(defaultRelays)
   const safeFallback = uniqueRelays(fallbackRelays)
-  const fallback = safeFallback.length ? safeFallback : safeDefaults
+  // Extension-configured relays are discovery sources, not evidence that the
+  // account chose them. If the account publishes no usable relay lists, use
+  // White Noise defaults for messaging and Inbox.
+  const fallback = safeDefaults.length ? safeDefaults : safeFallback
   const fallbackMessaging = { relays: fallback, readRelays: fallback, writeRelays: fallback }
   if (!nostr || typeof nostr.getRelays !== 'function' || typeof nostr.requestEventsReport !== 'function') {
     return { ...fallbackMessaging, inboxRelays: fallback, messagingKnown: false, inboxKnown: false }
@@ -61,7 +64,7 @@ export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRela
   try { configured = await nostr.getRelays() } catch {
     return { ...fallbackMessaging, inboxRelays: fallback, messagingKnown: false, inboxKnown: false }
   }
-  const sources = [...new Set([...fallback, ...Object.entries(configured || {})
+  const sources = [...new Set([...safeFallback, ...safeDefaults, ...Object.entries(configured || {})
     .filter(([, access]) => access?.read === true)
     .map(([relay]) => normalizeRelay(relay))]
     .filter(Boolean))]
@@ -81,7 +84,7 @@ export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRela
   return {
     ...messaging,
     // The messaging list is not an inbox declaration. If kind 10050 is absent
-    // or unusable, keep inbox setup on the configured/White Noise fallback.
+    // or unusable, keep inbox setup on the White Noise fallback.
     inboxRelays: inbox.length ? inbox : fallback,
     messagingKnown: Boolean(messagingEvent),
     inboxKnown: Boolean(inboxEvent && inbox.length)

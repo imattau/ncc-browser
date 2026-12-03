@@ -5215,6 +5215,15 @@ back to White Noise defaults for both operations. Settings subpage controls now
 use the mobile dark theme's grouped flat surfaces rather than bordered cards.
 This is a local implementation update; live Dev visual review remains open.
 
+**Relay fallback correction (2026-12-03):** extension-configured relays remain
+available as lookup sources for the active account's signed relay declarations,
+but no longer masquerade as the account's preferred routes when declarations
+are absent or relay discovery is unavailable. In those cases both messaging
+and Inbox use the White Noise EU/US defaults. Regression coverage verifies the
+custom-settings/no-declaration and discovery-error cases; the complete
+companion suite and companion package build pass. Live Dev relay onboarding
+verification remains open.
+
 **Settings hub density follow-up (2026-12-03):** moved the extension-only
 `Chat swipe actions` and `Chat recovery` destinations from beneath the Settings
 hub into the Chats settings destination. The hub now contains only the mobile
