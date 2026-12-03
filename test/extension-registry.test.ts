@@ -1,6 +1,7 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -55,6 +56,20 @@ function copyFixture(): { base: string; source: string; registry: ExtensionRegis
 }
 
 describe('extension install review', () => {
+  it('skips Rust target directories when installing a local extension folder', () => {
+    const { source, registry } = copyFixture()
+    const target = join(source, 'marmot-wasm', 'target', 'debug')
+    mkdirSync(target, { recursive: true })
+    writeFileSync(join(target, 'build.rmeta'), 'Rust build output')
+
+    const result = install(registry, source)
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(existsSync(join(result.extension!.installPath, 'marmot-wasm', 'target'))).toBe(false)
+    }
+  })
+
   it('installs nothing until the review is approved', () => {
     const { source, registry } = copyFixture()
     const pending = review(registry, source)
@@ -266,7 +281,7 @@ describe('the White Noise package included with the app', () => {
     version = JSON.parse(
       readFileSync(join(process.cwd(), 'extensions/white-noise-prototype/manifest.json'), 'utf8')
     ).version
-  })
+  }, 300_000)
   afterAll(() => rmSync(workDir, { recursive: true, force: true }))
 
   /** Install the shipped files as a downloaded `.nccx`, optionally altered first. */

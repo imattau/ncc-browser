@@ -5,6 +5,13 @@ import {
   getInboxRelays as getReference
 } from '@internet-privacy/marmot-ts/core'
 import { createInboxRelayListEvent, getInboxRelays } from '../inbox-relays.js'
+import { inboxRelayRepublishSuccessMessage } from '../mobile-account-settings.js'
+
+test('relay declaration success copy does not imply every relay acknowledged it', () => {
+  const message = inboxRelayRepublishSuccessMessage()
+  assert.match(message, /at least one relay acknowledged/i)
+  assert.doesNotMatch(message, /republished .* to .*relay/i)
+})
 
 test('creates a compatible inbox relay-list event with normalized valid relays', () => {
   const options = { pubkey: '11'.repeat(32), relays: ['wss://relay.example', 'ws://localhost:8080/path', 'https://not-a-relay.example', 'wss://relay.example'] }

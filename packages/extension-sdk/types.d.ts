@@ -264,6 +264,8 @@ export interface NccApi {
     publishKeyPackage(accountRef: string): Promise<{ key_package_bytes: number }>
     createPoll(accountRef: string, groupIdHex: string, question: string, options: string[], pollType: 'singlechoice' | 'multiplechoice'): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     castPollVote(accountRef: string, groupIdHex: string, pollEventId: string, optionIds: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    deleteMessage(accountRef: string, groupIdHex: string, targetMessageId: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
+    discardFailedSend(accountRef: string, groupIdHex: string, messageIdHex: string): Promise<{ outcome: 'discarded' | 'still_sending' | 'not_failed_send'; media_ciphertext_sha256: string[]; erasure_pending: boolean }>
     reactToMessage(accountRef: string, groupIdHex: string, targetMessageId: string, emoji: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     unreactFromMessage(accountRef: string, groupIdHex: string, targetMessageId: string, emoji: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     pollVotes(accountRef: string, groupIdHex: string, pollEventId: string, after?: { voted_at: number; voter: string } | null, limit?: number): Promise<{ votes: Array<{ voter: string; option_ids: string[]; voted_at: number }>; has_more_after: boolean }>
@@ -273,6 +275,8 @@ export interface NccApi {
     waitForUpdate(): Promise<{ updated: boolean }>
     timelineMessages(accountRef: string, groupIdHex: string, page?: { limit?: number; before?: number; before_message_id?: string }): Promise<{ messages: Array<{ message_id_hex: string; sender: string; plaintext: string; kind: number; tags: string[][]; timeline_at: number; source_epoch: number | null; retention_expires_at: number | null; deleted: boolean; invalidation_status: string | null }>; has_more_before: boolean; has_more_after: boolean }>
     groupDetails(accountRef: string, groupIdHex: string): Promise<{ group_id_hex: string; name: string; description: string; image_present: boolean; image_hash_hex: string; image_media_type: string | null; relays: string[]; retention_seconds: number; media_enabled: boolean; media_locator_kinds: string[]; self_is_admin: boolean; epoch: number; member_count: number; members: Array<{ member_id_hex: string; local: boolean; device_count: number; is_admin: boolean; is_self: boolean; display_name: string | null }> }>
+    quarantinedGroups(accountRef: string): Promise<Array<{ group_id_hex: string; reason: 'openmls_load_failed' | 'openmls_group_missing' | 'member_validation_failed' | 'group_record_load_failed' | 'pending_commit_recovery_failed' | 'rewind_restore_failed' }>>
+    retryGroupHydration(accountRef: string, groupIdHex: string): Promise<boolean>
     updateGroupRelays(accountRef: string, groupIdHex: string, relays: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     enableGroupMedia(accountRef: string, groupIdHex: string, servers: string[]): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
     updateGroupProfile(accountRef: string, groupIdHex: string, name: string, description: string): Promise<{ published: number; message_ids: string[]; accept_disposition: string; maintenance_disposition: string }>
@@ -291,6 +295,7 @@ export interface NccApi {
     getURL(path: string): string
     closePanel(): Promise<void>
     setPanelWidth(width: number): Promise<void>
+    openIdentitySettings(): Promise<void>
   }
   storage: { private: StorageArea }
 }

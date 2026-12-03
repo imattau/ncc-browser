@@ -20,6 +20,7 @@ export function createMobileMessageItem(rumor, history, group, {
   renderContactCard = () => false,
   visibleChatContent = value => String(value || ''),
   isUnconfirmed = () => false,
+  onDiscardFailedSend = () => {},
   selectReplyTarget = () => {},
   getMediaAttachmentOutcomes = () => [],
   renderAttachments = () => {},
@@ -78,6 +79,14 @@ export function createMobileMessageItem(rumor, history, group, {
         invalidated.className = 'message-state'
         invalidated.textContent = 'This message did not reach the group.'
         wrapper.append(invalidated)
+        if (rumor.invalidationStatus === 'local_publish_failed' && group?.marmotApp) {
+          const discard = documentRef.createElement('button')
+          discard.type = 'button'
+          discard.className = 'message-action'
+          discard.textContent = 'Discard failed send'
+          discard.addEventListener('click', () => onDiscardFailedSend(rumor, group))
+          wrapper.append(discard)
+        }
         return
       }
       if (renderContactCard(wrapper, rumor)) return

@@ -21,3 +21,10 @@ test('stops and rewinds every gallery audio and video player', () => {
 test('ignores a missing gallery root', () => {
   assert.doesNotThrow(() => stopSharedMediaPlayback(null))
 })
+
+test('stops playback across all media views during account cleanup', () => {
+  const players = [{ paused: false, currentTime: 8, pause() { this.paused = true } }]
+  const documentRoot = { querySelectorAll: () => players }
+  stopSharedMediaPlayback(documentRoot)
+  assert.deepEqual(players.map(player => [player.paused, player.currentTime]), [[true, 0]])
+})

@@ -24,7 +24,22 @@ export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPub
   }
 
   if (typeof nostr?.requestEventsReport === 'function') {
-    const report = await nostr.requestEventsReport(inboxRelays, filter)
+    let report
+    try {
+      report = await nostr.requestEventsReport(inboxRelays, filter)
+    } catch (error) {
+      const reason = typeof error?.code === 'string' ? error.code : 'query_failed'
+      return {
+        ...summarizeInboxGiftWraps([], recipientPubkey),
+        relayReport: {
+          asked: inboxRelays.length,
+          answered: 0,
+          unanswered: inboxRelays.length,
+          unansweredRelays: [...inboxRelays],
+          failures: inboxRelays.map(url => ({ url, reason }))
+        }
+      }
+    }
     const summary = summarizeInboxGiftWraps(report?.events, recipientPubkey)
     const asked = Number.isSafeInteger(report?.asked) && report.asked >= 0 ? report.asked : null
     const answered = Number.isSafeInteger(report?.answered) && report.answered >= 0 ? report.answered : null
@@ -48,8 +63,21 @@ export async function queryInboxGiftWrapSummary(nostr, inboxRelays, recipientPub
     }
   }
 
-  const events = await nostr.requestEvents(inboxRelays, [filter])
-  return { ...summarizeInboxGiftWraps(events, recipientPubkey), relayReport: null }
+  try {
+    const events = await nostr.requestEvents(inboxRelays, [filter])
+    return { ...summarizeInboxGiftWraps(events, recipientPubkey), relayReport: null }
+  } catch {
+    return {
+      ...summarizeInboxGiftWraps([], recipientPubkey),
+      relayReport: {
+        asked: inboxRelays.length,
+        answered: 0,
+        unanswered: inboxRelays.length,
+        unansweredRelays: [...inboxRelays],
+        failures: inboxRelays.map(url => ({ url, reason: 'query_failed' }))
+      }
+    }
+  }
 }
 
 export function canCheckInboxRelays({ accountRef, session, connectionAttempt }) {

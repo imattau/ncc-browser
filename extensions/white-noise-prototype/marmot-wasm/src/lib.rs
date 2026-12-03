@@ -38,6 +38,8 @@ use cgka_traits::app_components::{
 use cgka_engine::account_identity_proof::AccountIdentityProofRequest;
 use cgka_traits::convergence_pass::DurableConvergencePass;
 use cgka_traits::engine::GroupEvent;
+#[cfg(target_arch = "wasm32")]
+use cgka_traits::engine::GroupHydrationQuarantineReason;
 use cgka_traits::group::{DisbandTombstone, Group, InvitationAdmission};
 use cgka_traits::message::{MessageRecord, MessageState};
 use cgka_traits::maintenance::{
@@ -2741,6 +2743,7 @@ struct WasmKeyPackageMetadata {
 struct WasmGroupProjection {
     #[serde(flatten)]
     group: Group,
+    hydration_quarantine_reason: Option<&'static str>,
     admin_pubkeys: Vec<String>,
     relays: Vec<String>,
     nostr_group_id: Vec<u8>,
@@ -2748,6 +2751,13 @@ struct WasmGroupProjection {
     required_components: Vec<u16>,
     encrypted_media_policy_data: Option<Vec<u8>>,
     group_image_data: Option<Vec<u8>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Serialize)]
+struct WasmGroupHydrationQuarantine {
+    group_id_hex: String,
+    reason: &'static str,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2882,6 +2892,13 @@ impl MarmotEngineHandle {
         self.0.self_id().to_string()
     }
 
+    /// Public MLS signature key for this engine's local device identity.
+    /// This is distinct from the account's Nostr public key.
+    pub fn own_signature_key_hex(&self) -> String {
+        use cgka_traits::engine::CgkaEngine;
+        hex::encode(self.0.own_signature_key())
+    }
+
     /// Smoke-test accessor proving the engine itself is alive, not just
     /// storage CRUD — every stored group id, hex-encoded.
     pub fn live_group_ids_hex(&self) -> Vec<String> {
@@ -2900,19 +2917,28 @@ impl MarmotEngineHandle {
 
         let mut groups: Vec<Group> = self.2.read().unwrap().values().cloned().collect();
         groups.sort_by_key(|group| group.id.to_string());
+        let quarantined: HashMap<_, _> = self.0.quarantined_groups().into_iter().collect();
         let mut projections = Vec::with_capacity(groups.len());
         for group in groups {
-            let components = self.0.app_components(
-                &group.id,
-                &[
-                    APP_COMPONENTS_COMPONENT_ID,
-                    GROUP_ADMIN_POLICY_COMPONENT_ID,
-                    NOSTR_ROUTING_COMPONENT_ID,
-                    GROUP_MESSAGE_RETENTION_COMPONENT_ID,
-                    GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
-                    GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
-                ],
-            ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+            let quarantine_reason = quarantined.get(&group.id).copied();
+            let components = if quarantine_reason.is_some() {
+                // Engine component access is gated while a group is
+                // quarantined. Keep its stable group row visible without
+                // touching the unavailable MLS state.
+                vec![None; 6]
+            } else {
+                self.0.app_components(
+                    &group.id,
+                    &[
+                        APP_COMPONENTS_COMPONENT_ID,
+                        GROUP_ADMIN_POLICY_COMPONENT_ID,
+                        NOSTR_ROUTING_COMPONENT_ID,
+                        GROUP_MESSAGE_RETENTION_COMPONENT_ID,
+                        GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID,
+                        GROUP_BLOSSOM_IMAGE_COMPONENT_ID,
+                    ],
+                ).map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?
+            };
             let mut required_components = Vec::new();
             if let Some(data) = components.first().and_then(Option::as_ref) {
                 required_components.extend(
@@ -2937,10 +2963,34 @@ impl MarmotEngineHandle {
                 .transpose()?.unwrap_or_default();
             let encrypted_media_policy_data = components.get(4).and_then(Clone::clone);
             let group_image_data = components.get(5).and_then(Clone::clone);
-            projections.push(WasmGroupProjection { group, admin_pubkeys: admins, relays, nostr_group_id, message_retention, required_components, encrypted_media_policy_data, group_image_data });
+            projections.push(WasmGroupProjection {
+                group,
+                hydration_quarantine_reason: quarantine_reason.map(hydration_quarantine_reason_name),
+                admin_pubkeys: admins,
+                relays,
+                nostr_group_id,
+                message_retention,
+                required_components,
+                encrypted_media_policy_data,
+                group_image_data,
+            });
         }
         serde_json::to_string(&projections).map_err(|error| {
             wasm_bindgen::JsValue::from_str(&format!("could not encode groups: {error}"))
+        })
+    }
+
+    /// Return recovery-blocked groups and their non-sensitive engine reason.
+    pub fn quarantined_groups_json(&self) -> Result<String, wasm_bindgen::JsValue> {
+        let mut groups: Vec<_> = self.0.quarantined_groups().into_iter().map(|(group_id, reason)| {
+            WasmGroupHydrationQuarantine {
+                group_id_hex: group_id.to_string(),
+                reason: hydration_quarantine_reason_name(reason),
+            }
+        }).collect();
+        groups.sort_by(|left, right| left.group_id_hex.cmp(&right.group_id_hex));
+        serde_json::to_string(&groups).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode quarantined groups: {error}"))
         })
     }
 
@@ -3293,6 +3343,43 @@ impl MarmotEngineHandle {
         })
     }
 
+    /// Durably queue a plain application-message intent for later transport.
+    /// The pinned engine deliberately limits this API to unrestricted app
+    /// messages, so reject qualifiers that its queue method cannot preserve.
+    pub async fn queue_app_message_json(
+        &mut self,
+        intent_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::engine::{CgkaEngine, SendIntent};
+
+        let intent: SendIntent = serde_json::from_str(&intent_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid app-message intent: {error}"))
+        })?;
+        let SendIntent::AppMessage {
+            group_id,
+            payload,
+            expected_epoch,
+            only_to_members,
+        } = intent else {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "only application-message intents can use the durable queue",
+            ));
+        };
+        if expected_epoch.is_some() || only_to_members.is_some() {
+            return Err(wasm_bindgen::JsValue::from_str(
+                "the durable app-message queue does not support epoch or recipient restrictions",
+            ));
+        }
+        let result = self
+            .0
+            .queue_app_message(group_id, payload)
+            .await
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&result).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("could not encode queued app-message result: {error}"))
+        })
+    }
+
     /// Advance convergence for the group id encoded as JSON (the serde form
     /// of `GroupId` is a byte array), returning publishable send results.
     pub async fn advance_convergence_json(
@@ -3381,6 +3468,25 @@ impl MarmotEngineHandle {
         self.0
             .confirm_queued_outbound_intent(&intent_id)
             .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
+
+    /// Return the durable queued intent regenerated as a given outbound
+    /// message, if any. The result is serialized as `[group_id, intent_id]`.
+    pub fn regenerated_queued_intent_for_message_json(
+        &self,
+        message_id_json: String,
+    ) -> Result<String, wasm_bindgen::JsValue> {
+        use cgka_traits::types::MessageId;
+
+        let message_id: MessageId = serde_json::from_str(&message_id_json).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!("invalid message id: {error}"))
+        })?;
+        let result = self.0.regenerated_queued_intent_for_message(&message_id);
+        serde_json::to_string(&result).map_err(|error| {
+            wasm_bindgen::JsValue::from_str(&format!(
+                "could not encode queued intent mapping: {error}"
+            ))
+        })
     }
 
     /// Re-arm a durable queued intent after it reached no transport endpoint.
@@ -3584,6 +3690,30 @@ impl MarmotEngineHandle {
             wasm_bindgen::JsValue::from_str(&format!("could not encode recovery source: {error}"))
         })
     }
+
+    /// Retry hydration for a group quarantined during session startup. The
+    /// engine refuses retries whose live state cannot safely be restored.
+    pub fn retry_group_hydration_json(
+        &mut self,
+        group_id_hex: String,
+    ) -> Result<bool, wasm_bindgen::JsValue> {
+        let group_id = decode_group_id_hex(&group_id_hex)?;
+        self.0
+            .retry_hydrate_quarantined_group(&group_id)
+            .map_err(|error| wasm_bindgen::JsValue::from_str(&error.to_string()))
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn hydration_quarantine_reason_name(reason: GroupHydrationQuarantineReason) -> &'static str {
+    match reason {
+        GroupHydrationQuarantineReason::OpenMlsLoadFailed => "openmls_load_failed",
+        GroupHydrationQuarantineReason::OpenMlsGroupMissing => "openmls_group_missing",
+        GroupHydrationQuarantineReason::MemberValidationFailed => "member_validation_failed",
+        GroupHydrationQuarantineReason::GroupRecordLoadFailed => "group_record_load_failed",
+        GroupHydrationQuarantineReason::PendingCommitRecoveryFailed => "pending_commit_recovery_failed",
+        GroupHydrationQuarantineReason::RewindRestoreFailed => "rewind_restore_failed",
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -3734,6 +3864,51 @@ mod tests {
             .unwrap();
         assert_eq!(restored_key.public_key, device_key.public_key);
         assert_eq!(restored_key.private_key.as_slice(), &[0xCC, 0xDD]);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen_test::wasm_bindgen_test]
+    async fn missing_openmls_group_is_visible_and_retryable_from_wasm() {
+        // A group record without its corresponding OpenMLS state models a
+        // partial IndexedDB restore. Seed the ordinary storage provider
+        // directly so this exercises EngineBuilder's real hydration path
+        // without a production fault-injection API.
+        let storage = WasmStubStorage::default();
+        let id = group_id(0x2b);
+        storage
+            .groups
+            .write()
+            .unwrap()
+            .insert(id.clone(), sample_group(id.clone()));
+
+        let mls = storage.mls.clone();
+        let groups = storage.groups.clone();
+        let messages = storage.messages.clone();
+        let message_order = storage.message_order.clone();
+        let key_package_bundles = storage.key_package_bundles.clone();
+        let mut engine = engine_session::build_ephemeral_engine(storage).unwrap();
+        engine.hydrate_all_stored_groups().unwrap();
+        let mut handle = MarmotEngineHandle(
+            engine,
+            mls,
+            groups,
+            messages,
+            message_order,
+            key_package_bundles,
+        );
+
+        let groups: serde_json::Value =
+            serde_json::from_str(&handle.list_groups_json().unwrap()).unwrap();
+        assert_eq!(groups[0]["hydration_quarantine_reason"], "openmls_group_missing");
+        let quarantine: serde_json::Value =
+            serde_json::from_str(&handle.quarantined_groups_json().unwrap()).unwrap();
+        assert_eq!(quarantine[0]["group_id_hex"], id.to_string());
+        assert_eq!(quarantine[0]["reason"], "openmls_group_missing");
+
+        assert!(!handle.retry_group_hydration_json(id.to_string()).unwrap());
+        let quarantine_after_retry: serde_json::Value =
+            serde_json::from_str(&handle.quarantined_groups_json().unwrap()).unwrap();
+        assert_eq!(quarantine_after_retry, quarantine);
     }
 
     #[test]

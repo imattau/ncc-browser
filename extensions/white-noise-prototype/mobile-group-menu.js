@@ -31,5 +31,6 @@ export function renderMobileGroupMenu(menu, group, { isMarmotApp = false, canRen
   }
   menu.querySelector('[data-group-action="shared-media"]')?.classList.remove('hidden')
   menu.querySelector('[data-group-action="clear"]')?.classList.toggle('hidden', isMarmotApp)
+  menu.querySelector('[data-group-action="delete"]')?.classList.toggle('hidden', !isMarmotApp)
   menu.querySelector('[data-group-action="rename"]')?.classList.toggle('hidden', !canRename)
 }

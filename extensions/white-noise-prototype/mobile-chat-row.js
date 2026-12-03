@@ -56,7 +56,19 @@ export function createMobileChatRow(group, {
     }
   }
   copy.append(heading, preview)
-  openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
+  let accessibleTitle = group.name || 'Untitled group'
+  const updateAccessibleName = () => {
+    const accessibleName = [
+      accessibleTitle,
+      preview.textContent,
+      time.textContent,
+      group.pinned && 'Pinned',
+      group.muted && 'Muted',
+      group.unread && 'Unread'
+    ].filter(Boolean).join(', ')
+    openButton.setAttribute('aria-label', accessibleName)
+  }
+  updateAccessibleName()
   openButton.append(avatar, copy)
   if (group.unread) {
     const unreadIndicator = createElement(documentRef, 'span', 'unread-indicator')
@@ -69,6 +81,7 @@ export function createMobileChatRow(group, {
   menuButton.setAttribute('aria-label', 'Chat options')
   menuButton.setAttribute('aria-haspopup', 'menu')
   menuButton.setAttribute('aria-expanded', 'false')
+  menuButton.classList.toggle('hidden', Boolean(group.recoveryRequired))
   openButton.addEventListener('click', () => onOpen(group))
   menuButton.addEventListener('click', event => {
     event.stopPropagation()
@@ -76,7 +89,7 @@ export function createMobileChatRow(group, {
   })
   row.addEventListener('contextmenu', event => {
     event.preventDefault()
-    onMenu(group, menuButton)
+    if (!group.recoveryRequired) onMenu(group, menuButton)
   })
   row.append(openButton, menuButton)
 
@@ -90,7 +103,11 @@ export function createMobileChatRow(group, {
     if (!row.isConnected) return
     const unnamed = !group.name || group.name === 'Encrypted group'
     const names = profiles.filter(profile => profile?.name).map(profile => profile.name)
-    if (unnamed && names.length) title.prepend(documentRef.createTextNode(`${names.join(', ')} · `))
+    if (unnamed && names.length) {
+      title.prepend(documentRef.createTextNode(`${names.join(', ')} · `))
+      accessibleTitle = `${names.join(', ')}, ${group.name || 'Group'}`
+      updateAccessibleName()
+    }
     if (!hasPhoto && otherMembers.length === 1) {
       setAvatar(avatar, profiles[0], (group.name || profiles[0]?.name || 'W').slice(0, 1).toUpperCase())
     }
@@ -104,18 +121,26 @@ export function createMobileChatEmptyState({
   documentRef = globalThis.document,
   title,
   description,
+  progress = false,
   actionLabel,
   onAction
 } = {}) {
-  if (!documentRef || typeof title !== 'string' || typeof description !== 'string') {
-    throw new TypeError('A document, title, and description are required for the empty state.')
+  if (!documentRef || typeof title !== 'string' || (!progress && typeof description !== 'string')) {
+    throw new TypeError('A document and title are required for the empty state, with a description unless it is progress.')
   }
-  const empty = createElement(documentRef, 'div', 'empty')
-  empty.append(
-    createElement(documentRef, 'div', 'empty-icon', '◌'),
-    createElement(documentRef, 'strong', '', title),
-    createElement(documentRef, 'p', '', description)
-  )
+  const empty = createElement(documentRef, 'div', `empty${progress ? ' empty-progress' : ''}`)
+  if (progress) {
+    empty.setAttribute('role', 'status')
+    empty.setAttribute('aria-live', 'polite')
+    const spinner = createElement(documentRef, 'span', 'progress-spinner')
+    spinner.setAttribute('aria-hidden', 'true')
+    empty.append(spinner, createElement(documentRef, 'strong', '', title))
+  } else {
+    empty.append(
+      createElement(documentRef, 'strong', '', title),
+      createElement(documentRef, 'p', '', description)
+    )
+  }
   if (actionLabel && typeof onAction === 'function') {
     const button = createElement(documentRef, 'button', 'primary', actionLabel)
     button.type = 'button'

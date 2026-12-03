@@ -1,12 +1,30 @@
 import { summarizeMarmotReactions } from './marmot-reactions.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 import { getMediaAttachmentOutcomes } from './media-attachments.js'
-import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
+import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
 import { currentInviteRecipientIds } from './invite-selection.js'
+import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
+import { decodeBoundedBase64 } from './bounded-media.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
   : [...value].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+
+function sameRelaySelection(actual, expected) {
+  const normalize = values => (values || []).map(value => {
+    try { return new URL(value).toString().replace(/\/$/, '').toLowerCase() } catch { return '' }
+  }).filter(Boolean).sort()
+  const left = normalize(actual)
+  const right = normalize(expected)
+  return left.length === right.length && left.every((relay, index) => relay === right[index])
+}
+
+function hasIncompleteRecordDiscovery(step) {
+  return (step?.findings || []).some(finding =>
+    finding.context === 'RecordDiscovery' &&
+    ['DiscoveryIncomplete', 'Unreachable'].includes(finding.issue)
+  )
+}
 
 function projectSharedMediaItems(messages, category) {
   const items = []
@@ -64,6 +82,10 @@ export async function ensureMarmotAppAccount({
   marmot,
   publicKey,
   relays,
+  relayReadRelays = relays,
+  relayWriteRelays = relays,
+  inboxRelays = relays,
+  inboxKnown = true,
   resolveDiscoveryRelays,
   getCurrentPublicKey,
   onStatus = () => {},
@@ -77,6 +99,53 @@ export async function ensureMarmotAppAccount({
     if (typeof current !== 'string' || current.toLowerCase() !== publicKey.toLowerCase()) {
       throw new Error('The browser account changed during MarmotApp setup. Reconnect the active account and retry.')
     }
+  }
+  const assertAccountReference = value => {
+    if (typeof value !== 'string' || value !== value.trim() || value.toLowerCase() !== publicKey.trim().toLowerCase()) {
+      throw new Error('MarmotApp returned an account reference that does not match the active browser signer. Reconnect the account and retry.')
+    }
+  }
+  const assertSnapshotAccount = value => assertAccountReference(value?.account_id_hex)
+  const maxAutomaticOnboardingRuns = 2
+  let discoveryRelaysEdited = false
+  let singleDeviceRetryAttempted = false
+  const runOnboarding = async () => {
+    for (let attempt = 0; attempt < maxAutomaticOnboardingRuns; attempt += 1) {
+      try {
+        await assertActiveSigner()
+        const result = await marmot.runOnboarding(accountRef)
+        await assertActiveSigner()
+        assertSnapshotAccount(result)
+        return result
+      } catch (error) {
+        await assertActiveSigner()
+        let refreshed
+        try {
+          refreshed = await marmot.onboardingSnapshot(accountRef)
+          await assertActiveSigner()
+          assertSnapshotAccount(refreshed)
+        } catch {
+          throw error
+        }
+        const relayStep = (refreshed.steps || []).find(item => item.step === 'Relays')
+        const retryableRelays = relayStep?.actions?.includes('Retry')
+        if (relayStep?.actions?.includes('EditRelays') || relayStep?.actions?.includes('UseRecommendedRelays')) {
+          return refreshed
+        }
+        if (!retryableRelays || attempt === maxAutomaticOnboardingRuns - 1) throw error
+        const retried = await marmot.onboardingAction(
+          accountRef,
+          'Retry',
+          'Relays',
+          refreshed.revision,
+          refreshed.recovery_epoch
+        )
+        await assertActiveSigner()
+        assertSnapshotAccount(retried)
+        onSnapshot(accountRef, retried)
+      }
+    }
+    throw new Error('MarmotApp onboarding retry limit was reached.')
   }
   await assertActiveSigner()
   const accounts = await marmot.listAccounts()
@@ -98,23 +167,26 @@ export async function ensureMarmotAppAccount({
     await assertActiveSigner()
     snapshot = await marmot.beginExternalSignerOnboarding(publicKey, {
       default_relays: relays,
-      inbox_relays: relays,
-      discovery_relays: discoveryRelays
+      inbox_relays: inboxRelays,
+      discovery_relays: discoveryRelays,
+      create_missing_inbox_list: true,
+      pass_device_notice_when_none_found: true
     })
     await assertActiveSigner()
     accountRef = snapshot.account_id_hex
   }
+  assertAccountReference(accountRef)
+  assertSnapshotAccount(snapshot)
   await assertActiveSigner()
   onSnapshot(accountRef, snapshot)
   if (snapshot && !snapshot.ready) {
     onStatus('Resuming MarmotApp onboarding…')
     await assertActiveSigner()
-    snapshot = await marmot.runOnboarding(accountRef)
-    await assertActiveSigner()
-    if (!snapshot.ready && !snapshot.proposal) {
+    snapshot = await runOnboarding()
+    if (!snapshot.ready) {
       discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
       const discoveryActionStep = (snapshot.steps || [])
-        .find(step => step.actions?.includes('EditDiscoveryRelays'))?.step
+        .find(step => step.actions?.includes('EditDiscoveryRelays') && hasIncompleteRecordDiscovery(step))?.step
       if (discoveryActionStep) {
         await assertActiveSigner()
         snapshot = await marmot.onboardingAction(
@@ -126,24 +198,158 @@ export async function ensureMarmotAppAccount({
           { discovery_relays: discoveryRelays }
         )
         await assertActiveSigner()
+        assertSnapshotAccount(snapshot)
+        discoveryRelaysEdited = true
       }
     }
     await assertActiveSigner()
     onSnapshot(accountRef, snapshot)
   }
+  for (let attempt = 0; snapshot && !snapshot.ready && attempt < 6; attempt += 1) {
+    const pendingProposal = snapshot.proposal
+    if (pendingProposal && ['Relays', 'InboxRelays'].includes(pendingProposal.step)) {
+      const expected = pendingProposal.step === 'Relays'
+        ? { read_relays: relayReadRelays, write_relays: relayWriteRelays }
+        : { read_relays: inboxRelays, write_relays: [] }
+      const proposalStep = (snapshot.steps || []).find(item => item.step === pendingProposal.step)
+      const matches = !pendingProposal.inconclusive &&
+        sameRelaySelection(pendingProposal.read_relays, expected.read_relays) &&
+        sameRelaySelection(pendingProposal.write_relays, expected.write_relays)
+      if (matches && proposalStep?.actions?.includes('ApproveRepair')) {
+        onStatus('Setting up secure messaging…')
+        await assertActiveSigner()
+        snapshot = await marmot.onboardingAction(
+          accountRef,
+          'ApproveRepair',
+          pendingProposal.step,
+          pendingProposal.revision,
+          snapshot.recovery_epoch
+        )
+        await assertActiveSigner()
+        assertSnapshotAccount(snapshot)
+        onSnapshot(accountRef, snapshot)
+        snapshot = await runOnboarding()
+        onSnapshot(accountRef, snapshot)
+        continue
+      }
+      if (proposalStep?.actions?.includes('CancelRepair')) {
+        await assertActiveSigner()
+        snapshot = await marmot.onboardingAction(
+          accountRef,
+          'CancelRepair',
+          pendingProposal.step,
+          snapshot.revision,
+          snapshot.recovery_epoch
+        )
+        await assertActiveSigner()
+        assertSnapshotAccount(snapshot)
+        onSnapshot(accountRef, snapshot)
+        continue
+      }
+      break
+    }
+    const actionable = (snapshot.steps || []).find(item =>
+      !['Passed', 'Skipped', 'Pending'].includes(item.status) && Array.isArray(item.actions)
+    )
+    const step = actionable?.step
+    const actions = actionable?.actions || []
+    const selectedRelayLists = step === 'Relays'
+      ? { read_relays: relayReadRelays, write_relays: relayWriteRelays }
+      : step === 'InboxRelays'
+        ? { read_relays: inboxRelays, write_relays: [] }
+        : null
+    const action = ['Profile', 'Follows'].includes(step) && actions.includes('ContinueWithout')
+      ? 'ContinueWithout'
+      : actions.includes('EditDiscoveryRelays') &&
+          hasIncompleteRecordDiscovery(actionable) && !discoveryRelaysEdited
+          ? 'EditDiscoveryRelays'
+        : step === 'SingleDevice' && actions.includes('Retry') && !singleDeviceRetryAttempted
+          ? 'Retry'
+        : selectedRelayLists && actions.includes('EditRelays')
+          ? 'EditRelays'
+        : step === 'Relays' && actions.includes('Retry')
+          ? 'Retry'
+          : null
+    if (!action) break
+    onStatus('Setting up secure messaging…')
+    await assertActiveSigner()
+    snapshot = await marmot.onboardingAction(
+      accountRef,
+      action,
+      step,
+      snapshot.revision,
+      snapshot.recovery_epoch,
+      action === 'EditDiscoveryRelays'
+        ? { discovery_relays: discoveryRelays }
+        : action === 'EditRelays' ? selectedRelayLists : undefined
+    )
+    await assertActiveSigner()
+    assertSnapshotAccount(snapshot)
+    onSnapshot(accountRef, snapshot)
+    if (action === 'EditDiscoveryRelays') discoveryRelaysEdited = true
+    if (step === 'SingleDevice' && action === 'Retry') singleDeviceRetryAttempted = true
+    if (action === 'EditRelays') {
+      const proposal = snapshot.proposal
+      const proposalStep = (snapshot.steps || []).find(item => item.step === step)
+      const matchesSelectedRelays = proposal?.step === step && !proposal.inconclusive &&
+        sameRelaySelection(proposal.read_relays, selectedRelayLists.read_relays) &&
+        sameRelaySelection(proposal.write_relays, selectedRelayLists.write_relays) &&
+        proposalStep?.actions?.includes('ApproveRepair')
+      if (!matchesSelectedRelays) break
+      onStatus('Setting up secure messaging…')
+      await assertActiveSigner()
+      snapshot = await marmot.onboardingAction(
+        accountRef,
+        'ApproveRepair',
+        step,
+        proposal.revision,
+        snapshot.recovery_epoch
+      )
+      await assertActiveSigner()
+      assertSnapshotAccount(snapshot)
+      onSnapshot(accountRef, snapshot)
+    }
+    if (!snapshot.ready) {
+      snapshot = await runOnboarding()
+      onSnapshot(accountRef, snapshot)
+    }
+  }
   await assertActiveSigner()
   if (snapshot && !snapshot.ready) {
-    const pending = (snapshot.steps || [])
-      .filter(step => !['Passed', 'Skipped'].includes(step.status))
-      .map(step => `${step.step}: ${step.status}`)
-    const detail = pending.length ? pending.join(' · ') : 'More setup is required.'
-    throw new Error(`MarmotApp account setup needs attention. ${detail}. Open Settings to review the available actions.`)
+    throw new Error('Secure account setup did not finish. Try connecting again.')
   }
-  return { accountRef, snapshot }
+  let inboxRelayDeclarationReady = inboxKnown
+  // MarmotApp can finish local InboxRelays setup without the public kind-10050
+  // declaration when optional Profile/Follows discovery was skipped. Ensure
+  // its selected Inbox relay list is announced when discovery found no
+  // declaration. MarmotApp's automatic missing-list path can choose only one
+  // recommended relay, so explicitly set the selected White Noise defaults
+  // here. Known user lists and their existing relay choices are left alone.
+  if (!inboxKnown) {
+    onStatus('Setting up secure messaging…')
+    await assertActiveSigner()
+    if (typeof marmot.setAccountInboxRelays !== 'function' || !Array.isArray(inboxRelays) || !inboxRelays.length) {
+      inboxRelayDeclarationReady = false
+      console.warn('[white-noise] MarmotApp cannot publish the selected Inbox relay declaration; it can be retried from Account settings.')
+    } else {
+      try {
+        await marmot.setAccountInboxRelays(accountRef, inboxRelays)
+        inboxRelayDeclarationReady = true
+      } catch (error) {
+        inboxRelayDeclarationReady = false
+        // Relay trouble must not turn profile-free sign-in into a requirement.
+        // The connected shell retries in the background, and Account settings
+        // also keeps a manual retry action available.
+        console.warn('[white-noise] Inbox relay declaration publish failed; it can be retried.', error?.message || error)
+      }
+    }
+    await assertActiveSigner()
+  }
+  return { accountRef, snapshot, inboxRelayDeclarationReady }
 }
 
 /** Bind account lifecycle operations once so onboarding UI cannot mix account ids. */
-export function createMarmotAccountOperations(marmot, accountRef) {
+export function createMarmotAccountOperations(marmot, accountRef, { inboxRelays = [], inboxKnown = true } = {}) {
   if (!marmot || typeof accountRef !== 'string' || !accountRef.trim()) {
     throw new Error('The MarmotApp account runtime is unavailable.')
   }
@@ -155,10 +361,59 @@ export function createMarmotAccountOperations(marmot, accountRef) {
     accountOverview: () => accountCall('accountOverview'),
     deviceLinkSnapshot: () => accountCall('deviceLinkSnapshot'),
     onboardingSnapshot: () => accountCall('onboardingSnapshot'),
+    accountInboxRelays: () => accountCall('accountInboxRelays'),
+    republishAccountInboxRelays: () => inboxKnown
+      ? accountCall('republishAccountInboxRelays')
+      : accountCall('setAccountInboxRelays', inboxRelays),
     cancelOnboarding: () => accountCall('cancelOnboarding'),
     onboardingAction: (action, step, revision, recoveryEpoch, edit) =>
       accountCall('onboardingAction', action, step, revision, recoveryEpoch, edit)
   })
+}
+
+/** Recheck skipped optional metadata without making it a sign-in requirement. */
+export async function refreshOptionalAccountMetadata({
+  accountOperations,
+  accountRef,
+  snapshot,
+  isCurrent = () => true,
+  onSnapshot = () => {}
+}) {
+  if (!accountOperations || typeof accountRef !== 'string' || !accountRef.trim()) {
+    throw new Error('The MarmotApp account runtime is unavailable.')
+  }
+  const assertCurrent = () => {
+    if (!isCurrent()) throw new Error('The active account changed during profile discovery. Reconnect and try again.')
+  }
+  const assertSnapshot = value => {
+    if (typeof value?.account_id_hex !== 'string' || value.account_id_hex.toLowerCase() !== accountRef.toLowerCase()) {
+      throw new Error('MarmotApp returned setup information for a different account. Reconnect and try again.')
+    }
+  }
+  let current = snapshot || await accountOperations.onboardingSnapshot()
+  assertCurrent()
+  assertSnapshot(current)
+  for (const step of ['Profile', 'Follows']) {
+    const state = (current.steps || []).find(item => item.step === step)
+    if (state?.status !== 'Skipped' || !state.actions?.includes('Retry')) continue
+    current = await accountOperations.onboardingAction(
+      'Retry', step, current.revision, current.recovery_epoch
+    )
+    assertCurrent()
+    assertSnapshot(current)
+    onSnapshot(current)
+
+    const refreshedStep = (current.steps || []).find(item => item.step === step)
+    if (!current.ready && refreshedStep?.actions?.includes('ContinueWithout')) {
+      current = await accountOperations.onboardingAction(
+        'ContinueWithout', step, current.revision, current.recovery_epoch
+      )
+      assertCurrent()
+      assertSnapshot(current)
+      onSnapshot(current)
+    }
+  }
+  return current
 }
 
 /** Configure, onboard, and restore the Rust account before the sidebar builds its UI session. */
@@ -166,6 +421,10 @@ export async function connectMarmotAppAccount({
   marmot,
   publicKey,
   relays,
+  relayReadRelays = relays,
+  relayWriteRelays = relays,
+  inboxRelays = relays,
+  inboxKnown = true,
   resolveDiscoveryRelays,
   getCurrentPublicKey,
   onStatus = () => {},
@@ -188,24 +447,28 @@ export async function connectMarmotAppAccount({
   onStatus('Setting up MarmotApp account…')
   let boundAccountRef = null
   let boundAccountOperations = null
-  const { accountRef, snapshot } = await ensureMarmotAppAccount({
+  const { accountRef, snapshot, inboxRelayDeclarationReady } = await ensureMarmotAppAccount({
     marmot,
     publicKey,
     relays,
+    relayReadRelays,
+    relayWriteRelays,
+    inboxRelays,
+    inboxKnown,
     resolveDiscoveryRelays,
     getCurrentPublicKey,
     onStatus,
     onSnapshot: (nextAccountRef, nextSnapshot) => {
       if (boundAccountRef !== nextAccountRef) {
         boundAccountRef = nextAccountRef
-        boundAccountOperations = createMarmotAccountOperations(marmot, nextAccountRef)
+        boundAccountOperations = createMarmotAccountOperations(marmot, nextAccountRef, { inboxRelays, inboxKnown })
       }
       onAccountOperations(boundAccountOperations)
       onSnapshot(nextAccountRef, nextSnapshot)
     }
   })
   await assertActiveSigner()
-  const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef)
+  const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef, { inboxRelays, inboxKnown })
   onAccountOperations(accountOperations)
   const accountState = await accountOperations.accountOverview()
   await assertActiveSigner()
@@ -213,7 +476,7 @@ export async function connectMarmotAppAccount({
   try { deviceLinkState = await accountOperations.deviceLinkSnapshot() }
   catch (error) { onDeviceLinkError(error) }
   await assertActiveSigner()
-  return { accountRef, snapshot, accountState, deviceLinkState, accountOperations }
+  return { accountRef, snapshot, accountState, deviceLinkState, accountOperations, inboxRelayDeclarationReady }
 }
 
 /** Restart the sidecar on a new relay set and restore its external signer. */
@@ -256,6 +519,29 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
     return fallback()
   }
+  const normalizeInviteRecipients = (pubkeys, initialAdminPubkeys) => {
+    const validPubkeys = values => Array.isArray(values) && values.every(value =>
+      typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value))
+    if (!validPubkeys(pubkeys) || !pubkeys.length) {
+      throw new Error('Choose at least one valid 64-character contact public key to invite.')
+    }
+    if (!validPubkeys(initialAdminPubkeys)) {
+      throw new Error('Initial admins must be valid 64-character contact public keys.')
+    }
+    const recipients = pubkeys.map(value => value.toLowerCase())
+    if (new Set(recipients).size !== recipients.length) {
+      throw new Error('Remove duplicate contacts before submitting the invitation.')
+    }
+    const activePubkey = typeof session.pubkey === 'string' ? session.pubkey.toLowerCase() : ''
+    if (/^[0-9a-f]{64}$/.test(activePubkey) && recipients.includes(activePubkey)) {
+      throw new Error('This account is already in the group. Adding another device for the same account is not supported yet.')
+    }
+    const admins = initialAdminPubkeys.map(value => value.toLowerCase())
+    if (admins.some(pubkey => !recipients.includes(pubkey)) || new Set(admins).size !== admins.length) {
+      throw new Error('Initial admins must be selected once from the invitation list.')
+    }
+    return { recipients, admins }
+  }
   const isMarmotAppGroup = group => Boolean(group?.marmotApp)
   const downloadAttachment = async (group, rumor, attachmentIndex) => {
     if (!Number.isSafeInteger(attachmentIndex) || attachmentIndex < 0) throw new Error('The attachment index is invalid.')
@@ -265,7 +551,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       const tag = (rumor.tags || []).filter(row => row[0] === 'imeta')[attachmentIndex]
       if (!tag) throw new Error('The attachment tag is unavailable in this message.')
       const downloaded = await marmot.downloadMedia(session.accountRef, group.idStr, tag, rumor.source_epoch)
-      return decodeBase64(downloaded.plaintext_base64)
+      return decodeBoundedBase64(downloaded.plaintext_base64, MAX_ATTACHMENT_BYTES, decodeBase64)
     }
     if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
     const outcomes = compatibility.mediaAttachmentOutcomes(rumor)
@@ -288,6 +574,18 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.accountOverview(session.accountRef)
     },
+    accountOverviewIfAvailable() {
+      if (!session.accountRef || !marmot) return null
+      return marmot.accountOverview(session.accountRef)
+    },
+    groupMemberIdsPage(groupIdsHex) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.groupMemberIdsPage(session.accountRef, groupIdsHex)
+    },
+    smartFolderChatIds(filter) {
+      if (!session.accountRef || !marmot || typeof marmot.smartFolderChatIds !== 'function') return null
+      return marmot.smartFolderChatIds(session.accountRef, filter)
+    },
     waitForUpdate() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.waitForUpdate()
@@ -295,6 +593,11 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     checkAccountRelays() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.checkAccountRelays(session.accountRef)
+    },
+    reconnectAccountRelay(url) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (typeof url !== 'string' || !url.trim()) throw new TypeError('Choose a configured relay to reconnect.')
+      return marmot.reconnectAccountRelay(session.accountRef, url)
     },
     updateRuntimeRelays(previousRelays, nextRelays) {
       if (!session.accountRef || !session.pubkey || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
@@ -349,11 +652,11 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     },
     async deviceLinkState() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      const [linkState, accountState] = await Promise.all([
+      const [linkState, devices] = await Promise.all([
         marmot.deviceLinkSnapshot(session.accountRef),
-        marmot.accountOverview(session.accountRef)
+        marmot.linkedDevices(session.accountRef)
       ])
-      return { linkState, accountState }
+      return { linkState, devices }
     },
     startDeviceLink() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
@@ -569,6 +872,30 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         }))
       }
     },
+    groupRecoveryState(group) {
+      if (group?.marmotApp) return {
+        required: Boolean(group.recoveryRequired),
+        reason: group.hydrationQuarantineReason || null
+      }
+      const instance = group?.instance || group
+      return {
+        required: instance?.status === 'recovery required',
+        reason: instance?.hydrationQuarantineReason || null
+      }
+    },
+    retryGroupRecovery(group) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        return marmot.retryGroupHydration(session.accountRef, group.idStr)
+      }
+      const instance = group?.instance || group
+      if (typeof instance?.retryHydration !== 'function') throw new Error('Group recovery is unavailable.')
+      return instance.retryHydration()
+    },
+    quarantinedGroups() {
+      if (!session.accountRef || !marmot) return Promise.resolve([])
+      return marmot.quarantinedGroups(session.accountRef)
+    },
     async inviteRoster(group) {
       const [details, deliveries] = await Promise.all([
         this.groupDetails(group),
@@ -579,14 +906,21 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         pending_member_ids: currentInviteRecipientIds(deliveries)
       }
     },
-    updateGroupRelays(group, relays) {
-      return forGroup(group,
-        () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays),
-        () => compatibility.updateGroupRelays(session.client, group.id, relays))
+    async updateGroupRelays(group, relays) {
+      if (group?.marmotApp) {
+        throw new Error('Shared group relay changes are not supported by the MarmotApp runtime yet.')
+      }
+      if (!group?.id || !session.client || !compatibility) {
+        throw new Error('The compatibility group runtime is unavailable.')
+      }
+      return compatibility.updateGroupRelays(session.client, group.id, relays)
     },
     enableGroupMedia(group, servers) {
       return forGroup(group,
-        () => marmot.enableGroupMedia(session.accountRef, group.idStr, servers),
+        async () => {
+          const result = await marmot.enableGroupMedia(session.accountRef, group.idStr, servers)
+          return { ...result, accept_disposition: normalizeMarmotAcceptDisposition(result?.accept_disposition) }
+        },
         () => compatibility.enableGroupMedia(session.client, group.id, servers))
     },
     renameGroup(group, name) {
@@ -600,10 +934,16 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     async leavePlan(group) {
       if (group?.marmotApp) {
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-        const details = await marmot.groupDetails(session.accountRef, group.idStr)
+        const details = await this.groupDetails(group)
+        const hasSuccessor = (details.members || []).some(member =>
+          /^[0-9a-f]{64}$/i.test(member.member_id_hex || '') &&
+          member.is_self !== true &&
+          String(member.member_id_hex).toLowerCase() !== session.pubkey.toLowerCase())
         return {
-          requiresAdminHandoff: false,
-          confirmation: `Leave “${group.name}”? MarmotApp will submit the request to the group.${details.self_is_admin ? ' The request may be blocked when you are the last active admin.' : ''}`
+          requiresAdminHandoff: Boolean(details.self_is_admin && hasSuccessor),
+          confirmation: details.self_is_admin && hasSuccessor
+            ? null
+            : `Leave “${group.name}”? MarmotApp will submit the request to the group.${details.self_is_admin ? ' The request may be blocked when you are the last active admin.' : ''}`
         }
       }
       if (!session.client || !compatibility || !group?.instance?.snapshot) {
@@ -626,9 +966,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (group?.marmotApp) {
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
         const result = await marmot.chatAction(session.accountRef, group.idStr, 'leave')
+        const disposition = normalizeMarmotAcceptDisposition(result?.accept_disposition)
         return {
-          status: result?.accept_disposition === 'completion_unknown' ? 'unknown'
-            : result?.accept_disposition === 'accepted_pending' ? 'pending' : 'sent'
+          status: disposition === 'completion_unknown' ? 'unknown'
+            : disposition === 'accepted_pending' ? 'pending' : 'sent'
         }
       }
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
@@ -672,19 +1013,56 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     updateGroupMember(group, memberId, action, isAdmin) {
       if (action === 'remove') {
         return forGroup(group,
-          () => marmot.removeGroupMember(session.accountRef, group.idStr, memberId),
+          async () => {
+            const result = await marmot.removeGroupMember(session.accountRef, group.idStr, memberId)
+            return { ...result, accept_disposition: normalizeMarmotAcceptDisposition(result?.accept_disposition) }
+          },
           () => compatibility.removeGroupMember(session.client, group.id, memberId))
       }
       if (action === 'set-admin') {
         if (typeof isAdmin !== 'boolean') throw new Error('Choose the member admin role.')
         if (!group?.marmotApp) throw new Error('Admin-role changes are unavailable for this group runtime.')
         if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-        return marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
+        return (async () => {
+          const result = await marmot.setGroupMemberAdmin(session.accountRef, group.idStr, memberId, isAdmin)
+          return { ...result, accept_disposition: normalizeMarmotAcceptDisposition(result?.accept_disposition) }
+        })()
       }
       throw new Error('Unsupported member action.')
     },
-    transferAdminAndLeave(group, successorId) {
-      if (group?.marmotApp) throw new Error('Admin handoff is not available for this group runtime.')
+    async transferAdminAndLeave(group, successorId) {
+      if (group?.marmotApp) {
+        if (!session.accountRef || !session.pubkey || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+        const details = await this.groupDetails(group)
+        if (!details?.self_is_admin) throw new Error('You are no longer an admin of this group.')
+        const successor = (details.members || []).find(member =>
+          String(member.member_id_hex || '').toLowerCase() === String(successorId || '').toLowerCase())
+        const successorPubkey = String(successor?.member_id_hex || '').toLowerCase()
+        if (!successor || !/^[0-9a-f]{64}$/.test(successorPubkey) || successor.is_self || successorPubkey === session.pubkey.toLowerCase()) {
+          throw new Error('Choose another existing group member as the new admin.')
+        }
+        let promoted = false
+        if (!successor.is_admin) {
+          await marmot.setGroupMemberAdmin(session.accountRef, group.idStr, successorPubkey, true)
+          const refreshed = await marmot.groupDetails(session.accountRef, group.idStr)
+          const confirmed = (refreshed.members || []).find(member =>
+            String(member.member_id_hex || '').toLowerCase() === successorPubkey)
+          if (!confirmed?.is_admin) throw new Error('Admin transfer was not confirmed. The group was not left.')
+          promoted = true
+        }
+        try {
+          const result = await marmot.chatAction(session.accountRef, group.idStr, 'leave')
+          const disposition = normalizeMarmotAcceptDisposition(result?.accept_disposition)
+          return {
+            status: disposition === 'completion_unknown' ? 'unknown'
+              : disposition === 'accepted_pending' ? 'pending' : 'sent',
+            successorPromoted: promoted
+          }
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error)
+          throw new Error(`The successor is an admin, but the leave request failed: ${detail}`)
+        }
+      }
       if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
       return compatibility.transferAdminAndLeave(session.client, group.id, successorId)
     },
@@ -729,35 +1107,61 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       return marmot.updateMessageRetention(session.accountRef, group.idStr, seconds)
     },
     async saveGroupSettings(group, { name, description, retentionSeconds, relays, photo, clearPhoto, blossomReady, blossomServers }) {
+      if (group?.marmotApp && relays !== undefined && relays !== null) {
+        throw new Error('Shared group relay changes are not supported by the MarmotApp runtime yet.')
+      }
       return forGroup(group,
         async () => {
           const summaries = []
-          if (relays) summaries.push(await marmot.updateGroupRelays(session.accountRef, group.idStr, relays))
-          if (photo) summaries.push(await marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type))
-          else if (clearPhoto) summaries.push(await marmot.updateGroupImage(session.accountRef, group.idStr, '', ''))
-          summaries.push(await marmot.updateGroupProfile(session.accountRef, group.idStr, name, description))
-          summaries.push(await marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds))
-          const acceptDisposition = summaries.some(summary => summary?.accept_disposition === 'completion_unknown')
+          const apply = async (label, operation, completed) => {
+            try { summaries.push(await operation()) }
+            catch (error) {
+              if (!completed.length) throw error
+              const detail = error instanceof Error ? error.message : String(error)
+              throw new Error(`Some group changes may already have been submitted. The update stopped at ${label}: ${detail}. Review the group before retrying.`, { cause: error })
+            }
+            completed.push(label)
+          }
+          const completed = []
+          if (relays) await apply('relay settings', () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays), completed)
+          if (photo) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, photo.plaintext_base64, photo.media_type), completed)
+          else if (clearPhoto) await apply('group photo', () => marmot.updateGroupImage(session.accountRef, group.idStr, '', ''), completed)
+          await apply('group profile', () => marmot.updateGroupProfile(session.accountRef, group.idStr, name, description), completed)
+          await apply('message retention', () => marmot.updateMessageRetention(session.accountRef, group.idStr, retentionSeconds), completed)
+          const dispositions = summaries.map(summary => normalizeMarmotAcceptDisposition(summary?.accept_disposition))
+          const acceptDisposition = dispositions.some(disposition => disposition === 'completion_unknown')
             ? 'completion_unknown'
-            : summaries.some(summary => summary?.accept_disposition === 'accepted_pending')
+            : dispositions.some(disposition => disposition === 'accepted_pending')
               ? 'accepted_pending'
-              : 'complete'
+              : 'published'
           return { acceptDisposition }
         },
         async () => {
+          const completed = []
+          const apply = async (label, operation) => {
+            try { await operation() }
+            catch (error) {
+              if (!completed.length) throw error
+              const detail = error instanceof Error ? error.message : String(error)
+              throw new Error(`Some group changes may already have been submitted. The update stopped at ${label}: ${detail}. Review the group before retrying.`, { cause: error })
+            }
+            completed.push(label)
+          }
           if (photo) {
             const bytes = decodeBase64(photo.plaintext_base64)
             try {
-              await blossomReady
-              await compatibility.replaceGroupImage(session.client, group.id, bytes, photo.media_type, blossomServers)
+              await apply('group photo', async () => {
+                await blossomReady
+                await compatibility.replaceGroupImage(session.client, group.id, bytes, photo.media_type, blossomServers)
+              })
             } finally { bytes.fill(0) }
-          } else if (clearPhoto) await compatibility.clearGroupImage(session.client, group.id)
-          await compatibility.updateGroupMetadata(session.client, group.id, {
+          } else if (clearPhoto) await apply('group photo', () => compatibility.clearGroupImage(session.client, group.id))
+          await apply('group profile and retention', () => compatibility.updateGroupMetadata(session.client, group.id, {
             name,
             description,
             messageRetention: retentionSeconds
-          })
-          if (relays) await compatibility.updateGroupRelays(session.client, group.id, relays)
+          }))
+          if (relays) await apply('relay settings', () => compatibility.updateGroupRelays(session.client, group.id, relays))
           return { acceptDisposition: 'complete' }
         })
     },
@@ -766,11 +1170,14 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         () => marmot.startDirectConversation(session.accountRef, pubkey),
         async () => {
           const created = await compatibility.createDirectChat(session.client, relays, pubkey, name)
-          const groupId = created?.snapshot?.id
+          // Compatibility group handles expose their byte id at `id`; the
+          // snapshot itself is not an ID and must never be converted to bytes.
+          const groupId = created?.id
           if (!groupId) throw new Error('The compatibility runtime did not return the new conversation id.')
           const groupIdHex = typeof groupId === 'string'
             ? groupId
-            : [...groupId].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+            : bytesToHex(groupId)
+          if (!/^(?:[0-9a-f]{2}){32}$/i.test(groupIdHex)) throw new Error('The compatibility runtime returned an invalid conversation id.')
           return { group_id_hex: groupIdHex }
         })
     },
@@ -815,15 +1222,13 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       return marmot.sendText(session.accountRef, group.idStr, text, tags, replyId)
     },
     inviteMembers(group, pubkeys, initialAdminPubkeys = []) {
-      if (!Array.isArray(initialAdminPubkeys) || initialAdminPubkeys.some(pubkey => !pubkeys.includes(pubkey))) {
-        throw new Error('Initial admins must be selected from the invitation list.')
-      }
+      const recipients = normalizeInviteRecipients(pubkeys, initialAdminPubkeys)
       return forGroup(group,
-        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, pubkeys, initialAdminPubkeys),
+        () => marmot.inviteGroupMembers(session.accountRef, group.idStr, recipients.recipients, recipients.admins),
         async () => {
-          if (initialAdminPubkeys.length) throw new Error('Initial admin selection is unavailable for this group runtime.')
+          if (recipients.admins.length) throw new Error('Initial admin selection is unavailable for this group runtime.')
           const outcomes = []
-          for (const pubkey of pubkeys) {
+          for (const pubkey of recipients.recipients) {
             try {
               const invite = await compatibility.inviteContact(session.client, group.id, pubkey, session.relays || [])
               if (invite?.kind === 'attempted') {
@@ -859,21 +1264,60 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.groupInviteDeliveries(session.accountRef, group.idStr)
     },
+    allInviteDeliveries() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.allInviteDeliveries(session.accountRef)
+    },
     pendingWelcomeDeliveries() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.pendingWelcomeDeliveries(session.accountRef)
     },
+    async unavailableWelcomeRetryIds(pendingWelcomes = []) {
+      if (!session.accountRef || !storage) throw new Error('The MarmotApp account storage is unavailable.')
+      const key = `marmot:unavailable-welcome-retries:${session.accountRef}`
+      const saved = await storage.get(key)
+      const storedIds = Array.isArray(saved?.[key]) ? saved[key].filter(id => typeof id === 'string') : []
+      const pendingIds = new Set((Array.isArray(pendingWelcomes) ? pendingWelcomes : [])
+        .map(item => item?.message_id_hex)
+        .filter(id => typeof id === 'string'))
+      const retained = [...new Set(storedIds.filter(id => pendingIds.has(id)))].slice(-256)
+      if (retained.length !== storedIds.length || retained.some((id, index) => id !== storedIds[index])) {
+        await storage.set({ [key]: retained })
+      }
+      return retained
+    },
+    async markWelcomeRetryUnavailable(messageIdHex) {
+      if (!session.accountRef || !storage || typeof messageIdHex !== 'string' || !messageIdHex) {
+        throw new Error('The MarmotApp account storage is unavailable.')
+      }
+      const key = `marmot:unavailable-welcome-retries:${session.accountRef}`
+      const saved = await storage.get(key)
+      const storedIds = Array.isArray(saved?.[key]) ? saved[key].filter(id => typeof id === 'string') : []
+      await storage.set({ [key]: [...new Set([...storedIds, messageIdHex])].slice(-256) })
+    },
     redeliverWelcome(messageIdHex) {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.redeliverWelcome(session.accountRef, messageIdHex)
+      return Promise.resolve(marmot.allInviteDeliveries(session.accountRef)).then(deliveries => {
+        const retryable = (Array.isArray(deliveries) ? deliveries : []).some(delivery =>
+          (Array.isArray(delivery.devices) ? delivery.devices : []).some(device => {
+            if (device.delivery_id_hex !== messageIdHex) return false
+            const state = typeof device.state === 'string'
+              ? device.state
+              : Object.keys(device.state || {})[0]
+            return state === 'sending' || state === 'waiting'
+          }))
+        if (!retryable) throw new Error('This Welcome is no longer queued for retry. Refresh invitation status and try again.')
+        return marmot.redeliverWelcome(session.accountRef, messageIdHex)
+      })
     },
     uploadMedia(group, attachments, text, tags = []) {
       if (!group?.marmotApp) throw new Error('Media sending requires an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.uploadMedia(session.accountRef, group.idStr, attachments, text, tags)
     },
-    async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}) {
-      const attachmentError = attachmentLimitError(attachments)
+    async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}, onQueued = () => {}) {
+      const maxAttachmentBytes = group?.marmotApp ? MAX_ATTACHMENT_BYTES : MAX_COMPATIBILITY_ATTACHMENT_BYTES
+      const attachmentError = attachmentLimitError(attachments, maxAttachmentBytes)
       if (attachmentError) throw new Error(attachmentError)
       return forGroup(group,
         async () => {
@@ -903,7 +1347,12 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
           const result = await marmot.sendText(session.accountRef, group.idStr, text, [], reply?.id || null)
           const messageId = result.message_ids?.[0] || null
           if (messageId) onPrepared(messageId)
-          return { saved: Boolean(messageId), rumorId: messageId }
+          return {
+            saved: Boolean(messageId),
+            rumorId: messageId,
+            acceptDisposition: result.accept_disposition,
+            published: result.published || 0
+          }
         },
         async () => {
           const rumor = attachments.length
@@ -916,7 +1365,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
               reply,
               onPrepared
             )
-            : await compatibility.send(session.client, group.id, text, reply, onPrepared)
+            : await compatibility.send(session.client, group.id, text, reply, onPrepared, onQueued)
           if (!attachments.length) {
             try { await group.instance.history.saveRumor(rumor) }
             catch (error) {
@@ -1063,6 +1512,20 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!group?.marmotApp) throw new Error('Paginated poll votes require an account-backed group.')
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.pollVotes(session.accountRef, group.idStr, pollId, cursor, limit)
+    },
+    deleteMessage(group, message) {
+      if (!group?.marmotApp) throw new Error('Message deletion requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      const messageId = typeof message === 'string' ? message : message?.id
+      if (typeof messageId !== 'string' || !messageId.trim()) throw new Error('A message ID is required for deletion.')
+      return marmot.deleteMessage(session.accountRef, group.idStr, messageId)
+    },
+    discardFailedSend(group, message) {
+      if (!group?.marmotApp) throw new Error('Discarding a failed send requires an account-backed group.')
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      const messageId = typeof message === 'string' ? message : message?.id
+      if (typeof messageId !== 'string' || !messageId.trim()) throw new Error('A message ID is required to discard the failed send.')
+      return marmot.discardFailedSend(session.accountRef, group.idStr, messageId)
     },
     downloadAttachments(group, rumor, outcomes) {
       return forGroup(group,

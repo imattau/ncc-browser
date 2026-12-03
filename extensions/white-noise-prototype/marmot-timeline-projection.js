@@ -11,6 +11,7 @@ export function projectMarmotTimelineRow(row) {
     retention_expires_at: row.retention_expires_at,
     deleted: row.deleted,
     invalidated: Boolean(row.invalidation_status),
+    invalidationStatus: row.invalidation_status || null,
     marmotReactions: row.reactions || null,
     marmotPoll: row.poll || null
   }

@@ -7,20 +7,33 @@ should use the same `marmot-app` runtime as the mobile apps through the native
 `cgka-engine` adapter remains only as a fallback for sessions without an
 available MarmotApp account; it is not mobile-runtime parity.
 
-**Status (2026-12-01):** the native sidecar is pinned to the Android app's MDK
+**Status (2026-12-02):** the native sidecar is pinned to the Android app's MDK
 revision and now owns active-account onboarding, device linking, conversations,
 messages, invitations, and implemented group operations. The wasm path passes
 a real Chrome IndexedDB hydration test and has connected in an NCC Browser dev
 build, but remains a compatibility fallback rather than a complete replacement.
 `marmot-ts` still supplies legacy-only features. The same-account Android/NCC
-device-link, identity, roster, and one-group history gate has passed. Live Rust
+device-link, identity, roster, one-group history, and a one-member invitation
+selected across two linked devices have passed. Live Rust
 sidebar coverage now includes populated group details, reactions, polls, a text
 attachment, and group-photo write/read/clear synchronized to the linked Android
 device. A restart of the populated disposable profile also restored its account,
-group, timeline messages, attachment entry, and poll projection. Relay recovery,
-multi-member invitations/Welcome, member-administration mutations, and other
-attachment types remain open. Multi-member invitations now have a batch
-sidebar path, but Welcome delivery/acceptance remains unverified. Everything
+group, timeline messages, attachment entry, and poll projection. Relay recovery
+and other attachment types remain open. Desktop admin-role changes and the
+last-admin leave guard now pass live; leaving from one of two linked desktop
+account devices preserved that account's group membership on the other device.
+The live desktop-to-desktop batch-invite, Welcome acceptance, and subsequent
+message exchange passed for an earlier one-account case in §6. A follow-up
+invite selected both devices on the recipient account, was accepted on its
+desktop device, and appeared as group membership on the linked Android device.
+The verified case covers one invitee account linked across two devices. The
+newer two-distinct-account batch-invite attempt initially returned
+`missing inbox route` before the directory lookup relay fix recorded below.
+The independent-profile invite, Welcome acceptance, matching group roster,
+and bidirectional message fanout have since passed as recorded in §6.
+Profile-free onboarding now completes without a kind-0 or kind-3 event;
+optional profile/follow discovery, relay recovery, and the other listed release
+gates remain open. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
@@ -30,49 +43,83 @@ but did not execute its event handlers. The corrected package restored the
 paired account and populated chat at 380 px. The prior renderer-side addressed
 query reported connect timeouts while the direct live query succeeded. The
 report includes payload-free failure categories, and one-shot queries have
-since moved to the main-process relay bridge; that route still needs live
-verification. The isolated Dev browser MCP now has a pending Agent Control
-request for `browser://development`. Multi-member Welcome
-delivery/acceptance remains open.
+since moved to the main-process relay bridge; the in-app event query still times
+out on the recipient profile. The isolated Dev browser's local automation
+endpoint is available again and the desktop-to-desktop Welcome gate now passes
+as recorded in §6.
 
-**Multi-member Welcome verified (2026-12-02):** reproduced the full flow live
-in an isolated worktree, not in the automation-only Dev MCP profile above:
-built the extension and `ncc-marmot` sidecar fresh, ran two real throwaway
-accounts in two separate NCC Browser instances against the real
-`relay.eu.whitenoise.chat`/`relay.us.whitenoise.chat` relays, had one invite
-the other into a group, and confirmed the invitee's panel showed the pending
-invitation. Getting there surfaced and fixed a bridge bug unrelated to
-Welcome itself: `ncc.marmot.*` calls were failing outright with
-`unknown Marmot host method` because the extension bridge never stripped the
-`marmot.` prefix before forwarding to the `ncc-marmot` sidecar's dispatch
-table, which matches bare method names (`src/main/marmot/service.ts`). With
-that fixed, invite → Welcome delivery → `chatAction(..., 'accept_invite')` →
-two-member group (`member_count: 2`, both pubkeys present via
-`groupDetails`) → a real plaintext message sent by one account and received
-by the other all completed successfully. This closes the "multi-member
-Welcome delivery/acceptance remains open" item above for the single-group,
-two-account case; the broader multi-member matrix (3+ members, relay
-recovery during an invite, administration races) is not covered by this one
-run.
+**Clean Dev source-install verification (2026-12-02):** the normal
+`NCC_EXTENSION_DIR` source-folder install now completes in a fresh Dev profile
+and installs companion 0.1.25. Direct writes to a physically stored `/tmp`
+profile fail in this environment with OS error `-122`, despite available
+capacity. Keeping `NCC_DEV_USER_DATA_DIR` at a task-specific `/tmp` path while
+backing that isolated profile directory with a workspace directory gives the
+Dev process a clean profile and writable storage; the same approach is used
+for only the extension installation directory when needed. The sidebar opened
+at 380 px, showed the disconnected onboarding view, and reported no extension
+renderer console errors. This verifies clean-profile installation and startup;
+it does not verify account onboarding or populated-chat behavior, which remain
+covered by the separate paired-account gates below.
 
-**Relay-connectivity root cause identified (2026-12-02):** the "Automation-only
-logs identify Node `AggregateError: ETIMEDOUT` (with a nested `ENETUNREACH`)"
-finding recorded below under "Inbox report diagnosis" is not an `ncc-browser`
-bug. The automation session that produced it was a Codex sandbox with
-`CODEX_SANDBOX_NETWORK_DISABLED=1` and a `"network":"restricted"` permission
-profile -- that process has no network path out at all, to any host, over
-IPv4 or IPv6, which is exactly the dual-stack-failure shape of that error.
-Reviewing `RelayPool`/`createRelayWebSocket` (`src/main/relay/`) for a
-code-level fix (forcing IPv4, adding retries) turned up nothing to fix: the
-connection never leaves the sandboxed process, so no amount of client-side
-retry or address-family forcing changes the outcome. The same relay hosts,
-same filters, connect and return events normally from an environment with
-real network access (confirmed directly with a plain `ws` connection, and via
-the live two-account Welcome run above). Treat this specific diagnostic
-finding as closed; it does not indicate a defect in the relay bridge code.
-Any *future* automation run still needs real network egress to the White
-Noise relay hosts to produce meaningful live-flow evidence -- a sandboxed,
-network-disabled profile cannot, no matter what the extension code does.
+**Marmot Dev profile path follow-up (2026-12-02):** MarmotApp rejects a
+symlinked `NCC_DEV_USER_DATA_DIR` under `/tmp` as an untrusted directory alias.
+The Dev profile root must itself be a physical directory; redirecting other
+profile subdirectories can keep Electron writes in workspace storage without
+triggering that root-path check. A copied account profile then reached the
+sidecar, but the account had been canceled by MarmotApp's explicit onboarding
+cancellation flow, which intentionally leaves it signed out. Reconnect failed
+with `account is signed out`, so that state cannot be used for the invitation
+gate. Relay sockets in this Electron run also timed out for both configured
+White Noise relays; this remains distinct from the direct relay-query test
+runner evidence above.
+
+**Rust binding coverage map (2026-12-02):** the current sidebar adapter
+(`marmot-app-session.js`) already routes account onboarding and relay setup,
+device linking, account/group projections, history and timeline updates,
+group creation/settings/membership, invites and KeyPackages, message send and
+delivery state, reactions, polls, encrypted attachment download, and account
+recovery through the MarmotApp sidecar for account-backed sessions. The browser
+still owns the extension signer bridge, relay/event subscriptions and fanout,
+Blossom transport and URL/cache lifecycle, profile/contact discovery, local UI
+state, and compatibility-only flows (including the wasm engine fallback).
+Those host responsibilities are integration boundaries, not missing Rust
+business logic. Remaining migration work should be tracked per operation in the
+adapter: any account-backed path that still calls `marmot-ts` is a candidate
+for a Rust binding or host bridge; visual markup and interaction extraction
+belongs to Phase 8 and should not be counted as Rust work.
+
+**Rust admin handoff implementation (2026-12-02):** the shared sidebar now
+routes MarmotApp admin departure through the Rust group roster and Rust admin
+mutation: it promotes a selected existing member, reloads the roster to
+confirm promotion, then submits the Rust leave action. The dialog now uses
+backend-neutral group details, and its feedback distinguishes submitted,
+pending, and unknown leave outcomes. Unit coverage checks promotion ordering,
+confirmation before leaving, and partial failure after promotion; the focused
+session suite passes. The Dev package was rebuilt and installed as 0.1.23 in
+the disposable profile. On the two-member test group, the dialog selected
+`npub1lujavpt…7segt3qk`, which had two linked devices. The Rust roster
+confirmed its promotion immediately; after the leave request converged, a
+fresh desktop roster contained only that account as Admin. The linked Android
+device then showed the same group with one member and the member role Admin.
+This closes the live handoff gate across the paired devices.
+
+**Rust account inbox binding (2026-12-02):** MarmotApp already owns the
+persisted inbox-relay list and its signed kind-10050 publication operation.
+The NCC sidecar previously exposed onboarding snapshots/actions but not this
+account record. Added a read-only `account_inbox_relays` path through the
+native host, extension API, and account operations. The sidebar's invitation
+inbox check now compares this persisted Rust value with the relay-health report
+and surfaces drift. Live Dev verification confirmed the account's persisted
+`relay.eu.whitenoise.chat` declaration matches the MarmotApp relay-health row;
+the in-app event query still times out, so this is not evidence that the relay
+is reachable. Added a user-confirmed MarmotApp operation to republish the
+persisted declaration, with an explicit relay list preview. Native compilation,
+TypeScript typecheck, and package build pass. The clean Dev UI executed the
+republish action successfully, and a direct public query to the configured
+relay then found one kind-10050 event for the account. The in-app gift-wrap
+query still times out independently. Retrying the sender-side invitation
+against this declaration delivered a Welcome that the recipient accepted; the
+full evidence is in §6.
 
 **Relay query bridge update (2026-12-02):** one-shot companion relay requests
 now use `ncc.nostr.requestEvents` through the main-process RelayPool instead of
@@ -83,7 +130,14 @@ partial-answer and early-settlement behavior. The diagnostics bridge now uses
 the same active-signer AUTH callback. Adapter, host-auth, typecheck, companion
 suite, and package-build checks pass. Dev-browser verification of the inbox
 report and live event queries remains open; long-lived subscriptions still use
-the sidebar WebSocket adapter.
+the sidebar WebSocket adapter. On 2026-12-02, the exact addressed kind-1059
+query against `relay.eu.whitenoise.chat` passed in the opt-in live
+`RelayPool.queryAuthReport` test (2/2 tests), while the same recipient's Dev
+sidebar still returned 0/1 and the process log showed `ETIMEDOUT` plus
+`ENETUNREACH` during socket connect. This narrows the discrepancy to the
+running Electron host context or its relay configuration/pins; the pool query
+itself succeeds from the test runner. Resolve that runtime-path difference
+before treating a sidebar timeout as relay unavailability.
 
 **WASM capability surface update (2026-12-02):** the generated Rust engine
 handle now exposes MDK-backed feature status, constructable capability
@@ -105,6 +159,63 @@ projection includes only branch and leaf metadata; the generic
 Generated-WASM checks cover malformed component lists, missing groups, and
 fixed-width member/hash validation. The broader trait audit and live recovery
 flows remain open.
+
+The trait audit also exposed the engine's public MLS signature key as a
+missing read-only WASM projection. `own_signature_key_hex()` now exposes that
+per-device MLS key and documents that it is distinct from the Nostr account
+key; generated-WASM coverage checks the byte encoding. The device-link
+expectation mutators remain native MarmotApp responsibilities and are not
+projected through the compatibility engine.
+
+**WASM hydration recovery binding progress (2026-12-02):** the engine's
+quarantine reason now appears in the stored-group projection, and the WASM
+handle exposes a sorted quarantine list plus MDK's retry-hydration operation.
+Group listing skips unavailable component reads for quarantined groups, so one
+damaged MLS state does not hide every stored group. The JS adapter marks those
+rows `recovery required` and exposes the retry operation through its WASM
+surface. Group details now offer retry for recoverable quarantine reasons and
+direct users to reconnect when MDK requires a reopened engine. Generated-WASM
+checks cover the healthy empty-quarantine shape and reject retry for a healthy
+group. The browser-targeted Rust test now seeds a stored group record with no
+corresponding OpenMLS group, builds the compatibility engine, and runs MDK's
+full hydration pass. Headless Chrome confirms the group remains visible with
+`openmls_group_missing` in both the stored-group and quarantine projections;
+retry returns false and retains the quarantine reason. This exercises real
+engine hydration and the exported WASM methods without production test hooks.
+Repairing a partial restore and proving that retry then recovers the group
+successfully remains open.
+
+The WASM handle now also exposes MDK's durable app-message outbox operation
+for unrestricted application messages. Its boundary rejects non-message
+intents and epoch/recipient qualifiers that the Rust queue cannot preserve;
+the companion adapter exposes the operation for the compatibility runtime.
+Generated-WASM coverage verifies a created group returns a durable `Queued`
+result and rejects unsupported intent shapes. Offline send/retry behavior in
+the sidebar remains to be wired and verified before claiming transport parity.
+
+**Durable sidebar text-send update (2026-12-02):** plain chat messages now
+fall back to the Rust durable outbox when the engine queues the send during
+convergence or no relay accepts the first publication. The local rumor is
+saved and marked delivery-unconfirmed before the convergence watcher is kicked;
+encrypted media is explicitly excluded because its secrets are tied to the
+source epoch. The WASM handle exposes the
+MDK regenerated-message-to-queued-intent mapping, and publication confirms the
+intent after relay acceptance or re-arms it when all relays refuse it. Focused
+adapter and generated-WASM coverage pass, and the release WASM package builds.
+Live Dev verification of queue, convergence, reload, and eventual delivery
+remains open.
+
+**WASM durable-send reconnect retry (2026-12-02):** the compatibility
+transport's live relay observer now reports each socket connection and
+reconnection. The WASM watcher uses that signal to advance MDK convergence for
+active groups, publish regenerated durable outbound messages, and retain failed
+intents for a later reconnect. A stale socket's delayed `open` callback is
+ignored after replacement. The drain skips terminal group projections and
+stops if its account session is disposed; MDK bounds each convergence slice.
+Focused tests cover initial/reconnected socket callbacks and active-group queue
+draining, the full repository suite passes (1,156 passed, 6 skipped), and the
+companion package plus five generated-WASM codec checks pass. Live Dev
+offline-to-online delivery and reload recovery remain to be verified.
 
 **WASM group-creation optional-state update (2026-12-02):**
 `create_group_json` now routes `optional_app_components` through MDK's
@@ -139,8 +250,9 @@ the remote invite intent, so removal of the JS protocol dependency is
 incomplete. Focused tests cover canonical tags, GREASE proposal preservation,
 last-resort filtering, malformed metadata, and the MDK/0.8 raw content option.
 The wasm release build, `wasm-bindgen` generation, sidebar package build,
-typecheck, full companion suite, and WASM target check pass. Live multi-member
-Welcome delivery and acceptance remain unverified.
+typecheck, full companion suite, and WASM target check pass. The earlier
+multi-member Welcome unknown is resolved for one desktop recipient in §6;
+MarmotTS remote-intent parsing and broader interoperability coverage remain.
 
 **WASM invite parser update (2026-12-02):** the compatibility adapter now
 selects remote KeyPackages using the Rust metadata binding plus extension-owned
@@ -291,8 +403,9 @@ the confirmation/admin-handoff plan and normalizes runtime-specific results
 (`pending`, `queued`, `requested`, `acknowledged`, or `unknown`) for shared UI
 feedback. MarmotTS admin handoff stays an explicit plan outcome; wasm and
 MarmotApp admin leave remain engine/runtime decisions. Focused session tests
-cover these paths and panel syntax validation passes. Live leave and
-last-active-admin rejection remain part of the populated Dev verification.
+cover these paths and panel syntax validation passes. Last-active-admin
+rejection and linked-device local leave were verified live on 2026-12-02 below;
+admin transfer and account-wide departure remain distinct cases.
 
 **CI packaging progress (2026-11-30):** the CI workflow now has a dedicated
 job that installs the Rust wasm target, `wasm-pack`, and clang, then runs the
@@ -474,9 +587,9 @@ reference points for the native sidecar route.
   `indexedDB` in headless Chrome. The same-account cross-device identity, roster,
   and one-group history gate passed (§8). Populated Rust group details,
   reactions, polls, one text attachment, group-photo write/read/clear, and
-  populated-profile restart have live coverage; relay recovery, multi-member
-  invite/Welcome, member administration, and other attachment types remain
-  open.
+populated-profile restart have live coverage; relay recovery, invitations to
+multiple distinct accounts, admin transfer, and other attachment types remain
+open.
 - The remaining `marmot-ts` surface is concentrated in the parallel legacy
   client and its helpers. The wasm adapter uses MDK validation and
   extension-owned KeyPackage publication and invite adapters. Profile, routing, image,
@@ -491,23 +604,25 @@ adapter. The wasm/legacy split is more useful than counting imports alone:
 
 | Group | Imports | What it's for |
 |---|---|---|
-| Session/account | `MarmotClient` | The legacy client still supplies the complete client object. The wasm path uses the account-bound `cgka-engine` adapter; Option A's `marmot-app`/`marmot-session` runtime remains blocked by the wasm/storage boundary. |
-| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | Legacy history remains on MarmotTS. The wasm path uses the extension-owned account-scoped IndexedDB history facade; MDK does not expose a matching history API. |
-| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve the legacy path. The wasm path owns encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
-| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve legacy invites and proposals. The wasm path validates remote packages through MDK and translates invite, removal, admin, and metadata actions into lower-level engine intents. |
-| Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve legacy sends. The wasm path builds and validates application rumors in extension-owned code and submits `AppMessage` intents. |
-| Transport/relay | KeyPackage event/proof helpers | Inbox relay list encoding is extension-owned. The WASM path builds kind-30443 events and validates inbound package events with MDK metadata plus extension-owned checks. The parallel legacy client retains MarmotTS's canonical kind-30443 encoder and invite parser. |
+| Session/account | `MarmotClient` | Used by the compatibility client only. Active browser accounts use the native `ncc-marmot` sidecar backed by MarmotApp for onboarding, account persistence, device linking, and shared chat state. The account-bound `cgka-engine` WASM adapter remains a fallback; it is not the production account runtime. |
+| Chat history | `GroupRumorHistory`, `KeyValueRumorHistoryBackend` | These serve compatibility history. The WASM fallback uses the extension-owned account-scoped IndexedDB history facade; active MarmotApp accounts use Rust-backed timeline/history operations from the sidecar. |
+| Media | `createBlossomMediaTransport`, `downloadMessageMedia`, `prepareMediaMessage` | These MarmotTS helpers serve compatibility sessions. Active MarmotApp media upload/download and group-photo operations use the sidecar; the host supplies the Blossom transport bridge and object-URL cache. The WASM fallback owns its encrypted-media policy, v2 `imeta` tags, MIME handling, file crypto, and bounded Blossom BUD-01/02 transport. `encrypted-media.md` remains the wire contract. |
+| Invites/proposals | `createInviteIntent`, `Proposals` | These JS helpers serve compatibility invites and proposals. Active MarmotApp invitation, KeyPackage, delivery, and Welcome operations use the sidecar. The WASM fallback validates remote packages through MDK and translates protocol actions into engine intents. |
+| Application messages | `createApplicationMessageIntent`, `createChatRumor` | These serve compatibility sends. The WASM fallback builds and validates application rumors in extension-owned code and submits `AppMessage` intents; active accounts send through MarmotApp sidecar operations. |
+| Transport/relay | KeyPackage event/proof helpers | Active accounts use MarmotApp relay and inbox operations behind the sidecar, while NCC supplies signer access and browser/host relay integration. The WASM fallback builds kind-30443 events and validates inbound packages with MDK metadata plus extension-owned checks. The compatibility client retains MarmotTS's canonical kind-30443 encoder and invite parser. |
 | Nostr primitives | `getEventHash`, `nip19`, `verifyEvent` (from `nostr-tools`, not `marmot-ts`) | Generic Nostr event handling, not Marmot-specific. |
 
 The companion's own supporting modules (`direct-chat.js`, `group-watch.js`,
 `existing-group-invites.js`, `message-reactions.js`, `key-package-selection.js`,
 `extension-store.js`, etc.) are **not** `marmot-ts` — they're this
-extension's own orchestration code on top of it, and mostly should survive
-a storage/engine swap underneath them with limited changes, *provided* the
-new binding's data shapes (groups, messages, KeyPackages) are translated to
-match what these modules currently expect from `marmot-ts`'s types. That
-translation layer is real work (§4) but is more tractable than rewriting
-these modules themselves.
+extension's compatibility orchestration code on top of it. The active
+MarmotApp path instead crosses the typed NCC host bridge and the shared
+`marmot-app-session.js` operation facade; the extension normalizes Rust
+projections at that boundary. `marmot-ts`-only helpers should remain isolated
+to compatibility sessions while fallback support is required. Remaining
+cutover work is to audit any account-backed call that still reaches those
+helpers and move it to the sidecar or host bridge, not to reimplement features
+that MarmotApp already provides.
 
 ---
 
@@ -533,11 +648,12 @@ Startup now re-reads the active browser signer during MarmotApp onboarding and
 after account/device-state loading; a changed signer aborts before the old
 account is exposed as the connected session. The connection failure path also
 clears any stale onboarding state. A focused test covers a signer switch during
-onboarding. Remaining Phase 1 work is lifecycle verification with a controlled
-account: signer changes in live operations, cancellation and retry, profile
-restart with non-empty encrypted state, and the same account on Android and
-NCC Browser. The empty disposable profile run does not prove data recovery or
-cross-device identity parity.
+onboarding. Remaining Phase 1 lifecycle verification with a controlled account
+covers signer changes in live operations, cancellation and retry, and profile
+restart with non-empty encrypted state. Same-account Android/NCC Browser
+identity parity and selected history sync passed in §8; that gate is no longer
+listed as outstanding Phase 1 work. The identity parity result does not prove
+encrypted browser state recovery after restart.
 **Signing boundary decision:** there is no direct synchronous call available
 in the extension today. `ncc.nostr.getPublicKey()` and `signEvent()` return
 Promises (`packages/extension-sdk/types.d.ts`), so wasm cannot synchronously
@@ -659,14 +775,11 @@ the number of compatible device KeyPackages. Partial member outcomes are shown
 alongside successfully selected accounts. The compatibility fallback still
 processes invitations sequentially because each invite is a separate group
 operation. Input normalization has focused tests and the companion suite
-passes; multi-member Welcome publication and acceptance still require live
-verification. The per-member result text and selected-member/device counts
+passes. The per-member result text and selected-member/device counts
 now live in a focused adapter with coverage for partial success, fully
 unresolved requests, and missing outcomes. A rebuilt package was installed in
 the isolated Dev profile and its `panel.js` matches the branch source. The
-latest attempt could read the extension panel, but Dev automation clicks did
-not change its state even for the panel's Close control, so account reconnect
-and live invite verification could not proceed in that run.
+the later live desktop-to-desktop verification is recorded in §6.
 
 **Mobile UI parity — invite/share task page (2026-12-01):** invite and contact
 sharing now open a dedicated conversation subpage with a Back action, matching
@@ -689,8 +802,8 @@ The compatibility invite loop now retains and summarizes each MarmotTS
 `welcomeDelivery` result instead of dropping it when only the WASM
 `attempted.outcomes` shape is present. It reports relay acceptance, pending
 delivery, and per-recipient errors, and explicitly avoids claiming receipt or
-joining. Focused tests cover delivery-state and failure summaries; live
-multi-member Welcome publication and acceptance remain open.
+joining. Focused tests cover delivery-state and failure summaries; the later
+Rust-backed desktop recipient publication and acceptance pass is recorded in §6.
 
 The panel now routes invite submission and contact sharing through the shared
 session operations facade for both MarmotApp and compatibility groups. The
@@ -769,8 +882,10 @@ MarmotApp-backed chats now expose group leave through the Rust runtime as
 well. The sidebar asks for confirmation, closes the active conversation, and
 reports whether MarmotApp queued the request or could not confirm completion;
 the runtime remains responsible for membership rules such as the last-active-
-admin guard. Rust leave behavior and last-admin rejection remain open live
-verification gates.
+admin guard. The last-admin rejection and local-device leave with a sibling
+device remaining in the group were verified live on 2026-12-02 below. Explicit
+admin handoff is now verified below; account-wide departure remains an open
+live verification gate.
 
 MarmotApp-backed group settings now edit the message-retention component via
 Rust `update_message_retention`, alongside profile and image changes. Admin
@@ -778,6 +893,26 @@ authorization and component publication remain in MDK. The sidebar filters
 Rust timeline rows using MDK's `retention_expires_at` projection and schedules
 a refresh for the next projected expiry. Live retention mutation is verified
 below; actual message expiry behavior still needs live verification.
+
+**Last-active-admin leave guard (2026-12-02):** in the populated disposable
+two-member MarmotApp group, the sole admin confirmed `Leave group`. The Rust
+runtime rejected the request with `commit would deplete group admins`; the
+conversation remained available afterward. This verifies the runtime guard and
+that the panel surfaces its rejection without deleting the local conversation.
+The successful leave case with another active admin and explicit admin handoff
+are recorded below; account-wide departure remains a separate verification case.
+
+**Linked-device local leave (2026-12-02):** after making the recipient an
+admin, the sender confirmed `Leave group` from its clean desktop Dev profile.
+MarmotApp returned `Leave request sent.` and removed the group from that local
+chat list. The recipient's separate Dev profile still showed the group and a
+fresh roster with the sender account as `Member`; the sender account had
+previously appeared with two devices in the group's admin roster. This is
+consistent with the desktop device leaving while the linked Android device
+keeps the same account's membership. It verifies local-device leave propagation
+and preservation of the remaining linked-device membership; it does not prove
+that the Android client received the update live or cover a full account-wide
+departure.
 
 **Rust retention mutation on the live sidebar (2026-12-01):** using the
 onboarded disposable `d57…` Dev account, created a one-member group named
@@ -859,7 +994,8 @@ operation facade. The sidebar keeps the same review page and account-switch
 guard, while Rust `chat_action` and the compatibility Welcome handlers remain
 behind that boundary. Single and bulk dismissal use the same dispatch path;
 focused tests cover Rust account binding, compatibility client binding, and
-invalid decisions. Live Welcome receipt and acceptance remain open.
+invalid decisions. The 2026-12-01 live Welcome gate was open then; the later
+desktop-to-desktop acceptance pass is recorded in §6.
 
 Group profile changes, member removal, and admin changes now preserve MDK
 `SendSummary` dispositions through the sidecar. The sidebar reports queued and
@@ -887,6 +1023,22 @@ uses these operations for implemented chat, invitation, group administration,
 and media flows. Remaining work includes auditing every trait method and
 real-browser coverage against populated group state; an API existing is not
 proof that its application flow is correct.
+
+**Pinned `CgkaEngine` trait audit (2026-12-02):** compared the trait at the
+crate's pinned MDK revision with `MarmotEngineHandle`. Inbound ingestion,
+event and publication drains, convergence timers, message/group intents,
+publish confirmation and rollback, Welcome acceptance, capability
+inspection/upgrades, group/member/epoch inspection, app-component reads,
+local leaf/signature identity, group recovery source, and KeyPackage
+creation/deletion all have WASM entry points. Three lower-level surfaces are
+intentionally not exposed: `safe_export_secret` returns forward-secure key
+material; raw `group_context` includes engine-internal exporter state; and
+device-group Welcome expectations are mutated only by native MarmotApp's
+device-link flow. The uniffi/session binding is not a wasm substitute because
+its storage/runtime dependencies fail the target check in Phase 0. This closes
+the API inventory portion of the trait audit; malformed-input behavior,
+recovery repair, and populated browser flows remain application verification
+gates.
 
 ### Phase 4 — Data-shape translation layer
 The adapter projects engine group/member/epoch state into the panel's existing
@@ -961,6 +1113,42 @@ The package script now runs `test:wasm-codecs` immediately after generating
 the WASM package. The fresh package run passed that parity suite and produced
 `resources/extensions/white-noise-companion.nccx` (3.8 MB); the existing
 companion test suite also passes locally.
+
+**Advanced smart-folder query integration (2026-12-02):** the pinned MDK
+`MarmotAppRuntime::chat_list_ids` API is now exposed through the NCC sidecar as
+`smart_folder_chat_ids`. Android v1 nested rules that use unread, mentions,
+draft, pending send, muted, archived, accepted, pinned, and direct/group
+conditions compile to native SQL filters and return complete chat ID sets over
+both active and archived views. The sidebar applies these IDs to MarmotApp
+chat projections, while title and participant rules continue using loaded
+presentation/roster evidence. Query preparation errors leave the projected
+fallback in place for the next refresh. Companion tests pass, and Rust
+formatting, compilation, and parser tests pass with the pinned Odin
+`dev-2026-10:84bc3fc` from `/tmp/odin-dev-2026-10/odin`. Live Dev verification
+of the SQL-backed matching operation remains open pending a populated
+account-backed test profile.
+
+**Smart-folder native verification follow-up (2026-12-02):** compiled the
+sidecar with the pinned Odin `dev-2026-10:84bc3fc`, and all 13 Rust sidecar
+tests passed, including parser tests for accepted/pending states, `NONE`,
+negation, limits, and unsupported title/participant conditions. The full
+`npm run build` also passed: companion `.nccx` packaging and WASM codec tests,
+release sidecar build, TypeScript checks, Electron renderer/main/preload builds,
+and packaged-module checks. In a fresh `/tmp` NCC Browser Dev profile, the
+staged extension opened at 380 px with no renderer-console errors. The
+disposable account reached retryable MarmotApp onboarding, but its relay
+connections failed with `ETIMEDOUT`/`ENETUNREACH`; therefore the live
+SQL-backed matching operation could not be exercised against a populated
+account. That populated live-query gate remains open.
+
+**Smart-folder match counts (2026-12-02):** the mobile-style folder manager
+now counts the complete Rust ID set for SQL-compatible smart filters, unions
+loaded compatibility matches and manual folder assignments, and drops
+duplicates. A changed advanced filter triggers a chat/query refresh before the
+manager rerenders. Title/participant-rule counts still depend on loaded rows
+until MDK exposes equivalent title/roster query conditions. Focused manager
+tests and the full companion suite pass; the refreshed package builds and
+validates successfully.
 
 **Sidebar UI follow-up (2026-11-30):** the chat row now keeps the group title
 and latest-message preview together, with timestamp and unread state trailing;
@@ -1115,16 +1303,191 @@ historical warning remains in the profile's bounded renderer log; this live run
 did not produce a fresh matching event after reload, so runtime suppression of
 that exact event remains to be confirmed on the next device/history delivery.
 
-### Phase 7 — Cutover
-Only once Phases 1–6 are solid for at least the single-device, single-group
-case and the cross-device identity gate passes: start replacing `marmot-ts`
-imports in `marmot-entry.js` one group
-(from the table in §1) at a time, behind a flag if the companion's packaging
-allows it, with the two implementations runnable side by side for a
-transition window rather than a single flag-day swap. Identity parity is a
-required cutover gate. Linked-device group synchronization remains separate
-upstream work (`device-pairing.md`, `device-group.md`) and is not claimed by
-passing the identity check.
+**Desktop-to-desktop Welcome and messaging gate (2026-12-02):** repaired the
+recipient disposable account's Inbox declaration through the user-confirmed
+MarmotApp republish operation. The persisted relay-health list matched
+`relay.eu.whitenoise.chat`; a direct public query then found one kind-10050
+event for the account. The sidebar's own gift-wrap query continued to time out,
+so it did not establish relay reachability. In the sender's clean desktop Dev
+profile, the Rust batch invite resolved one compatible recipient device and
+submitted the invite; MarmotApp initially reported its Welcome delivery as
+pending. The recipient profile then showed the authenticated group invitation
+and accepted it through the Rust-backed review flow. The sender received a
+`member_added` system row, sent
+`NCC disposable Welcome acceptance verification message 2026-12-02`, and the
+recipient's refreshed Rust timeline displayed that exact message. While
+rendering the received invite, the recipient panel exposed a missing
+`marmotPresentationTitle` import in `panel.js`; adding the existing projection
+helper fixed invite rendering. The full companion suite passed, and the
+corrected package was installed and reloaded in the recipient Dev profile.
+This closes desktop-to-desktop invite publication, Welcome receipt/acceptance,
+and group-message interoperability for one member/device. It does not close
+multiple distinct invitee accounts, relay outage recovery, or other
+attachment gates.
+
+**Two-device invite selection and desktop-device acceptance (2026-12-02):** a
+new disposable MarmotApp group exposed a missing sender Inbox declaration. The
+sender account had two linked devices and MarmotApp's relay-health inspection
+reported its configured Inbox relay as passed, but no public kind-10050 event
+was found and the in-app Inbox check timed out. After the user-confirmed
+MarmotApp republish operation, a public relay query found the sender's signed
+kind-10050 declaration. Retrying the invite resolved two compatible devices;
+the UI stated that Welcome delivery and joining were not confirmed, and
+MarmotApp submitted the one-member invite across both devices with Welcome
+delivery pending. The sender's desktop Dev profile then displayed the
+authenticated invitation; accepting it returned to the chat list with
+`Joined the encrypted group.` After the inviter profile refreshed, its group
+showed a `member_added` timeline row. This verifies account-level selection of
+two devices and Welcome receipt/acceptance on the desktop device. The linked
+Android device was checked separately below; relay recovery and in-app Inbox
+query timeouts remain separate open issues.
+
+**Linked Android device received the same invite (2026-12-02):** restarted the
+repository-local `ncc-api-37-x86_64` emulator without clearing its existing
+White Noise Dev profile. Its settings header showed the same sender npub as the
+desktop sender account (`npub1lujav…7segt3qk`). The newly invited group appeared
+in Android Chats; opening it showed two members, `You` as `Member`, and the
+inviter as `Admin`. This confirms the linked Android device received the group
+membership state from the two-device account invitation, alongside the desktop
+device's authenticated invitation and join recorded above. The test covers one
+member account with two linked devices; multiple distinct invitee accounts,
+relay outage recovery, and the in-app Inbox query timeout remain open.
+
+**Desktop admin-role mutation gate (2026-12-02):** in the same disposable
+two-member Rust-backed Dev group, the sender used the sidebar's confirmed
+`Make admin` action for the recipient. The updated member controls then offered
+`Remove admin access`, and the refreshed chat list displayed MarmotApp's
+`admin_added` system event. The sender next confirmed `Remove admin`; the chat
+list displayed the corresponding `admin_removed` event and the sidebar reported
+`Admin role updated.` This verifies both promote and demote request paths and
+their Rust-produced group events on a populated desktop group. After navigating
+away and reopening the details view, the recipient displayed `Member` and the
+`Make admin` action, confirming the demotion in fresh roster state. This does
+not cover admin transfer, Android parity, or multi-member fanout.
+
+### Phase 7 — Account-backed cutover (in progress)
+The per-operation cutover has started behind the session operation facade.
+When an NCC MarmotApp account is available, onboarding, device linking, chat
+and timeline projections, invitations, group operations, text and media
+messages, polls, reactions, and account recovery dispatch through the native
+`ncc-marmot` bridge. The facade keeps the compatibility implementation for
+sessions without a MarmotApp account. Rust account startup loads the
+compatibility bundle lazily; active MarmotApp flows do not initialize a second
+`MarmotClient` or duplicate account-backed group state.
+
+This is not a flag-day removal of the compatibility engine. Keep the lazy
+fallback until every legacy-only feature has either a Rust account operation
+or an intentional host-owned implementation, and the corresponding live
+behavior has passed. Generic Nostr event handling, NCC signer calls, relay
+transport, profile/contact discovery, Blossom transfer, and browser-local
+presentation remain host responsibilities; their use is not evidence of
+remaining MarmotTS protocol logic. The compatibility engine's remaining
+`marmot-ts` imports are inventoried in §1 and should be removed only with an
+equivalent migration and regression evidence.
+
+**Open cutover gates:** reliable recipient Welcome receipt and sender retry;
+relay outage/recovery and publication convergence; relay-side inbox-query
+reliability; remaining attachment and voter-list cases; and the Phase 8
+sidebar screen and flow parity audit. Two independent invitee accounts
+accepted a batch invitation and received a message in the live run recorded in
+§6, so distinct-account batch invitation is no longer an open gate.
+The paired Android/NCC identity, device-link, group-history,
+and one-account/two-device invitation gates are already recorded in §6/§8 and
+must not be repeated as outstanding prerequisites. Linked-device group sync
+remains upstream MarmotApp behavior, separately verified by those paired
+device checks.
+
+**Next-minor priority order (2026-12-02):** keep the full refactor objective
+and Phase 8 parity work in scope, while closing release-risk gates in this
+order:
+
+1. **Passed:** clean Dev onboarding with and without kind-0/kind-3 data, the
+   generic progress treatment, and distinct-account Welcome acceptance and
+   message exchange. Profile/follow entry is not a login prerequisite.
+2. **Open:** verify sender-side Welcome redelivery after a failed attempt, then
+   interrupt and restore relay connectivity while measuring truthful
+   per-relay publication convergence and inbox-query recovery.
+3. **Partially passed:** text chat, reactions, polls, and basic text-file
+   transfer have live coverage. Still verify image/video/audio/file boundary
+   and preview behavior plus populated multi-voter pagination in the Rust
+   sidebar.
+4. **In progress:** the 380 px Settings, chat-home, populated chat-row, and
+   direct-chat presentation checks now pass. Continue the broader
+   mobile-to-sidebar screen and interaction parity audit, including remaining
+   destinations and less common administration paths.
+
+The paired Android/NCC identity and two-device account behavior already passed;
+the remaining work is to prove the open release gates in the current Dev build,
+not to repeat that evidence. Automated builds and tests are green, but a release
+claim stays open until the live Dev gates above have current evidence.
+
+**Refresh of next-minor Dev evidence (2026-12-04):** two isolated Dev profiles
+completed profile-free onboarding, exchanged an encrypted direct-chat
+invitation and reply, and rendered the resulting populated chat at 380 px. The
+Chats row and Settings hierarchy matched the dark, flat mobile-derived
+presentation, and the received message was left-aligned; both renderer logs had
+zero errors. This closes the basic populated direct-chat visual check in the
+priority list. It does not close Welcome redelivery, relay outage/recovery or
+per-relay convergence, media preview/limit edges, live multi-voter pagination,
+or the broader Phase 8 parity audit.
+
+**Isolated Dev automation restart (2026-12-04):** the current checkout built
+and launched in `/tmp/ncc-browser-refactor-dev-20261204` with
+`NCC_DEV_USER_DATA_DIR`, `NCC_AUTOMATION=1`, a fixed local port, and Electron's
+X11/GPU switches passed through `ELECTRON_CLI_ARGS`. Companion 0.1.25 packaging,
+all five WASM codec checks, MarmotApp sidecar staging, and the Electron
+main/preload builds completed. The authorized disposable Agent Control
+identity authenticated to the local MCP endpoint; `initialize`, `tools/list`,
+and `tabs_list` succeeded. The extension-panel read is still waiting for the
+separate `browser://development` approval in this fresh profile. The CUA host
+reports no open windows and no X11/Wayland display, and the automation API has
+no approval action. No extension-panel or release-gate result is claimed from
+this launch; keep the Dev process/profile available for the user to accept the
+prompt, then resume the panel checks.
+
+**Current clean Dev onboarding gate (2026-12-02):** in an isolated physical
+`/tmp` profile, the current source-installed sidebar opened at 380 px with no
+renderer console errors. A generated disposable browser identity had no kind-0
+or kind-3 event, so onboarding exposed the retry and reviewed-input recovery
+paths. Explicit profile and one-entry follow-list proposals were reviewed and
+approved; the account's five configured read/write and inbox relays were also
+reviewed and approved. MarmotApp then reported Profile, Follows, Relays,
+InboxRelays, SingleDevice, and KeyPackage as passed, and the sidebar connected
+to the account. The later profile snapshot retained `Discovery Incomplete`
+alongside `Passed`, so this proves the reviewed-input recovery path, not
+complete profile discovery from relays. Device discovery found no paired
+installation and the disposable smoke account used the confirmed single-device
+option; this is not cross-device evidence. The runtime reported zero
+conversations, so invitations and populated-chat flows remain open.
+
+This run found and fixed an onboarding payload defect: the InboxRelays editor
+has no write-relay field, while the Rust bridge requires an explicit empty
+`write_relays` array. The editor now serializes both relay roles and opens the
+relay form without sending an incomplete preflight action. The live run
+verified both the read/write relay editor and the inbox-only editor through
+their MarmotApp review proposals.
+
+**Message deletion parity slice (2026-12-02):** the account-backed Rust path now
+exposes MarmotApp `delete_message` through the sidecar, preload bridge, and
+session facade. Phase 8 selection supports deleting the signed-in user's own
+committed messages for everyone, with an explicit destructive confirmation and
+the runtime's published/queued/unknown acceptance state surfaced. Deleted
+messages remain represented by the Rust timeline projection as deleted
+placeholders. This intentionally does not claim Android's complete deletion
+surface: delete-for-me/local history clearing, moderator removal, failed-send
+discard, and compatibility-backend deletion still require separate APIs and
+parity work. Focused tests cover the account/group boundary and toolbar policy;
+live relay propagation remains part of the open Phase 8 verification.
+
+**Failed local send discard (2026-12-02):** exposed MarmotApp's
+`discard_failed_send` outcome through the native sidecar and account session.
+Only timeline rows carrying the explicit `local_publish_failed` status show a
+discard action. The UI confirms the local erasure, preserves the Rust outcomes
+for `still_sending` and `not_failed_send`, and purges cached decrypted media
+when Rust reports a successful secure discard. This does not use a group
+tombstone and publishes nothing. Focused session coverage and native sidecar
+compilation pass; live error/retry behavior remains under the Phase 7 and 8
+verification gates.
 
 ### Phase 8 — Port the mobile UI into the extension sidebar
 Replace the prototype panel's independently built interaction layer with the
@@ -1166,6 +1529,47 @@ switch between the identity read and engine startup. Focused tests cover the
 bound key, relays, progress callback, and rejected invalid inputs.
 Chat rows now use separate, named open and options buttons, expose unread state
 to assistive technology, and omit the MLS epoch from the list summary.
+**Chat swipe actions update (2026-12-02):** the chat list now supports the
+Android pattern's optional physical left/right row gestures for read/unread,
+mute/unmute, and pin/unpin. Both directions default Off, persist as local
+settings, and show the command that will run; archive and delete are excluded.
+Touch movement stays vertical-scroll friendly and button interaction is
+untouched. Swipes dispatch through the existing account facade actions;
+unsupported/pending destinations have no swipe wrapper. Focused tests cover
+preference normalization, gesture direction/threshold behavior, and the
+settings component.
+
+**Onboarding action fence (2026-12-02):** edit controls in the account setup
+screen now disable during a retry or mutation, matching the other onboarding
+actions. The delegated edit handler also rejects clicks while an operation is
+in flight, so a stale or synthetic event cannot open or fetch an editor against
+an onboarding snapshot that is changing. A focused component test checks that
+both profile Retry and EditProfile controls are disabled during the operation;
+the physical-/tmp Dev run confirmed the concurrent editor click is rejected.
+**Onboarding status accessibility (2026-12-02):** the rebuilt step list and
+offered-action region now announce updates politely without replacing the
+entire region, so retry results and newly available actions are available to
+assistive technology. The companion suite and packaged extension build pass.
+In the isolated Dev profile, the source-installed sidebar rendered the Account
+screen at 380 px: Profile was Passed, Follow list was Needs Input · Missing,
+and the remaining steps were Pending. The follow editor opened with no values
+and was cancelled without submitting a proposal. Retrying changed the follow
+step to Retryable Failure · Discovery Incomplete and kept retry available.
+The renderer log was empty; the Dev main-process log recorded ETIMEDOUT and
+ENETUNREACH for both configured White Noise relay sockets. This verifies the
+visible retry state and action recovery, not screen-reader announcement or
+relay-query success. The initial launch required explicit X11 and automation
+flags; the live run used the previously authorized auto-approval settings.
+**Hide all account-setup stages behind one progress label (2026-12-04):** the
+sidebar status mapper now shows `Connecting…` for every intermediate
+connection status, not only the current known Rust/relay stage strings. This
+keeps future runtime steps from exposing onboarding implementation details;
+the explicit `Connection failed` and final connected states remain visible.
+The focused onboarding-status component test and complete companion suite pass.
+The integrated desktop build also passes with WASM codecs, MarmotApp sidecar,
+TypeScript, Electron bundles, and packaged-module verification. This is
+source-level verification; the fresh-profile Dev panel remains behind its
+Browser development approval.
 **Chat-row component update (2026-12-02):** the mobile-style list row now has
 its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks
@@ -1188,7 +1592,10 @@ sender run, selected state, delivery status, and reply affordance structure.
 now verify the initiating account after each asynchronous operation and only
 update or close the review instance that started the action. A delayed action
 from a dismissed invitation can no longer close a newer invitation review or
-re-enable its controls. Live invite acceptance and dismissal remain unverified.
+re-enable its controls. Desktop acceptance and linked-Android membership are
+verified in §6; live dismissal and broader multi-account invitation review
+remain open.
+
 Incoming compatibility and MarmotApp invitations now share a browser-native
 mobile card and section-header component; each backend supplies its own title,
 detail, and review callback, while compatibility inviter profile discovery can
@@ -1229,6 +1636,34 @@ and content mount now come from the same mobile module. The group editor page,
 poll creation page, and forward-message destination shells also mount from
 their corresponding mobile form/flow modules instead of static `panel.html`;
 the sidebar retains their navigation state and operation handlers.
+**Message attachment update (2026-12-02):** accepted/rejected attachment
+notices, load controls, and native audio/video/image/file previews now render
+through `mobile-message-attachments.js`. The sidebar continues to own the
+Rust-backed download operation, per-account object URL cache, retry feedback,
+and near-viewport auto-load. Focused component tests cover malformed metadata,
+download callback inputs, and accessible preview labels. The companion suite,
+repository TypeScript typecheck, and packaged extension build pass; the
+380-pixel Dev review remains pending because its local MCP endpoint is
+unreachable in this run.
+
+**Sidebar mount lifecycle fix (2026-12-02):** live inspection of the prior
+Dev panel exposed a blank sidebar after opening New group, followed by a
+missing account-header mount on reload. The screen template was mounted into
+`mainView` with `replaceChildren`, which removed the separately mounted
+account header and existing subviews/slots. The fix mounts the mobile home
+screens into `mainView` with append semantics and removes the obsolete nested
+mount slot. It is committed as `477d1b0` and pushed to the working branch;
+the focused Rust WASM codec suite passes (5/5), and the complete companion
+regression suite passes. The 0.1.17 package was installed through the Dev
+browser's normal update flow and checked after a
+full profile restart at 380 px. With the disposable Dev signer approval
+enabled, the sidebar reconnected the existing account, showed its npub and
+active relay session, and restored both existing group rows. New opened the
+complete group form; Back returned to the same account and group list without
+blanking the panel. This verifies home mounting and connected account
+restoration/navigation across restart. It does not exercise group creation,
+multi-member Welcome delivery, or Welcome acceptance; those remain separate
+open Phase 6/8 gates.
 **Group settings form update (2026-12-02):** the sidebar now mounts the
 mobile-style group editor from `mobile-group-settings.js` rather than keeping a
 second static form definition in `panel.html`. Stable field IDs preserve the
@@ -1273,6 +1708,8 @@ selected group operation.
 visibility/disabled state, and the conversation-header switch now render
 through `mobile-message-selection-toolbar.js`. The shell continues to own the
 selected messages and decides which account actions are available.
+Removed the duplicate toolbar controls from `panel.html`; the mobile module is
+now the sole owner of its structure as well as its state-dependent rendering.
 **Admin handoff update (2026-12-02):** the admin successor dialog now mounts
 and renders through `mobile-admin-handoff.js`; the sidebar supplies the
 eligible member list and still executes the account-bound Rust transfer-and-
@@ -1286,6 +1723,27 @@ mounts through `mobile-account-settings.js`, including onboarding steps,
 proposal and editor mounts, linked-device and inbox actions, and identity
 comparison. The extension shell remains responsible for NCC identity access,
 onboarding state, host storage, and Rust account operations.
+**Account connect action state (2026-12-02):** the chat-home and Account
+settings entry buttons now share one mobile presentation helper. Both show a
+disabled, announced `Connecting…` state while MarmotApp signer/onboarding work
+is in progress, and disappear once the session is connected; failed or
+incomplete onboarding restores the action. Component tests cover each state.
+**Settings origin navigation (2026-12-02):** opening Settings now replaces the
+visible chat-home or conversation destination instead of leaving the
+conversation beneath it. Back restores the same conversation and its active
+subview only while the initiating account session and group are still active,
+and restores focus to the control that opened Settings when it remains
+available. A stale account/group returns to chat home. This preserves in-place
+editor drafts while following the mobile pattern of returning to the originating
+page; focused tests verify the restored view visibility, stale-session/group
+fallback, and focus target.
+**Onboarding proposal/editor extraction (2026-12-02):** proposal review copy
+and the profile, follows, device-discovery, read/write-relay, and inbox-relay
+editor fields now render from `mobile-account-settings.js`. The sidebar keeps
+action selection, revision/account fencing, editor draft snapshots, validation,
+and preview submission. Focused tests cover the rendered field modes and
+proposal summary; full companion, typecheck, WASM codec, and package validation
+are recorded with this implementation.
 **Recovery settings update (2026-12-02):** the private backup page and
 replacement-confirmation dialog now mount through
 `mobile-recovery-settings.js`. Vault access, encryption, account disconnection,
@@ -1300,6 +1758,12 @@ device-discovery findings, and snapshot-offered actions now render through
 `Retry profile discovery` and profile metadata editing; retries invalidate the
 cached missing profile and query the account relays again. Action dispatch and
 snapshot/revision validation remain in the shell.
+**Retry lookup cache follow-up (2026-12-02):** an empty or transiently failed
+profile lookup performed after the explicit Rust discovery retry is now evicted
+from the profile cache. This keeps a kind-0 record that is published later, or
+a relay that becomes available later, discoverable on the next UI refresh
+without requiring another account connection. Regression tests cover both
+retryable outcomes.
 **Invite selection update (2026-12-02):** manual initial-admin choices and
 per-recipient invitation outcomes now render through
 `mobile-invite-selection.js`. The shell still parses/filters addresses and
@@ -1340,6 +1804,158 @@ settings entry now resets destinations to hidden and clears the subview state.
 group task entry points, folder bar, empty chat list, and footer now mount
 through `mobile-chat-home-screens.js`. The existing invite-review, group
 creation, and contact-picker modules mount into its stable screen slots.
+**Folder management page update (2026-12-02):** the sidebar's folder manager
+now opens as a full mobile-style destination with a back header, create action,
+and scrollable folder rows, matching Android's page hierarchy instead of using
+a browser modal. Folder rows show assigned-chat counts and descriptions, and
+both create and edit use one account-fenced editor. It persists folder name,
+description, sort mode (most recent, name, unread first), and whether an empty
+folder remains in the quick-filter bar. Chat projection applies the chosen
+sort and hides empty folders unless configured visible. The editor also
+supports automatic title/description, unread, group/direct, pinned, archived,
+and muted filters, plus restoring missing Unread and Groups defaults. The
+existing All and Archived controls remain the other two built-in filters.
+Mention, draft, pending-send, and participant filters were added in the later
+folder rule parity update below; native optimistic-send parity and advanced
+participant modes remain open.
+
+The branch package was installed through NCC Browser's normal update review in
+the isolated paired-account Dev profile. At 380 px, Manage opened the full-page
+destination, and create/edit/save restored the saved name and description. A
+configured empty folder appeared in the quick-filter projection and was then
+deleted through the confirmation flow; the final manager showed its empty
+state. Renderer logs contained only an earlier slow-refresh warning, with no
+folder-editor error. Unit coverage verifies empty-folder visibility and all
+three sort modes without mutating the input list. This still does not validate
+Android rule filters, restoring defaults, populated-folder assignment and sort
+behavior in the Dev UI, or the rest of Phase 8.
+
+**Folder delete responsiveness follow-up (2026-12-02):** a repeat Dev smoke
+confirmed that a saved `Name` sort survives reopening Edit, then exposed that
+deleting an empty folder could save it locally but leave the manager waiting on
+an unnecessary full chat refresh. The sidebar now clears the deleted folder's
+loaded chat projection after the account-scoped writes and renders immediately;
+a regression test verifies only chats assigned to that folder are changed.
+The full companion test suite and WASM codec package checks pass. Re-running
+the live delete check is pending: two Dev process groups were found sharing the
+same profile, producing `RuntimeBusy`; the stale group was stopped, but the
+remaining Dev run did not expose its automation endpoint for another UI pass.
+
+**Folder list component extraction (2026-12-02):** folder cards, chat counts,
+descriptions, empty state, accessible edit/delete labels, and row callbacks now
+render in `mobile-folder-manager.js`; the sidebar injects editor and deletion
+actions. Focused component tests cover the populated and empty states and both
+callbacks. The full companion suite passes, and the generated `.nccx` contains
+the component and panel modules. This remains a component-level UI port; the
+live Dev re-check is still pending as noted above.
+
+**Folder assignment dialog extraction (2026-12-02):** the mobile folder module
+now mounts the accessible assignment dialog markup and controls; `panel.js`
+continues to populate account folders and handle the session-fenced save. The
+static duplicate was removed from `panel.html`, and focused component coverage
+checks dialog semantics, labels, and submit/cancel controls. Live assignment
+verification in the 380 px Dev sidebar passed: the dialog rendered its folder
+selector and Cancel/Save actions, and Cancel closed it without saving. This
+confirms the extracted markup mounts in the packaged sidebar; populated-folder
+assignment and persistence remain unverified.
+
+**Shared sidebar dialog extraction (2026-12-02):** the editor-discard,
+account-fenced action-confirmation, reaction-details, and selected-message-info
+dialogs now mount from `mobile-dialogs.js`; their operation handlers and live
+content remain in the sidebar shell. The equivalent static markup was removed
+from `panel.html`. A focused test checks dialog semantics, accessible labels,
+live regions, action controls, and message-time elements. The component is not
+yet fully reviewed in the live 380 px Dev sidebar; in particular, the editor
+discard flow still needs a safe interaction pass.
+
+**Conversation timeline projection (2026-12-02):** mobile timeline ordering,
+search across message text, poll choices, and attachment filenames, sender-run
+decoration, day separators, pending-send rows, and empty states now live in
+`mobile-timeline-screen.js`. The sidebar retains Rust history reads, account
+fencing, paging, expiry scheduling, selection state, and message action
+callbacks. Focused tests cover those projection rules, the full companion
+suite passes, and the staged `.nccx` contains the new module. Live timeline
+regression review in the Dev sidebar remains open.
+
+**Conversation scroll behavior (2026-12-02):** `mobile-timeline-scroll.js`
+now owns latest-following detection, the top-of-list older-history trigger,
+the jump-to-latest action, and media-growth scroll preservation. The sidebar
+injects its active group and Rust-backed older-page loader. Focused tests cover
+the scroll thresholds and media growth, and the complete companion suite
+passes. The clean Dev launch used for the planned live review did not leave a
+running browser or a registered automation agent, so this interaction still
+needs verification in the actual Dev sidebar.
+
+**Folder rule and default-filter parity (2026-12-02):** the mobile folder
+editor now saves account-local automatic filters for title/description,
+unread, unread mentions, drafts, pending sends, group/direct type, pinned,
+archived, and muted chats. Manual folder
+assignments remain included alongside automatic matches, and folder counts
+show the combined membership. Existing accounts receive Unread and Groups
+defaults once; users can restore missing defaults later. The All and Archived
+controls provide the other built-in filters. Stored rules are normalized to
+known boolean/string fields and unknown chat types fail closed. Rust's
+`PresentedChatRow` already carries unread mention counts, the selected draft
+preview, and last-message delivery state; the previous claim that these were
+missing from Rust was incorrect. `account_overview` now explicitly projects
+those as small derived fields, and the sidebar evaluates the matching rules.
+Pending-send membership includes Rust's last-message `Pending` delivery state
+and this browser's local outbox. The list renderer now recomputes that local
+signal when returning from a conversation, so an in-flight send is included
+without waiting for a full account refresh. This sidebar outbox is the browser
+equivalent of Android's local `awaitingSendPreview`; it does not claim to
+observe another process's in-memory send reservation. Participant filtering now uses MarmotApp's
+bounded `group_member_ids_page` operation. The sidebar requests identifier-only
+roster pages only when a saved rule references participant keys; failed pages
+stay unknown/unmatched and are retried on the next chat refresh. This avoids
+the heavier profile-enriched details call. Focused chat/folder projection tests and
+`ODIN=/tmp/odin-dev-2026-10/odin cargo check -p ncc-marmot` pass. Live 380 px
+Dev review of filter editing, restored defaults, persistence, and participant
+matching remains open.
+
+**Participant-filter editor and pending-send projection (2026-12-02):** the
+380 px bundled sidebar smoke found that participant rosters were fetched and
+matched by the projection, but the editor had no participant-key field. The
+mobile folder editor now accepts up to 64 unique public keys or npubs and
+restores/saves them with the rule. Folder summaries handle manual folders
+without rules and label a single participant correctly. Focused component,
+input-parser, folder, and chat-projection checks pass. Package version 0.1.14
+was reviewed and installed through the normal Dev update flow. The first live
+participant-folder save showed its count was still based on the roster loaded
+before the filter was saved; saving a participant rule now refreshes groups so
+its count and matching can become current. Version 0.1.15 contains that
+follow-up. A fresh package build passes, including all five WASM codec tests,
+and the normal Dev update review installed version 0.1.15 in the paired
+380 px profile. The previously saved participant key was present when the
+editor reopened. Saving that unchanged rule refreshed the MarmotApp roster and
+changed the folder count from 0 to 1; selecting the quick filter showed only
+the matching populated group. The temporary folder was deleted afterward and
+the profile returned to its Unread and Groups defaults. This closes participant
+editor persistence and live matching for the tested account. Live pending-send
+folder membership remains open.
+
+**Pending-send folder refresh correction (2026-12-02):** focused chat projection
+and folder tests cover combining the live outbox with Rust's pending-delivery
+state. The Dev profile's bundled package had already been updated to version
+0.1.12, so the prototype package version was advanced to 0.1.13 to exercise the
+next normal update review. Live account-backed folder verification remains open
+because this launch reports no browser identity.
+
+**Paired-profile Dev restart (2026-12-02):** launched the actual Dev build with
+`NCC_AUTOMATION=1`, the registered throwaway automation bearer, and the existing
+isolated `/tmp/ncc-marmot-parity-clean-03` profile. At 380 px the panel restored
+the paired test account and populated `NCC Rust refactor test 2026-12`; Account
+settings showed the same MarmotApp account and linked-device roster containing
+`This device` and `White Noise Android`. This confirms the current package loads
+into the paired profile. The Electron child exited while navigating back to
+the folder manager, so filter editing/restoration and assignment persistence
+were not exercised in this run.
+
+**Archive rule parity correction (2026-12-02):** Android applies archive state
+to all automatic folder rules. Sidebar matching now excludes archived chats
+from ordinary rule folders and requires archived chats for archive-only rules,
+so folder counts and quick-filter visibility agree with the archive view. A
+focused regression covers both directions.
 Direct-chat and creator-only group creation, encrypted media/file attachments,
 initial group-retention settings, and NIP-88 poll creation/voting now use the
 MarmotApp runtime for active accounts. Group creation also forwards an optional
@@ -2011,39 +2627,6 @@ initial discovery recover its displayed profile without reconnecting. The
 companion suite (43 tests), `node --check panel.js`, and root TypeScript checks
 pass; live onboarding retry remains part of the pending NCC Browser flow gate.
 
-**Two live-found bugs fixed (2026-12-02):** verifying the ported screens in a
-real NCC Browser instance (isolated worktree, two live accounts) surfaced two
-real defects that static review and the existing test suite had missed:
-- `panel.js` called `marmotPresentationTitle()` at the MarmotApp invite card
-  and its review dialog without importing it from `chat-list-projection.js`,
-  where it's defined and exported. Every MarmotApp-backed invitation or chat
-  row that needed it threw `ReferenceError: marmotPresentationTitle is not
-  defined`, visible to the user as that literal error string in place of the
-  connection status message. Fixed by adding the missing import.
-- `#conversationView.conversation-subview-open > :not(.conversation-subview)`
-  (`mobile-ui.css`) hides every direct child of the conversation view except
-  the active subview, on the assumption that a subview's root element is
-  itself that direct child -- true for `#inviteForm` historically. The mounts
-  for group details, shared media, group settings, invite form, poll
-  creation, and forward-messages each wrap their real `.conversation-subview`
-  element in an extra `<div id="...ViewMount">`, which the rule's `:not()`
-  caught too, so every one of those screens rendered as an empty 0x0 box.
-  Fixed in CSS only (`:not(.conversation-subview):not(:has(.conversation-subview))`)
-  rather than by adding the class to the wrapper divs, which was tried first
-  and found to collide with `openConversationSubview()`'s own "close every
-  `.conversation-subview` direct child" loop -- that loop would then also
-  match and hide the wrappers, with no corresponding show step to un-hide
-  them again.
-Both fixes verified live (not just read): Group details, Shared media, the
-invite-member form, and Create poll each went from a blank screen to their
-real, populated layout afterward. Neither fix touched `panel.js`'s open/close
-logic or `panel.html`'s markup, to avoid conflicting with in-progress
-extraction work on those files. This is one data point, not a full audit --
-other not-yet-exercised screens in this same wrapper-mount family may have
-the same latent issue until each is actually clicked through in a live
-browser, which the Exit criteria below already calls for but which most
-individual extraction commits have not yet done.
-
 Work items:
 - Identify reusable screens, components, styles, assets, and the app-facing
   data contract from the pinned Android source. Current White Noise mobile UI
@@ -2316,6 +2899,16 @@ five-second Settings refresh in the dev build, the sidecar emitted no further
 onboarding-gate errors and the renderer log was empty. The cause of the profile
 lookup failure and successful kind-0/kind-3 import remain live verification
 items.
+
+**Live retryable-profile and action-fence check (2026-12-02):** on the
+physical `/tmp` Dev profile, the connected disposable account reported
+`Profile: Needs Input · Missing` and offered both Retry and Set profile
+metadata. Clicking Retry reran MarmotApp discovery and left the missing state
+visible with both actions still available; no profile was published. An
+immediate automation click on Set profile metadata during the retry was
+rejected because that control had been disabled. The renderer console remained
+empty. This verifies the sidebar's retry path and onboarding action fence, not
+successful kind-0/kind-3 import or account-ready continuation.
 
 **Relay-answer diagnosis (2026-12-01):** the saved checkpoint identified
 `relay.damus.io` as unreachable. NCC's `nostr.requestEvents` uses the event-only
@@ -2657,6 +3250,49 @@ use compatibility operations. This removes a panel-level dependency on
 account overview freshness; the remaining UI port and live regression gates
 are still required before Phase 8 is complete.
 
+**Folder rule parity correction (2026-12-02):** Rust's presented chat row
+already carries mention counts and draft/delivery previews, and MarmotApp has a
+bounded identifier-only group-roster page. The NCC bridge now exposes these
+signals for folder rules and requests roster pages only for participant-based
+folders. The base account overview remains roster-free. The Rust chat row can
+lag a just-accepted send while its persisted projection refreshes. This
+handoff gap is now covered for accepted Rust sends: the sidecar's
+`accepted_pending` and `completion_unknown` dispositions stay in an
+account-scoped sidebar overlay until the next Rust chat projection reports
+pending state or includes the submitted message. Published sends do not enter
+the overlay. Focused projection and session tests cover the handoff; live Dev
+verification of the folder during this brief projection window remains open.
+The rule editor now supports Android's `ANY_OF`, `ALL_OF`, and
+`EXCLUDES` participant modes plus an inversion toggle, with legacy rules
+defaulting to `ANY_OF`. The sidebar now also validates Android's bounded v1
+recursive smart-filter tree (AND/OR groups, negation, and all condition
+shapes) and evaluates supported conditions against its chat projection;
+invalid trees fail closed, and edits through the legacy editor preserve an
+existing advanced tree. The tree codec and evaluator have focused unit tests.
+The sidebar now includes a recursive editor for the mobile v1 tree, including
+group logic, negation, all condition types, per-condition modes, and participant
+inputs. The editor validates against the Android codec limits, requests Rust
+roster pages when a participant condition is present, and summarizes advanced
+rules in the folder list. In the isolated NCC Dev build, the 0.1.25 staged
+extension rendered the advanced mode and root group at the 380 px sidebar
+width; adding a condition rendered its field and mode controls, and the panel
+renderer logged no errors. Supported advanced conditions now delegate folder
+membership to MarmotKit's SQL select-all query across active and archived
+views. Title and participant conditions still use loaded presentation and
+roster evidence because their Android semantics are not represented by the
+native query conditions. Folder-manager counts now use the complete native ID
+set for eligible filters and projected rows for title/participant fallback;
+that fallback can still undercount chats outside the loaded projection. Live
+Dev verification of the SQL-backed path remains open.
+
+**Account overview facade progress (2026-12-02):** chat and invitation refresh
+now ask the session facade for an account overview when that runtime provides
+one. The panel no longer branches on the onboarding account reference for
+these refreshes; compatibility sessions receive `null`, which clears stale
+MarmotApp device and pending-invite projections. Focused session coverage
+verifies both backend results. This is one cutover slice and does not complete
+the remaining panel/runtime separation.
+
 **Shared unread-state operation progress (2026-12-01):** opening a conversation,
 marking it read or unread from the menu, and marking a compatibility chat
 unread on incoming messages now pass through `operations.updateUnread`. The
@@ -2676,6 +3312,14 @@ comparison and return-to-details behavior through the same guard. This matches
 the pinned Android editor contract for dismissing changed forms; field-specific
 save and network validation remain owned by the existing forms.
 
+**Shared dialog keyboard behavior extraction (2026-12-02):** focusable-control
+discovery and Tab/Shift+Tab trapping now live beside the mobile dialog markup
+in `mobile-dialogs.js`; the panel delegates to that component while retaining
+modal lifecycle and dialog-specific Escape actions. Focused tests cover hidden
+controls, both wrap directions, and dialogs with no focusable controls. The
+companion typecheck passes. This moves dialog keyboard behavior into the shared
+UI component but does not close the broader Phase 8 screen and flow parity gate.
+
 **Account onboarding editor discard progress (2026-12-02):** profile, follows,
 discovery-relay, and read/write-relay edits now snapshot their initial fields.
 Cancel and leaving Account settings ask before discarding a changed draft, and
@@ -2684,6 +3328,98 @@ proposal preparation. Focused tests cover dirty detection, hidden editors, and
 snapshot cleanup. This applies the pinned mobile editor interaction to account
 setup; it does not complete Phase 8 screen or flow parity.
 
+**Linked-device settings component extraction (2026-12-02):** linked-device
+card presentation now lives in `mobile-account-settings.js`, including device
+labels, linked/inactive/removal status, rename and settings controls, and the
+remove affordance. The sidebar still owns MarmotApp requests and action
+dispatch; the component preserves the existing action and slot metadata for
+that boundary. Focused tests cover the three preference values and suppressing
+removal for this device or a pending removal. Companion tests and TypeScript
+typecheck pass; live sidebar regression remains part of the Phase 8 flow gate.
+
+**Device-link review component extraction (2026-12-02):** the mobile account
+settings module now renders the seven-emoji comparison cards, waiting and
+completed states, incoming device prompts, and stalled-device-group status.
+Confirmation, cancellation, link, and decline buttons retain the action and
+prompt metadata consumed by the sidebar's existing account-bound Rust
+dispatcher. Focused tests and the full companion suite pass; live device-link
+regression remains part of the Phase 8 flow gate.
+
+**Account device-summary projection (2026-12-02):** account settings now
+delegate the linked-device and conversation summary text to the mobile account
+component. The sidebar passes the Rust account reference, error, and device
+snapshot as display inputs; focused coverage checks disconnected, unavailable,
+and populated-device states. Rust state acquisition and all settings actions
+remain in the sidebar. This completes presentation extraction for the summary
+line, not the broader account screen or Phase 8 parity gate.
+
+**Contact picker review-state extraction (2026-12-02):** the mobile contact
+picker module now owns the browse-versus-review presentation: page title and
+back label, search/list visibility, direct-address form visibility, selected
+review surface, and singular/plural action copy. The shell still owns contact
+and relay search, invite eligibility, selected keys, profile loading, and the
+callbacks that render or submit the selected members. Focused tests cover
+direct-chat and multi-member review states; the package module collector will
+include the imported UI module automatically.
+
+**Contact results presentation extraction (2026-12-02):** contact and relay
+profile candidate merging, case-insensitive matching, result cap, invite-empty
+copy, and accessible row construction now live in `mobile-contact-picker.js`.
+The panel passes Rust/relay-derived eligible keys, current selection, display
+formatters, lazy-avatar observation, and chat/invite callbacks. Tests cover
+deduplication, filtering, selected state, and both no-results explanations.
+Contact refresh, profile discovery, roster eligibility, and selection mutation
+remain shell/session responsibilities.
+Contact loading, refreshing, and failure states now use that same module's
+mobile empty-state component; the shell retains the asynchronous contact read
+and refresh fallback. Focused coverage checks the three picker states.
+
+**Muted-chat settings component extraction (2026-12-02):** the chat settings
+module now owns muted-chat sorting, empty copy, and row/button construction.
+The shell supplies the connection state and an unmute callback that invokes
+the existing account operation and refreshes the list. Focused coverage checks
+sorting, empty states, and callback routing.
+
+**Chat-list composition extraction (2026-12-02):** the mobile chat-home module
+now owns assembling the projected chat list, choosing between the mobile empty
+state and row renderer. Folder matching, archive scope, search, row data, and
+account/photo/navigation callbacks remain supplied by the sidebar. Focused
+tests verify list replacement, callback-built rows, empty-state copy, and its
+injected action.
+
+**Reaction-details dialog body extraction (2026-12-02):** the mobile reaction
+module now renders emoji filters, reactor identity rows, and the remove-own-
+reaction action. The panel supplies cached/profile-formatted names, account-
+fenced profile completion, and the MarmotApp reaction mutation. Focused tests
+cover selected filters, reactor rows, profile hooks, removal callbacks, and
+clearing an unavailable selection.
+
+**Selected-message info projection (2026-12-02):** message-details field
+rendering now belongs to `mobile-message-selection-toolbar.js`. The shell
+passes a safe display model containing visible text, sender label, local time,
+event ID, and an optional retention-expiry label, then opens the dialog. Tests
+cover empty content fallback and showing/hiding expiry; selected-message
+eligibility and formatting inputs remain shell responsibilities.
+
+**Shared-media view-state extraction (2026-12-02):** mobile shared-media UI now
+owns category-tab ARIA selection and arrow/Home/End keyboard navigation,
+loading and failure copy, and load-more button state. The sidebar retains
+category/page state, account-fenced queries, and media downloads. Focused tests
+cover keyboard selection, accessible tab state, loading, failure, and
+pagination visibility.
+
+**Home folder-bar extraction (2026-12-02):** the folder UI module now renders
+the All/folder chips and Manage action, including selected styling and archived
+visibility. The sidebar still determines which folders are visible, corrects a
+stale selected folder, and handles navigation. Focused tests cover selection,
+manage dispatch, selected styling, and hiding the bar in Archived.
+
+**Shared-contact message card extraction (2026-12-02):** verified kind-14
+contact cards now render through `mobile-contact-card.js`, including the
+partially masked npub and copy action. The shell still validates that the
+embedded npub matches the signed `p` tag and owns clipboard access. Focused
+coverage checks the rendered address and copy callback.
+
 **Group member roster search progress (2026-12-01):** group details now provide
 a searchable member roster, matching resolved profile names, Rust-provided
 display names, and public keys. Profile lookups refresh visible rows as results
@@ -2691,6 +3427,18 @@ arrive for both Rust and compatibility groups; existing role and admin actions
 remain attached to the filtered rows. The filter predicate has focused tests.
 This is a browser translation of the Android roster search interaction, not yet
 the Android multi-member picker and selection-review flow.
+
+**Group-details component extraction (2026-12-02):** member search, filtered
+list rendering, and accessible empty-state copy now live in the mobile
+group-details component. The sidebar injects profile resolution, member rows,
+role/removal callbacks, and avatar rendering; it no longer builds the search
+input and roster container itself. The mobile component now owns the delivery
+status region mount as well, and one test guards against duplicate Members
+headings. Focused tests cover accessible labels, search filtering, no-results,
+and delivery-region semantics. The complete companion suite, typecheck, WASM
+codec tests, and `.nccx` package validation pass. This is a screen-component
+slice; real-browser role/removal regression remains part of the Phase 8 flow
+gate.
 
 **Multi-member invitation selection progress (2026-12-01):** the existing
 followed-contact picker now supports selecting multiple recipients for a group
@@ -2720,11 +3468,14 @@ shown per contact. Focused projection tests cover selected, skipped, and
 failed outcomes. MarmotApp's persisted invitation-delivery records now exclude
 recipients with a waiting, sending, or relay-accepted Welcome from both the
 contact picker and the final submission check; cancelled or undeliverable
-records remain eligible for a fresh invitation. The compatibility bridge still
-does not expose outgoing pending-invite records. Recipient acceptance remains
+records remain eligible for a fresh invitation. Recipient acceptance remains
 a separate status from relay delivery. Both reads now use the account-bound
 `inviteRoster` session operation; focused tests cover its Rust and compatibility
-projections plus the delivery-state filtering.
+projections plus the delivery-state filtering. The Rust-backed path excludes
+recipients with waiting, sending, or relay-accepted Welcome deliveries from
+selection and the final submit check. The older compatibility path still
+cannot exclude outgoing pending invitations because its runtime does not expose
+those records.
 
 **Initial admin invitation review (2026-12-01):** the invite form now shows a
 review list for valid invitees in MarmotApp groups and lets the sender select
@@ -2784,8 +3535,10 @@ and the connected account before selection. Typed addresses receive the same
 filter immediately before invite dispatch, with duplicate keys removed. A
 session/group identity check fences roster reads and contact-sharing operations
 across account or conversation changes. Focused tests cover self, existing,
-and duplicate candidates. The NCC bridge still does not expose a pending-invite
-projection for excluding outstanding invitations before submission.
+and duplicate candidates. Rust-backed invite selection also excludes active
+outgoing Welcome deliveries through MarmotApp's persisted invite-delivery
+projection. The compatibility path still cannot exclude outstanding
+invitations because that runtime does not expose them.
 
 **Forwarded attachment budget (2026-12-01):** forwarding now imports the
 shared attachment count and per-file/message byte limits rather than duplicating
@@ -2885,9 +3638,9 @@ MarmotApp's inbox check, which queries each configured inbox relay for kind-1059
 events addressed to the account without retaining event payloads. On the live
 recipient account, `relay.eu.whitenoise.chat` answered and reported `Healthy`
 with a `SingleInboxRelay` notice. This confirms relay query reachability only;
-the recipient still has no pending invitation, and no matching join/error
-event was observed during the reconnect/check window. Whether that relay held
-this specific Welcome remains open.
+at that time the recipient had no pending invitation. The later Inbox
+declaration repair, Welcome receipt, and acceptance are recorded in the
+2026-12-02 desktop-to-desktop gate in §6.
 
 **Recipient inbox check refresh (2026-12-01):** the Settings inbox check now
 refreshes the account overview alongside relay health and updates the pending
@@ -3000,6 +3753,58 @@ connect. Neither direct EOSE nor a successful relay report identifies a
 specific Welcome or proves MarmotApp processed/accepted it; delivery and
 acceptance remain open.
 
+**Live RelayPool reachability check (2026-12-02):** reran the repository's
+opt-in `test/relay-pool-live.test.ts` against
+`wss://relay.us.whitenoise.chat` from the current checkout. The relay-accepted
+kind-1059 `queryAuthReport` reachability test passed. The recipient-addressed
+case was skipped because no `NCC_SYNC_PUBKEY` was supplied. This confirms the
+RelayPool can reach the relay from the test runner; it does not reproduce the
+Electron app's timeout or verify addressed events, Welcome processing, or
+acceptance.
+
+**Dev sidebar inspection retry (2026-12-02):** rebuilt and relaunched the
+isolated clean profile with `NCC_AUTOMATION`, browser-control auto-approval,
+the registered disposable agent, and the refreshed local extension directory.
+The automation endpoint authenticated and `tabs_list` returned one blank tab.
+Requests to inspect the extension panel did not return before the Dev process
+terminated. A second launch set Electron's X11 extra-argument hint, but the
+process still logged the Wayland/Vulkan incompatibility and terminated. The
+global NCC Browser connector still returns HTTP 401 for its separate configured
+credential. This run verifies local package/build and endpoint authentication,
+but not panel rendering, inbox diagnostics, onboarding, or relay connectivity;
+the live UI and Welcome gates remain open.
+
+**Dev profile and sidebar flow (2026-12-02; supersedes the earlier launch
+retry):** the Dev process had been quitting because `XDG_CONFIG_HOME` alone did
+not select its app data directory; `NCC_DEV_USER_DATA_DIR` is required to use a
+clean profile alongside the real browser. With that explicit `/tmp` profile,
+Dev stays running and the automation endpoint lists the browser window. The
+source-folder `NCC_EXTENSION_DIR` install first attempted to copy Rust's
+`marmot-wasm/target` build artifacts, so the registry now skips directories
+named `target`; its registry suite passes 22/22. A subsequent source-folder
+install reached the required 7.6 MB WASM file but failed with filesystem error
+`-122` copying into the managed `/tmp` profile. For UI verification, the
+validated `.nccx` was extracted and copied into the existing disposable profile
+install. The White Noise side panel then loaded at 380 px with the chat-home
+screen and no renderer errors.
+
+That live load exposed a startup exception: `panel.js` looked up a
+`gestureSettingsMount` that the settings template did not provide. The sidebar
+now mounts the gesture subview directly under the settings root, and the
+component owns its stable subview ID. The rebuilt package opened without the
+exception; the Chat gestures destination rendered both directions as Off.
+Focused swipe tests (4/4), repository typecheck, and the companion package's
+WASM codec tests (5/5) pass. A separate throwaway browser identity was created
+in the temporary profile, distinct from the MCP agent identity. MarmotApp
+onboarding then showed Profile `NeedsInput · Missing` with retry and metadata
+editing offered. Retrying discovery left the missing profile state and those
+actions available; no profile was published. The inbox check remains disabled
+until a session is connected. Electron logged `ETIMEDOUT`/`ENETUNREACH` for
+both White Noise relay sockets, while the direct Node RelayPool reachability
+test passed. The Dev-side inbox query, connected-session onboarding completion,
+Welcome receipt/acceptance, swipe execution on populated chats, and further
+Phase 8 flow parity remain open.
+
 The NCC host validator explicitly allows `EditRelays` for `InboxRelays`, and
 its six focused onboarding-action tests pass when run with
 `ODIN=/tmp/odin-dev-2026-10/odin`. The live error uses the same
@@ -3008,6 +3813,99 @@ does not yet identify which validation layer refused the action. A local
 diagnostic change now returns a distinct host-side error if the NCC snapshot
 validator itself rejects an action; keep or revert it after the next live
 reproduction identifies the rejecting layer.
+
+**Dev relay and retry verification after Electron socket fix (2026-12-02):**
+the patched Dev build was launched with the isolated Marmot profile and
+automation endpoint. Connecting its disposable browser identity entered
+MarmotApp onboarding; Profile passed, while Follows initially showed
+`RetryableFailure · Discovery Incomplete`. No renderer errors were reported.
+Using the offered `Retry this setup check` action changed Follows to
+`Needs Input · Missing`, and exposed `Edit follow list`; no profile or follow
+proposal was approved or published. This confirms retry recovers an incomplete
+discovery result into the expected missing-kind-3 user decision for this test
+account. It does not verify importing a real kind-3 event or completing account
+setup. The main process did not log the prior Electron `ETIMEDOUT` /
+`ENETUNREACH` socket errors after disabling Node's address-family race; this is
+consistent with the relay socket fix, but the run did not independently prove
+which discovery relays answered. MarmotApp onboarding semantics and profile /
+follow proposal handling are already Rust-bound; NCC still selects reachable
+Nostr relays and queries kind-0/kind-3 events through its authorized host
+bridge. Cross-device verification remains covered by §8, and Phase 8 UI/flow
+parity remains open.
+
+**Missing follow-list guidance (2026-12-02):** when MarmotApp reports a
+missing kind-3 follow event, the mobile account-setup surface now explains
+that Retry searches the account's discovery relays and that the user can enter
+keys for a reviewed proposal if no published list exists. It states that
+nothing is published until approval, matching the existing profile guidance
+and Rust proposal boundary. Focused tests cover the missing-kind-3 state and
+the companion regression suite passes. The rebuilt extension was reloaded in
+the isolated Dev profile at 380 px; Account settings showed the guidance with
+Retry and Edit follow list, and the renderer log was empty. The main process
+logged a connection failure for `relay.damus.io`; the UI check did not depend
+on that relay's result. No proposal was submitted. This improves one onboarding
+state; it does not close the Phase 8 screen/flow parity gate.
+
+**Incomplete discovery explanation (2026-12-02):** Profile and Follow setup
+now distinguish `DiscoveryIncomplete` from a confirmed `Missing` event. The
+mobile-derived status view explains that an incomplete relay query is not
+evidence that profile/follow metadata is absent, offers retry and relay-source
+editing when MarmotApp exposes those actions, and clarifies that retry does not
+change or publish account metadata. Component tests cover both Profile and
+Follows, alongside the separate confirmed-missing kind-3 guidance. The complete
+companion regression suite passes; packaging regenerated the `.nccx` and the
+five generated-WASM codec tests passed. The prior live Dev observation covered
+the confirmed-missing state; this distinct incomplete-search wording has not
+yet been exercised in the browser.
+
+**Dev profile I/O diagnostic correction (2026-12-02):** an earlier read-only
+sidecar check passed the profile parent instead of its `marmot-app` directory
+and incorrectly reported zero accounts. Repeating the check against the
+correct copied MarmotApp root enumerated four accounts; an onboarding snapshot
+also returned all six steps without a storage error. This disproves the earlier
+zero-account inference and shows that the copied account store can be opened.
+The Dev launch still logged OS error `-122` while Electron wrote user-data
+history/session/cache files under `/tmp`, so the original panel's `disk I/O
+error` is not yet isolated to MarmotApp storage. The Dev MCP endpoint was not
+available during this retry, and no live onboarding or invitation action was
+performed. The package build succeeded when its temporary staging directory
+was placed under workspace `.tmp`; all five generated-WASM codec checks passed.
+
+**Pending-send folder refresh (2026-12-02):** the chat list previously
+recomputed its local outbox signal only on an unrelated refresh, so the
+pending-send smart-folder membership could stay stale while the user remained
+in a conversation. Submitting a send now refreshes the coalesced chat list;
+completion and failure refresh it again, as do moving a pending message back to
+the composer and discarding it. This keeps the projected folder state aligned
+with the outbox lifecycle while avoiding stale-session refreshes. Repository
+typecheck passed, the full suite passed (1,156 passed, 6 skipped), and the
+rebuilt companion package passed all five generated-WASM codec checks. Live
+pending-send membership in the Dev sidebar remains to be checked once the
+isolated profile can write reliably; the latest launch still encountered OS
+error `-122` for `/tmp` user-data writes.
+
+**Linked-device polling now uses the scoped Rust binding (2026-12-02):** the
+Settings refresh used to request a full `accountOverview` every five seconds
+to update the linked-device list, even though `ncc-marmot` already exposes the
+dedicated `linkedDevices` projection. The account session now fetches that
+projection alongside the device-link snapshot and updates only the device
+roster, retaining the last roster if the scoped query reports unavailable.
+This avoids rebuilding account chat projections on each device poll. The
+session and mobile account-settings tests verify device polling uses the
+linked-device binding and preserves the prior account projection after an
+unavailable or malformed response. The full companion suite (52 tests),
+repository typecheck, production package, and five generated-WASM codec checks
+pass. Live Dev polling remains
+unverified. In a fresh 380×932 Dev sidebar using the supplied throwaway
+automation identity, MarmotApp rendered `Profile: Needs Input · Malformed`
+with retry, metadata, and discovery-relay actions; later steps remained
+pending. Invoking profile discovery retry kept the step recoverable, updated
+the account summary, and produced no extension renderer logs. This verifies the
+Rust onboarding UI path, but the account had no linked-device group yet, so it
+does not exercise periodic linked-device polling. Its identity also did not
+match the already-connected Android emulator account, so this run does not
+exercise the paired-device gate in §8. The CUA host itself had no X11 or Wayland
+session; the app's local automation API provided the live UI checks.
 
 **Rust account recovery UI path (2026-12-01):** chat backup and restore now
 live in `recovery-backup.js`, an extension-owned module wired directly into
@@ -3054,3 +3952,3156 @@ recovery verification.
   beyond the paired-device roster and selected one-group history/photo checks
   remain separate upstream work; the Phase 6 identity/roster/history gate has
   passed.
+
+**Group-menu capability projection (2026-12-02):** the “Delete local chat”
+visibility rule moved out of the backend-specific stylesheet and into the
+shared mobile group-menu component. The component now shows deletion only for
+MarmotApp sessions, where the Rust account facade implements the local delete
+operation; the WASM compatibility runtime continues to omit the unsupported
+action. This removes one backend-specific display projection from the sidebar
+shell. The remaining `settings-subview-open` rules are structural navigation
+styles used by the mobile-style settings pages, not backend-specific controls.
+
+**Profile avatar presentation component (2026-12-02):** moved the shared
+initial/photo rendering behavior from `panel.js` into
+`mobile-profile-avatar.js`. The account header, chat row, timeline, contacts,
+and message cards now share the same mobile avatar renderer through the shell's
+callback boundary. Focused tests cover initials, fallback symbols, photo
+rendering, and clearing stale photo state. This extracts presentation only;
+profile discovery and object URL/cache ownership remain in the browser shell.
+
+**Direct-chat reuse ownership (2026-12-02):** removed the panel's local scan of
+compatibility-only `group.instance.snapshot.members` before opening a direct
+chat. Both session implementations already own create-or-reuse semantics: the
+MarmotApp `start_direct_conversation` Rust operation converges on a canonical
+account group, while the compatibility facade uses its own direct-chat reuse
+path. The UI now always delegates creation/reuse through the active session,
+then refreshes and opens the returned canonical group id. This keeps backend
+group membership inspection out of the mobile interaction shell.
+
+**Shared group-photo editor cleanup (2026-12-02):** removed the stale
+`data-wasm-feature="group-image"` marker and its panel-side class toggle from
+the mobile group settings form. The photo editor is shared by MarmotApp and
+compatibility sessions, and there was no selector hiding the control for either
+backend; the old backend label was a no-op display projection. Backend-specific
+photo loading, upload, and caching remain behind their session operations.
+
+**Group-settings form projection (2026-12-02):** relay and disappearing-message
+fields are now part of the shared mobile group form's normal visible structure.
+The shell no longer unhides them after loading group details; the entire
+settings subview remains closed until the authorized Rust or compatibility
+projection has loaded and the current account is confirmed as an admin. This
+removes two more presentation mutations from `panel.js` without changing the
+backend-owned data fill or save boundary.
+
+**Group recovery ownership (2026-12-02):** the sidebar now asks the active
+session for the recovery-required status and retry operation instead of reading
+the compatibility group's instance state or invoking its hydration method
+directly. Recovery metadata and retry behavior stay behind the session facade,
+and the UI reports a backend-neutral failure message. Focused coverage checks
+compatibility quarantine metadata, retry dispatch, and unavailable recovery.
+
+**Packaged Dev build after recovery and retention changes (2026-12-02):**
+`npm run companion:package` completed, including all five WASM codec tests, and
+`npm run marmot:build` staged the release sidecar. The clean source Dev process
+built its Electron main/preload and started the renderer server, but
+`cua-driver list_windows` returned no NCC Browser windows after launch (the
+process also reported a Wayland/Vulkan compatibility warning). This attempt
+provides build/package evidence only, not live UI verification. Its temporary
+profile and the Odin archive/compiler were removed afterward.
+
+**Native recovery RPC verification (2026-12-02):** downloaded the official
+Odin `dev-2026-10` Linux archive required by the pinned MDK, verified its
+published SHA-256, then ran `cargo test -p ncc-marmot --lib` (11 passed) and
+`cargo check -p ncc-marmot --bin ncc-marmot` successfully. The compiler was
+removed from `/tmp` after the checks. The native dispatch now compiles; the
+remaining recovery gate is exercising a quarantined group in the NCC Browser
+Dev UI.
+
+**Chat-list preview timeline boundary (2026-12-02):** chat-list preview loading
+now uses the session timeline operation for compatibility conversations rather
+than reading history and retention policy separately from the panel. The shared
+projection carries the facade-returned retention duration, so notification
+retention checks no longer inspect a compatibility group snapshot. Companion
+tests cover retention metadata on the shared compatibility projection; the full
+companion suite passes.
+
+The compatibility incoming-message watcher also consumes the timeline
+operation's retention duration directly when deciding whether a just-received
+message can mark the chat unread or trigger a notification. A focused helper
+test covers retained, expired, and unlimited-policy cases.
+
+**MarmotApp group-recovery bridge (2026-12-02):** exposed the pinned Rust
+runtime's `quarantined_groups` and `retry_hydrate_quarantined_group` operations
+through the desktop host, extension SDK, preload, and runtime allowlist. The
+sidebar now projects quarantined Rust groups as recovery-only rows and routes
+retries through the selected account session; rewind-restore failures retain
+the reconnect guidance. Compatibility recovery remains on its existing path.
+Focused session/row tests, the full companion test suite, and TypeScript checks
+pass. Native `ncc-marmot` library tests (11/11) and the sidecar binary check
+also pass using the official Odin `dev-2026-10:84bc3fc` release; its published
+SHA-256 was verified before use, and the temporary compiler was removed after
+testing. Live Dev recovery verification remains open.
+
+**Mobile invitation inbox extraction (2026-12-02):** invitation section
+composition, empty-state visibility, header, and card rendering now live in
+`mobile-invite-inbox.js`. The sidebar supplies projected compatibility and
+MarmotApp invitation rows plus injected review/dismiss callbacks; it retains
+asynchronous inviter profile discovery and account operations. Tests cover
+mixed-backend cards, callback routing, and clearing the empty inbox. This moves
+the shared invitation list UI into the mobile component layer; NCC Browser Dev
+has verified acceptance for the linked desktop account, with membership on its
+Android device recorded in §6. Live dismissal and populated inbox-card
+presentation across distinct invitee accounts remain open Phase 8 gates.
+
+**Clean Dev onboarding check (2026-12-02):** launched NCC Browser Dev with a
+physical clean profile under `/tmp`, `NCC_AUTOMATION=1`, and the current
+companion source install. The browser opened the 380 px panel and loaded the
+account settings with no extension renderer errors. A newly generated
+disposable browser identity had no kind-0 event; MarmotApp displayed `Needs
+Input · Missing` and offered `Retry profile discovery`. Retrying left the step
+recoverable and did not publish metadata. This confirms the missing-profile
+retry UX in the real Dev build, but the account has no linked group or incoming
+invitation, so it does not verify populated inbox cards, invite review, or
+acceptance. The run used Odin `dev-2026-10:84bc3fc` required by the pinned MDK
+build.
+
+**Dev profile-proposal review (2026-12-02):** in a second clean Dev profile,
+connected a newly generated disposable browser identity and opened Account
+settings. The missing kind-0 profile state offered `Set profile metadata`;
+entering a test name and choosing `Preview changes` produced the Rust-backed
+review screen with the proposal rendered as text and explicit Approve and
+Discard actions. Discard returned the step to `Needs Input · Missing`; the test
+did not approve or publish the profile. The renderer console stayed empty. This
+verifies proposal preparation and discard in Dev, but not public approval or
+completion of the remaining onboarding steps.
+
+**Invitation review presentation extraction (2026-12-02):** `panel.js` now
+passes invitation data and injected formatting helpers into
+`projectMobileInviteReview`; the mobile review component owns the title, relay
+summary, notice, and accept/dismiss labels for compatibility and MarmotApp
+invitations. The shell retains active-invitation state, focus, navigation, and
+response operations. Component tests cover joinable, unavailable, and
+authenticated invitation copy. Live review/acceptance still needs a populated
+invitation in Dev.
+
+The mobile review component now also owns the view transition: it hides the
+inbox, exposes and focuses the review page, then hides that page on close. The
+sidebar still controls the selected invitation and restores focus to its
+trigger after refreshing the inbox. A component test covers both visibility
+states and initial focus.
+
+**Settings-page navigation extraction (2026-12-02):** settings subpage opening
+and closing now live in `mobile-settings-navigation.js`. The component owns
+page visibility, nested return-page behavior, launcher focus, and focus
+restoration; `panel.js` retains unsaved-edit confirmation and onboarding
+editor dismissal before delegating the close transition. The same component
+now owns the top-level transition between chat home, conversation, and
+settings, including clearing stale settings subpages. Focused tests cover
+opening, focus, top-level close, nested page return, and the top-level view
+stack. The companion suite and `panel.js` syntax check pass. This removes
+another group of mobile-view mutations from the sidebar shell, while remaining
+conversation subviews and Phase 8 live flow gates stay open.
+
+**Conversation and chat-home subview navigation (2026-12-02):** extracted the
+shared mobile subview transition into `mobile-view-navigation.js`. It now owns
+page visibility, return-target bookkeeping, container state, and launcher focus
+for conversation and chat-home pages. The shell keeps the shared-media playback
+cleanup hook and other page-specific operations. Tests cover opening, closing,
+state cleanup, visible focus restoration, and hidden launchers; the companion
+suite, source syntax checks, and `git diff --check` pass. Live sidebar checks
+and remaining screen/flow parity are still open.
+
+Settings subpages now use the same mobile subview component, including nested
+account-to-device/settings returns. `mobile-settings-navigation.js` retains
+only the account/session-fenced top-level origin and view-stack behavior; the
+shell still confirms unsaved edits before delegating page close. Companion
+tests cover nested parent restoration through the shared component.
+
+**Packaged Dev navigation check (2026-12-02):** rebuilt the companion package
+with the pinned MDK/WASM toolchain and its five generated codec tests passing.
+In a physically clean `/tmp` NCC Browser Dev profile, the packaged sidebar
+loaded at 380 px with an empty renderer console. Live navigation passed from
+chat home to Settings, Appearance, back to Settings, Account, Linked devices,
+back to Account, back to Settings, and finally back to chat home. No account
+was connected and no account state was changed. This validates the latest
+mobile view stack in the Dev build; authenticated account pages, populated
+conversation subviews, and the broader Phase 8 screen/flow parity remain open.
+
+**Mobile dialog transition extraction (2026-12-02):** `mobile-dialogs.js` now
+owns modal open/close visibility and nested return-focus handling in addition
+to mounting accessible dialog structure and trapping Tab. `panel.js` delegates
+modal transitions to that controller while retaining each confirmation's
+business decision. Tests cover stacked-dialog focus restoration and closing a
+modal back to its launcher; the full companion suite, syntax checks, and diff
+whitespace check pass. Rebuilt the package with the pinned MDK/WASM toolchain
+and five codec tests passing. In a fresh Dev profile, changed an unsaved chat
+relay draft, verified the mobile discard dialog appeared, chose Keep editing
+and confirmed the draft remained, then discarded it and returned to Settings.
+The 380 px panel's renderer console stayed empty. This verifies the live dialog
+transition and discard flow; confirmation dialogs tied to populated account
+and conversation actions remain part of broader flow parity.
+
+**Mobile popup-menu keyboard interaction (2026-12-02):** arrow/Home/End
+navigation, Escape return behavior, and Tab close behavior for the group, new
+chat, and composer menus now live in `mobile-menus.js`; panel-specific menu
+positioning, action callbacks, and Escape propagation remain at the host
+boundary. Focused tests cover wrapping over visible enabled actions and each
+keyboard close path. The companion suite, syntax checks, and diff whitespace
+check pass.
+
+The same module now owns menu opening and closing: it synchronizes visibility,
+`aria-expanded`, first-item focus, and optional focus restoration. The panel
+still performs geometry placement for the group menu and decides each menu's
+business actions. Focused tests cover this open/close lifecycle; the companion
+suite passes after the integration.
+
+Rebuilt the 0.1.25 package with all five WASM codec tests passing, then opened
+the New menu in a fresh NCC Browser Dev profile at 380 px. Its three actions
+were visible; Escape closed the menu and restored chat home. The renderer
+console remained empty. Group and composer menu execution still require a
+connected populated conversation for live coverage.
+
+Outside-click dismissal for the same three menus now also lives in
+`mobile-menus.js`; the panel supplies each menu's allowed trigger/content
+region and close callback. Tests check that clicks inside one menu preserve it
+while closing unrelated menus, and verify that the listener can be removed.
+The full companion suite and syntax/whitespace checks pass.
+
+The follow-up package build passed all five WASM codec tests. In a fresh
+NCC Browser Dev profile, opening New and then clicking Settings closed the New
+menu and displayed the settings list at 380 px; the renderer console remained
+empty. This verifies the new outside-click dismissal alongside the top-level
+settings transition.
+
+Modal Escape and Tab routing now also lives in `mobile-dialogs.js`; the shell
+passes the current dialog's cancellation action so confirmation-specific state
+remains owned by the host. The full companion suite, source syntax checks, and
+diff whitespace check pass, including nested-dialog focus and modal keyboard
+coverage.
+
+The latest 0.1.25 package again passed all five WASM codec tests. In a clean
+Dev profile, Escape closed the unsaved chat-relay discard dialog while keeping
+the draft and Chat settings page open; the renderer console was empty. This
+checks the extracted modal keyboard contract in the actual packaged sidebar.
+
+Folder-assignment option rendering now also lives in `mobile-folder-manager.js`;
+the panel supplies the active folder collection and current chat selection.
+Focused coverage verifies the no-folder option, dynamic folder choices, and
+resetting the selection when folders are empty. This removes another piece of
+mobile UI construction from the shell without changing assignment persistence
+or menu/modal ownership.
+
+Group-settings retention selection is now part of `mobile-group-settings.js`.
+The component preserves the five standard choices and adds a readable option
+for a duration returned by Rust that is not in the preset list; the shell only
+passes the account-backed value. Focused coverage checks standard, custom, and
+unset durations.
+
+**Folder editor component completion (2026-12-02):** the mobile folder manager
+now owns folder-form field projection, advanced/basic visibility and state,
+and form open/close presentation. The panel still owns account/session fencing,
+confirmation before replacing filter modes, validation, persistence, and save
+behavior. Focused editor tests, the full companion suite, root TypeScript checks,
+and the companion Vite production build pass. The rebuilt Dev UI still needs a
+visible-window run to verify the form at sidebar width.
+
+**Mobile attachment component coverage (2026-12-02):** focused tests now cover
+video playback controls, image previews, and generic-file download links in
+addition to audio. The five attachment-component tests pass. This verifies the
+browser presentation branches only; live Rust-backed sends and downloads for
+the remaining attachment types stay open under Phase 7.
+
+**Poll voter presentation aligned to Android (2026-12-02):** the sidebar poll
+card now has a separate “View votes” action and opens a conversation-level
+accessible dialog, matching the pinned Android poll interaction. The dialog
+reads MarmotApp's Rust-backed per-voter cursor pages for account sessions and
+uses projected compatibility votes only for fallback sessions. It preserves
+retry, load-more, voter profile/avatar discovery, and stale-session fencing.
+Focused automated coverage exercises paging, duplicate voters, retry, disposal,
+and rendering. The live multi-voter Dev poll gate remains open.
+
+**Current package and Dev check (2026-12-02):** the full companion suite and
+sidebar production build pass. Root TypeScript checks pass. A fresh
+`companion:package` run rebuilt the pinned Rust/WASM asset using an isolated
+Cargo cache under `/tmp`, passed all five generated WASM codec tests, and
+produced companion 0.1.25. A clean source Dev launch reached the Vite renderer
+server, but no native NCC Browser window was observable through CUA, so it
+provides no live UI evidence. The temporary profile and Cargo cache were
+removed; the live Dev flow gates remain open.
+
+**Rust attachment type contract coverage (2026-12-02):** the account-bound
+`sendMessage` session test now submits image, video, audio, and generic-file
+attachments through one Rust `uploadMedia` batch. It asserts filenames, MIME
+types, encoded bytes, send disposition, and that source plaintext buffers are
+zeroed after submission. The focused session suite passes (63 tests). This
+verifies the sidebar-to-binding contract for those MIME types; live Rust-backed
+send/download checks for the remaining attachment types are still required.
+
+**Next-minor release gate (2026-12-02):** the integrated root `npm run build`
+passes, including NCC Search and Site Publisher builds, White Noise 0.1.25
+package generation with five WASM codec tests, optimized Linux MarmotApp
+sidecar staging, TypeScript checks, Electron main/preload/renderer builds, and
+packaged-module validation. Repository `npm test` passes (1,156 passed, 6
+skipped); the extension-registry test regenerates the tracked runtime chunks,
+which are included in the current working release artifact. At that time the
+NCC Search development dependency audit reported two critical and one moderate
+Vitest advisory; that dev-only toolchain issue was later resolved by upgrading
+to Vitest 5.1.2 as recorded below. Live Dev UI smoke testing remained open
+because this run exposed no NCC Browser window through the available window
+automation.
+
+**Distinct invitee account onboarding retry (2026-12-03):** a second fresh
+isolated Dev profile completed the reviewed-input Profile and Follows paths,
+read/write relay configuration, inbox relay configuration, and explicit
+single-device setup. Its final KeyPackage signer request was visibly a
+kind-30443 event with “Always allow” unchecked. The Dev process exited before
+the one-time approval could be submitted; persisted onboarding state now
+reports `KeyPackage: RetryableFailure` with `PublicationFailed` and an unknown
+endpoint/outcome. Restarting the same Dev profile was blocked because this
+execution environment denied binding the local Vite server (`listen EPERM` on
+127.0.0.1:5173). This does not verify a completed second recipient, multi-
+recipient invitation, Welcome acceptance, or message fanout. Continue by
+relaunching the isolated Dev profile in an environment where its local server
+can bind, retry the KeyPackage publication, then onboard another distinct
+account and exercise the batch invitation and acceptance flow.
+
+**Recipient profile runtime retry diagnosis (2026-12-03):** with authorized
+elevated local access, the same profile launched successfully on renderer port
+5174 and its existing local identity was confirmed in Identity & signer
+settings. Reconnecting the companion produced a `getPublicKey` prompt for that
+recipient identity; the one-time request was reviewed and approved with
+“Always allow” unchecked. The sidecar then returned `RuntimeBusy` twice and
+exited. Its profile contained an empty `.marmot-runtime.lock` dated from the
+earlier run, with no live `ncc-marmot` process; removing only that confirmed
+stale lock did not revive the exited sidecar. The Dev process subsequently
+terminated, so no KeyPackage retry could be completed. This narrows the blocker
+to stale MarmotApp runtime ownership/startup for this persisted profile; it
+does not change the failed second-account or multi-recipient gate. The live
+code already exposes the multi-member selector and routes account-backed
+`inviteMembers` through MarmotApp, but batch Welcome acceptance and message
+fanout still require live verification with healthy independent recipient
+profiles.
+
+**Correction and batch-invite route diagnosis (2026-12-03):** the empty
+`.marmot-runtime.lock` file observed during the earlier `RuntimeBusy` incident
+is the advisory-lock file itself, not evidence that a lock is stale. Never
+remove or replace that file: doing so can split advisory locks across inodes.
+A later direct sidecar launch returned `ready`, so the earlier transient
+ownership failure is not currently reproducible.
+
+Two isolated desktop Dev profiles now have distinct browser signer identities
+and MarmotApp onboarding snapshots with all six steps passed and `ready: true`.
+The second recipient's Profile and Follows were completed through reviewed
+kind-0/kind-3 inputs; its relay, inbox, single-device, and KeyPackage steps
+also completed. A fresh sender group accepted both distinct recipients in one
+batch-invite submission, but MarmotApp returned `missing inbox route` for each;
+no Welcome was submitted. Direct public queries found a kind-10050 event for
+each account on `relay.ditto.pub` (and for one account also
+`relay.damus.io`), despite both local onboarding snapshots recording
+`wss://relay.us.whitenoise.chat` as the recommended Inbox relay. This does not
+yet prove an NCC UI or binding defect. Pinned Rust source confirms member
+resolution requires a safe kind-10050 route obtained from a completed
+directory lookup, using configured discovery relays and, after a confirmed
+kind-10002 list, the account's advertised outboxes. The exact signed kind-10050
+`relay` tags and which completed lookup source served each event have not yet
+been captured. Next, inspect only those tags and compare them with each
+recipient's signed kind-10002 outboxes and sender discovery sources; retry the
+same invitation only after Rust can resolve a safe route. Do not count local
+`InboxRelays: Passed` or finding an event on an arbitrary relay as proof of
+invitation readiness.
+
+**Public relay record detail (2026-12-03):** narrow, read-only queries of the
+five configured public relays found each recipient's signed kind-10050 event
+on `relay.ditto.pub`; one was also returned by `relay.damus.io`. Both events'
+only `relay` tag is `wss://relay.us.whitenoise.chat`. Each account's signed
+kind-10002 event, found on Ditto and Damus, advertises the configured read/write
+relays including Ditto, Damus, EU, and US. Thus the inbox target itself is
+present and the account's NIP-65 outboxes include the relays that served its
+metadata. The remaining mismatch is that MarmotApp's sender-side completed
+directory resolution still produced no usable inbox endpoint. Inspect the
+runtime's directory-source set, exact event verification/freshness, and cached
+relay-list state before changing event tags or bypassing Rust's route checks.
+This query did not request or expose any signing keys.
+
+The desktop batch-invite release gate remains open: no acceptance or
+post-invite message fanout has been verified. The earlier stale-lock diagnosis
+above is superseded by this correction.
+
+**Directory lookup relay configuration fix (2026-12-03):** the pinned Rust
+`nostr-directory` member resolver reads kind-10002/kind-10050 using
+`Directory::directory_source_relays()`. With the NCC sidecar's default
+`MarmotAppConfig`, that set fell back to only the configured operational
+relays; the deployment's discovery indexers were separate and were not
+included. This explains why the public records found on Ditto were invisible
+to the sender's Rust invitation lookup. The NCC host now configures the
+directory read set as operational relays plus the White Noise deployment's
+discovery indexers, using MarmotApp's `with_directory_relay_urls` API. It
+leaves account/group transport on the operational relay set. `cargo check
+-p ncc-marmot --locked` and the complete `npm run build` pass with pinned Odin
+dev-2026-10. A focused Rust regression test verifies the host config includes
+all operational and deployment discovery relays without duplicates. The full
+`cargo test -p ncc-marmot --locked` suite passes (15 library and 3 dispatcher
+tests on the current checkout). Live batch-invite
+verification remains open. The user denied the
+Dev browser-development access prompt, and the automation service explicitly
+instructed the agent not to retry or seek an alternate access path. The Dev
+process was stopped and the three disposable `/tmp/ncc-release-*` profiles
+were removed; the preexisting workspace `.tmp/` was left untouched. The code
+fix is therefore build-verified but not live-verified. Resume only if the user
+re-enables browser-development access, then use fresh disposable accounts to
+retry the two-recipient invite and verify both Welcome acceptance and
+post-invite message fanout.
+
+**Actionable invitation readiness results (2026-12-03):** per-recipient Rust
+member-resolution failures now include status-specific next steps in the invite
+review: missing inbox route, missing/outdated/invalid KeyPackage, incompatible
+device, or incomplete relay discovery. Unknown statuses retain the generic
+no-invite explanation; selected members still state that selection does not
+confirm Welcome delivery or joining. The focused invite-outcome test passes.
+This improves failure recovery copy without changing Rust outcomes or
+submitting an invitation for an unready account. Live sidebar review remains
+unverified because Dev browser-development access was denied.
+
+**Companion artifact pipeline failure (2026-12-03, superseded):** an earlier
+`npm run companion:package` attempt passed the companion Vite production build
+and WASM compilation but could not fetch pinned MDK revision
+`b2037171456ae5725de69a65aac5491040287f5d` because network DNS was unavailable.
+At that point package validation/packing and WASM codec checks had not run.
+This failure was superseded later the same day by the **Full desktop production
+build and companion artifact** entry below, which records successful pinned
+WASM packaging, all five codec checks, sidecar staging, TypeScript, and full
+root `npm run build`. Do not treat the earlier network failure as a current
+build blocker.
+
+**Full desktop production build and companion artifact (2026-12-03):** with
+network access and the pinned Odin dev-2026-10 toolchain available,
+`npm run companion:package` completed: the MDK WASM release build passed, all
+5 WASM codec tests passed, and package validation produced
+`resources/extensions/white-noise-companion.nccx` at version 0.1.25. The full
+root `npm run build` then passed, including ncc-search and site-publisher
+builds, companion package and codec checks, release MarmotApp sidecar
+compilation/staging, node and web TypeScript checks, Electron main/preload/
+renderer builds, and the packaged-module check. The ncc-search clean install
+at that time reported three npm audit advisories in its dev-only Vitest tree
+(two critical `tinypool`, one moderate `@vitest/mocker`); the later clean audit
+and fixed toolchain are recorded immediately below. Live distinct-account
+invite acceptance/fanout, relay recovery/convergence, remaining media and
+poll-voter cases, and the broader Phase 8 live sidebar review remain open as
+listed above.
+
+**NCC Search test-runner advisories resolved (2026-12-03):** the pinned
+`ncc-server` submodule's ncc-search UI dev dependency upgraded from Vitest
+3.2.7 to npm's patched 5.1.2 in commit `0517994` on
+`codex/ncc-search-vitest5-security`. The regenerated lockfile retains all 16
+Rolldown platform bindings and every optional dependency reference. The UI
+test suite passes (49 tests), `build:nsite` passes, the root `nccsearch:build`
+passes, and `npm audit` reports zero vulnerabilities. A full root `npm run
+build` after the submodule update also passes with the same package, WASM,
+sidecar, typecheck, Electron, and packaged-module checks. This removes the
+NCC Search dev-tool advisory from the current desktop build; it does not close
+the live account invite, relay recovery, or sidebar release gates.
+
+**Root test suite (2026-12-03):** the first sandboxed `npm test` run could not
+open local test listeners or spawn the companion packager (`EPERM`), causing
+network/local-service tests to time out. Re-running with the already approved
+local execution and network permissions completed cleanly: 122 test files
+passed, 5 skipped; 1,156 tests passed, 6 skipped. This covers the full current
+root Vitest suite; it does not replace the live desktop Dev release gates above.
+The successful package build also refreshed the checked-in compatibility chunk
+manifest and runtime bundles; these generated outputs are included with this
+update so the repository's runtime asset graph matches the validated package.
+
+**MarmotApp account-reference fence (2026-12-03):** the account-backed panel
+always completes Rust onboarding before creating its runtime, but malformed
+onboarding data could previously leave the account reference empty or point it
+at another signer; `createMarmotAppSession` would then return `null`, allowing
+the panel to enter its WASM compatibility fallback. `ensureMarmotAppAccount`
+now requires the Rust account reference to exactly match the active browser
+signer's public key (case-insensitive, with no surrounding whitespace) and
+checks every initial, restored, resumed, and edited onboarding snapshot against
+that same signer before exposing it. The pinned Rust `OnboardingSnapshot` type
+requires `account_id_hex`, matching this check. Regression coverage rejects a
+missing, mismatched, or whitespace-padded initial reference and wrong-account
+restore, resume, and onboarding-action responses. The compatibility client
+remains available for intentionally compatibility-backed sessions. Focused
+session tests, the full companion suite, root TypeScript checks, and packaged
+build all pass; an archive read confirms the validated `.nccx` contains the
+guard. This closes the
+malformed-reference cutover leak but does not replace the open live Dev
+invitation and cross-device gates above.
+
+**WASM durable-send publication settlement (2026-12-03):** extracted the
+regenerated application-message publish/settle path into a deterministic
+helper. Regression tests prove that partial relay success confirms the durable
+MDK intent, while zero acknowledgements re-arm it for a later reconnect. The
+focused outbox tests, full companion suite, root TypeScript checks, companion
+package validation, and all five WASM codec checks pass. The packaged archive
+contains the helper and all 18 generated bundle-manifest entries. This verifies
+the local outcome decisions; offline-to-online delivery, retry after reload,
+and visible relay-convergence status still require live Dev verification.
+
+**Truthful text-send feedback (2026-12-03):** the sidebar previously showed
+“Message sent” for plain-text MarmotApp sends even when Rust returned
+`accepted_pending` or `completion_unknown`. Send confirmation copy now reports
+pending relay delivery or asks the user to check the chat before retrying an
+unknown outcome; attachment feedback uses the same shared policy. Four focused
+copy tests and the full companion test suite pass. This fixes the local UI
+status contract but does not replace live relay-convergence and recovery
+verification.
+
+**Retryable poll-voter refresh (2026-12-03):** if the Rust voter page refresh
+failed after rows had already loaded, the sidebar kept the stale rows without
+showing the error or offering retry. It now preserves the last successful page
+and renders a refresh-specific failure with a retry action. The poll-vote UI
+suite covers retained rows and retry; the full companion suite passes. Live
+multi-voter relay verification remains open.
+
+**Late contact-profile discovery (2026-12-03):** missing kind-0 lookups for
+contacts previously stayed cached until reconnect or explicit invalidation.
+Negative profile results now expire after 60 seconds, while positive metadata
+remains cached for the session and concurrent lookups still coalesce. A focused
+cache test verifies that a profile published after an initial miss becomes
+visible after the expiry. Live relay discovery remains part of the onboarding
+and profile verification gates.
+
+**Serialized failed-send recovery (2026-12-03):** the sidebar's per-chat outbox
+now awaits its asynchronous failure callback before allowing the next queued
+send to start. This prevents draft restoration and failed-send state updates
+from racing a subsequent message in the same conversation. Focused outbox tests
+cover callback ordering and discarding a queued send before delivery.
+
+**Strict multi-recipient invite inputs (2026-12-03):** the session facade now
+requires a non-empty array of distinct 64-character account public keys and
+validates the initial-admin subset before either backend is called. The Rust
+sidecar dispatcher now rejects a missing recipient array and any non-string
+array member instead of silently filtering it into a partial invite. The
+focused session tests pass. The sidecar parser test now passes with the pinned
+Odin `dev-2026-10-nightly:84bc3fc` restored under `/tmp`:
+`ODIN=/tmp/odin-dev-2026-10/odin cargo test -p ncc-marmot --locked` passed all
+15 library and dispatcher tests. The temporary compiler and archive were
+removed after verification.
+
+**Retryable shared-media paging (2026-12-03):** a failed first shared-media
+request previously left no visible retry control, and a failed later page
+replaced media already loaded with the error. The failed category now retains
+its cursor and remains retryable through the existing Load more action; later
+page failures append an accessible status while preserving previously loaded
+items. Focused component tests and the full companion test suite pass. Live
+relay pagination and media rendering remain part of the open Phase 7/8 gates.
+
+**Partial group-settings outcome feedback (2026-12-03):** group settings are
+separate mutations in both the Rust account runtime and compatibility fallback,
+so an error in a later step can follow successful relay or photo submissions.
+The session facade now explains when earlier changes may already have been
+submitted, names the step that stopped, and asks the user to review the group
+before retrying. Regression tests cover both backends; the focused session
+suite passes. Live multi-field group-settings review remains part of the Phase
+8 gate.
+
+**Disconnect media cleanup (2026-12-03):** disconnect now pauses and rewinds
+audio/video elements across both timeline and shared-media views before
+revoking the account's cached object URLs. A lifecycle regression test covers
+document-wide cleanup; the focused test, full companion suite, and production
+companion build pass. Live playback and account-switch behavior remain part of
+the sidebar verification gate.
+
+**Rust pending-send timeline status (2026-12-03):** the MarmotApp chat-list
+projection already reports the latest message's `delivery_state`, but the
+sidebar discarded it before building the conversation timeline. The adapter
+now retains the state, maps Rust's current pending message IDs into timeline
+delivery markers, and refreshes the open Rust conversation when its latest
+message or pending state changes. The status follows current Rust projections
+instead of a permanent local warning. Projection tests and the full companion
+suite pass, as does the production companion build; live offline-to-online
+status transitions remain part of the release verification gate.
+
+**Poll voter pagination retry (2026-12-03):** the vote dialog's retry action
+now retries the failed next-page cursor after pagination errors, preserving
+already loaded voter rows and pages. Initial-load and background-refresh
+failures still retry from the first page. Pager tests cover initial and later
+page recovery; the focused test, full companion suite, and production companion
+build pass. Live paginated voter verification remains part of the Phase 7/8
+release gates.
+
+**Stale media result cleanup (2026-12-03):** attachment downloads now keep
+plaintext buffers only through preview creation and wipe every returned buffer,
+including stale or failed view results. Downloads are fenced to the captured
+account and open group before rendering or caching, preventing an account
+switch from placing old-account media under a new-account cache key. Group-photo
+loads use the same session fence, account-scoped cache keys, and byte cleanup;
+disconnect revokes cached Rust-backed group-photo URLs. Lifecycle regression
+tests cover buffer wiping and stale-result suppression. Follow-up sequencing
+also gives each photo target a latest-request-wins token, so a slower prior
+group/photo load cannot overwrite a newer choice on the same connected account.
+Cached photo URL replacement and invalidation now revoke old URLs, and changing
+an editor/avatar target from one cached group photo to another revokes its prior
+target URL while retaining the URL owned by the cache. The seven lifecycle
+checks, full companion suite, and production build pass; live account-switch
+and photo-refresh behavior remains part of sidebar verification.
+
+**Cached chat-avatar URL ownership (2026-12-03):** chat-list rerenders revoked
+every avatar URL, including URLs still owned and reused by the Rust-backed
+group-photo cache. A later rerender could therefore reuse an already-revoked
+URL. Avatar teardown now detaches the URL and revokes it only when no cache
+owns it; assigning a new photo follows the same ownership rule. The focused
+lifecycle suite now covers cache-owned and temporary target URLs, cache
+replacement and clearing, and latest-request sequencing. All nine focused
+checks, the full companion suite, and production build pass. Live Rust-backed
+photo rerender and account-switch review remains part of the desktop gate.
+
+**Device-link account-switch fencing (2026-12-03):** start-link, pending-link,
+and linked-device controls now capture the connected runtime and its Rust
+account reference before mutation. After each asynchronous operation, they
+refresh account/device state or show feedback only while both still identify
+the same account; stale errors are suppressed and detached controls are not
+updated. The cancel-onboarding control is disabled during a setup mutation and
+its completion/error handling checks that the captured account still owns the
+onboarding state, preventing cancellation from racing a pending setup action.
+Source syntax, the full companion suite, and production build pass. Live linking
+between the Android and NCC Browser clients remains an open cross-device release
+check.
+
+**Core action stale-result fencing (2026-12-03):** poll creation, batch invite
+submission, and KeyPackage publication now retain their starting account (and
+chat where relevant) and only update the active sidebar when that same context
+still owns the result. Stale failures no longer appear as errors for the newly
+selected account. Source syntax, the full companion suite, and production
+build pass; live poll, invitation, and KeyPackage publication results remain
+part of the Dev release checks.
+
+**Timeline, menu, and contact session fencing (2026-12-03):** group opening,
+poll votes, reactions, bulk deletion, chat-menu mutations, member changes,
+encrypted-media actions, direct-chat creation, and group details/settings now
+stay bound to the initiating account/chat across asynchronous Rust calls and
+refreshes. Stale results no longer reopen an old group or report completion in
+a newly selected account. Syntax checks, the full companion suite, and
+production build pass. Live timeline, contact, and menu interaction review
+remains open in the desktop release gate.
+
+**Recovery UI account binding (2026-12-03):** backup now uses the captured
+session and suppresses status/errors if that account disconnects while the
+vault operation is running. Restore retains the initiating account operations
+through its deliberate disconnect, checks the active signer before describing
+the result, and identifies when restored chat data belongs to the previously
+active account. It still reconnects whichever account is currently active.
+Source syntax, the full companion suite, and production build pass. Live vault
+restore across signer changes remains part of desktop recovery verification.
+
+**Relay-restart signer serialization (2026-12-03):** saving relay settings now
+holds the connection-attempt guard while the singleton Marmot runtime restarts
+and while the new preferences persist, preventing periodic signer detection
+from attaching a different account mid-restart. It checks the active signer
+immediately after releasing the guard and applies the returned subscriptions
+and watcher state only to the runtime that initiated the change. If the signer
+changed, the saved relay list is used by the account reconnect and the old
+runtime result is discarded. Syntax checks, the full companion suite, and
+production build pass; live relay-change recovery remains part of the desktop
+release gate.
+
+**Group-management stale-result fencing (2026-12-03):** group creation and
+settings saves now capture their Rust-backed session before reading files or
+calling the sidecar. They stop before mutation if the account/editor changed,
+and avoid navigating to or refreshing stale chat state after completion. A
+photo cache is still invalidated after a successful same-account save even if
+the editor was closed while it ran; completion and partial-failure feedback
+remain visible for that account. Leave and admin-handoff errors/results also
+stop updating the sidebar after an account switch. Syntax checks, the full
+companion suite, and production build pass. Live group mutation and outcome
+verification remain open in the desktop release gate.
+
+**Timeline and chat-action session fencing (2026-12-03):** opening a group now
+keeps timeline and unread mutations on its captured runtime and stops if the
+account or selected chat changes during rendering. Poll votes, reactions,
+bulk deletion, Rust-backed and compatibility chat-menu mutations, group-member
+changes, encrypted-media enablement, and group details now apply the same stale
+result checks before refreshing or reporting completion. Syntax checks, the
+full companion suite, and production build pass; live timeline and menu review
+remains part of the open desktop gate.
+
+**Clean-profile Dev launch retry (2026-12-03):** with the current source
+extension and `NCC_AUTOMATION=1`, companion packaging completed and all five
+WASM codec checks passed. The first `npm run dev` attempt stopped in the
+MarmotApp sidecar build because the pinned Odin executable previously kept at
+`/tmp/odin-dev-2026-10/odin` had been removed during temporary-file cleanup.
+Starting Electron separately with the already staged sidecar kept the Dev
+process alive, but the host selected Wayland with a Vulkan incompatibility and
+exposed no window through the available CUA window service. The new physical
+`/tmp/ncc-refactor-next-minor` profile wrote `automation.json` with zero
+registered agents, so it cannot authenticate an MCP client. No sidebar or
+account flow was verified. The empty profile was removed after stopping the
+Dev process. Restore the pinned Odin toolchain and a registered disposable
+Agent Control identity before another live release check; do not count this
+attempt as UI or onboarding evidence.
+
+**Pinned-toolchain Dev smoke follow-up (2026-12-03):** restored the official
+Linux `dev-2026-10` Odin archive in `/tmp` and verified the compiler reports
+`dev-2026-10-nightly:84bc3fc`. With that `ODIN` path, MarmotApp sidecar
+staging succeeds and the full root `npm run build` passes, including the
+White Noise 0.1.25 package, five WASM codec checks, TypeScript checks, Electron
+main/preload/renderer builds, and packaged-module validation. The source-folder
+extension installed in a fresh physical Dev profile. Using the previously
+authorized disposable Agent Control identity, local MCP opened the companion
+at 380 px and read the disconnected “Connect account” state; its renderer
+console was empty. This verifies Dev startup and the empty sidebar only. The
+profile had no browser signer, so account onboarding, relays, and populated
+Rust flows were not exercised. The profile and restored toolchain were removed
+after verification; do not count this as closing the remaining live release
+gates.
+
+**Throwaway-account profile discovery retry (2026-12-03):** repeated the clean
+Dev run with the supplied throwaway signer and an isolated profile. Clicking
+Connect account entered MarmotApp onboarding; the account snapshot reported
+`Profile: NeedsInput · Follows: Pending · Relays: Pending · InboxRelays:
+Pending · SingleDevice: Pending · KeyPackage: Pending`. The Account page showed
+an enabled **Retry profile discovery** action for `Profile: Needs Input ·
+Malformed`. Invoking it returned a discovery-relay failure, kept retry and
+discovery-relay editing enabled, and explicitly stated that the failure does
+not prove the kind-0 event is missing and that no account metadata was changed
+or published. The panel console remained empty. This verifies retryable UI and
+non-mutating failure handling for discovery failure; it does not establish
+whether this identity has a kind-0 event, or complete account onboarding.
+The Dev profile was stopped and removed after the check.
+
+**Fresh-key missing-profile Dev attempt (2026-12-03):** generated a new
+throwaway signer in a clean Dev profile with no prior profile metadata write.
+The Connect account action did not complete: the sidebar remained disconnected,
+while Account setup retained `Profile: RetryableFailure · Discovery Incomplete`
+and the other MarmotApp steps as Pending. The page explicitly explained that
+the relay lookup failure does not establish that kind-0 is missing and left
+Retry profile discovery and discovery-relay editing available. Renderer logs
+were empty. No metadata was published. This run cannot verify the confirmed
+missing-kind-0 case or subsequent discovery after publishing kind-0; those
+remain open live release checks.
+
+**Directory lookup regression scope (2026-12-03):** strengthened the
+`ncc-marmot` regression from checking only the host config fields to building
+the pinned `MarmotApp` with that host config and asserting the effective
+`Directory::directory_source_relays()` result contains every operational and
+deployment discovery relay with no duplicates. This directly covers the
+lookup source set used by member resolution. The targeted Rust test passes
+with Odin `dev-2026-10-nightly:84bc3fc`; it does not replace the still-open
+multi-recipient Welcome and message-fanout Dev gate.
+
+**Onboarding retry account-switch fencing (2026-12-03):** a Profile discovery
+retry now checks that the initiating account reference and Rust operation set
+still own the result both after MarmotApp discovery and after the follow-up
+kind-0 lookup. If the account changes, it invalidates any old-account cache
+entry and suppresses the stale profile, onboarding snapshot, and error. The
+same operation-identity fence now protects other onboarding actions and their
+post-completion overview refresh. Pending MarmotApp onboarding now retains a
+temporary read-only profile lookup context, so Retry performs the fresh kind-0
+query even though the chat session is not connected yet. The context is
+cleared on cancel, successful session connection, disconnect, and signer
+mismatch. Eleven focused profile-cache tests pass, including account changes
+during both asynchronous stages; `panel.js` passes syntax checking. Companion
+0.1.25 packaging and all five WASM codec checks pass. This protects account
+switching locally; live onboarding remains part of the Dev release gate.
+
+**Bounded live-relay event deduplication (2026-12-03):** long-lived sidebar
+relay subscriptions previously retained every observed event ID for the entire
+subscription lifetime. `relay-live.js` now keeps only the most recent 16,384
+IDs, matching the pinned MarmotApp's persisted seen-event window, while still
+deduplicating recent events received from multiple relays. A focused regression
+checks suppression within the window and eviction of the oldest ID. All five
+live-relay tests pass. The full root production build also passes, including
+companion 0.1.25 packaging and five WASM codec checks, MarmotApp sidecar
+compilation/staging, TypeScript checks, Electron main/preload/renderer builds,
+and packaged-module validation. Generated hashed compatibility chunks and
+their asset manifest are refreshed for the package. This is local
+recovery/lifecycle coverage and does not replace live relay outage and
+publication-convergence verification.
+
+**Poll voter pager stale-read recovery (2026-12-03):** a page request that
+finished after its dialog/session became stale could leave the pager's shared
+busy flag set. Read ownership is now tied to the request generation, so a
+stale completion releases only its own busy state and cannot unlock a newer
+request. A regression invalidates a pending read, restores the view, and
+confirms that a fresh voter page loads. The focused pager test passes; live
+multi-voter Rust-backed verification remains open.
+
+**Poll voter bridge response validation (2026-12-03):** the sidebar now checks
+Rust voter pages for the expected page flags and typed voter fields before
+updating its cursor or rows. Invalid bridge responses enter the existing
+retryable initial, next-page, or refresh error states, preserving any rows
+already loaded. The focused poll-voter suite passes all nine tests; live
+multi-voter Rust-backed verification remains open.
+
+**MarmotTS UI boundary regression guard (2026-12-03):** audited the current
+sidebar source and confirmed direct `marmot-ts` imports remain isolated in
+`marmot-entry.js`, the lazy compatibility client. Added a companion test that
+fails if a root-level sidebar/UI module imports that package directly, and
+included it in the standard companion suite. The full companion suite passes;
+this protects the Rust operation-facade boundary but does not replace live
+flow verification or remove the supported compatibility fallback.
+
+**Fail-closed Rust send confirmation (2026-12-03):** the pinned MarmotApp
+contract serializes send dispositions as `published`, `accepted_pending`, or
+`completion_unknown`. The sidebar already handled the latter two, but an
+absent or future disposition could fall through to “sent.” Rust-backed text
+and attachment sends now show an error and ask the user to check the chat for
+an unrecognized result; compatibility copy is unchanged. Six focused delivery
+copy tests pass. Live relay convergence remains open.
+
+**Fail-closed Rust mutation outcomes (2026-12-03):** the same missing/future
+disposition could make group leave, admin/member changes, encrypted-media
+enablement, and combined group settings appear complete. A shared normalizer
+now maps anything outside the three pinned Rust values to `completion_unknown`;
+the UI presents its existing check-before-retry message for those outcomes.
+Compatibility behavior stays separate. The MarmotApp session suite passes all
+72 tests, including missing and future mutation statuses, and the full
+companion suite passes with the normalizer contract test included. Live
+mutation and relay-convergence checks remain open.
+
+**Onboarding editor operation fencing (2026-12-03):** reviewed-input editor
+submissions now retain the reviewed revision and recovery epoch, and only
+apply the returned snapshot or failure-refresh if both the account reference
+and operation object still match. This closes a race where a stale editor
+request could overwrite onboarding state after a same-account runtime swap.
+Focused races cover the exact request payload and operation replacement; the
+full companion suite passes with the check wired into `npm test`. Live Dev
+onboarding remains a release gate.
+
+**Fail-closed member invite summaries (2026-12-03):** an invite operation with
+no confirmed selected recipient could previously produce a successful
+“submitted for 0 members” summary. The summary now requires at least one
+confirmed selection and otherwise reports an error with a check-delivery
+prompt. Unknown Rust recipient statuses no longer claim the invite was not
+submitted; their detail directs the user to inspect delivery status. All ten
+focused invite-outcome tests pass. Distinct-account Welcome acceptance and
+message fanout remain live release gates.
+
+**Latest invite-delivery refresh fencing (2026-12-03):** delivery history can
+refresh from invite submission, group details, and Welcome retry. Overlapping
+reads against the same panel target could complete out of order and let an
+older delivery snapshot replace a newer one. The sidebar now keeps a per-target
+request generation and also checks the captured account operation object
+before rendering. The full companion suite passes with two focused generation
+tests; live Welcome delivery checks remain open.
+
+**Respect Rust send disposition without a message ID (2026-12-03):** the pinned
+Rust contract explicitly says an empty `message_ids` list cannot be used to
+infer whether a send was accepted. The sidebar previously checked the message
+ID before `accepted_pending` and `completion_unknown`, so either disposition
+could be mislabeled unsaved when the ID list was empty. Rust send copy now
+honors the disposition first; a published result without an ID asks for a chat
+refresh before retrying. Seven focused delivery-copy tests and the full
+companion suite pass. Live relay convergence remains open.
+
+**Fresh-key profile recovery Dev check (2026-12-03):** in a clean physical
+`/tmp` Dev profile with the supplied throwaway automation identity, Connect
+account entered MarmotApp onboarding and showed Profile `NeedsInput · Missing`
+with Retry profile discovery and reviewed profile metadata entry available.
+Retry kept the step recoverable and did not publish metadata. The explicit
+metadata proposal was previewed and approved, but the signer handoff remained
+`Waiting For Signer · Signer Unavailable`; retrying opened the kind-0 signing
+prompt again without completing onboarding. This confirms the missing-profile
+recovery UI and no-publish-on-retry behavior only. Successful signer completion,
+kind-0 discovery, follow completion, and connected-session startup remain
+next-minor release gates. The temporary profile and Dev process were stopped;
+no key material or profile data was retained in the repository.
+
+**Fresh-account onboarding completion in Dev (2026-12-03):** resumed the clean
+physical profile with the supplied throwaway automation identity and the
+separate local browser identity. MarmotApp showed Profile `Passed` after the
+earlier reviewed kind-0 proposal. Follow discovery was `NeedsInput · Missing`;
+entered the automation account's public key as a reviewed kind-3 proposal,
+approved the exact event once, and MarmotApp advanced Follow list to `Passed`.
+Reviewed and approved the configured White Noise read/write relay list (kind
+10002) and the EU inbox relay declaration (kind 10050); both steps advanced to
+`Passed · Inspection Completed`. The unpaired profile selected Continue with
+single-device setup; after approving the displayed kind-450 account identity
+proof, Device setup passed. KeyPackage initially reported a retryable
+publication failure while its kind-30443 signer prompt awaited approval.
+Retrying and approving that exact KeyPackage event advanced Encryption keys to
+`Passed`. All six onboarding steps then showed Passed, the sidebar connected to
+the Rust runtime, and the account showed 0 conversations with no linked devices,
+as expected for this fresh single-device profile. Signer approvals were
+one-time; `Always allow` stayed unchecked. This verifies the actual Dev UI path
+through onboarding and connection, but not successful relay delivery/fanout,
+restart recovery of this fresh profile, or the two-distinct-account invite
+gate.
+
+**Legacy `website` profile incompatibility found in Dev (2026-12-03):** a second isolated desktop Dev profile using the supplied automation identity was marked Profile `Malformed` because its existing kind-0 contains an `nsite://` website URI. The profile editor initially opened with blank fields because the malformed record has no editable profile proposal; entering the account's existing name and leaving Website URL blank created a reviewed proposal. Inspection of the pinned Rust code corrected the initial diagnosis: `website` is retained as a flattened extra field, and an explicit null is accepted by the validator, so a MarmotApp API change is not required. The NCC host validates and maps string/null website edits into that extra field; typed profile fields now use explicit empty strings because MarmotApp interprets null as preserve. The review card displays each proposed clear before approval. When MarmotApp has no editable profile proposal, the editor now uses a fenced read-only Nostr profile lookup as its initial values, preserving the discovered name and links so the user can clear just the invalid URL. All 18 `ncc-marmot` Rust tests and 13 focused editor tests pass. The updated companion package builds as White Noise 0.1.25 and passes all five WASM codec checks; the full root `npm run build` also passes with the patched NCC Search test runner. The isolated Dev profile produced a reviewed repair proposal, but it was never approved or published. After the Dev restart, the automation service refused browser-development access and explicitly said not to retry; the Dev process and temporary profile were then stopped and removed. Publishing/clearing the profile and advancing Profile remain unverified.
+
+## Next minor release focus
+
+Prioritize release blockers over the remaining compatibility/WASM parity work:
+
+**Half-open relay recovery regression (2026-12-03):** the local relay-live test
+now drives a socket that stays open but stops responding through its heartbeat
+timeout, initial retry backoff, socket recreation, and resumed subscription.
+This covers the client recovery path deterministically; the live outage,
+reconnect, and per-relay publication-convergence gate remains open in Dev.
+
+**Strict relay acceptance results (2026-12-03):** Nostr publication paths now
+count a relay as accepting an event only when its `ok` value is the boolean
+`true`. Malformed truthy values can no longer confirm durable outbound intents,
+group commits, Welcomes, inbox relay lists, KeyPackages, or proposals. Focused
+relay and outbox tests cover acceptance and retry behavior; live relay
+convergence remains open.
+
+**Release-path regression check (2026-12-03):** the complete prescribed
+companion suite (`npm test`, including onboarding-operation and latest-request
+fences) passes. Focused checks also passed for account/session fencing,
+invite outcome summaries, outbox recovery, onboarding status and editor review,
+and retryable profile discovery. A current run of
+`ODIN=/tmp/odin-dev-2026-10/odin cargo test -p ncc-marmot --locked` also passes
+all 15 library and 3 dispatcher tests, including operational plus deployment
+directory-relay coverage. This confirms local regression coverage; it does not
+close the live Dev gates for publishing a reviewed malformed-profile repair,
+restart verification, two-distinct-account Welcome acceptance and message
+fanout, or relay outage/reconnect convergence.
+
+**Session-level self-invite rejection (2026-12-03):** the shared invitation
+facade now rejects a recipient matching the active account's 64-character
+public key before dispatching to either the Rust account route or compatibility
+runtime. This preserves the existing contract that same-account additional
+devices must use device linking rather than group invitations. The 72-test
+Marmot session suite and the complete companion `npm test` suite pass. This
+local invariant does not replace live two-account Welcome acceptance or
+message-fanout verification; that live gate is now verified separately below.
+
+**Fail-closed selected invite counts (2026-12-03):** a MarmotApp member result
+now counts as selected only when it reports a positive integer device count.
+Zero or malformed counts produce an explicit delivery-check error and an
+invalid-selection row instead of a submitted-invitation claim. Welcome relay
+acceptance labels also suppress malformed device totals while retaining the
+fact that relay acknowledgement is not recipient receipt. Focused invite
+outcome coverage also treats empty compatibility results as a delivery-check
+error. Live Welcome acceptance and message fanout remain separate release
+gates.
+
+**Rust invite-boundary validation (2026-12-03):** the native IPC host now
+revalidates invitation recipients before calling MarmotApp: nonempty valid
+hex public keys, no duplicate or self recipients, and unique initial admins
+selected from the recipient batch. This mirrors the renderer's fail-closed
+invariants at the Rust boundary, so malformed direct IPC requests cannot reach
+the runtime. Five focused Rust tests and all 23 `ncc-marmot` library/dispatcher
+tests pass. Independent two-account Welcome receipt and fanout remain separate
+live release gates.
+
+**Populated metadata adapter path (2026-12-03):** added a positive-path test for
+the sidebar-to-MarmotApp onboarding contract. It asserts messaging, Inbox, and
+discovery relay sets are passed separately, and that Rust's ready
+`Profile: Passed` / `Follows: Passed` result is retained without opening an
+editor or retry action. The focused session test, full companion suite, and
+companion package build pass. This verifies the NCC adapter's handling of a
+successful import result; it does not verify MarmotApp's live kind-0/kind-3
+relay discovery or cached values, which remains open for the Dev release gate.
+
+1. **Do not require profile metadata for first-run login.** Verified on
+   2026-12-03 in the original isolated Dev profile: the fresh account started
+   at Profile `NeedsInput` with Follows pending and no kind-0/kind-3 events,
+   then connected with Profile/Follows `Skipped` and Relays, InboxRelays,
+   SingleDevice, and KeyPackage `Passed`. The same account restored as ready
+   after restarting that profile. The sidebar showed only the generic secure
+   account progress line while setup ran. Automated coverage now asserts
+   `ContinueWithout` for both missing optional steps without profile/follow
+   publication. The pinned MarmotApp regression seeds kind-0 and kind-3 events
+   and verifies Profile/Follows pass; the NCC adapter regression preserves that
+   ready result without opening a repair editor. Together these cover both
+   missing-metadata login and populated-metadata discovery at the Rust and
+   adapter boundaries.
+2. **Two distinct accounts work end to end on desktop Dev builds.** Verified
+   on 2026-12-03 in separate NCC Browser Dev profiles: one account invited the
+   other, the recipient accepted the Welcome, both sides projected the same
+   two-member group, and both test messages appeared in both timelines. The
+   exact events and correction of the earlier Chats-versus-Groups view
+   confusion are recorded at the end of §6.
+3. **Keep the shipped Rust account route fail-closed and restart-safe.** Retain
+   coverage for invite outcomes, Rust send/mutation dispositions, account and
+   operation fencing, populated-profile restart, and relay recovery. Existing
+   local fixes do not substitute for live relay interruption/reconnect and
+   publication-convergence evidence.
+4. **Continue the shared mobile-to-sidebar UI refactor only where it closes a
+   release flow or incompatibility.** The mobile-derived destinations and
+   components already cover much of settings, group management, invites,
+   polls, and shared media, but the live Dev screenshots exposed substantial
+   hierarchy drift in Settings and the chat home. Port the mobile Settings
+   profile header and list hierarchy, and the home profile/search strip,
+   Chats/Archived/Groups tabs, chat rows, and floating compose action. Remove
+   prototype-framed cards and controls from these shared surfaces. Verify both
+   at the supported narrow sidebar width before treating this phase as done.
+   Defer broad compatibility/WASM feature parity that is not needed by the
+   desktop release path.
+
+Do not call the next minor release ready until the remaining relay
+outage/reconnect and publication-convergence, reliable Welcome receipt/retry,
+media boundary/preview, multi-voter poll, and populated direct-chat visual
+gates recorded in the Next-minor reconciliation below are verified. First-run
+and populated-metadata onboarding, distinct desktop accounts, one two-recipient
+batch invitation, basic Rust-backed media transfer, and the supplied Settings
+and chat-home layouts have passed their recorded runs. Other populated UI and
+recovery cases remain open. The Android/NCC same-account identity and selected
+history gate is already recorded as passed above; Android implementation work
+is not part of this desktop release focus.
+
+**Settings and chat-home UI correction (2026-12-03):** comparison with the
+user-provided Android screenshots showed that the existing browser translation
+had retained prototype structure despite sharing some mobile components: a
+warning-card Settings hub with a separate account card, plus an older account
+header and Archived/New controls on chat home. The Settings hub now presents a
+profile entry and grouped mobile-style rows, and chat home now presents the
+profile/search strip, Chats/Archived/Groups tabs, folder entry, and floating
+compose action. Shell tokens and chat rows no longer use the bordered card
+defaults. Existing Account, Notifications, Chats, Appearance, and folder
+destinations remain wired; unsupported mobile-only settings entries are
+disabled. Focused UI/navigation tests and the companion package build pass.
+The source-folder extension was reinstalled in a clean Dev profile and both
+screens were captured at 380 px. Visual review found and fixed stylesheet
+cascade and wrapper-selector errors; it also verified tap-to-expand search and
+a 32 px input target. A transient test query rendered through the chat list.
+The wider phase remains open for populated chats, live account setup, invite
+acceptance and fanout, relay outage recovery, and the other mobile-derived
+destinations.
+
+**Current Dev account setup after restart (2026-12-03):** after closing and
+relaunching the source-installed Dev build on the same physical disposable
+profile, the companion attached the active browser signer to MarmotApp. The
+rendered setup snapshot reports Profile Passed, Follow list Skipped, Relays
+Passed, Inbox relays Passed, Device setup Passed, and Encryption keys Passed;
+the runtime reports zero conversations. This verifies current-profile
+restore, optional follows skip, required setup completion, and reconnection
+after an app restart for the existing-metadata test account. It does not prove
+profile-less onboarding, two-account invitations, or message fanout.
+
+**Flat chat-home folder chooser (2026-12-03):** the mobile screenshot has one
+Chats/Archived/Groups row and a folder icon; it does not show a second row of
+outlined All/custom-folder/Manage buttons. The sidebar now opens folder
+selection and folder management from that icon in an unboxed dark menu, keeping
+folder filtering available without adding persistent controls absent from the
+mobile home. Focused folder-manager and chat-home tests pass, and the complete
+prescribed companion `npm test` suite passes with the menu change included.
+The root `npm run build` also passes through NCC Search and site-publisher
+builds, companion packaging plus five WASM codec checks, Marmot sidecar staging,
+TypeScript checks, Electron bundles, and packaged-module verification. The
+source-folder UI still needs a fresh isolated Dev screenshot at supported
+narrow width as part of the remaining visual parity review. Folder choices are
+radio menu items, and the shared keyboard handler now includes them in
+Arrow/Home/End navigation; Escape returns focus to the folder trigger and Tab
+closes the popup without consuming normal focus movement. A regression test
+covers radio-item keyboard navigation. A chat-home markup regression check
+also asserts exactly three view tabs, the icon-triggered folder menu, and no
+persistent folder chips. Both focused UI tests pass; the full companion
+`npm test` and root `npm run build` pass after the keyboard fix.
+The folder trigger now uses a stroke-based folder/edit SVG in place of the
+Unicode placeholder, retaining its accessible name and unboxed button styling;
+the chat-home markup regression test asserts the decorative icon is hidden
+from assistive technology. The full companion suite and packaged root build
+pass with this update.
+
+**Mobile surface treatment and Settings search (2026-12-03):** the supplied
+screenshots also clarify the shape language: Settings uses dark filled rows
+with rounded outer edges and separators, while chat home uses unboxed tabs and
+icon actions with a raised compose surface. Avoid adding bounded white boxes,
+outlined button rows, or card borders to these shared screens; preserve the
+mobile grouping and dark surface hierarchy. The Settings search icon was
+previously decorative; it now expands to an inline search field, filters
+settings rows by label, hides empty groups, announces no matches, and supports
+Escape to clear then close. Search resets when leaving Settings. Focused
+search/navigation tests, the full companion suite, and the root desktop build
+pass. The live Dev screenshot check remains open.
+
+**Chat-home search control parity (2026-12-03):** the mobile reference shows a
+single unboxed search icon in the profile row. The sidebar now uses a native
+button for that icon and opens the existing chat filter inline on activation;
+Escape clears a query first and closes on the next press, and moving focus out
+closes an empty search. The visible keyboard-shortcut pill and nested
+clickable-container/input pattern were removed. The root production build
+passes, including companion packaging and its five existing WASM codec checks.
+Live Dev visual and keyboard review remain open.
+
+**Optional profile onboarding clarity (2026-12-03):** the MarmotApp flow already
+offers `ContinueWithout` for missing Profile and Follows discovery, but the
+sidebar's explanatory copy focused on publishing or manually entering profile
+data and did not clearly say those steps were optional for sign-in. The
+onboarding screen now states that Profile and the follow list are optional and
+labels their skip actions explicitly, while retaining retryable discovery and
+reviewed metadata editing. The explicit skip is presented as the primary
+action, so missing optional metadata does not visually block forward progress.
+This is a presentation correction; it does not change MarmotApp's required
+relay, device, or encryption-key steps. The local Dev automation gate remains
+open pending explicit re-enablement.
+
+**Search icon fidelity (2026-12-03):** replaced the nonstandard Unicode search
+glyph on chat home and Settings with the same decorative stroke magnifier used
+by the mobile reference. Both controls keep their accessible button labels and
+unboxed surface treatment.
+
+**Settings profile switching (2026-12-03):** the mobile-derived Switch Profile
+row previously clicked the hidden Connect account action, which immediately
+returned for an active connection and did nothing. It now opens NCC Browser's
+native identity settings so the user can select an existing browser identity;
+the sidebar's signer watcher reconnects when the panel regains focus. The host
+bridge accepts calls only from this extension's normal-window side panel. Focused
+tests cover the browser action and reject content-script, private-window, and
+non-side-panel callers; a preload test confirms the extension shim forwards the
+action to the host bridge. The desktop build and companion suite pass. Verify
+the handoff in the isolated Dev UI before closing the remaining live visual gate.
+
+**Switch-profile live check attempt (2026-12-03):** relaunched the Dev build
+with the isolated throwaway-agent profile, but the process exited before its
+side panel was available; the automation service reported no open panel. No
+identity was changed and the profile-switch UI handoff remains unverified.
+
+**Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
+screens use a `#171717` canvas, black settings/chat surfaces, and a raised
+`#262626` selection/compose surface. The sidebar's explicit Dark and
+system-dark palettes now use those same roles; AMOLED remains pure black. A
+theme regression test locks the three palettes. The full companion suite and
+root desktop build pass with the updated CSS. Fresh Dev screenshot comparison
+remains open with the other live sidebar checks.
+
+**Quiet account onboarding and relay defaults (2026-12-03):** account
+connection now presents one generic progress state while MarmotApp handles
+setup. Profile and follow-list discovery are opportunistic and automatically
+skipped when no usable event is available; profile discovery remains retryable
+after connection. The resolver verifies the account's kind-10002 messaging
+relay list and kind-10050 inbox list when available, preserving read/write
+roles. Each missing messaging role independently uses the default White Noise
+relays, and a missing or unusable inbox list uses those defaults as well. Saved
+extension relays remain query sources but do not substitute for
+account-published preferences. The selected
+lists are passed separately into MarmotApp onboarding. Step details, repair
+proposals, and setup actions remain hidden while connecting. An interrupted
+pending setup is resumed on startup with the same progress-only UI. Focused
+tests cover relay event verification/fallback, automatic optional skips and relay setup,
+and progress-only rendering; the companion suite and root `npm run build`
+pass. An isolated disposable Dev run against a profile with no published
+kind-0/kind-3 completed optional skips, messaging/inbox relay setup, device
+setup, and KeyPackage setup, and showed only the generic progress line while
+pending. Fresh Dev screenshot verification of the final package and a restart
+of that exact profile remain to be repeated because the automation endpoint
+from that run is no longer available. The two-distinct-account invitation and
+fanout gate remains open as recorded above.
+
+**Retry missing Inbox declaration after sign-in (2026-12-03):** if MarmotApp
+cannot republish the default kind-10050 Inbox declaration after onboarding,
+sign-in still completes, but the sidebar no longer claims the invitation inbox
+is ready. It shows one generic syncing message and retries the declaration in
+the background with capped backoff; disconnecting or switching accounts
+cancels the retry. Account settings retains its explicit republish action.
+Session regressions distinguish successful and failed publication without
+making Inbox relay trouble a profile-login requirement. Full companion tests
+and the root desktop build pass. The live retry and Welcome-receipt gates remain
+open.
+
+**One-sided NIP-65 relay roles (2026-12-03):** onboarding now preserves an
+account's explicit read-only or write-only messaging relay selection. If the
+kind-10002 event omits one role, only that role uses the White Noise defaults;
+unknown role markers are ignored and do not count as a known account relay
+preference. Declared relays are not incorrectly promoted into a missing role. The
+shared runtime relay set retains up to eight relays for each role, including
+fallback relays. Focused relay-resolution tests cover both one-sided cases and
+unknown markers and the combined role limit. Live Dev relay verification
+remains open.
+
+**Inconclusive relay recovery on resume (2026-12-03):** the isolated Dev profile
+reproduced an existing recipient checkpoint with an inconclusive kind-10002
+lookup: the selected White Noise EU/US relays answered, while
+`relay.damus.io` failed. MarmotApp retained a repair proposal and did not expose
+`EditDiscoveryRelays` until that unpublished proposal was canceled. The
+extension now cancels the stale proposal, retries with the verified reachable
+discovery source set, and only chooses this retry when lookup findings are
+incomplete. If discovery confirms the relay list is missing, it then proposes
+the configured/default White Noise messaging relays and lets the existing
+non-inconclusive approval path publish them. Regression tests cover both the
+incomplete and confirmed-missing branches. On the real Dev build, the
+recipient advanced from `DiscoveryIncomplete` to ready: Profile/Follows were
+Skipped, and Relays, InboxRelays, SingleDevice, and KeyPackage Passed. The
+panel showed the account connected with no onboarding details. The companion
+suite and package rebuild pass; the live two-account invitation/fanout gate is
+still open.
+
+**Live two-account invitation gate remains open (2026-12-03):** on the
+disposable desktop Dev profile, a sender invited the second account to both an
+existing and a freshly created group. MarmotApp recorded each Welcome as
+`relay_accepted` on one relay, but the recipient account still had no chats or
+pending invitations. Its inbox check reported one recent addressed encrypted
+message, without a pending invitation. The recipient's published kind-10050
+list contained `relay.eu.whitenoise.chat`; the sender's delivery record showed
+one accepted relay, while a public kind-1059 query found the matching delivery
+event on `relay.us.whitenoise.chat` and not EU. Follow-up exact-ID reads on
+both White Noise relays found both Welcome IDs on both EU and US; each event is
+kind 1059 and has the recipient's `p` tag. This supersedes the earlier relay
+location observation: the EU absence was specific to the `#p` query, not proof
+that EU lacked the events. For the fresh group, the matching event's timestamp
+also predated the delivery record by nearly a day. This is insufficient
+evidence to claim the invitation reached or was processed by the recipient.
+Investigate the query/index discrepancy and the actual inbox subscription,
+then repeat acceptance, membership, and message-fanout checks. Do not treat
+relay acknowledgement or an inbox diagnostic count as a successful invite.
+
+**Final sidebar screenshot review completed at 380px (2026-12-03):** the
+supplied mobile Settings and chat-home references drove the dark canvas/surface
+colors, filled grouped Settings rows, unboxed search/profile controls, chat
+tabs/rows, and floating compose treatment. The rebuilt unpacked extension was
+inspected live at the supported narrow sidebar width: Settings matched the
+supplied reference, Groups showed flat rows and readable system previews, and
+empty Chats had no white pill action. A populated direct conversation was
+unavailable in the disposable account, so that screenshot remains unverified.
+
+**Narrow-sidebar chat-row parity (2026-12-03):** the live 380px Dev screenshot
+showed that the shared mobile chat-row component was still wrapped in a black
+rounded surface, and a Marmot group-system event appeared as raw JSON in the
+preview. The swipe wrapper now preserves the flat row with a separator, and
+both Rust-account and compatibility projections display a recognized system
+event's text (for example, “Member added”) rather than its wire envelope. The
+empty Chats state no longer uses a high-contrast filled white action; its
+optional invitation action is text-only. Focused projection and style tests and
+the full companion suite pass. After restarting Dev with the rebuilt unpacked
+extension, the populated Groups screen showed flat rows and human-readable
+previews. The Settings screenshot showed the filled grouped hierarchy matching
+the supplied mobile reference. Settings, the populated Groups view, and the
+empty Chats view were inspected live at 380px; this disposable profile has no
+direct conversation for a populated Chats screenshot.
+The focused projection/style tests, full companion suite, and root
+`npm run build` pass; the root build includes the packaged extension, five
+WASM codec checks, MarmotApp sidecar, typechecks, and production desktop bundle.
+
+**Relay query discrepancy remains under investigation (2026-12-03):** the
+recipient's kind-10002 list names EU and US, and kind-10050 names EU. The
+sender's persisted directory cache agrees. The original `#p` query found the
+Welcome events on US but not EU; a later exact-ID query retrieved both kind
+1059 Welcome events from both relays, with the recipient's `p` tag. This points
+to a relay query/index discrepancy or query-shape issue, rather than missing
+EU storage. MarmotApp recorded each Welcome as accepted on one relay, while
+the recipient still showed no chats or pending invitations. Receipt and
+processing remain unproven. The NIP-59 gift-wrap timestamp is randomized, so
+its age relative to the delivery record alone does not establish stale reuse.
+Repeat controlled `#p` and exact-ID queries, inspect the recipient inbox
+subscription, then verify acceptance, membership, and message fanout.
+
+**Fresh two-account Welcome retry (2026-12-03):** the isolated Dev profile
+contains two distinct local identities. The sender's Nostr, MarmotApp account,
+and Marmot identity IDs match `5983525a…`; the recipient's three IDs match
+`c5492ac…`. From the sender, created `Codex onboarding retry 2026-12-03` and
+submitted an invite to the recipient through the panel. MarmotApp reported one
+member across one device and showed delivery pending. On the recipient, the
+inbox check returned three recent addressed encrypted messages, up from two
+before the retry, on its declared EU Inbox relay; MarmotApp still reported zero
+encrypted conversations and no pending invitation. Public `#p` and exact-ID
+queries on EU and US then both returned the same three Welcome IDs, including
+the new `6be71bce…`. Its randomized timestamp was older than the diagnostic's
+previous newest timestamp, so the displayed newest time did not advance.
+Thus the new Welcome is stored on the declared recipient inbox relay, while the
+account runtime does not expose it as an invitation. Receipt, decryption,
+MarmotApp ingestion, acceptance, and chat fanout remain unverified. Continue
+from the new event through the host-unseal and `ingest_unsealed` path; do not
+infer receipt or joining from the relay query/count or sender delivery status.
+
+**Compatibility Welcome decode fix and remaining Rust receive gate
+(2026-12-03):** the recipient worker was confirmed running. Using the recipient's
+own account signer, the fresh kind-1059 event decrypted to a valid kind-13 seal
+and kind-444 rumor with two `e` tags and three `relays` tags; the encrypted
+Welcome payload was not inspected. Despite this, MarmotApp still exposed no
+pending invitation. Separately, review found two undefined references in the
+legacy WASM compatibility Welcome decoder (`recoveryBytes` and `relayTags`).
+They are fixed by a small tested decoder helper that uses the already validated
+rumor relay metadata. This repairs only the legacy compatibility path; it does
+not fix the active MarmotApp/Rust account receive path or close the live
+two-account gate. The focused regression and full companion suite pass, and
+the root `npm run build` passed with the packaged extension, WASM codec checks,
+MarmotApp sidecar, typechecks, and desktop bundle. Continue tracing the Rust
+account inbox receive/ingestion path before claiming invitation receipt.
+
+**Rust account inbox boundary audit (2026-12-03):** the pinned MarmotApp
+dependency activates a `kind:1059`/`#p:<account>` subscription for the account's
+Inbox endpoints, widened by the NIP-59 two-day timestamp randomization window.
+Its account worker claims adapter deliveries through
+`receive_next_delivery()`, processes them via `ingest_received_delivery()`,
+then projects the result to runtime events. The current NCC sidecar exposes
+only coarse MarmotApp runtime events; it does not expose a per-event inbox
+claim/ingest result. MDK has useful aggregate account-subscription EOSE/input
+snapshots on its private account adapter, but its public MarmotApp runtime
+does not expose that adapter or those snapshots. Relay-health checks report
+relay liveness and query reachability, not whether this worker received a
+specific gift wrap. The Dev profile was restarted on 2026-12-03 in its existing
+isolated `/tmp` directory; the recipient account still reports zero encrypted
+conversations and its existing invite inbox is empty. No new invite was sent
+during this inspection. Next live work must correlate a fresh unique Welcome
+with the Rust receive/ingest boundary, using an upstream-safe diagnostic or
+targeted MarmotApp test; do not infer worker receipt from exact-ID retrieval,
+successful host-side decryption, or aggregate relay health.
+
+**Additional fresh Welcome retry (2026-12-03):** a newly created group,
+`Codex Rust receive trace 2026-12-03`, was used for another two-account invite
+on the isolated Dev profile. The sender reported submission to MarmotApp for
+one member across one device. The recipient's Inbox relay diagnostic count
+increased from three to four addressed encrypted messages, while MarmotApp
+still showed no pending invitation and zero encrypted conversations. A
+payload-free public query returned four kind-1059 events addressed to the
+recipient from both White Noise relays. The Dev browser exited before the
+candidate newest event could be correlated to its decrypted outer seal/rumor
+metadata or to the MarmotApp worker. This strengthens the repro that relay
+queries can see an additional addressed event while the UI remains empty; it
+does not establish that this event is the just-submitted Welcome or that Rust
+received, unsealed, or ingested it. Keep the Rust receive/ingest boundary as a
+release gate and add targeted instrumentation or a MarmotApp-level regression
+test that records event ID and stage without logging ciphertext or Welcome
+plaintext.
+
+**Separate-profile group and message check (2026-12-03):** the earlier
+two-account runs used two identities inside one browser process. That is not a
+valid independent-device receive check because the NCC signer bridge only
+services a Marmot operation for the currently active browser identity. The
+test was repeated with cloned disposable data in two independent Dev browser
+profiles and one active identity per process. The sender created
+`Codex separate-profile invite 2026-12-03` and invited the recipient. The
+recipient saw the new invitation, accepted it, and both profiles projected the
+same two-member group with the expected admin/member roles and EU/US group
+relays. A sender-to-recipient text message appeared in the recipient chat.
+The recipient then sent a reply and saw “Message sent,” but the sender UI did
+not show that reply and no corresponding sender-side message-received event
+was observed before the Dev profiles were restarted. Thus independent-profile
+Welcome receipt, acceptance, roster projection, and one-way fanout passed; the
+reverse fanout remains open. The Rust timelines were not captured after the
+restart, so it is not yet known whether the missing reply was absent from the
+sender's Rust timeline or only from the rendered UI. Repeat with timeline
+snapshots on both sides and trace the recipient's send result through relay
+publication and sender inbox ingestion before closing the multi-device/account
+release gate. This independent-process test supersedes earlier same-process
+claims about two-account delivery, but does not supersede the separate-device
+Android/NCC identity gate.
+
+**Separate-profile reverse fanout recheck (2026-12-03):** after restarting the
+same two isolated profiles, the group appeared in the Groups view rather than
+the default Chats view. Opening it on both sides showed both
+`Codex separate-profile fanout check 2026-12-03` and
+`Codex reverse fanout check 2026-12-03`, in the same order and with matching
+timestamps. The sender's earlier apparent missing reply was a view-selection
+observation, not a delivery failure. Bidirectional text fanout is verified for
+this separate-profile group. This closes that test's message-fanout gap. The
+Android/NCC same-account identity and selected-history gate had already passed
+in §8; it remains distinct from this two-account fanout test.
+The persisted MarmotApp onboarding snapshots in both profiles also report
+Profile and Follows as Skipped, Relays, InboxRelays, SingleDevice, and
+KeyPackage as Passed, and `ready: true`; both browser panels report the account
+connected. This confirms onboarding can reach a connected state without those
+metadata steps for these disposable accounts. The original first-run account
+run and restart follow below.
+
+**Fresh npub-only onboarding and restart (2026-12-03):** resumed the isolated
+first-run profile whose active account snapshot had Profile `NeedsInput` and
+Follows pending. MarmotApp completed setup automatically without a profile or
+follow event: persisted state now reports Profile/Follows `Skipped`,
+Relays/InboxRelays/SingleDevice/KeyPackage `Passed`, and `ready: true`. The
+sidebar displayed only “Setting up your secure account…” during setup, then
+showed the connected chat home. Restarting that exact Dev profile restored the
+ready onboarding state and connected chat home again. The focused account
+session suite passes 76 tests, including a regression asserting automatic
+ContinueWithout for both absent optional steps. The full companion `npm test`
+suite passes as well. First-run without metadata is verified; populated
+follow-list import remains open.
+
+**Group relay update API gap (2026-12-03):** the two-account Dev group was
+opened as its admin and its shared relays were temporarily changed in the
+unsaved editor to prepare an outage/convergence check. Saving failed with
+`invalid app component: component id 0x8004 is protocol space; applications
+allocate at or above 0xf000`. The NCC sidecar's `update_group_relays` passes
+the protocol-owned `NOSTR_ROUTING_COMPONENT_ID` to MarmotApp's
+`update_app_component`, which intentionally accepts only application-owned
+component IDs. The pinned MDK and its current upstream tip expose no dedicated
+public MarmotApp protocol-routing mutation. The unsaved edit was discarded and
+the group still reports its original EU/US relay set. Do not map routing data
+to an app-owned ID: that would not update the protocol routing component.
+Live relay outage/reconnect and publication-convergence verification remains
+open until a supported MarmotApp routing-update API is available.
+
+**Mobile icon parity pass (2026-12-03):** the Settings hub's text-glyph
+substitutes have been replaced with consistent stroke-based SVG icons for the
+profile row, settings categories, chevrons, and back action. The floating
+compose control and its new-chat menu use the same outline treatment. This
+keeps the mobile screenshot's list hierarchy and flat chat-home surfaces while
+removing a visible source of visual drift. Focused Settings/chat-home tests and
+the full companion `npm test` suite pass. The mobile-derived destination
+coverage listed above remains open.
+
+**Optional metadata onboarding behavior (2026-12-03):** inspection of the
+pinned MarmotApp onboarding implementation confirms that it queries the
+account's kind-0 profile and kind-3 follow list on configured discovery
+relays, validates available events, and allows absent optional records to be
+skipped. The sidebar displays only its generic setup progress and automatically
+chooses `ContinueWithout` when either optional step has no usable record. It
+does not ask the user to enter profile details to sign in. This matches the
+requested onboarding behavior. The current Dev evidence verifies the no-record
+case; a fresh account with valid kind-0 and kind-3 records still needs live
+verification to prove both records pass through MarmotApp.
+
+**Optional metadata retry after sign-in (2026-12-03):** MarmotApp retains a
+revision-checked Retry action on skipped optional Profile/Follows steps, but the
+sidebar hid all setup actions once `ready` became true. Added one
+`Refresh profile and follow info` action under Account settings. It retries
+only skipped optional records; if they remain absent or unusable it continues
+without them and returns to ready, keeping setup complexity out of sign-in.
+Focused session and progress tests cover populated metadata, missing records,
+retryable discovery failure, and re-skip paths; a fresh Dev visual check remains
+open.
+
+**Progress-only onboarding and flat settings surfaces (2026-12-03):** the
+sidebar status now collapses internal account, relay, and chat-loading stages
+into one `Connecting…` progress label. Account NIP-65 messaging relays and
+NIP-17 inbox relays continue to be used when found; missing declarations fall
+back to White Noise defaults for both operations. Settings subpage controls now
+use the mobile dark theme's grouped flat surfaces rather than bordered cards.
+This is a local implementation update; live Dev visual review remains open.
+
+**Relay fallback correction (2026-12-03):** extension-configured relays remain
+available as lookup sources for the active account's signed relay declarations,
+but no longer masquerade as the account's preferred routes when declarations
+are absent or relay discovery is unavailable. In those cases both messaging
+and Inbox use the White Noise EU/US defaults. Regression coverage verifies the
+custom-settings/no-declaration and discovery-error cases; the complete
+companion suite and companion package build pass. Live Dev relay onboarding
+verification remains open.
+
+**Single onboarding progress indicator (2026-12-03):** the Account screen
+previously showed the generic onboarding spinner in both its device summary
+and the onboarding status region. The device summary now yields to the single
+accessible progress region while MarmotApp setup is pending, and still shows
+the generic connection spinner before the first setup snapshot arrives. Focused
+Account component coverage and the full companion suite pass; visual review in
+the isolated Dev build remains open.
+
+**Retryable onboarding failure copy (2026-12-03):** when the account signer is
+available but MarmotApp setup fails, the sidebar now gives a generic retry step
+instead of showing internal Rust onboarding stage/error names. The diagnostic
+detail remains in the local console log for debugging. A component-level
+regression checks generic onboarding copy and preserves signer-connection
+errors. Focused account tests, the full companion suite, and companion package
+build pass; live Dev failure-state review remains open.
+
+**Settings hub density follow-up (2026-12-03):** moved the extension-only
+`Chat swipe actions` and `Chat recovery` destinations from beneath the Settings
+hub into the Chats settings destination. The hub now contains only the mobile
+profile and category rows visible in the supplied screenshot, without the
+experimental engine card or extra bounded controls. Focused component tests
+cover the new location and confirm those extension-specific controls are not
+rendered on the hub. The companion suite and Dev package build pass. A fresh
+Dev launch with `NCC_AUTOMATION=1` created a local MCP endpoint but registered
+zero Agent Control agents, and no NCC Browser window appeared in the desktop
+surface inventory. The run was stopped without claiming a live screenshot
+check. A later browser-automation attempt was explicitly denied; do not retry
+or seek alternate access. The Dev visual review remains open and needs an
+authorized session.
+
+**Hide unsupported Rust group-relay editing (2026-12-03):** the live two-account
+relay update exposed that MarmotApp's generic `update_app_component` rejects the
+protocol-owned Nostr routing component. Until MarmotApp provides a supported
+routing mutation, Rust-backed group settings now hide that editor so a failed
+relay write cannot block supported profile, photo, or retention updates. The
+legacy compatibility editor remains available. Focused group-settings tests
+pass; a Rust-backed live save and the broader Dev UI review remain open.
+
+**Invalid Inbox declaration fallback coverage (2026-12-03):** account relay
+resolution now has a focused regression for a correctly signed kind-10050 event
+whose relay URL contains credentials. The unusable declaration is ignored and
+Inbox setup uses the White Noise defaults, even when extension-specific relays
+are configured. All nine focused account-onboarding relay tests pass; live relay
+onboarding verification remains open.
+
+**Offline account-relay lookup fallback (2026-12-03):** added a regression for
+all per-relay kind-10002/kind-10050 requests timing out after relay discovery
+sources are available. Onboarding still receives White Noise messaging and
+Inbox defaults and records both account declarations as unknown. All ten
+focused relay-resolution tests pass; live relay onboarding remains open.
+
+**Progress-only connection status regression (2026-12-03):** moved the
+onboarding-stage label collapse into a tested UI helper. Every current browser,
+relay, MarmotApp, and chat-loading stage renders as `Connecting…`; explicit
+connection failure and completed-session labels remain visible. Focused status
+tests, the full companion suite, and companion build pass. Live Dev presentation
+review remains open.
+
+**Clean Dev chat-home visual check (2026-12-03):** after the browser granted
+`browser://development` access, opened the source-installed companion in the
+fresh 380×932 sidebar. The screenshot shows the profile/search strip,
+Chats/Archived/Groups tabs, flat empty state, and floating compose action; the
+renderer console is empty. This verifies only the disconnected chat-home state.
+Account connection is not yet verified: the clean browser profile first lacked
+a local signer, then a disposable identity was created, and a subsequent
+connect attempt returned `The user denied the NIP-07 request`. Do not retry the
+signer request automatically; continue after a fresh signer approval. Settings
+and populated-chat visual checks remain open.
+
+**Single-announcement onboarding progress (2026-12-03):** the Account screen
+still exposes one generic progress message while MarmotApp performs its
+multi-step work. Marked that live region atomic and disabled announcements on
+the hidden action region so fine-grained internal updates do not create a noisy
+screen-reader experience. The focused onboarding status test and full
+companion suite pass; live Dev accessibility review remains open.
+
+**Connection status during page refresh (2026-12-03):** `connect()` refreshes
+the page while its connection-attempt flag is already set. That refresh used to
+overwrite the generic setup status with “Not connected” (or the previous relay
+session status). The page now preserves one “Setting up your secure account…”
+label until setup completes or fails. This keeps relay discovery and Rust
+onboarding stages out of the user-facing sign-in flow.
+
+**Clear stale failure copy on retry (2026-12-03):** the clean Dev identity
+setup exercise first attempted Connect without a configured signer, then
+generated a local test identity and retried. The previous signer error remained
+visible next to the new setup progress until connection finished. A retry now
+clears the prior message as it starts, so an old failure cannot contradict the
+current progress. The Dev package build and companion suite pass; live retry
+confirmation remains open because the subsequent NIP-07 request was denied.
+
+**Stale chat-list refresh fencing (2026-12-03):** account switching during a
+Rust-backed `loadGroups()` refresh could let a late account overview overwrite
+the shared device state before the final session check discarded its chat rows.
+The refresh now checks its originating session after each account-bound async
+read, avoids registering compatibility watchers for stale results, and publishes
+shared folder-match state only after the final check. `node --check panel.js`,
+the full companion suite, and companion build pass. Live rapid-switch verification
+in the Dev sidebar remains open.
+
+**Fail-closed chat-action IPC booleans (2026-12-03):** the sidecar dispatcher
+previously treated missing or non-boolean `enabled` values as `false`, which
+could silently clear pin, mute, or archive state for a malformed request. It
+now requires an actual boolean for `mark_unread`, `pin`, `mute`, and `archive`
+before calling MarmotApp. Dispatcher tests cover true, false, missing, string,
+and null values. All 20 library tests and 4 dispatcher tests pass, and Rust
+formatting is clean.
+
+**Fail-closed timeline and poll pagination IPC (2026-12-03):** malformed
+optional `before`, `before_message_id`, `attachment_type`, poll cursor, or
+`limit` fields previously disappeared during JSON decoding, potentially changing
+an older-page or filtered query into a latest-page or unfiltered query. The
+sidecar now rejects wrong types, treats only missing/null optional fields as
+absent, requires poll cursor fields as a pair, and clamps valid limits to the
+supported 1–200 range. Dispatcher tests cover valid, absent, oversized, and
+malformed values. All 20 library tests and 5 dispatcher tests pass; rustfmt is
+clean. The desktop package rebuild follows.
+
+**Strict device-link and message IPC inputs (2026-12-03):** device linking now
+requires explicit booleans for chat sharing and history transfer; malformed
+partial device-setting booleans are rejected. Targeted read IDs, reply IDs,
+message tags, media captions/tags, and optional media dimension/hash strings
+also reject wrong types rather than silently broadening or altering the action.
+Optional group description, retention, and image metadata preserve defaults only
+when absent or null. All 20 library tests and 6 dispatcher tests pass; rustfmt
+is clean. The desktop package rebuild follows.
+
+**Explicit group-image media type IPC (2026-12-03):** missing or non-string
+`media_type` values no longer collapse to an empty string, which is reserved for
+the explicit photo-clear action. Both group creation with an image and image
+updates now require a string; the clear sentinel remains supported. A native
+regression covers valid, empty, missing, and wrong-type values. All 20 library
+and 7 dispatcher tests pass, and rustfmt is clean. Desktop rebuild follows.
+
+**Strict onboarding recovery-epoch IPC (2026-12-03):** onboarding completion
+and action requests now reject a non-string `recovery_epoch` instead of silently
+treating it as absent. Missing and null values remain optional. The shared
+dispatcher regression covers absent, null, string, and wrong-type inputs.
+
+**Account-relay metadata discovery regression (2026-12-03):** account-selected
+messaging relays are queried for kind-0 profile and kind-3 follow records even
+when they are not configured as NCC read relays. Updated stale expectations to
+include responsive account relays alongside responsive configured read relays,
+and added direct coverage for an unconfigured account relay. The discovery test
+is now part of the companion `npm test` pretest chain. Six discovery-relay,
+ten account-onboarding-relay, and 79 Marmot account-session tests pass.
+
+**Account profile presentation relay regression (2026-12-03):** after
+connection, the shared profile cache fetches the account's kind-0 metadata from
+the relays selected during onboarding and passes the result to the sidebar
+profile renderer. Added focused coverage for that relay and render handoff; all
+12 profile-cache tests pass.
+
+**Pinned MarmotApp populated-metadata verification (2026-12-03):** against the
+exact `marmot-app` revision pinned by `ncc-marmot`
+(`1b5dbc47111a046752daa1cfa20da724768af63b`), reran its full onboarding
+regression that seeds signed kind-0, kind-3, kind-10002, and kind-10050 events.
+In a temporary source clone, added
+assertions that Profile and Follows are both `Passed` immediately after
+onboarding discovery; the test then completed relay repair and reached ready.
+The targeted test passed with clang, reduced debug info, and a 32 MiB thread
+stack. This directly verifies populated metadata discovery in the Rust library,
+separate from the NCC adapter test and the earlier live Dev onboarding checks.
+
+**Next-minor gate reconciliation (2026-12-03):** the release checklist above
+predates evidence recorded later in this plan. First-run npub-only onboarding
+and restart passed in the isolated desktop Dev profile; the pinned Rust test
+now asserts populated kind-0 and kind-3 discovery as Passed; two independent
+desktop profiles completed Welcome acceptance, matching membership, and
+bidirectional text fanout; two recipients accepted the same batch invite and
+received a message; and one recipient downloaded all four supported attachment
+types intact. Treat those onboarding, distinct-account, one batch-invite, and
+basic media-transfer flows as passed for those runs. The next-minor release is
+still not ready: another fresh Welcome run produced addressed kind-1059 events
+that the recipient UI did not expose, sender Retry Welcome failed with a stale
+outbound record, live relay outage/reconnect and per-relay publication
+convergence lack a supported MarmotApp protocol-routing update API, live
+multi-voter poll pagination has not been exercised, and populated direct-chat
+visual review remains open.
+In a new clean account run, the recipient's Inbox check returned no matching
+gift wraps and the invitation remained queued until the default Inbox relay
+declaration was manually republished; then the invitation appeared. The
+follow-up below fixes first-run publication for npub-only accounts. The
+sender's Retry Welcome action also failed with
+`stored message is not an outbound sent record`, and live invitation delivery
+still needs verification before treating the default Inbox Welcome path as
+reliable. The live media test used small
+representative fixtures; size limits and every media preview edge still rely
+on the separate automated coverage.
+The earlier automation denial was later reauthorized by the user. A fresh
+isolated Dev launch was attempted with that authorization, but the available
+CUA service could not access a display and the temporary profile had no
+registered automation agent; see **Clean Dev UI recheck after automation
+reauthorization** below. Browser-development access is authorized, so continue
+the live checks when the Dev session exposes a usable display and registered
+agent. Root build, packaged companion, and full companion tests are green on
+the current branch.
+
+**Fail closed on unsupported Rust group-relay edits (2026-12-03):** the
+session facade now rejects Rust-backed shared relay changes before invoking
+MarmotApp. A settings save containing such a relay edit fails before photo,
+profile, or retention writes begin, avoiding partial settings updates from a
+stale or direct caller. The compatibility group relay operation remains
+available. The 79-test account-session suite, full companion suite, and
+companion production/WASM package build pass. This preserves the relay-update
+API gap as an explicit release gate instead of surfacing a predictable runtime
+component-ID error.
+
+**Rust media-upload IPC validation (2026-12-03):** extracted the native
+sidecar's media attachment parser from request dispatch and added direct
+coverage for image, video, audio, and generic-file metadata, optional dimension
+and thumbhash fields, malformed/missing strings, invalid base64, 1–10 item
+bounds, and encoded/plaintext aggregate limits. The implementation retains the
+25 MB companion policy before handing attachment bytes to MarmotApp. All 20
+`ncc-marmot` library and 9 dispatcher tests pass; `rustfmt --check` passes for
+the edited dispatcher, and the optimized Linux sidecar builds and stages.
+This verifies IPC input handling, not live Blossom send/download for each
+media type; those Dev conversation flows remain open.
+
+**Poll voter page contract validation (2026-12-03):** the sidebar now checks
+the pinned Rust page invariants before accepting voter rows: no response may
+exceed the requested 100-item limit, claim another page after an empty page,
+repeat a voter within one page, or move backward/repeat the exclusive
+`(voted_at, voter)` cursor. Contract violations use the existing retryable
+error path and preserve loaded rows. The focused poll-voter suite passes all
+11 tests, the full companion suite passes, and the companion production build
+passes. Live multi-voter pagination in the Rust-backed Dev UI remains open.
+
+**Pinned Rust poll-pagination contract cross-check (2026-12-03):** inspected
+the exact pinned `storage-sqlite` test
+`poll_votes_page_by_vote_time_then_voter_with_an_exclusive_cursor`. It seeds
+five distinct voters, includes equal timestamps, walks three exclusive pages,
+and asserts stable `(voted_at, voter)` order plus rejection below/above the
+1–100 limit. The current sidebar requests 100 and validates strictly advancing
+cursor pages; its focused suite covers response bounds, duplicates, retries,
+timeouts, and stale-session fencing. This confirms the underlying storage
+contract and the UI adapter contract separately. It still does not prove the
+Rust runtime bridge, a populated relay-backed multi-voter conversation, or the
+rendered Dev pagination flow; keep that live gate open. Direct execution of
+this pinned storage test previously failed at link time because SQLite's TLS
+relocations exceed the available linker model, as recorded in the earlier
+source audit.
+
+**Poll voter page-size contract (2026-12-03):** the pinned MarmotApp storage
+implementation accepts poll-voter pages only from 1 through 100, matching the
+sidebar's requested page size. The NCC dispatcher had accepted up to 200 and
+could pass an invalid size to storage for direct callers. Its poll-specific
+bound and the Rust host's defensive clamp now both use 100; other timeline
+pagination retains its separate 200 maximum. All 20 `ncc-marmot` library tests
+and 7 dispatcher tests pass, the edited dispatcher passes `rustfmt --check`,
+and the optimized Linux MarmotApp sidecar builds and stages successfully. This
+closes the IPC/storage limit mismatch; live multi-voter pagination remains open.
+
+**Zeroize rejected media downloads (2026-12-03):** the native `download_media`
+IPC path already zeroized plaintext after base64 encoding, but returned early
+for an oversized download before clearing its buffer. It now clears bytes on
+both the encoded and over-limit paths. A regression observes the source buffer
+after each result. All 20 `ncc-marmot` library tests and 10 dispatcher tests
+pass; the edited dispatcher passes `rustfmt --check`, and the optimized Linux
+sidecar builds and stages. Live attachment transfers remain open.
+
+**Zeroize rejected group-image uploads (2026-12-03):** the native group-image
+IPC now shares a bounded decoder and clears decoded bytes when the decoded
+image is oversized or later create-image metadata validation fails. A focused
+regression verifies the reject path clears its buffer. All 20 `ncc-marmot`
+library tests and 11 dispatcher tests pass, the dispatcher passes
+`rustfmt --check`, and the optimized Linux sidecar builds and stages. The
+pinned MarmotApp image APIs consume ordinary `Vec<u8>` values without a
+zeroization contract, so cleanup after ownership crosses into MarmotApp remains
+an upstream API limitation; live group-image transfers remain open.
+
+**Retry configured Inbox relay connections (2026-12-03):** exposed the pinned
+MarmotApp `reconnect_relay` API through the native sidecar and account session.
+The account settings screen offers a retry only after a health check reports an
+Inbox relay `Offline`; the retry rechecks current state, targets only those
+configured Inbox URLs (the Rust API rejects arbitrary relay targets), reports
+connection outcomes, and asks for a fresh health check. The facade regression
+confirms account binding and rejects an empty relay. All 20 `ncc-marmot`
+library tests and 11 dispatcher tests pass; all 80 MarmotApp session tests
+pass; `rustfmt --check` passes for the dispatcher; the optimized sidecar and
+full NCC Browser build pass. The full Vitest suite passes 1,156 tests across
+122 files (6 tests and 5 files skipped). Live outage/recovery and publication
+convergence still require the unavailable Dev automation review.
+
+**Welcome inbox filter audit (2026-12-03):** traced the pinned transport
+adapter's `AccountInbox` subscription after the two-account Dev run found
+kind-1059 Welcomes on relays but no pending recipient chat. The adapter builds
+`Filter::new().kind(Kind::GiftWrap).pubkey(account_pubkey)`; the pinned Nostr
+`Filter::pubkey()` implementation adds the `#p` recipient tag, and the
+`account_inbox_subscription_plan_uses_giftwrap_p_tag` regression asserts the
+serialized filter contains `kinds: [1059]` and `#p: [recipient]`. This rules
+out an author-versus-recipient filter error in the pinned Rust adapter. It does
+not prove a relay delivered the event into the live account subscription or
+that MarmotApp accepted it; isolate subscription timing/cursor, relay response,
+and receive processing after Dev access is restored. No filter workaround was
+added, and Welcome acceptance remains an open release gate.
+
+**Zeroize rejected media upload batches (2026-12-03):** the native upload
+parser now clears every previously decoded attachment if any later item fails
+validation, base64 decoding, or aggregate-limit checks. It also clears the
+current decoded buffer when that buffer crosses the plaintext aggregate limit.
+Regression tests observe both previously accepted buffers and the current
+over-limit buffer after rejection. All 20 `ncc-marmot` library tests and 13
+dispatcher tests pass; the dispatcher passes `rustfmt --check`, and the
+optimized Linux sidecar builds and stages. This covers adapter-owned rejects;
+live Rust-backed video, audio, and generic-file send/download still need Dev
+conversation verification.
+
+**Pinned poll-pagination source audit (2026-12-03):** the exact MarmotApp
+revision contains `storage-sqlite` test
+`poll_votes_page_by_vote_time_then_voter_with_an_exclusive_cursor`, which
+builds five voter rows and checks three ordered pages with a two-row limit;
+the same test checks rejection outside the 1–100 bound. Attempted to run that
+test from the pinned checkout, but both LLD and GNU `ld` fail linking the
+SQLite test binary because `sqlite3.c`'s `xoshiro_s` TLS relocations exceed
+`R_X86_64_DTPOFF32`. The test therefore has source coverage but no verified
+execution result in this environment. It does not prove the sidebar's live
+Rust-backed voter paging/rendering; that Dev gate remains open.
+
+**Settings subview surface parity (2026-12-03):** the account and chat settings
+subpages now use the same open canvas and filled grouped surfaces as the mobile
+Settings screen. Nested outlined cards and button-shaped account actions are
+replaced with quiet dividers and full-width rows, while text-entry controls
+retain visible boundaries. The change is limited to `#settingsView`; focused
+settings search, navigation, and chat-settings tests pass, and `git diff
+--check` is clean. Confirm the result in the next authorized 380 px Dev visual
+pass; Dev automation remains unavailable.
+
+**Root build verification after settings subview styling (2026-12-03):** the
+workspace build passed through NCC Search, site publisher, companion packaging,
+WASM codec checks, MarmotApp sidecar staging, TypeScript checks, Electron
+bundles, and packaged-module validation. The default sandbox first denied the
+build script's vendored Git revision subprocess (`spawnSync git EPERM`); the
+same build passed with the already-authorized workspace permissions. Generated
+companion chunk hashes were restored after verification because this CSS-only
+change does not alter the shipped JavaScript bundle.
+
+**Plain-language optional metadata retry (2026-12-03):** the retryable lookup
+for a profile or follow list that was unavailable during login remains in
+Account settings, but is labeled “Refresh account details”; completion uses
+the same plain wording. The connection flow itself continues to show only one
+secure-account progress indication and does not require this optional data.
+The focused onboarding editor and progress suites pass.
+
+**Bounded account relay discovery (2026-12-03):** NIP-65/NIP-17 onboarding
+lookups and kind-0/kind-3 discovery now time out each relay request after six
+seconds. A stalled request can no longer hold first-run login indefinitely;
+answered relays still contribute their metadata, and missing or unavailable
+records keep the White Noise messaging and Inbox defaults. Focused onboarding
+and discovery suites pass, including never-resolving directory and relay
+requests plus partial success with one stalled discovery relay. The full root
+build passes, including companion packaging, WASM codec checks, MarmotApp
+sidecar staging, typechecks, Electron bundles, and packaged-module validation.
+
+**Full companion regression after bounded relay discovery (2026-12-03):**
+`npm test` completed with exit code 0 after the timeout helper landed. The
+prescribed onboarding-operation, latest-request-fence, account-relay, and
+account-discovery pretests ran before the complete companion suite. This is
+local regression evidence only; supported Dev automation remains unavailable
+for live onboarding and relay convergence review.
+
+**Fail-closed invite outcome projection (2026-12-03):** member rows and the
+batch summary now require MarmotApp to return a group update operation before
+reporting any selected devices. A response with selected member statuses but
+`operation: null` is shown as not submitted, with zero selected members and
+devices. The 14-case invite outcome suite and full companion `npm test` pass;
+the full root build also passes through companion/WASM packaging, sidecar,
+typechecks, Electron bundles, and packaged-module validation.
+
+**Pre-decode media filename validation (2026-12-03):** the native media-upload
+adapter now mirrors MarmotApp's pinned 1–255 UTF-8 byte and no-NUL filename
+rule before decoding attachment base64. Invalid metadata therefore cannot
+cause plaintext allocation and handoff before the Rust library rejects it. A
+regression combines an invalid filename with malformed base64 to assert the
+filename check runs first and previously decoded batch bytes are zeroized. All
+20 library and 14 dispatcher tests pass; the edited dispatcher passes its
+`rustfmt --check`, and the optimized MarmotApp sidecar builds and stages. The
+workspace-wide `cargo fmt --check` still reports pre-existing formatting
+changes in unrelated crates.
+
+**Bound renderer-side media download decoding (2026-12-03):** the Rust-backed
+attachment reader now checks the sidecar's base64 response length against the
+25 MiB plaintext limit before decoding it in the renderer. It also clears a
+decoded buffer if the decoder returns more plaintext than allowed. Focused
+bounded-decoder and account-session suites pass, the full companion test suite
+exits 0, and the full root build passes through package/WASM checks, sidecar,
+typechecks, Electron bundles, and packaged-module validation. Live Rust-backed
+video, audio, and generic-file transfers remain a separate Dev gate.
+
+**Retryable timeout for Rust poll-voter pages (2026-12-03):** poll-voter page
+reads now time out after 15 seconds and enter the existing retryable failure
+state instead of leaving the sheet loading indefinitely. Refreshing or closing
+the sheet cancels the pending timeout; late data from a timed-out request
+cannot replace a newer page. All 12 focused poll-voter tests pass, including
+stall/retry, disposal, superseded reads, cursor ordering, and preservation of
+loaded voters. The full companion suite exits 0, and the full root build passes
+through WASM, sidecar, typecheck, Electron, and packaged-module checks. Live
+multi-voter relay pagination remains open.
+
+**Clean Dev UI recheck after automation reauthorization (2026-12-03):** after
+the user re-enabled automation, launched `npm run dev` with
+`NCC_AUTOMATION=1`, a fresh port, and a new `/tmp` config home. NCC Search,
+site-publisher, companion packaging, all five WASM codec checks, MarmotApp
+sidecar staging, and Electron renderer builds completed. The app process
+started, but the CUA host reported no X11/Wayland display, `list_windows`
+returned no windows, and the scratch profile had no automation agent
+configured. No live screenshot or account flow was therefore observed. The
+app process and named scratch profile were stopped and removed; the earlier
+`.tmp/` workspace data was left untouched. Resume visual/account checks when a
+usable desktop display and configured Dev automation agent are available.
+
+**Reject invalid attachment names before reading file bytes (2026-12-03):**
+the sidebar now applies MarmotApp's pinned filename contract (valid Unicode,
+1–255 UTF-8 bytes, no NUL) during attachment selection and again before send.
+Invalid names are explained in the composer, and their bytes are never read or
+base64-encoded. The Rust-side check remains in place as the IPC boundary. New
+tests cover the byte boundary, NUL and malformed Unicode, picker rejection, and
+the no-read/no-upload send path. The focused attachment-limit and account
+session suites and the full companion `npm test` pass. The full root production
+build passes, including companion/WASM packaging, MarmotApp sidecar staging,
+typechecks, Electron bundles, and packaged-module validation. Live media
+send/download remains a Dev verification gate.
+
+**Profile-free onboarding and retry adapter follow-up (2026-12-03):** a clean
+380 px Dev sidebar connected a disposable signer without kind-0 profile or
+kind-3 follow metadata. The only onboarding status shown was
+“Setting up your secure account…”; completion returned the normal connected
+state. The Inbox health check used the White Noise default
+`relay.eu.whitenoise.chat` and reported 1 of 1 configured Inbox relays healthy,
+with no recent matching gift wraps. This confirms the optional metadata and
+default Inbox fallback path for an account with no published lists; it does not
+confirm Welcome delivery or MarmotApp invitation processing.
+
+Using the Account screen's optional metadata retry exposed a stale call to
+`accountOperations.runOnboarding()`, which is not part of the account-bound
+adapter. The retry already advances Profile/Follows through the explicit Rust
+`onboardingAction` operation, so the extra call was removed and a regression
+now exercises that path through `createMarmotAccountOperations`. The focused
+account session suite (82 tests), full companion suite, companion 0.1.25
+package build, and five generated-WASM codec checks pass. A live retry of the
+patched build remains open: a second Dev process briefly shared the same
+profile and MarmotApp exited with `RuntimeBusy`; after stopping the older
+process, the local automation endpoint was no longer reachable and the desktop
+automation service reported no visible windows. The initially observed live
+retry failure is fixed in source and covered by the bound-adapter regression,
+but needs a single-process Dev UI rerun to close the live gate.
+
+**Single-process Dev verification after retry fix (2026-12-03):** reran from a
+new clean profile with one NCC Browser process and the authorized automation
+agent. At the 380 px sidebar width, fresh npub-only onboarding showed just the
+secure-account progress line and then reached the connected state. The saved
+MarmotApp snapshot is `ready: true`, with Profile and Follows both `Skipped`;
+the account did not need kind-0 or kind-3 data. “Refresh account details” now
+completes and reports “Account details refreshed.” The read-only Inbox health
+check used the default `relay.eu.whitenoise.chat`, reported 1 of 1 relay
+healthy, and found no pending invitation. This closes the live profile-free
+onboarding and optional-metadata retry gates for an account with no profile or
+follow records; it does not prove invitation receipt or processing.
+
+The same run captured the Settings hub and chat home at 380 px. Settings now
+shows the mobile profile header and grouped dark rows, and chat home shows the
+profile/search strip, Chats/Archived/Groups tabs, and floating compose action.
+The fresh account has no populated conversations, so populated-row visual
+parity remains open. The renderer recorded six transient MarmotApp
+“account must complete interactive onboarding” warnings during startup; the
+account subsequently reached `ready: true`, metadata refresh completed, and
+the Inbox check succeeded. Keep monitoring this startup window in the
+populated-account UI pass.
+
+**Two-recipient Welcome and encrypted message delivery (2026-12-03):** from a
+separate clean Dev profile, created a group with the default EU/US White Noise
+relays and invited two independent npub-only accounts. Both recipients showed
+the authenticated invitation, accepted it, and listed the same group in their
+Groups view. Group details on recipient C showed all three members (sender and
+both invitees) and the same EU/US relays. A short encrypted message sent from
+sender appeared in recipient B's group row and recipient C's conversation
+timeline. This verifies batch Welcome invitation, explicit acceptance on two
+devices, common membership, and message delivery across the two clean desktop
+profiles. It does not verify a linked second device for one identity, nor
+relay-outage recovery, multi-voter pagination, or populated-chat visual parity.
+
+**Live Rust-backed media transfer (2026-12-03):** in clean sender/recipient
+Dev profiles, the sender selected a PNG image, H.264 MP4 video, WAV audio, and
+generic text file together and sent them as one MarmotApp attachment batch.
+The sender reported one relay accepted the attachment, and the recipient's
+encrypted group timeline rendered the image preview, video/audio players, and
+file entry. The recipient saved the video, audio, and text file to the
+isolated profile's `/tmp` download directory; all three were byte-for-byte
+identical to their source fixtures. A second batch after recipient restart
+appeared alongside the earlier batch in the restored conversation. This closes
+the basic live send/download gate for image, video, audio, and generic-file
+types. In the pre-fix run, the Welcome needed a manual republish of the
+recipient's default Inbox relay declaration before its invitation appeared;
+the first-run publication fix and its live verification are recorded below.
+The sender's Retry Welcome control still failed with
+`stored message is not an outbound sent record`, as captured in the release-gate
+reconciliation above. Large-file boundary and
+preview failure paths remain covered only by automated checks.
+
+**Automatic Inbox declaration for npub-only onboarding (2026-12-03):** a fresh
+380 px Dev profile connected without kind-0 or kind-3 events. Before the fix,
+onboarding completed on the White Noise Inbox fallback but no public kind-10050
+declaration appeared. The session adapter now asks the existing Rust-backed
+`republish_account_inbox_relays` operation to publish the selected Inbox list
+once after first-time onboarding only when no Inbox declaration was discovered.
+Restored accounts and accounts with a known Inbox list do not get rewritten.
+Added session regressions for first publication and non-blocking retry after a
+relay failure; the account-session suite passes 84 tests and the relay-discovery
+suite passes 12. Rebuilt the companion and
+verified a second clean Dev npub-only account showed only
+“Setting up your secure account…” during setup, connected without profile or
+follow metadata, and published a valid kind-10050 declaration for
+`relay.eu.whitenoise.chat`, visible on both default White Noise relays. This
+closes the first-run publication gap; invitation delivery and sender Retry
+Welcome recovery remain open. The live 380 px Settings and chat-home screens
+use the mobile grouped-row surfaces, flat chat rows, tabs, and compose action;
+the connected account's missing profile image falls back to a placeholder.
+
+**Hide stale Welcome retry handles (2026-12-03):** the pinned Rust binding's
+`invite_deliveries` response carries each Welcome ID and its current delivery
+state. The sidebar now intersects the retry queue with those authoritative
+device records, exposing Retry Welcome only for `Sending` and `Waiting`; stale
+rows and settled (`RelayAccepted`, `Undeliverable`, or `Cancelled`) deliveries
+no longer produce a retry action. A component regression verifies that only
+the matching pending Welcome renders a button. This guards the
+`stored message is not an outbound sent record` symptom in the UI while the
+underlying stale index origin still needs a live reproduction and Rust-side
+reconciliation follow-up. The focused invite-status tests pass (2 files); the
+full companion suite passes; and `npm run build` packages successfully. The
+sender Retry Welcome live path still needs verification on Dev.
+
+**Account-wide Welcome status bridge check (2026-12-03):** added a preload
+shim regression that executes the injected extension bridge and confirms
+`allInviteDeliveries(accountRef)` forwards to
+`marmot.all_invite_deliveries` with the active account reference. This closes
+the renderer-to-main IPC wiring check for the stale-queue reconciliation; the
+companion façade tests verify account binding, and the root TypeScript check
+passes. The release behavior still needs live Dev verification with a stale
+pending Welcome row and with a normal retryable Welcome.
+
+**Explain terminal expired Welcome retries (2026-12-03):** when retrying an
+older queued Welcome returns MDK's `stored message is not an outbound sent
+record` response, the sidebar now reads the matching MarmotApp delivery state
+before presenting the result. `Undeliverable` and `Cancelled` records are
+described as terminal and non-retryable; unknown or missing states retain the
+cautious unavailable-copy wording. No Retry button is offered in either case.
+The focused mobile invitation suite passes all 9 tests and the full companion
+suite passes. This clarifies the terminal user-facing state but does not
+force an immediate expiry pass in MarmotApp; live Dev retry verification
+remains open.
+
+**Pinned MarmotApp pending-index lifecycle audit (2026-12-03):** inspected the
+exact `fe6af0de` `AppClient::pending_welcome_deliveries` implementation. Each
+status refresh reconciles the account retry index against the engine's
+authoritative Welcome records: once expiry/withdrawal changes a tracked
+Welcome out of the outstanding set, Rust clears its pending handle. Until
+maintenance or an explicit retry records expiry, an elapsed-deadline Welcome
+can remain in the index, but `invite_deliveries` reports its terminal state
+and both sidebar and façade suppress Retry. The existing extension refresh
+after a rejected retry invokes both reads. This corrects the earlier wording
+that implied the stale row could not be reconciled by the binding. The pinned
+`marmot-session --test runtime`
+`a_redelivery_past_the_deadline_marks_the_welcome_expired` regression now
+passes on this host after compiling bundled SQLCipher with Clang 23 and linking
+with GNU ld; it confirms a late retry does not republish and maintenance keeps
+the Welcome expired after the test clock moves backward. Earlier GCC builds
+hit an x86_64 SQLCipher TLS relocation overflow. The same target also passes
+`undelivered_welcome_keeps_attempt_count_and_hourly_backoff_past_24h` and
+`maintenance_welcome_retry_detaches_when_detached_welcome_waves_enabled`,
+covering bounded secondary catch-up and the maintenance fanout path from
+upstream PR #3886. These are Rust regression results, not live Dev
+expiry/retry evidence; that remains open.
+
+**Next-minor gate summary reconciliation (2026-12-03):** updated the current
+release checklist to include later evidence: the separate-profile two-account
+text flow, one two-recipient batch invitation with acceptance and message
+delivery, basic image/video/audio/file transfer, and the supplied Settings and
+chat-home hierarchy have passed their respective live runs. Kept reliability
+and edge gates open: another fresh Welcome was not exposed by the recipient
+runtime, the sender retry had a stale outbound record, inbox/relay
+recovery/convergence remains unverified, media boundary/preview cases remain
+automated-only, multi-voter pagination lacks a live populated relay run, and
+populated direct-chat screenshot review is still missing. This replaces the
+older blanket wording that called batch invitation and all Rust media flows
+unverified while preserving the separate failure evidence.
+
+**Reconcile queued Welcome UI against all-account Rust status (2026-12-03):**
+the prior UI guard removed Retry Welcome for stale IDs but queried status only
+for the selected group, while the Rust pending list is account-wide. Added an
+`all_invite_deliveries` host operation through the sidecar dispatcher, desktop
+bridge, preload shim, and session facade. Group details now compare each queued
+ID with every durable per-device delivery record; only explicit `Sending` or
+`Waiting` states show Retry. A queued ID with no status is described as no
+longer awaiting delivery, and a failed status read keeps an unavailable label
+without retry controls. Focused mobile-invite, delivery-copy, and account
+facade tests pass; full companion tests pass; root `npm run build` passes
+including Rust sidecar compilation and generated WASM. Direct Rust unit-test
+execution is blocked by missing Odin (`dev-2026-10`), and the local Dev MCP
+endpoint is currently unavailable, so the original live record cannot yet be
+reproduced or cleared in the user profile.
+
+**Fail-closed Welcome retry preflight (2026-12-03):** the account-bound
+`redeliverWelcome` operation now reloads all-account Rust delivery status and
+calls `redeliver_welcome` only when the exact Welcome ID remains `Sending` or
+`Waiting`. A settled, missing, or stale ID is rejected before the mutation; a
+failed status read also blocks retry instead of trusting the old button. The
+facade regressions cover current retryable status, settled status, and status
+read failure. The focused facade/invite tests, full companion suite, and
+companion production package build pass. This closes the stale-click race at
+the extension boundary; MarmotApp's persisted stale row remains a library-side
+reconciliation gap, and normal/stale retry behavior still needs live Dev proof.
+
+**Clean Dev automation recheck (2026-12-03):** launched the current source
+extension in a physical clean profile at `/tmp/ncc-browser-refactor-dev-profile`
+with `NCC_AUTOMATION=1`. The Dev build
+completed, including companion/WASM packaging and optimized MarmotApp sidecar
+compilation. The temporary profile was provisioned with only the previously
+authorized Codex automation identity; its local MCP endpoint responds and
+identifies that same npub. The host's inherited Wayland selection failed, so
+the live renderer was relaunched with `XDG_SESSION_TYPE=x11`,
+`ELECTRON_OZONE_PLATFORM_HINT=x11`, and Electron's `--disable-gpu` and
+`--ozone-platform=x11` arguments. This removed the Wayland initialization error
+and the browser's MCP endpoint is live. On the next clean launch the Dev build
+completed and registered one automation agent; the CUA window provider still
+reports no windows. A read-only `approvals_status` call reports no existing
+session grant, and the first extension-panel text request is waiting on the
+browser's `browser://development` approval prompt. Keep the Dev process alive
+and resume live release checks after the user accepts the prompt. This confirms
+Dev build and MCP identity setup only; it does not verify extension UI, account
+flow, or any live release gate.
+
+**Missing outbound Welcome copy recovery (2026-12-03):** the pinned Rust API
+can report a Welcome as pending while `redeliver_welcome` rejects the attempt
+because its stored outbound sent copy is missing. The sidebar now recognizes
+that terminal response, suppresses the unusable retry control for that Welcome
+for the current account session, and shows a plain-language status asking the
+user to check with the recipient before inviting again. This prevents repeated
+opaque Rust errors and duplicate invitations. Focused invitation UI tests pass;
+the change does not repair MarmotApp's durable pending row or establish live
+retry recovery, which remain open Rust and Dev verification items.
+
+**Inbox query total-failure reporting (2026-12-03):** the account Inbox
+health action previously surfaced a raw transport exception when every relay
+query failed, and the legacy query path could not distinguish that failure from
+an empty result. The diagnostic now preserves partial per-relay answers and
+represents total failure as zero answered relays with relay URLs and normalized
+failure codes; the legacy path uses the same explicit unanswered shape. The UI
+keeps socket details private, so a failed query cannot be mistaken for a
+successful empty Inbox. Regressions cover report-capable and legacy host APIs;
+the focused diagnostic tests and full companion suite pass. This improves
+failure reporting but does not prove live Inbox query reliability or relay
+recovery/convergence, which remain release gates.
+
+**Deterministic poll cursor ordering (2026-12-03):** the compatibility poll
+pager sorted equal-time voter keys with locale collation, while cursor filtering
+and the Rust-backed pager contract compare voter strings by code point. That
+could make fallback pagination disagree about which voter follows a cursor.
+Sorting, filtering, and page validation now share the same comparator, with
+regression coverage for equal timestamps and case-sensitive ordering. All 13
+poll-voter component tests pass, the full companion suite passes, and the
+production companion package builds with all five WASM codec tests passing.
+This closes the deterministic fallback mismatch; live multi-voter Rust-backed
+pagination and rendering in Dev remain an open release gate.
+
+**Preserve visible media URLs during cache pruning (2026-12-03):** the
+48 MiB attachment-preview cache previously revoked its least-recent URL
+without checking whether a rendered image, audio player, video, or shared-media
+preview still used it. Cache pruning now skips URLs referenced by rendered
+media elements and evicts the oldest dormant URLs first. If visible previews
+alone exceed the soft cache limit, they stay usable until their view is
+removed; a later cache insertion can prune them after they become dormant.
+Focused lifecycle regressions cover LRU eviction, visible-preview retention,
+and the soft-limit case. All 11 lifecycle tests and the full companion suite
+pass. Live media-size and preview-edge review remains open.
+
+**Dev browser relaunched; panel read awaits approval (2026-12-03):** restarted
+`npm run dev` with `NCC_AUTOMATION=1`, the existing isolated profile at
+`/tmp/ncc-browser-refactor-dev-profile`, and the X11 workaround. The complete
+Dev build succeeded, including the companion/WASM codec checks and optimized
+MarmotApp sidecar; the browser automation endpoint registered the existing
+throwaway Codex agent identity. A read-only request to inspect the extension
+panel is now waiting on the browser's `browser://development` permission prompt;
+`approvals_status` reports that site pending and no sites allowed for this
+session. No signer request or auto-approval was issued. This confirms the live
+build and endpoint, but not the sidebar or any account flow. Continue live
+checks after the user accepts the prompt.
+
+**Pinned MarmotApp group-routing API audit (2026-12-03):** rechecked the exact
+`marmot-app` checkout used by the native sidecar (`1b5dbc47111a046752daa1cfa20da724768af63b`). Its public relay mutation surface includes account NIP-65 and
+Inbox declarations, while group relay values are exposed through group
+snapshots with no public method to update a group's Nostr routing component.
+The compatibility WASM engine has a lower-level component-update intent, but
+using it beside MarmotApp would split ownership of the account-backed group
+state. No adapter workaround was added. Safe live group-relay migration and
+per-relay outage/convergence verification therefore still need an upstream
+MarmotApp API or an explicit unified Rust operation.
+
+**Live disconnected Settings hierarchy (2026-12-03):** after the user approved
+`browser://development`, opened White Noise Companion from the Dev browser
+chrome and inspected the source-installed sidebar at 380×932. The chat home
+showed the profile/search strip, Chats/Archived/Groups tabs, folder action, and
+floating New chat control; opening Account showed the mobile-style Settings
+hub with a profile header and grouped dark rows. Unsupported mobile-only
+Voice & language, Privacy & Security, Data & storage, AI Agents, and Help &
+support entries were disabled. The connected account header was absent because
+this isolated profile had no signer session; Connect was not clicked, as the
+previous NIP-07 request had been denied. The earlier panel console read was
+empty before navigation; after this inspection the Dev process ended before a
+second console read. This is current-source visual/interaction evidence for the
+disconnected home and Settings hierarchy only; it does not verify onboarding,
+populated chats, or connected Settings destinations.
+
+**Dev rebuild after Settings capture (2026-12-03):** relaunched the source
+build in the same isolated profile with `NCC_AUTOMATION=1`. Build, WASM codec
+checks, and the optimized MarmotApp sidecar completed; the extension panel opened
+at 380×932 and its renderer console log was empty. The browser-development
+session permission had to be accepted again after restarting the Dev process and
+is now active. The panel is still disconnected; the prior NIP-07 signer request
+was denied and has not been retried. This confirms current source execution and
+an error-free disconnected panel after restart, not account onboarding or
+connected chat flow. Obtain a new user authorization before retrying NIP-07 and
+continue the live gates that require an account.
+
+**Keep attachment download links valid through cache pruning (2026-12-03):**
+audit of the mobile attachment renderer found that previews also create Save
+anchors backed by the cached object URL. The media-cache usage predicate now
+checks anchor `href` values alongside image/audio/video sources, so pruning
+cannot revoke a URL while a rendered download link still uses it. Added focused
+coverage for anchor references. All 12 media lifecycle tests and the full
+companion suite pass; the production package builds and all five WASM codec
+tests pass. Live media size/preview-edge checks remain open.
+
+**Fresh isolated Dev sidebar check (2026-12-03):** rebuilt the source extension
+and optimized MarmotApp sidecar, then opened the companion in the isolated
+`/tmp/ncc-browser-refactor-dev-profile` at 380×932. The chat home rendered the
+mobile profile/search strip, Chats/Archived/Groups tabs, folder action, and
+floating New chat button. The Settings hub rendered the profile header and
+grouped mobile-style rows; the unsupported mobile-only destinations remained
+disabled. Captured and visually reviewed both screens; the disconnected chat
+home uses a plain empty state rather than a bounded content card. The renderer
+console was empty. This run verified disconnected UI only: the account remains
+disconnected, and no signer request was made. It does not close connected
+onboarding, Welcome, or populated-chat gates.
+
+**Bound Inbox declaration recovery (2026-12-03):** automatic republishing after
+npub-only sign-in now uses bounded exponential retries (five attempts, capped
+at five minutes) and stops with a generic Account Settings retry hint if the
+declaration remains unavailable. Manual and automatic republishing share a
+single in-flight operation per account, avoiding duplicate signer prompts and
+overlapping publication. Focused retry regressions, the full companion suite,
+and panel syntax check pass. A live relay outage/recovery check remains open.
+
+**Clear the exhausted-retry notice after manual recovery (2026-12-03):** when
+Account Settings successfully republishes the Inbox declaration after
+automatic retries were exhausted, the stale global “needs attention” notice is
+now replaced with a ready confirmation. The complete companion suite, panel
+syntax check, and production companion build pass. This keeps the visible
+recovery state aligned with the confirmed publication result.
+
+**Advance MarmotApp to the merged outbound retry reliability change
+(2026-12-03):** the native sidecar had been pinned before upstream MDK PR
+[#3886](https://github.com/marmot-protocol/mdk/pull/3886), which bounds
+post-quorum secondary relay retries at 24 hours and routes maintenance Welcome
+retries through the shared outbound-fanout path. The desktop sidecar and the
+WASM crate's native MarmotApp test dependencies now use merge commit
+`fe6af0de1dfd907494d43b33c4ad2430275253fb`; the browser WASM compatibility
+engine remains on its separate established pin. `cargo check -p ncc-marmot
+--locked`, native WASM crate test compilation, and the full root production
+build pass, including sidecar compilation and five WASM codec checks. This
+advances the Rust-backed relay lifecycle but does not resolve the observed
+stale outbound Welcome record or prove live relay recovery and recipient
+receipt; those release gates remain open.
+
+**Report Inbox relay reconnect outcomes truthfully (2026-12-03):** the
+Account Settings reconnect summary previously counted only rejected requests
+as failures. A fulfilled Rust response that still reported `Offline` could
+therefore appear as zero failures despite no relay reconnecting. The summary
+now separates confirmed connections, relays still unavailable, and request
+failures. Focused regressions, the complete companion suite, panel syntax
+check, and production companion build pass. Live relay outage/recovery remains
+unverified.
+
+The reconnect control also remains disabled when an in-flight relay operation
+finishes after disconnect or account replacement. Availability is now derived
+from the current account, operations, session, and connection state; focused
+state regressions and the full companion suite plus production companion
+build pass.
+
+**Live disconnected sidebar and Settings recheck (2026-12-03):** rebuilt and
+relaunched the current source in the isolated physical profile with
+`NCC_AUTOMATION=1`, the authorized throwaway agent, and
+`NCC_DEV_ALLOW_PARALLEL=1` to bypass its stale single-instance lock. The build,
+companion/WASM codec suite, and optimized MarmotApp sidecar succeeded. After
+the user accepted the explicit `browser://development` approval, authenticated
+MCP inspection showed the chat home and Settings at 380×932. The home has the
+account/profile and search buttons, Chats/Archived/Groups tabs, folder action,
+flat chat list, and empty-state Connect action. The Settings hub has full-width
+grouped mobile rows; Account, Switch Profile, Notifications, Chats, and
+Appearance are enabled while unsupported mobile-only destinations are
+disabled. The disconnected Account view offers Connect and does not request
+profile/follow information; invitation relay actions remain disabled until an
+account exists. Extension renderer console is empty. Screenshot capture
+reported that the display surface is unavailable, so this is accessibility
+tree and page-text evidence rather than a saved visual capture. No Connect
+action or signer request was made; account onboarding and populated chat remain
+unverified in this run. Current source regressions pass for this behavior:
+86 MarmotApp-session tests cover automatic Profile/Follows skip and optional
+retry, 12 relay-selection tests cover known-account selection and White Noise
+messaging/Inbox fallback, and 4 onboarding-status tests confirm one progress
+indicator with no step list or input actions.
+
+**Verify Rust onboarding skips unavailable discovery without default relay
+replacement (2026-12-03):** ran the focused upstream MarmotApp regression
+`failed_discovery_never_authorizes_default_replacement` against the pinned MDK
+merge with Clang/BFD; it passed (1 test, 2,640 filtered). The test confirms that
+failed Profile/Follows discovery can be skipped without authorizing replacement
+of the account's relays. This supplements extension-level tests for retryable
+optional metadata and White Noise relay fallback; it does not replace the
+pending live connected-account onboarding and multi-device identity checks.
+
+**Current-source Dev sidebar visual check (2026-12-03):** built the desktop
+renderer from this checkout, launched it with the isolated physical profile at
+`/tmp/ncc-browser-refactor-dev-profile`, and loaded the current extension source
+into the sidebar at 380×932. Captured the disconnected chat home and Settings
+screens: the home uses a flat charcoal canvas, mobile chat tabs, transparent
+Connect action, and floating New chat control; Settings has the profile header
+and grouped dark rows with back/search controls. The unsupported mobile-only
+settings remain disabled. The renderer console was empty. This provides fresh
+visual evidence for disconnected UI and the no-card empty-state treatment; it
+does not verify account onboarding, connected settings, or populated chats.
+
+**Cross-device MDK pin audit (2026-12-03):** the Android UI reference commit
+`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30` pins MDK `1b5dbc47111a046752daa1cfa20da724768af63b`;
+the desktop MarmotApp sidecar pin `fe6af0de1dfd907494d43b33c4ad2430275253fb`
+is a descendant of that commit and includes the outbound Welcome retry fix.
+This confirms the desktop binding retains the selected Android source
+baseline. Android `master` has since moved to a newer canary pin; it is outside
+the plan's selected UI revision. The shared emulator was not connected during
+this audit, so no claim is made about parity with a newer installed Android
+build.
+
+**Reserve the loading indicator for active onboarding (2026-12-03):** the
+disconnected chat-home empty state used the same dotted-circle glyph as the
+animated onboarding spinner, making an idle screen look like it was loading.
+Removed the decorative glyph from idle empty states and kept the spinner only
+on the active setup state. The focused chat-row, chat-home, and theme checks
+pass (11 tests); the rebuilt 0.1.25 extension package and five WASM codec checks
+pass. A 380×932 Dev capture confirms the disconnected Connect state has no
+spinner or bounded card, and the renderer console is empty.
+
+**Relay publication outcome API audit (2026-12-03):** the mutable
+`publishToRelays` result map and its early-settlement behavior belong to the
+compatibility publisher; its unit test verifies only in-process mutation after
+the first kind-445/kind-1059 acceptance. Active sidebar text sends instead call
+the Rust `send_text` binding. At the pinned MarmotApp revision, `SendSummary`
+contains a published count, message IDs, and aggregate accept/maintenance
+dispositions, but no per-relay outcomes. Therefore the compatibility helper
+does not prove truthful per-relay convergence for the Rust-backed UI. Keep that
+release gate open until the Rust/MarmotApp boundary can expose relay outcomes
+or an existing Rust-owned diagnostic supplies equivalent evidence; do not add
+a parallel JS publish path beside MarmotApp to fill the gap.
+
+**Pinned relay-fanout projection boundary (2026-12-04):** the exact locked
+`marmot-session` source does persist per-endpoint fanout rows with
+`Unattempted`, `Accepted`, `AttemptedFailed`, and `PolicyProhibited` states,
+attempt counts, timestamps, and normalized failure codes. Its `Session`
+exposes readers for those records. The account-backed sidebar, however, owns
+only `MarmotAppRuntime`; the pinned `marmot-app` public runtime and client
+surfaces have no corresponding fanout reader. The extension cannot obtain
+those per-relay results through the shipped account binding, and querying or
+publishing from a separate compatibility session would report a different
+owner's transport state. A unified app-level Rust projection is needed before
+the UI can make per-relay convergence claims. Keep the live convergence gate
+open; do not synthesize receipts from aggregate `SendSummary` or relay
+liveness.
+
+**Fresh full-build Dev sidebar recheck (2026-12-03):** `npm run build` passed
+from the current branch, including the White Noise 0.1.25 package, five
+generated-WASM codec checks, MarmotApp sidecar, typecheck, and Electron
+renderer build. Launched the rebuilt desktop app in the isolated
+`/tmp/ncc-browser-refactor-dev-profile` with automation enabled, opened White
+Noise from the toolbar, and inspected the panel at 380×932. The disconnected
+view renders the flat dark canvas, Chats/Archived/Groups navigation, centered
+Connect prompt, and floating compose control, with no profile/follow inputs or
+onboarding steps. The renderer console was empty. The connected-account
+onboarding, populated chat, and relay recovery gates were not exercised because
+they require connecting/signing as an account; those release gates remain open.
+
+**Two-voter poll sheet projection regression (2026-12-03):** added a focused
+render check for two distinct Rust-projected voters, the current account's
+`You` label, and independent single/multiple-choice text per row. The
+`mobile-poll-votes` test file passes all 14 cases, including cursor paging,
+repeat replacement, timeout/retry, and multi-row rendering. This closes a
+local presentation coverage gap; live Rust-backed multi-voter pagination and
+rendering in Dev remain an open release gate.
+
+**Preserve Welcome status when retry history is inconclusive (2026-12-03):**
+the panel filtered Rust's pending Welcome queue against `allInviteDeliveries`
+before rendering. If delivery history was unavailable or omitted a stale ID,
+the existing no-retry explanation could not render because its row had already
+been dropped. The detail component also rendered a serialized string enum such
+as `cancelled` as state `0`; retryable rows also displayed contradictory
+non-retryable and Retry messages. The panel now projects every account-pending
+Welcome for the active group. One status row explains unavailable, stale, or
+terminal states, and offers Retry only for explicit `Sending`/`Waiting` device
+state. The mobile invitation suite passes all 11 tests, the 86 MarmotApp
+session tests pass, the panel syntax check passes, and the production companion
+0.1.25 package builds with all five WASM codec checks. This closes the local
+truthful-status projection gap; live sender retry and recipient Welcome
+receipt remain open.
+
+**Independent-profile reverse-fanout follow-up (2026-12-03):** the latest
+two-profile run completed Welcome receipt, explicit acceptance, matching
+two-member roster projection, and sender-to-recipient text delivery. The
+recipient initially sent a reply and saw `Message sent`, but the sender's
+current Chats view did not show it before restart. Reopening the group from
+Groups in both profiles after restart showed both messages in the same order
+with matching timestamps. The later inspection established that the apparent
+gap was view selection, not reverse delivery failure; bidirectional text
+fanout passes for this group. This does not close relay recovery or
+per-relay-convergence gates: Rust `SendSummary` reports aggregate published,
+acceptance, and maintenance results, not per-relay receipts.
+
+**Keep Inbox relay retry available after an unsuccessful reconnect (2026-12-03):**
+the Settings reconnect handler previously hid its Retry action after every
+attempt, including rejected requests and fulfilled results that remained
+offline. It now keeps the action visible for those outcomes, and a later Inbox
+check can expose it when the host-side per-relay query reports unanswered
+relays even if MarmotApp's separate liveness view did not mark them Offline.
+Connected results remain hidden until a new check discovers another outage.
+Focused relay reconnect and Inbox query tests pass, `panel.js` syntax and diff
+checks pass. This improves recovery affordance; live outage/reconnect and
+per-relay publication convergence remain open release gates.
+
+**Inbox reconnect visibility regression coverage (2026-12-03):** extracted the
+Retry visibility rule and added direct coverage for the split health sources:
+Rust Offline keeps Retry available; an unanswered host-side query also offers
+it when Rust says Online; a fully answered query hides it unless Rust still
+reports Offline. The reconnect and Inbox query suites pass (3 and 6 cases),
+the panel syntax check passes, and `git diff --check` is clean. Live outage and
+recovery remain unverified in Dev.
+
+**Reconnect host-unanswered Inbox relays (2026-12-03):** follow-up review found
+that a Retry button exposed for a host-side timeout could still be a dead end:
+the click path selected only relays MarmotApp itself labeled Offline, then
+claimed all were connected when its separate health snapshot said Online. The
+handler now rechecks the host relay report and reconnects the union of
+identifiable unanswered Inbox relays and MarmotApp-Offline Inbox relays. The
+button is offered only when that same selection logic yields a configured URL.
+Focused outage-selection tests, the full companion suite, and companion
+0.1.25/WASM packaging pass. This closes the local retry-target mismatch, not
+the live outage/recovery or publication-convergence gate.
+
+**Validate poll-voter cursors at the native IPC boundary (2026-12-03):** the
+Rust `poll_votes` dispatcher now accepts either no cursor or a complete
+`(voted_at, 64-character hex voter key)` pair; partial, malformed, and
+non-hex cursors fail before reaching MarmotApp. This complements the pager's
+ordering and page-boundary checks in the extension. `ODIN=/tmp/odin-dev-2026-10/odin
+cargo test -p ncc-marmot --locked` passes 21 library and 15 dispatcher tests,
+including six cursor assertions; `rustfmt --check` passes for `main.rs`. The
+upstream storage ordering regression is still not executable in this
+environment, and live Rust-backed multi-voter pagination/rendering remains an
+open Dev release gate.
+
+**Validate member keys on native group mutations (2026-12-03):** Rust host
+methods for removing a group member or changing its admin role previously
+passed caller-provided member strings directly to MarmotApp. They now require
+64-character hex that parses as a real secp256k1 x-only public key and
+normalize it before invoking the runtime. Tests cover valid lower/uppercase
+keys, wrong length, non-hex input, and a 32-byte value outside the curve. All
+22 `ncc-marmot` library and 15 dispatcher tests pass. `rustfmt --check` reports
+only pre-existing formatting differences elsewhere in `lib.rs`; the new code
+is formatted. This hardens the Rust boundary without replacing MarmotApp's
+group authorization checks.
+
+**Reject self-targeted member mutations at the Rust host boundary (2026-12-03):**
+the member-list UI omits Remove and admin-toggle controls for the active
+account, but direct IPC callers could still target that key and bypass the
+dedicated leave or admin-handoff flow. The host now rejects self-targeted
+remove/promote/demote operations after normalizing the key. Focused member
+boundary tests and the full sidecar suite pass (23 library and 15 dispatcher
+tests). This complements runtime authorization; it does not replace the live
+two-device leave/handoff checks already recorded above.
+
+**Validate invite-batch keys as secp256k1 points (2026-12-03):** the earlier
+Rust invite-boundary check normalized case and validated hex length, but
+`PublicKey::parse` accepts 32-byte values that are not x-only curve points.
+Invite recipient and initial-admin parsing now requires `xonly()` validation
+before passing keys to MarmotApp. A 32-byte all-zero regression case fails as
+expected; all 23 sidecar library and 15 dispatcher tests pass. This closes the
+native-IPC invalid-public-key gap for invitation creation.
+
+**Validate constructed Marmot group IDs (2026-12-03):** 25
+MarmotHost call sites that constructed `GroupId` values previously hex-decoded
+caller-provided values without enforcing the protocol's 32-byte event
+identifier length. They now share a parser that requires exactly 64
+hexadecimal characters before constructing the ID, covering messages,
+membership, timeline, media, invites, polls, and chat actions. Tests cover
+valid mixed-case IDs and empty, short, and malformed values. The complete
+`ncc-marmot` suite passes (24 library and 15 dispatcher tests); rustfmt check
+shows only the existing unrelated formatting differences in `lib.rs`.
+
+**Validate event IDs at native mutation boundaries (2026-12-03):** reply
+parents, poll IDs, delete targets, failed-send discard IDs, reaction targets,
+poll-vote reads, and message-specific chat read cursors now require exactly 32
+bytes of hex and normalize to lowercase before reaching MarmotApp. The
+`chat_action` path also validates and canonicalizes its group ID for every
+action branch, including the string-based read, pin, mute, and archive calls.
+The shared parser regression covers uppercase, empty, short, and malformed
+IDs; the full sidecar suite passes with 25 library and 15 dispatcher tests.
+
+**Validate string-based group-ID routes and bound roster pages (2026-12-03):**
+follow-up audit found the timeline query and participant-folder roster page
+passed group IDs as strings rather than constructing `GroupId`, so they were
+not covered by the earlier parser sweep. Timeline requests now canonicalize
+the group ID and validate an optional message cursor. Roster-page requests
+validate every ID, reject duplicates, and enforce the 64-group limit used by
+the sidebar. Regression tests cover malformed, duplicate, and over-limit
+pages. The full sidecar suite passes (26 library and 15 dispatcher tests).
+
+**Bound newline-framed native IPC requests (2026-12-03):** the Rust sidecar
+previously used `Lines::next_line`, which could buffer an unlimited request
+before JSON parsing. It now caps each incoming frame at 40 MiB, enough for the
+existing 36 MiB aggregate base64 media budget plus JSON escaping and request
+metadata. Oversized frames are drained through their newline and rejected so
+subsequent requests remain aligned. Tests cover the byte limit, CRLF, EOF, and
+recovery after an oversized frame. This closes a native IPC memory-bound gap;
+Dev media-upload validation remains part of the runtime release gate.
+
+**Integrated desktop build after IPC boundary change (2026-12-03):** the full
+root `npm run build` passed: NCC Search and Site Publisher builds, White Noise
+0.1.25 packaging, all five generated-WASM codec checks, optimized MarmotApp
+sidecar staging, Node and web TypeScript checks, Electron main/preload/renderer
+builds, and the packaged-module verifier. This confirms the new bounded reader
+is included in the release sidecar artifact. Live connected-account onboarding,
+Welcome receipt/retry, relay outage recovery and per-relay convergence, media
+transfer cases, populated multi-voter rendering, and remaining Phase 8 parity
+still require their listed Dev/runtime evidence; a green integrated build does
+not close those release gates.
+
+**Companion regression suite after IPC boundary change (2026-12-03):**
+`npm test` in `extensions/white-noise-prototype` passed its onboarding
+pretests and the complete companion regression chain, including account relay
+fallback/discovery, Welcome inbox and retry projections, media transfer
+boundaries, timeline and poll-voter paging/rendering, and MarmotApp session
+operations. This is source-level regression evidence only; connected Dev
+Welcome receipt/retry and the other live release gates remain open.
+
+**Explain media preview decode failures (2026-12-03):** when decrypted media
+downloaded successfully but the browser could not decode it, image/video/audio
+controls gave no explanation even though the original save link remained
+usable. The shared mobile attachment renderer now shows an accessible inline
+“Preview unavailable” status on decode errors while preserving each download
+link. Focused image, video, and audio failure regressions pass, as does the full
+companion suite; `npm run build` produces the White Noise 0.1.25 package. This
+closes the local preview-failure feedback gap. Live size-boundary and
+preview-edge behavior still needs Dev review.
+
+**Integrated release build with media preview fallback (2026-12-03):** reran
+the root `npm run build` after the renderer change. NCC Search and Site
+Publisher compiled, the White Noise 0.1.25 package and all five WASM codec
+checks passed, the optimized MarmotApp sidecar staged, both TypeScript projects
+typechecked, Electron main/preload/renderer bundles completed, and the
+packaged-module verifier passed. This confirms the preview fallback in the
+actual desktop package; the live Dev preview boundary and remaining connected
+account release gates are still open.
+
+**Reject empty attachment payloads at the native host boundary (2026-12-03):**
+the composer already rejects zero-byte files, but direct sidecar IPC could pass
+an empty base64 payload into MarmotApp and defer the predictable failure until
+upload processing. The Rust parser now rejects empty decoded plaintext before
+the runtime call. A batch regression confirms that a prior attachment's
+decoded plaintext is zeroized when a later item is empty. `ncc-marmot` passes
+26 library and 19 sidecar tests. The root `npm run build` also passes with the
+updated native sidecar, including White Noise 0.1.25 packaging, all five WASM
+codec checks, optimized sidecar staging, both TypeScript projects, Electron
+bundles, and the packaged-module verifier. This closes the deterministic
+empty-upload boundary case; live large-file boundary and preview-edge review
+remain open.
+
+**Recover after malformed UTF-8 IPC frames (2026-12-03):** a bounded reader
+correctly reported invalid UTF-8 as `InvalidData`, but the sidecar's top-level
+`?` propagated that input error and terminated the process. It now reports an
+invalid-request response and continues after the frame boundary. A regression
+proves a malformed UTF-8 frame is rejected and the following valid request is
+still read. The full `ncc-marmot` suite passes (26 library and 20 sidecar
+tests), and the integrated root build passes with the rebuilt sidecar, WASM
+codec checks, typechecks, Electron bundles, and packaged-module verifier. This
+closes malformed-frame process recovery; live connected-account release gates
+remain open.
+
+**Exercise the production media transfer boundaries (2026-12-03):** native
+sidecar regressions now accept exactly 25 MiB of uploaded plaintext and reject
+25 MiB plus one byte under the production limits. The test checks accepted
+payload size and contents and confirms rejected plaintext is not retained. The
+download encoder likewise accepts exactly 25 MiB, rejects one byte over, and
+zeroizes plaintext after either outcome. The full `ncc-marmot` suite passes
+(26 library and 21 sidecar tests). This closes the deterministic native size
+boundaries; actual large-file upload/download and preview behavior in Dev remain
+open release gates.
+
+**Keep media downloads available after preview errors (2026-12-03):** the
+shared attachment renderer already reports image, audio, and video decode
+failures with an accessible status while retaining the save action. Focused
+regressions now verify the status semantics and that the original Blob URL and
+download filename remain attached to each save link after preview failure. The
+focused renderer test and complete companion `npm test` suite pass. This closes
+that deterministic fallback interaction; browser-specific size, decoding, and
+preview behavior still needs Dev review.
+
+**Separate poll-vote announcements from the voter list (2026-12-03):** the
+poll dialog used `role="status"` and `aria-live="polite"` on a container that
+holds every voter row and the Load more button. Re-rendering a later page could
+therefore make assistive technology announce the whole list again. The rows
+now live in a labelled region, while a separate visually hidden status node
+announces concise loading, count, empty, and retry states. Focused poll and
+dialog tests, the full companion `npm test` suite, and the production companion
+build pass. Live multi-voter Rust-backed pagination and screen-reader review in
+Dev remain open. A further `NCC_AUTOMATION=1` Dev launch completed companion,
+WASM, sidecar, and Electron main/preload builds, but the process exited after
+starting Electron without a visible window or automation endpoint, so no live
+poll or populated-chat checks could run in this session.
+
+**Fence asynchronous Inbox relay mutations to their originating account facade
+(2026-12-03):** reconnect and Inbox-declaration republish now recheck the exact
+account reference, session, and MarmotApp operations facade before applying
+post-await success or error results. This prevents an in-flight operation from
+an obsolete facade updating the active account's relay status after a facade
+replacement. The focused relay test, complete companion `npm test` suite, and
+production companion build pass. Live relay outage/recovery and per-relay
+publication convergence remain open release gates.
+
+**Integrated desktop build after Inbox relay operation fencing (2026-12-03):**
+the root `npm run build` passes with the relay-result identity fence in the
+packaged White Noise Companion 0.1.25. The build completed all five generated
+WASM codec checks, staged the optimized MarmotApp sidecar, typechecked both
+TypeScript projects, built Electron main/preload/renderer bundles, and passed
+the packaged-module verifier. A live Dev runtime check could not be started in
+this session: CUA reported zero windows, and no NCC Browser or Electron Dev
+process was running. This build evidence does not close relay recovery or the
+remaining connected-account release gates.
+
+**Clean Dev runtime retry after integrated build (2026-12-03):** relaunched
+`npm run dev` with `NCC_AUTOMATION=1`, the registered disposable automation
+identity in `/tmp/ncc-browser-refactor-dev-profile`, parallel-profile mode,
+and the X11 platform override. Companion, WASM codec, sidecar, and Electron
+main/preload builds completed and Electron started. The host CUA inventory
+still returned zero windows; the process logged a Mesa DRI permission error
+and exposed no UI surface to inspect. I stopped only this launch. The registered
+automation identity alone does not prove the Dev page is accessible, so live
+relay recovery and other Dev gates remain open.
+
+**Fence Inbox health reads to the current account facade (2026-12-03):** the
+Settings Inbox check previously fenced asynchronous completion to the session
+and account reference, while also reading persisted Inbox relays through the
+replaceable account operations facade. It now captures that facade and checks
+its identity after the initial parallel reads, after the relay query, and
+before applying error or status results. A stale check can no longer overwrite
+the current account's relay health or invite projection. The focused relay
+regressions, full companion `npm test`, companion production build, and root
+integrated desktop build pass. Live relay outage/recovery remains open.
+
+**Keep Inbox relay health visible when optional reads fail (2026-12-04):**
+the Settings relay check previously used one `Promise.all` for Rust relay
+health, invitation overview, and the persisted Inbox declaration. A failed
+overview or declaration read therefore discarded successful relay-health
+results. The check now awaits relay health as its required result and settles
+the two secondary reads independently; it renders available data and explains
+which optional state could not be refreshed. Tests cover synchronous optional
+read failures and confirm a failed required health read still fails the check.
+The complete companion suite, production companion build, and integrated root
+desktop build pass. Live relay recovery remains unverified.
+
+**Bound Inbox-check secondary reads (2026-12-04):** a settled optional read was
+handled independently, but an unanswered account-overview or persisted-relay
+request could still keep the Settings check pending forever. Each secondary
+read now has a 10-second bound; timeout leaves relay-health status visible and
+reports that the optional state is unavailable. A regression uses a
+never-resolving overview read and confirms the check completes with relay
+health plus the successful Inbox declaration. The focused relay tests, full
+companion suite, companion production build, and integrated root build pass.
+Live outage/recovery evidence remains open.
+
+**Bound the required Inbox relay-health read (2026-12-04):** the required Rust
+relay-health call could itself remain pending indefinitely, leaving the Settings
+check spinner active even though optional reads were already bounded. Relay
+health now has a 15-second timeout; the existing error path reports the
+failure and re-enables the check action. A stalled-health regression confirms
+the timeout remains a required-read failure, while stalled optional reads still
+return partial relay status. The focused and full companion suites, companion
+production build, and integrated desktop build pass. Live relay outage/recovery
+is still unverified.
+
+**Expose chat-row state in its accessible name (2026-12-04):** the mobile-style
+chat row's button had an explicit accessible name containing only the chat title
+and unread state, masking its visible message preview, timestamp, pinned state,
+and muted state from assistive technology. The accessible name now includes
+those visible row details. A focused regression covers all five fields; the
+full companion suite, companion production build, and integrated root build
+pass. Populated direct-chat visual review remains a separate live gate.
+
+**Keep asynchronously discovered chat names accessible (2026-12-04):**
+compatibility direct-chat rows can render before participant profiles resolve,
+then replace their generic title with the discovered participant names. The
+row now updates its accessible name along with that visible title. A regression
+waits for asynchronous profile discovery and verifies the spoken name includes
+the participant. The focused and full companion suites, companion build, and
+integrated root build pass. Populated direct-chat visual review remains a
+separate live gate.
+
+**Publish all default Inbox relays for npub-only onboarding (2026-12-04):**
+the fresh Dev account completed onboarding without kind-0 profile or kind-3
+follow events, but its Inbox health showed only `relay.eu.whitenoise.chat`.
+The discovery fallback selected both White Noise defaults, while pinned
+MarmotApp's automatic Inbox creation persisted only its first recommended
+relay. Added an account-scoped Rust host operation, strict IPC allowlisting,
+preload bridge, and extension retry behavior that set and publish the selected
+full default list when discovery found no user declaration. Known user relay
+lists still use the existing republish operation; a failed publication remains
+retryable from Account settings and does not block sign-in. Session and bridge
+regressions pass, as does the targeted Rust parser test, wasm codec check,
+Rust sidecar build, TypeScript typecheck, and integrated desktop production
+build including packaged-module verification. The isolated Dev endpoint stopped
+responding before the updated two-relay path could be verified live, so that
+check and the remaining release gates are still open.
+
+**Persist unavailable Welcome retry markers across restarts (2026-12-04):**
+when Rust rejects a queued Welcome because its outbound copy is missing, the
+sidebar already explains the condition and suppresses Retry for the current
+session. That suppression used to disappear on disconnect, allowing the same
+durable stale row to raise the same failure after restart. It now stores exact
+unavailable Welcome IDs under the active account's extension-storage key,
+restores them when rendering invitation status, and prunes each marker once
+Rust no longer returns that pending row. Other accounts and Welcome IDs remain
+unaffected. The full companion `npm test` suite, focused account-session and
+invitation tests, syntax check, and production companion package build pass.
+This does not repair MarmotApp's stale durable row or prove normal retry and
+recipient receipt in Dev; those live Welcome gates remain open.
+
+**Live Dev verification of both default Inbox relays (2026-12-04):** launched a
+new isolated profile at `/tmp/ncc-browser-release-dev-20261204b`, registered
+the authorized disposable automation identity, and connected a fresh browser
+identity that had no profile or follow metadata. Onboarding displayed one
+“Setting up your secure account…” progress message, then completed at “No chats
+yet” without profile/follow inputs. The Account Inbox check reported both
+`relay.eu.whitenoise.chat` and `relay.us.whitenoise.chat` Healthy, with 2 of 2
+Inbox relays answering and no account-declaration mismatch warning. The
+renderer console was empty. This verifies the previously unverified full
+default relay declaration in the live Dev onboarding path. It does not close
+Welcome receipt/retry, relay outage recovery or per-relay publish convergence,
+multi-voter paging, or populated-chat UI review.
+
+**Integrated build and full root tests after default Inbox verification
+(2026-12-04):** the current branch passes `npm run build`, including the
+White Noise 0.1.25 package, all five generated-WASM codec tests, optimized
+MarmotApp sidecar, both TypeScript projects, Electron bundles, and the
+packaged-module verifier. The full root `npm test` suite also passes with
+loopback and outbound network access: 124 files passed, 5 skipped; 1,163 tests
+passed, 6 skipped. An initial default-sandbox run could not bind local
+`127.0.0.1` test servers (`listen EPERM`) and timed out network-dependent
+tests; rerunning with the approved network permissions passed. Passing builds
+and tests do not close the remaining live Welcome, relay-recovery/convergence,
+multi-voter, and populated-chat visual gates.
+
+**Cross-device identity gate inventory (2026-12-04):** checked the shared
+project-local Android toolchain and `~/Android` for a running emulator and an
+already-built White Noise APK. The AVD is configured, but `adb devices` reports
+no attached/running emulator, and no White Noise APK is present in the workspace
+or Android SDK directory. No Android source or build was changed on this
+desktop-only branch. The requested same-account Nostr/Marmot identity check
+between White Noise on Android and the NCC Browser sidebar remains open until
+the emulator is running with an installable White Noise build. The temporary
+Dev browser and its test identity were stopped and removed after the separate
+desktop onboarding verification.
+
+**Two-profile Welcome receipt and direct-chat smoke check (2026-12-04):**
+started two isolated NCC Browser Dev profiles using disposable accounts. Both
+accounts completed npub-only onboarding with the single secure-account progress
+indicator. From the sender, entering the receiver npub and choosing Start chat
+created an encrypted-chat attempt; the receiver then displayed a new group
+invitation, confirming that the default Inbox relays delivered it. The receiver
+invitation remains pending confirmation. The sender subsequently showed
+`group_id_hex must be a 64-character hexadecimal group id` while opening the
+new chat, so this does not verify a usable populated direct-chat UI and exposes
+a direct-chat creation/opening regression that must be fixed before release.
+Profiles were isolated in `/tmp`; Android identity parity, Welcome retry,
+relay outage/recovery and per-relay publication convergence, multi-voter
+pagination, and populated-chat UI review remain open.
+
+**Compatibility direct-chat group-ID validation (2026-12-04):** the
+compatibility group handle's canonical ID is its 32-byte `created.id`; its
+snapshot is an object. The adapter now reads only `created.id`, converts it
+with the shared byte-to-hex helper, and validates exactly 32 bytes before
+invoking the host. A regression fixture uses the real handle shape and a
+deliberately non-byte snapshot. The focused session regression and full
+companion suite pass, as do the companion package build and generated-WASM
+codec checks. This is a compatibility-path guard, not a confirmed fix for the
+live error: the recorded two-profile run received an invitation after starting
+the chat, then showed the same validation error on the sender's Rust-backed
+`start_direct_conversation` path while opening the conversation. The malformed
+Rust-backed value has not been localized; a live rerun with IPC call attribution
+is required before this direct-chat release gate can close.
+
+**Log failed extension API method names without call data (2026-12-04):**
+Electron's `ext:invoke` rejection log omitted which extension operation failed,
+making the Rust-backed `group_id_hex` error ambiguous among chat creation,
+refresh, and opening calls. The IPC boundary now logs the extension and method
+identifiers on failure while deliberately excluding arguments, which can carry
+account and message data. The Node TypeScript project and `git diff --check`
+pass. This is diagnostic support only; the malformed Rust-backed call remained
+unidentified pending the live two-profile rerun below.
+
+**Fix and live verification of Rust-backed direct chat (2026-12-04):** the
+sidecar had required every `group_id_hex` to encode exactly 32 bytes. That is
+the Nostr transport group ID size, not MarmotApp's opaque MLS `GroupId`; the
+runtime's OpenMLS-created group IDs commonly encode 16 bytes. The parser now
+accepts non-empty, even-length hexadecimal group IDs up to 1 KiB, preserving a
+bounded IPC input while passing the exact bytes through to MarmotApp. Rust
+regression coverage checks both 16-byte and 32-byte IDs plus malformed and
+oversized values; the focused `ncc-marmot` test passes. A fresh two-profile
+NCC Browser Dev run then opened the sender's direct chat without the previous
+parse error, delivered the authenticated invitation to the receiver, accepted
+it, and exchanged encrypted messages in both directions. Both profiles
+completed npub-only onboarding using the simple progress indicator and default
+Inbox relays. The receiver renderer console had no errors reported; both panels
+rendered the accepted chat and messages. This closes the direct-chat
+creation/opening and Welcome acceptance gates for this two-account desktop
+case. Android identity parity, relay outage/recovery and
+per-relay publication convergence, multi-voter pagination, broader populated
+chat visual review, and other listed cases remain open.
+
+**Populated chat visual review follow-up (2026-12-04):** inspected the
+populated sidebar chat list and conversation at the panel's narrow viewport.
+The flat chat rows, dark canvas, rounded message bubbles, and floating compose
+control follow the mobile layout direction and avoid bounded white cards. The
+conversation did retain a green account-connected success message beneath the
+message list, unlike the mobile reference, and the banner consumed persistent
+space. Informational success messages now clear after five seconds; errors and
+warnings remain until replaced. `node --check panel.js` and `git diff --check`
+pass. A fresh Dev visual check of the transient behavior remains open. A later
+Dev restart also logged Marmot `RuntimeBusy` and the sidecar exited; its cause
+and recovery behavior must be understood before release. Android identity
+parity, relay outage/recovery and per-relay publication convergence, and
+multi-voter pagination remain open release gates.
+
+**Transient success-message live check (2026-12-04):** built and launched a
+separate NCC Browser Dev profile at 380 px with a disposable automation agent
+and a development-only signer. `extension_panel_read_page` confirmed the panel
+uses the narrow layout. Starting account connection displayed only
+“Setting up your secure account…” as intended; after about 30 seconds it was
+still in progress, so the connected state and five-second success-message
+expiry could not be checked. The extension renderer console and main browser
+console returned no entries. This run did not report `RuntimeBusy`, but the
+incomplete onboarding means it does not establish Marmot runtime health or
+resolve the earlier exit. Prior RuntimeBusy investigations in this plan found
+an orphaned `ncc-marmot` process holding the advisory lock; stopping the stale
+Dev owner cleared it. An empty `.marmot-runtime.lock` file alone is not
+evidence of a stale lock and must not be deleted. Reproduce with a completed
+connection before changing runtime lock handling. Relay outage/recovery and
+per-relay convergence, multi-voter pagination, and Android-to-desktop identity
+parity remain release gates.
+
+**Bound Marmot RPC waits and restore onboarding retry (2026-12-04):** the
+isolated Dev check stayed on the generic setup progress after its first
+connection attempt. Inspection showed two linked failure modes: native
+MarmotApp RPC requests had no response deadline, and `connect()` suppressed
+errors whenever an incomplete account snapshot already existed, leaving the
+progress state active and hiding both Connect actions. Native requests now
+time out after two minutes; a stalled request shuts down its sidecar before
+the next attempt so retry cannot overlap a possibly mutating runtime. Startup
+timeout now terminates the unready child, including a forced-kill fallback.
+When account setup fails with a pending snapshot, the sidebar preserves the
+account reference for resume, returns to a generic connection error, and
+restores the Connect action; Rust error details remain hidden. Focused timeout
+and relay tests pass (9 tests), as do the full root suite (1,165 passed, 6
+skipped), TypeScript checks, panel syntax check, and integrated release build
+with packaged-module validation. A live Dev rerun of timeout/retry recovery is
+still required; relay recovery and convergence, Welcome receipt/retry, media
+boundaries and previews, multi-voter pagination, and broader populated-chat
+visual gates also remain open.
+
+**Successful single-owner onboarding and transient-message Dev check
+(2026-12-04):** reran the current build in a new isolated desktop profile with
+one Dev owner, a disposable browser signer, and a disposable automation agent.
+At the 380 px panel width, connecting completed without kind-0 or kind-3
+metadata and without exposing onboarding steps. The panel moved from its one
+generic “Setting up your secure account…” line to the connected empty-chat
+state and briefly showed the account-connected confirmation. A follow-up read
+after six seconds confirmed that confirmation had cleared; the connected state
+remained. Extension renderer logs and main browser logs were empty, and this
+single-owner connection did not reproduce `RuntimeBusy`. This closes fresh
+npub-only onboarding and the transient success-message behavior for this
+desktop Dev run. It does not exercise a stalled RPC or retry after timeout.
+The paired Android/NCC same-account identity/device-link gate is already
+verified in §8; the remaining next-minor live gates are relay
+outage/recovery and publication convergence, Welcome receipt/retry, media
+boundaries and previews, multi-voter pagination, and populated-chat visual
+review.
+
+**Execute the pinned Rust poll cursor regression with Clang (2026-12-04):**
+the earlier pinned `storage-sqlite` test attempt failed at link time under the
+default toolchain, leaving only source-level evidence. With Clang 23 and
+`CFLAGS=-fPIC`, the exact pinned test
+`app::timeline::tests::poll_votes_page_by_vote_time_then_voter_with_an_exclusive_cursor`
+now compiles, links, and passes. It checks five distinct voter rows, equal
+timestamps, three exclusive cursor pages, and rejection outside the supported
+page-size range. The NCC sidecar's `poll_vote_cursor_requires_a_complete_timestamp_and_hex_pubkey_pair`
+test passes, and the sidebar's focused `mobile-poll-votes.test.mjs` suite passes
+all cases. This closes the pinned storage and local adapter/IPC contract checks;
+it does not exercise the live Rust runtime bridge or show multiple voters over
+multiple pages in the Dev UI. Keep the live poll pagination gate open.
+
+**Retry retryable relay setup during automatic onboarding (2026-12-04):** a
+fresh isolated Dev profile reached the generic retry state with a Rust
+`Relays / RetryableFailure` step and actions `Retry`, `EditDiscoveryRelays`,
+and `CancelOnboarding`. The extension's automatic onboarding handled relay
+edits but omitted the Rust `Retry` action, so it surfaced a recoverable
+transport failure instead of resuming setup. The session now invokes `Retry`
+for retryable relay setup and resumes the normal Rust onboarding loop; a
+regression models the failed relay step and successful retry. All 89
+MarmotApp-session tests pass, and `npm run build` passes including WASM codec
+checks and packaged-module verification. The follow-up Dev process restarted
+without an extension panel open; the available automation could inspect but
+not reopen the panel. Live completion after retry remains unverified. This
+fix does not close the separate Welcome, relay outage/convergence, media,
+multi-voter UI, or populated-chat visual gates, so it does not make the branch
+ready for a patch release.
+
+**Complete the relay retry path from a thrown Rust onboarding call (2026-12-04):**
+a second fresh Dev account reached `Relays / NeedsInput` with both `Retry` and
+relay-edit actions. The previous loop selected `Retry` repeatedly while a
+selected user/default relay list could be applied. On a thrown Rust
+`runOnboarding` call the host now refreshes the account-bound snapshot; when
+Rust offers relay edits it returns that state to the automatic relay-selection
+path, which applies the selected lists before considering a generic retry.
+Generic `Retry` remains bounded for steps that do not offer a relay edit. The
+MarmotApp-session suite passes (89 tests), and the integrated production build
+passes. On Dev, the same isolated account resumed from its pending state to
+“No chats yet” with only the generic secure-account progress line shown. Rust
+reported an incomplete Inbox discovery step, then continued device setup; it
+did not block connection. Temporary console tracing was removed. This verifies
+recovery to a connected chat list, but does not close per-relay Inbox health,
+outage/recovery, Welcome receipt/retry, media boundaries, live multi-voter
+pagination, or populated-chat visual gates.
+
+**Full-suite verification and blocked Welcome retry attempt (2026-12-04):**
+the latest branch passes the full root `npm test` run: 125 files passed, 5
+skipped; 1,165 tests passed, 6 skipped. A new isolated two-profile attempt
+could not reach invitation creation because the sender's first fresh-account
+onboarding and same-account retry both timed out into the generic Connect
+retry state. No Welcome was sent or retried in this attempt. The renderer
+reported no additional error detail; the Dev processes were stopped and the
+disposable profiles removed. Keep Welcome retry/receipt open and diagnose the
+environment or Rust onboarding timeout before spending another live run on
+the invitation flow.
+
+**Bound relay onboarding retries and repeat two-profile Dev flow (2026-12-04):**
+one Connect attempt now makes at most two Rust `run_onboarding` calls when a
+relay retry is needed, with a single automatic Rust `Retry` between them. If
+the second call still fails, the saved onboarding account returns to the
+existing generic Connect retry path instead of continuing another blind retry
+cycle. A regression verifies two Rust runs and one retry action; all 90
+MarmotApp-session tests pass. The integrated desktop build passes, including
+White Noise Companion 0.1.25, five WASM codec checks, the optimized MarmotApp
+sidecar, both TypeScript projects, Electron bundles, and packaged-module
+verification. The latest full root suite also passes (125 files, 5 skipped;
+1,165 tests, 6 skipped).
+
+In two isolated `/tmp` NCC Browser Dev profiles, both new local identities
+completed npub-only onboarding without profile/follow input. The sender opened
+a direct chat, the receiver got and accepted the invitation, and the receiver
+displayed the sender's encrypted test message. Both extension renderer logs
+had no errors. This closes live fresh-account onboarding and the two-profile
+Welcome acceptance/direct-chat smoke case; it does not reproduce the earlier
+stall or prove recovery from a real Rust timeout. Welcome redelivery after a
+failed send, relay outage/recovery and per-relay publication convergence,
+media boundary/preview edges, live multi-voter pagination, and populated-chat
+visual review remain open release gates.
+
+**Clear stale attachment-selection notices after a valid selection (2026-12-04):**
+a live Dev attempt selected a 25 MiB + 1 byte text file and confirmed the
+expected size-limit notice. Selecting a valid 25 MiB file added its composer
+chip but left that previous notice visible. `addAttachments` now clears only
+the two attachment-selection notices when a later selection is accepted, while
+preserving unrelated composer errors; a focused regression covers rejected,
+boundary-valid, and unrelated-error states. The focused attachment test,
+panel syntax check, `git diff --check`, and integrated `npm run build` pass.
+The repeat live UI check could not reach composer state: the fresh Dev instance
+reported relay connection failures during account onboarding. Keep this live
+notice-clearing check and the media preview edges open; this change does not
+close the media release gate.
+
+**Companion regression suite after attachment-notice fix (2026-12-04):** the
+full `extensions/white-noise-prototype` `npm test` suite passes after the
+notice-clearing change, including its onboarding pretests and all companion
+operation, UI projection, media, and retry suites. This updates automated
+regression evidence only; the live attachment-selection check and the other
+listed live release gates remain open.
+
+**Harden media cache pruning against invalid byte metadata (2026-12-04):** the
+initial cache total treated missing or invalid entry sizes as zero, but eviction
+subtracted the raw value. A malformed size could turn the running total into
+`NaN` and bypass the byte-limit stop condition. Eviction now subtracts the same
+validated positive safe-integer size used by the total. A regression combines
+an invalid-sized entry, an oversized dormant URL, and a visible URL; the
+malformed row is removed without poisoning the total or evicting the visible
+entry. The focused lifecycle suite and full companion `npm test` pass. This
+closes a defensive cache-accounting bug, not the live attachment boundary or
+preview verification gate.
+
+**Repeat clean Dev onboarding and exact media-size boundary (2026-12-04):**
+a new physical `/tmp` Dev profile connected an npub-only local identity without
+kind-0 or kind-3 metadata and reached the chat list after about 20 seconds. A
+self-only “Note to self” group was created; the exact 25 MiB text fixture was
+accepted into the composer and displayed as `25.0 MB`. The file was not sent.
+The automation upload call reported loading the 25 MiB + 1 byte fixture, but
+the sidebar showed neither a chip nor the expected rejection notice, so this
+run cannot distinguish a large-file automation limitation from the UI path.
+Keep over-limit rejection and post-rejection notice clearing open for a
+reliable live picker run; the exact-limit acceptance itself is verified.
+
+**Pinned Welcome retry source audit and integrated build (2026-12-04):** the
+exact locked MarmotApp revision was inspected at
+`fe6af0de1dfd907494d43b33c4ad2430275253fb`. Its retry path deliberately loads
+the exact engine-retained outbound Welcome; a missing/withdrawn sent record is
+refused and cannot be reconstructed or safely re-published by the sidebar.
+The existing panel suppresses repeated retries for that terminal response and
+asks the user to check with the recipient before sending a new invitation.
+There is no additional host-side repair operation to integrate for this state;
+live receipt and normal retry behavior remain release verification gates.
+After the media cache accounting fix, the integrated desktop `npm run build`
+passes, including companion 0.1.25 packaging, five generated-WASM codec tests,
+MarmotApp sidecar compilation, both TypeScript projects, Electron bundles, and
+packaged-module verification.
+
+**Populated self-chat visual check and Dev runtime owner (2026-12-04):** the
+previously open Dev process was still running against the same isolated
+`/tmp/ncc-browser-refactor-visual-20261204d` profile when a second Dev owner
+was launched. The second process consequently received `RuntimeBusy` and its
+Marmot sidecar exited. Stopping the stale owner cleared the lock conflict; the
+current Dev process then connected the same disposable npub-only account and
+created a self-only “Note to self” group. A sent test message rendered in the
+populated conversation with a dark canvas, right-aligned filled bubble, and
+floating composer, without bounded white cards. At this run's 280 × 410 px
+sidebar viewport the message bubble aligned to the right (`alignSelf: flex-end`)
+and used `rgb(38, 38, 38)`. This confirms the populated self-chat presentation
+at a narrow viewport and explains this `RuntimeBusy` recurrence as two Dev
+owners sharing one profile. Received-message geometry, the planned 380 px
+layout, Welcome receipt/retry, relay outage/recovery and per-relay publication
+convergence, media edge cases, and live multi-voter pagination remain open.
+
+**Repeat live attachment limit check at 380 px (2026-12-04):** a fresh
+single-owner Dev profile first returned to the generic Connect retry state,
+then completed npub-only onboarding on the next attempt. In a self-only group,
+the exact 25 MiB file appeared in the composer as `25.0 MB`, and a small text
+file was accepted. The 25 MiB + 1 byte fixture was submitted twice through the
+Dev `extension_panel_upload_files` bridge (including an explicit
+`attachmentInput` target); the bridge reported loading it, but the composer
+showed neither a chip nor a rejection notice. Because that automation result
+does not prove the browser delivered the large file's change event to the
+extension, this is inconclusive for real file-picker rejection. No rejection
+notice was visible before the subsequent small-file selection, so this run
+also cannot verify clearing a stale notice. Keep over-limit picker rejection
+and notice clearing open; exact-limit acceptance at 380 px is confirmed.
+
+**Populated two-account sidebar visual and message check (2026-12-04):** two
+isolated Dev profiles completed npub-only onboarding (each required one retry
+after a generic Connect failure, with no profile metadata required). The sender
+started an encrypted direct chat, the recipient accepted its invitation and
+replied, and the sender's conversation updated live. At 380 × 410 px, the
+Chats tab rendered a flat dark conversation row with avatar, timestamp, and
+preview; Settings showed the dark mobile-derived hierarchy with flat grouped
+rows and no bounded white cards. In the conversation, the received message had
+`alignSelf: flex-start` on a 380 px transcript. Both renderer logs had zero
+errors. This closes the populated direct-chat and narrow sidebar visual check
+for this case; broad Phase 8 parity is still open. Welcome redelivery after
+failure, relay outage/recovery and truthful per-relay convergence, media
+rejection/preview edge cases, and live multi-voter pagination remain release
+gates, so the patch-release gate is not yet met.
+
+**Keep account-backed chat language runtime-neutral (2026-12-04):** replaced
+MarmotApp-specific composer placeholder and delivery feedback with the same
+plain `Message` composer and outcome-focused copy used elsewhere. Delivery
+states still distinguish pending, unknown, sent-but-not-saved, and confirmed
+outcomes without naming the backend. `npm test` passes for the companion suite,
+and the integrated desktop `npm run build` passes, including WASM codec tests,
+MarmotApp sidecar staging, TypeScript checks, Electron bundles, and packaged
+module verification. This does not close the live Welcome retry, relay
+outage/recovery and per-relay convergence, media rejection/preview, or live
+multi-voter pagination release gates; the patch release is not yet ready.
+
+**Keep Rust and compatibility media limits aligned to their own contracts
+(2026-12-04):** a follow-up source audit corrected an earlier conflation of the
+legacy/WASM upload limit with the Rust account path. `ncc-marmot` bounds the
+base64 IPC media request to 25 MiB of plaintext, while the pinned MarmotApp
+runtime also exposes a separate file-backed transfer API. The compatibility
+WASM uploader's 25 MiB bound applies to ciphertext, so its composer allowance
+must subtract the 16-byte authentication tag. The picker and send preflight
+now choose the corresponding limit by backend: Rust account chats retain the
+full 25 MiB plaintext allowance, and compatibility chats reject files whose
+encrypted payload would exceed 25 MiB. Tests cover both backend boundaries and
+verify an over-limit compatibility file is rejected before it is read or sent.
+The focused attachment/session suites, full companion `npm test`, and
+integrated desktop build pass. Live sends at the limits and media previews
+remain open release checks.
+
+**CI and release verification toolchain (2026-12-04):** the root
+`test/extension-registry.test.ts` packages the White Noise companion, which
+builds the Rust WASM package and requires `wasm-pack`, the `wasm32-unknown-unknown`
+target, clang, and binaryen. The dedicated WASM packaging CI job installed
+these tools, but the main test job and the release `verify` job did not; both
+failed at the packaging test with `wasm-pack: ENOENT`. Added the same toolchain
+setup to both jobs. The focused registry suite passes (21/21), the full root
+suite passes with local network/listener permissions (1,154 passed, 6 skipped),
+and typecheck and lint pass. This repairs CI/release verification setup; it
+does not close the live relay-recovery, Welcome retry, media-preview, or poll
+pagination gates above.
+
+**Relay timeout evidence scoped to its runner (2026-12-02):** the later
+mainline investigation for PR #60 traced one automation-only
+`ETIMEDOUT`/`ENETUNREACH` result to a Codex process with network access
+disabled; the same White Noise relays connected from a network-enabled runner,
+and the separate two-account Dev flow completed Welcome acceptance and a
+message exchange. Do not treat that specific automation timeout as evidence
+of a relay-client defect. The earlier Electron-host timeout recorded above is
+not automatically closed by this result: verify relay failure and recovery in
+a network-enabled NCC Browser Dev process, with truthful per-relay publication
+outcomes, before closing that release gate.
+
+**Fresh isolated Dev onboarding after delayed relay startup (2026-12-04):**
+launched the latest source build with an empty physical profile at
+`/tmp/ncc-refactor-dev-IyFIW1` and opened the companion at 380 px. The first
+Connect attempt occurred before the browser's local Nostr identity had been
+generated and returned `No Nostr identity is configured`; generating a
+disposable local identity in the isolated profile and retrying Connect started
+the generic “Setting up your secure account…” progress state. The host logged
+repeated connection failures for `relay.damus.io`, while the extension
+renderer logs remained empty. Before the Rust onboarding call's 120-second
+timeout, the panel reached “No chats yet” and exposed “Set up
+invitations”; it did not remain stuck in progress or expose step-by-step
+onboarding. This verifies eventual npub-only completion under this profile's
+slow relay startup, but does not prove a Welcome failure-and-retry cycle,
+outage/recovery, or truthful per-relay publication convergence.
+
+**Recheck upstream Welcome recovery contract (2026-12-04):** inspected
+`marmot-app/src/client/mod.rs` at the latest available upstream MDK commit
+`8c1f6d6dbb51f9a13447fd323ad433c8c5ee327d` (PR #3993). Its public
+`redeliver_welcome` still delegates to the runtime's stored-outbound-Welcome
+path and clears the pending handle only after relay acceptance. It does not
+reconstruct or sign a replacement Welcome if that sent record is missing.
+Therefore the extension's current behavior—hide Retry for terminal delivery
+states, fail closed on a missing retained copy, and tell the user to check with
+the recipient before sending a new invitation—matches the available Rust API;
+there is no safe extension-side resend workaround. Keep the failed-send retry
+gate open for a live normal retry/receipt case and an upstream API change for
+the terminal missing-copy case.
+
+**Re-run branch CI after the upstream API audit (2026-12-04):** CI run #840
+for commit `6fba185178ad5611629fdbceca16d575070ff1a2` completed successfully.
+Both the root job (typecheck, lint, full test suite, Electron build, packaged
+module verification) and the cold White Noise companion-package job passed.
+This confirms the pushed branch is build- and regression-clean at that commit;
+it does not close the live Welcome retry/receipt, relay outage/recovery and
+per-relay convergence, media boundary/preview, or multi-voter pagination
+gates. Keep the patch-release gate open until those user-facing release checks
+are verified.
+
+**Fresh Dev account and default Inbox relay check (2026-12-04):** in the
+isolated `/tmp/ncc-browser-refactor-dev-20261204` profile, generated a
+disposable browser identity and connected it through the current 380 px
+sidebar. Setup remained on the single generic progress line during startup,
+then reached “No chats yet” after restarting the Dev process; the extension
+renderer console was empty. On the Account settings page, the Rust-backed
+Inbox check reported `relay.eu.whitenoise.chat: Healthy` and
+`relay.us.whitenoise.chat: Healthy`, with 2 of 2 relays answering. Republished
+the disposable account's Inbox declaration to both relays and repeated the
+check; both still reported Healthy. This verifies npub-only onboarding and
+the healthy default-relay read/republish path in Dev. The account had no chats
+or pending Welcome, and this run did not induce an outage; recovery, normal
+Welcome receipt/retry, and truthful per-relay publication receipts remain
+open release gates.
+
+**Make Inbox declaration success copy match the Rust acknowledgement contract
+(2026-12-04):** a fresh Dev account showed the account settings page reporting
+two healthy Inbox relays and successfully republishing its declaration. Source
+inspection of the pinned MarmotApp implementation confirms the publish call
+requires one acknowledgement for the event, while its public return value is
+only `AccountRelayListStatus`; it does not identify which configured relay
+acknowledged. The previous sidebar message listed every configured relay as a
+recipient. It now says the declaration was updated and at least one relay
+acknowledged it, then suggests checking relay health if invitations do not
+arrive. A focused regression test verifies the copy does not claim every
+relay accepted it. The full companion suite, root lint, and integrated desktop
+build pass. A fresh Dev UI pass on the changed wording then succeeded using the
+isolated profile `/tmp/ncc-browser-refactor-mcp-20261204` and the authorized
+throwaway automation agent. At 380×932, the account settings view showed the
+new acknowledgement copy after republishing Inbox relays. A follow-up health
+check reported both default Inbox relays healthy and no pending invitations;
+the renderer console was clean. This verifies the healthy path and visible
+copy only. Per-relay convergence and outage/recovery behavior remain open.
+CI run #843 on commit `949fde217eaab051695ab86c259c2f3e3021f2a4` passed both
+jobs, including the full root test/build job and the cold companion package
+job. CI confirms the code and packaging checks; it does not close the other
+live release gates. CI run #844 on commit
+`34a451cc7b4b83b3a7b9c93368c242925b6970ed` also passed both jobs. Run #845 on
+the current PR head `305146c6a1dc9f213f7d6275fa4ab1d3b5781ebb` passed both jobs
+as well. The live UI check above used the clean profile's automation agent
+registration; its temporary Dev browser session is stopped after verification.
+Other live release gates remain open: Welcome receipt and retry, relay
+outage/recovery and per-relay convergence, media boundaries and preview, live
+multi-voter pagination, and Android-to-desktop identity parity.
+
+**Do not auto-accept unknown device discovery (2026-12-04):** the isolated
+Dev account reached a `SingleDevice / NeedsInput` snapshot because the
+discovery query to `relay.damus.io` was unreachable, while both configured
+White Noise relays had passed their onboarding checks. The automatic action
+selection previously chose `ContinueAnyway` before `EditDiscoveryRelays`,
+which could silently acknowledge an unknown device state and bypass the
+explicit confirmation required by the UI. It now tries the configured
+discovery relay set and retries the SingleDevice check once, but never
+automatically accepts `ContinueAnyway`. If discovery remains unknown,
+onboarding returns through the generic retry path. The focused Marmot session
+suite passes (92 tests). After rebuilding and restarting the isolated Dev
+profile, the saved account completed onboarding and the panel reached “No
+chats yet”; the renderer console was empty. Its persisted snapshot reports
+SingleDevice Passed, discovery NoneFound and complete, and no acknowledgement
+timestamp. This verifies the safe no-other-device path after the earlier
+unreachable lookup without confirming Continue anyway. It does not repeat the
+paired Android/NCC identity, device-link, and selected-history check already
+passed in section 8. Basic Welcome receipt/acceptance is verified in the
+reconciliation below; failed-send retry, relay outage and convergence, media
+previews/boundaries, live multi-voter pagination, and broader populated-chat
+visual review remain follow-up checks.
+
+**Release-check reconciliation after PR #60 (2026-12-04):** the separate live
+two-account Dev run recorded above verified that the invitee saw and accepted
+the pending Welcome, joined the group, and exchanged a message over the real
+White Noise relays. Treat basic Welcome receipt/acceptance as closed; the
+broader 3+ member, outage-during-invite and administration-race cases remain
+outside that verification. The earlier relay connection timeout attributed
+to restricted sandbox networking is also not an NCC relay defect. New
+automated coverage verifies cursor-paginated poll voter accumulation and retry
+after a failed page, plus relay subscription recovery after repeated closures
+with 1 s then 2 s backoff. The full companion suite passes with these tests.
+They do not close the remaining live Dev checks: outage/recovery and per-relay
+publication convergence, media preview/boundary coverage, multi-page voter UI,
+and populated-chat visual review remain open. Per the user's release direction,
+cut patch 0.48.8 after the current PR head passes CI and is merged; track the
+open checks as follow-up work and keep the companion labeled experimental.

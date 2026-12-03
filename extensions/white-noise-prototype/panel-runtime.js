@@ -1,4 +1,4 @@
-import { nip19 } from 'nostr-tools'
+import { nip19, verifyEvent } from 'nostr-tools'
 import { coalesce } from './refresh-queue.js'
 import { createOutbox } from './outbox.js'
 import { createKeyedList } from './keyed-list.js'
@@ -81,4 +81,4 @@ window.MarmotCompanion = new Proxy(shared, {
   }
 })
 
-export { coalesce, createOutbox, createKeyedList, watchGroups, getMediaAttachments, getMediaAttachmentOutcomes, QUICK_REACTIONS, reactionLabel, summarizeReactions, projectMarmotPoll, summarizeMarmotReactions, formatPubkey, decodeContactNpub, encodeContactNpub, recovery }
+export { coalesce, createOutbox, createKeyedList, watchGroups, getMediaAttachments, getMediaAttachmentOutcomes, QUICK_REACTIONS, reactionLabel, summarizeReactions, projectMarmotPoll, summarizeMarmotReactions, formatPubkey, decodeContactNpub, encodeContactNpub, recovery, verifyEvent }

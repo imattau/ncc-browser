@@ -9,6 +9,7 @@ execFileSync('wasm-pack', [
   'build',
   '--target', 'web',
   '--release',
+  ...(process.env.WASM_PACK_WASM_OPT === '0' ? ['--no-opt'] : []),
   '--out-dir', 'pkg',
   '--out-name', 'marmot_wasm'
 ], {

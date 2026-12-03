@@ -51,6 +51,7 @@ export const EXTENSION_SHIM = String.raw`
     },
     closePanel: function () { return bridge.invoke('ncc.panel.close', []) },
     setPanelWidth: function (width) { return bridge.invoke('ncc.panel.resize', [width]) },
+    openIdentitySettings: function () { return bridge.invoke('ncc.identity.open-settings', []) },
     sendMessage: function (message, callback) {
       return finish(bridge.invoke('runtime.sendMessage', [message]), callback)
     },
@@ -304,6 +305,12 @@ export const EXTENSION_SHIM = String.raw`
     castPollVote: function (accountRef, groupIdHex, pollEventId, optionIds) {
       return bridge.invoke('marmot.cast_poll_vote', [{ account_ref: accountRef, group_id_hex: groupIdHex, poll_event_id: pollEventId, option_ids: optionIds || [] }])
     },
+    deleteMessage: function (accountRef, groupIdHex, targetMessageId) {
+      return bridge.invoke('marmot.delete_message', [{ account_ref: accountRef, group_id_hex: groupIdHex, target_message_id: targetMessageId }])
+    },
+    discardFailedSend: function (accountRef, groupIdHex, messageIdHex) {
+      return bridge.invoke('marmot.discard_failed_send', [{ account_ref: accountRef, group_id_hex: groupIdHex, message_id_hex: messageIdHex }])
+    },
     reactToMessage: function (accountRef, groupIdHex, targetMessageId, emoji) {
       return bridge.invoke('marmot.react_to_message', [{ account_ref: accountRef, group_id_hex: groupIdHex, target_message_id: targetMessageId, emoji: emoji }])
     },
@@ -336,6 +343,18 @@ export const EXTENSION_SHIM = String.raw`
     groupDetails: function (accountRef, groupIdHex) {
       return bridge.invoke('marmot.group_details', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
     },
+    quarantinedGroups: function (accountRef) {
+      return bridge.invoke('marmot.quarantined_groups', [{ account_ref: accountRef }])
+    },
+    retryGroupHydration: function (accountRef, groupIdHex) {
+      return bridge.invoke('marmot.retry_group_hydration', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
+    },
+    groupMemberIdsPage: function (accountRef, groupIdsHex) {
+      return bridge.invoke('marmot.group_member_ids_page', [{ account_ref: accountRef, group_ids_hex: groupIdsHex }])
+    },
+    smartFolderChatIds: function (accountRef, filter) {
+      return bridge.invoke('marmot.smart_folder_chat_ids', [{ account_ref: accountRef, filter: filter }])
+    },
     updateGroupRelays: function (accountRef, groupIdHex, relays) {
       return bridge.invoke('marmot.update_group_relays', [{ account_ref: accountRef, group_id_hex: groupIdHex, relays: relays }])
     },
@@ -360,6 +379,9 @@ export const EXTENSION_SHIM = String.raw`
     groupInviteDeliveries: function (accountRef, groupIdHex) {
       return bridge.invoke('marmot.group_invite_deliveries', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
     },
+    allInviteDeliveries: function (accountRef) {
+      return bridge.invoke('marmot.all_invite_deliveries', [{ account_ref: accountRef }])
+    },
     pendingWelcomeDeliveries: function (accountRef) {
       return bridge.invoke('marmot.pending_welcome_deliveries', [{ account_ref: accountRef }])
     },
@@ -377,6 +399,15 @@ export const EXTENSION_SHIM = String.raw`
     },
     onboardingSnapshot: function (accountRef) {
       return bridge.invoke('marmot.onboarding_snapshot', [{ account_ref: accountRef }])
+    },
+    accountInboxRelays: function (accountRef) {
+      return bridge.invoke('marmot.account_inbox_relays', [{ account_ref: accountRef }])
+    },
+    republishAccountInboxRelays: function (accountRef) {
+      return bridge.invoke('marmot.republish_account_inbox_relays', [{ account_ref: accountRef }])
+    },
+    setAccountInboxRelays: function (accountRef, relays) {
+      return bridge.invoke('marmot.set_account_inbox_relays', [{ account_ref: accountRef, relays: relays || [] }])
     },
     runOnboarding: function (accountRef) {
       return Promise.all([nostr.getPublicKey()]).then(function (values) {
@@ -415,7 +446,8 @@ export const EXTENSION_SHIM = String.raw`
     runtime: {
       getURL: runtime.getURL,
       closePanel: runtime.closePanel,
-      setPanelWidth: runtime.setPanelWidth
+      setPanelWidth: runtime.setPanelWidth,
+      openIdentitySettings: runtime.openIdentitySettings
     },
     storage: { private: storageArea('private') }
   }

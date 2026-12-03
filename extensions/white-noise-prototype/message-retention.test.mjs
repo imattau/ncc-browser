@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
+import { isWithinMessageRetention, nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 
 test('removes rows at and after their Rust-projected expiry', () => {
   const rows = [
@@ -20,4 +20,11 @@ test('schedules the earliest future expiry and ignores expired or missing values
     { retention_expires_at: null }
   ], 100), 103)
   assert.equal(nextTimelineExpiry([{ retention_expires_at: 100 }], 100), Infinity)
+})
+
+
+test('applies the session-projected retention duration to a live message', () => {
+  assert.equal(isWithinMessageRetention({ created_at: 100 }, 10, 109), true)
+  assert.equal(isWithinMessageRetention({ created_at: 100 }, 10, 110), false)
+  assert.equal(isWithinMessageRetention({ created_at: 100 }, 0, 110), true)
 })

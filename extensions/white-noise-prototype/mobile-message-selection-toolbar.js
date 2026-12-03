@@ -7,7 +7,8 @@ export function mountMobileMessageSelectionToolbar(parent, documentRef = globalT
     <button id="forwardSelectedMessages" class="secondary hidden" type="button" disabled>Forward</button>
     <button id="infoSelectedMessage" class="secondary hidden" type="button" disabled>Info</button>
     <button id="saveSelectedAttachments" class="secondary hidden" type="button" disabled>Save</button>
-    <button id="replyToSelectedMessage" class="secondary hidden" type="button" disabled>Reply</button>`
+    <button id="replyToSelectedMessage" class="secondary hidden" type="button" disabled>Reply</button>
+    <button id="deleteSelectedMessages" class="secondary hidden" type="button" disabled>Delete</button>`
   parent.setAttribute('role', 'toolbar')
   parent.setAttribute('aria-label', 'Selected messages')
   parent.replaceChildren(template.content)
@@ -19,7 +20,8 @@ export function mountMobileMessageSelectionToolbar(parent, documentRef = globalT
     forward: parent.querySelector('#forwardSelectedMessages'),
     info: parent.querySelector('#infoSelectedMessage'),
     save: parent.querySelector('#saveSelectedAttachments'),
-    reply: parent.querySelector('#replyToSelectedMessage')
+    reply: parent.querySelector('#replyToSelectedMessage'),
+    delete: parent.querySelector('#deleteSelectedMessages')
   }
 }
 
@@ -30,7 +32,8 @@ export function renderMobileMessageSelectionToolbar(elements, {
   canForward,
   canInspect,
   canSaveAttachments,
-  canReply
+  canReply,
+  canDelete = false
 }) {
   elements.count.textContent = `${count} selected`
   elements.copy.disabled = !canCopy
@@ -42,6 +45,27 @@ export function renderMobileMessageSelectionToolbar(elements, {
   elements.save.disabled = !canSaveAttachments
   elements.reply.classList.toggle('hidden', !canReply)
   elements.reply.disabled = !canReply
+  elements.delete.classList.toggle('hidden', !canDelete)
+  elements.delete.disabled = !canDelete
   elements.toolbar.classList.toggle('hidden', !active)
   elements.header.classList.toggle('hidden', active)
+}
+
+/** Render the selected-message detail fields from a shell-prepared view model. */
+export function renderMobileSelectedMessageInfo(elements, {
+  content,
+  sender,
+  timeLabel,
+  timeText,
+  messageId,
+  expiry = null,
+}) {
+  elements.content.textContent = content || 'No text content'
+  elements.sender.textContent = sender
+  elements.timeLabel.textContent = timeLabel
+  elements.time.textContent = timeText
+  elements.id.textContent = messageId
+  const showExpiry = typeof expiry === 'string' && expiry.length > 0
+  elements.expiryRow.classList.toggle('hidden', !showExpiry)
+  if (showExpiry) elements.expiry.textContent = expiry
 }

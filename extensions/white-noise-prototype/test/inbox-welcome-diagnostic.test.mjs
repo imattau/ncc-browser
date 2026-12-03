@@ -65,6 +65,37 @@ test('inbox query falls back when per-relay answer reporting is unavailable', as
   assert.deepEqual(result, { count: 0, latestCreatedAt: null, relayReport: null })
 })
 
+test('inbox query reports total transport failure as unanswered relays without leaking error text', async () => {
+  const relays = ['wss://one.example', 'wss://two.example']
+  const result = await queryInboxGiftWrapSummary({
+    async requestEventsReport() { throw Object.assign(new Error('private socket detail'), { code: 'connection_timeout' }) }
+  }, relays, recipient, 7)
+
+  assert.deepEqual(result, {
+    count: 0,
+    latestCreatedAt: null,
+    relayReport: {
+      asked: 2,
+      answered: 0,
+      unanswered: 2,
+      unansweredRelays: relays,
+      failures: relays.map(url => ({ url, reason: 'connection_timeout' }))
+    }
+  })
+  assert.equal(JSON.stringify(result).includes('private socket detail'), false)
+})
+
+test('legacy inbox query failures are represented as unknown relay response, not an empty inbox', async () => {
+  const result = await queryInboxGiftWrapSummary({
+    async requestEvents() { throw new Error('private socket detail') }
+  }, ['wss://one.example'], recipient, 7)
+
+  assert.equal(result.count, 0)
+  assert.equal(result.relayReport.answered, 0)
+  assert.equal(result.relayReport.unanswered, 1)
+  assert.equal(JSON.stringify(result).includes('private socket detail'), false)
+})
+
 test('inbox relay checks are enabled only for a connected account outside connection attempts', () => {
   assert.equal(canCheckInboxRelays({ accountRef: null, session: {}, connectionAttempt: false }), false)
   assert.equal(canCheckInboxRelays({ accountRef: 'account', session: null, connectionAttempt: false }), false)

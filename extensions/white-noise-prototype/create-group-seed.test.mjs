@@ -63,3 +63,31 @@ test('the note-to-self seed remains available when explicitly requested', async 
   assert.equal(saved.length, 1)
   assert.equal(saved[0].content, 'This is a private note to self.')
 })
+
+test('plain WASM chat sends are saved locally and queued after relay refusal', async () => {
+  const saved = []
+  const queued = []
+  const lifecycle = []
+  const group = { snapshot: { id: new Uint8Array([1]) }, history: { saveRumor: async rumor => saved.push(rumor) } }
+  const client = {
+    backend: 'marmot-wasm',
+    pubkey: 'a'.repeat(64),
+    relays: ['wss://relay.example'],
+    signer: { getPublicKey: async () => 'a'.repeat(64) },
+    wasm: {
+      sendIntent: async () => ({ variant: 'ApplicationMessage', accepted: false }),
+      queueAppMessage: async (_relays, groupId, payload) => { queued.push({ groupId, payload }); return { variant: 'Queued' } }
+    },
+    kickConvergence: () => lifecycle.push('kick'),
+    groups: { get: async () => group }
+  }
+
+  const rumor = await window.MarmotCompanion.send(client, group.snapshot.id, 'offline message', null, () => {}, () => lifecycle.push('pending'))
+
+  assert.equal(queued.length, 1)
+  assert.deepEqual([...queued[0].groupId], [1])
+  assert.equal(new TextDecoder().decode(Uint8Array.from(queued[0].payload)).includes('offline message'), true)
+  assert.equal(saved[0].id, rumor.id)
+  assert.equal(rumor.queuedDelivery, true)
+  assert.deepEqual(lifecycle, ['pending', 'kick'])
+})

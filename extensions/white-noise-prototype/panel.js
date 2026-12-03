@@ -1,62 +1,87 @@
-import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub, recovery } from './panel-runtime.bundle.js'
+import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub, recovery, verifyEvent } from './panel-runtime.bundle.js'
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
+import { resolveAccountOnboardingRelays } from './account-onboarding-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
-import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
+import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations, refreshOptionalAccountMetadata } from './marmot-app-session.js'
+import { localDayKey } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
+import { messageDeliveryCopy } from './message-delivery-copy.js'
+import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
+import { runFencedOnboardingAction } from './onboarding-operation.js'
+import { createLatestRequestFence } from './latest-request-fence.js'
 import { groupRelayListFromInput, sameRelaySet } from './group-relay-input.js'
 import { applyThemeMode as setDocumentThemeMode, normalizeThemeMode } from './theme-mode.js'
 import { saveDesktopNotifications } from './desktop-notifications.js'
-import { nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
-import { marmotPresentationTitle, projectCompatibilityChat, projectMarmotAppChat } from './chat-list-projection.js'
-import { createMobileChatEmptyState, createMobileChatRow } from './mobile-chat-row.js'
-import { createMobileDaySeparatorItem, createMobilePendingMessageItem } from './mobile-timeline-ui.js'
+import { isWithinMessageRetention, nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
+import { hasOptimisticPendingSend, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
+import { parseFolderParticipantInput } from './folder-participant-input.js'
+import { attachmentSelectionNotice, isAttachmentSelectionNotice, MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES } from './attachment-limits.js'
+import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
+import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
+import { createMobileChatRow } from './mobile-chat-row.js'
+import { renderMobileProfileAvatar } from './mobile-profile-avatar.js'
 import { createMobileMessageItem } from './mobile-message-item.js'
-import { createMobileInviteCard, createMobileInviteSectionHeader } from './mobile-invite-card.js'
+import { renderMobileInviteInbox } from './mobile-invite-inbox.js'
 import { mountMobileComposerShelf } from './mobile-composer-shelf.js'
 import { mountMobileComposerMenu } from './mobile-composer-menu.js'
 import { mountMobileComposerField } from './mobile-composer-field.js'
 import { renderMobileReplyPreview } from './mobile-reply-preview.js'
-import { renderMobileReactionControls } from './mobile-reaction-controls.js'
+import { renderMobileReactionControls, renderMobileReactionDetails } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
+import { comparePollVoteCursor, createMobilePollVotesPager, renderMobilePollVotesContent } from './mobile-poll-votes.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
-import { mountMobileGroupDetailsView, renderMobileGroupDetails } from './mobile-group-details.js'
-import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor } from './mobile-group-settings.js'
-import { createMobileSharedMediaCard, mountMobileSharedMediaView, renderMobileSharedMediaItems } from './mobile-shared-media.js'
-import { mountMobileInviteReview, renderMobileInviteReview } from './mobile-invite-review.js'
+import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
+import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor, selectMobileGroupRetention, setMobileGroupRelayEditorAvailable } from './mobile-group-settings.js'
+import { createMobileSharedMediaCard, handleMobileSharedMediaTabKeydown, mountMobileSharedMediaView, renderMobileSharedMediaFailure, renderMobileSharedMediaItems, renderMobileSharedMediaLoading, renderMobileSharedMediaPagination, selectMobileSharedMediaTab } from './mobile-shared-media.js'
+import { hideMobileInviteReview, mountMobileInviteReview, projectMobileInviteReview, renderMobileInviteReview, showMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
 import { mountMobileCreateGroupForm } from './mobile-create-group.js'
 import { renderMobileSelectedInviteReview } from './mobile-selected-invite-review.js'
-import { createMobileContactChoice, renderMobileContactEmpty } from './mobile-contact-choice.js'
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
-import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar } from './mobile-message-selection-toolbar.js'
+import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
-import { renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { mountMobileAccountSettings } from './mobile-account-settings.js'
+import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, projectMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
+import { collectMobileOnboardingEdit, inboxRelayRepublishSuccessMessage, mergeMobileLinkedDeviceRoster, mobileAccountSetupFailureMessage, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
-import { mountMobileChatSettings } from './mobile-chat-settings.js'
-import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
+import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
+import { mobileConnectionStatusLabel, renderMobileOnboardingStatus, shouldOfferOptionalMetadataRefresh } from './mobile-onboarding-status.js'
+import { renderMobileContactCard } from './mobile-contact-card.js'
+import { renderMobileMessageAttachments, appendMobileAttachmentPreview } from './mobile-message-attachments.js'
+import { mountMobileChatGestureSettings, normalizeChatSwipeActions, renderMobileChatGestureSettings, wrapMobileChatRow } from './mobile-chat-swipe.js'
 import { renderMobileInitialAdminChoices, renderMobileInviteOutcomeResults } from './mobile-invite-selection.js'
 import { mountMobileForwardMessagesView, mountMobileForwardMessages, renderMobileForwardTargets, filterMobileForwardTargets } from './mobile-forward-messages.js'
 import { mountMobileInviteForm } from './mobile-invite-form.js'
-import { mountMobileContactPicker } from './mobile-contact-picker.js'
+import { mountMobileContactPicker, renderMobileContactChoices, renderMobileContactPickerStep, renderMobileContactLoading, renderMobileContactFailure } from './mobile-contact-picker.js'
 import { mountMobileConversationHeader } from './mobile-conversation-header.js'
 import { mountMobileChatHomeHeader } from './mobile-chat-home-header.js'
+import { createMobileChatSearch } from './mobile-chat-search.js'
 import { mountMobileSettingsView } from './mobile-settings-view.js'
-import { mountMobileChatHomeScreens } from './mobile-chat-home-screens.js'
+import { createMobileSettingsSearch } from './mobile-settings-search.js'
+import { mountMobileChatHomeScreens, renderMobileChatList } from './mobile-chat-home-screens.js'
+import { createMobileFolderEditor, mountMobileFolderAssignmentDialog, mountMobileFolderManagerView, renderMobileFolderAssignmentOptions, renderMobileFolderBar, renderMobileFolderManagerList } from './mobile-folder-manager.js'
+import { createMobileModalController, handleMobileModalKeydown, mountMobileSidebarDialogs } from './mobile-dialogs.js'
+import { renderMobileAccountConnectButtons } from './mobile-account-connect.js'
+import { captureSettingsOrigin, restoreSettingsOrigin as restoreMobileSettingsOrigin, showChatHomeView, showSettingsView } from './mobile-settings-navigation.js'
+import { closeMobileSubview, openMobileSubview } from './mobile-view-navigation.js'
+import { bindMobileMenuOutsideDismissal, closeMobileMenu, handleMobileMenuKeydown, openMobileMenu } from './mobile-menus.js'
+import { projectMobileTimeline } from './mobile-timeline-screen.js'
+import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
+import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
-import { selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapSummary } from './inbox-welcome-diagnostic.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
+import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
+import { canReconnectInboxRelays, isCurrentInboxRelayOperation, loadInboxRelayCheck, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
 import { copyIdentityValue } from './identity-copy.js'
-const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system' }
+const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -65,16 +90,27 @@ const previousDefaults = [
 ]
 const WHITE_NOISE_FALLBACK_RELAYS = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
 const $ = (id) => document.getElementById(id)
-mountMobileGroupDetailsView($('groupDetailsViewMount'))
-mountMobileGroupSettingsView($('groupSettingsViewMount'))
-mountMobilePollCreateView($('pollCreateViewMount'))
-const forwardMessagesView = mountMobileForwardMessagesView($('forwardSelectedMessagesViewMount'))
+const mobileModalController = createMobileModalController({ findById: $, documentRef: document })
+mountMobileGroupDetailsView($('conversationView'))
+mountMobileGroupSettingsView($('conversationView'))
+mountMobilePollCreateView($('conversationView'))
+const forwardMessagesView = mountMobileForwardMessagesView($('conversationView'))
 const forwardMessagesUi = mountMobileForwardMessages(forwardMessagesView)
 mountMobileChatHomeHeader($('chatHomeHeaderMount'))
 mountMobileSettingsView($('settingsView'))
-mountMobileChatHomeScreens($('chatHomeScreensMount'))
+const chatGestureSettings = mountMobileChatGestureSettings($('settingsView'))
+mountMobileChatHomeScreens($('mainView'))
+mountMobileFolderManagerView($('mainView'))
+const smartFolderTreeUi = mountSmartFolderTreeEditor($('smartFolderTreeEditor'), { decodeAddress: decodeContactNpub })
+const folderEditorUi = createMobileFolderEditor($('folderManagerView'), {
+  smartFolderTreeUi,
+  normalizeRule: normalizeFolderRule
+})
+mountMobileFolderAssignmentDialog($('folderAssignmentDialogMount'))
+mountMobileSidebarDialogs($('mobileDialogsMount'))
+$('closePollVotes').addEventListener('click', closePollVotes)
 mountMobileConversationHeader($('conversationHeaderMount'))
-mountMobileSharedMediaView($('sharedMediaViewMount'))
+mountMobileSharedMediaView($('conversationView'))
 mountMobileChatSettings($('chatSettingsMount'))
 mountMobileAccountSettings($('accountSettingsMount'))
 mountMobileRecoverySettings($('recoverySettingsMount'))
@@ -83,10 +119,10 @@ const adminHandoffUi = mountMobileAdminHandoffDialog($('adminHandoffDialog'))
 const messageSelectionUi = mountMobileMessageSelectionToolbar($('messageSelectionToolbar'))
 mountMobileGroupMenu($('groupMenu'))
 const inviteReviewElements = mountMobileInviteReview($('inviteReviewView'))
-mountMobileInviteForm($('inviteFormMount'))
-mountMobileContactPicker($('contactsPickerMount'))
+mountMobileInviteForm($('conversationView'))
+mountMobileContactPicker($('mainView'))
 const pollCreateUi = mountMobilePollCreateForm($('pollFormMount'))
-mountMobileCreateGroupForm($('createGroupFormMount'))
+mountMobileCreateGroupForm($('createGroupView'))
 mountMobileGroupSettingsForm($('groupSettingsFormMount'))
 mountMobileComposerMenu($('composerMenu'))
 const composerField = mountMobileComposerField($('composerFieldMount'))
@@ -113,45 +149,21 @@ function base64ToBytes(value) {
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
   return bytes
 }
-const modalReturnFocus = new WeakMap()
 let editorDiscardResolve = null
 let editorDiscardOnConfirm = null
 let sidebarConfirmResolve = null
 let adminHandoffState = null
 let reactionDetailsState = null
+let pollVotesState = null
 let messageSelectionMode = false
 const selectedMessageIds = new Set()
 let selectableMessages = new Map()
-const modalFocusableSelector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-
-function modalFocusables(modal) {
-  return [...modal.querySelectorAll(modalFocusableSelector)].filter(element =>
-    !element.closest('.hidden') && element.getClientRects().length > 0)
-}
-
 function openModal(id) {
-  const modal = $(id)
-  if (!modal || !modal.classList.contains('hidden')) return
-  modalReturnFocus.set(modal, document.activeElement)
-  modal.classList.remove('hidden')
-  const surface = modal.querySelector('[role="dialog"]')
-  const focusable = modalFocusables(modal)[0] || surface
-  focusable?.focus()
+  mobileModalController.open(id)
 }
 
 function closeModal(id) {
-  const modal = $(id)
-  if (!modal || modal.classList.contains('hidden')) return
-  modal.classList.add('hidden')
-  const remaining = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
-  if (remaining) {
-    const returnFocus = modalReturnFocus.get(modal)
-    if (returnFocus instanceof HTMLElement && returnFocus.isConnected && remaining.contains(returnFocus)) returnFocus.focus()
-    else (modalFocusables(remaining)[0] || remaining.querySelector('[role="dialog"]'))?.focus()
-    return
-  }
-  const returnFocus = modalReturnFocus.get(modal)
-  if (returnFocus instanceof HTMLElement && returnFocus.isConnected && !returnFocus.closest('.hidden')) returnFocus.focus()
+  mobileModalController.close(id)
 }
 
 function confirmSidebarAction({ title, message: details, confirmLabel, destructive = false }) {
@@ -172,6 +184,15 @@ function finishSidebarActionConfirmation(confirmed) {
 
 const mainView = $('mainView')
 const settingsView = $('settingsView')
+const settingsSearch = createMobileSettingsSearch({
+  heading: settingsView.querySelector('.settings-heading'),
+  trigger: $('settingsSearchButton'),
+  input: $('settingsSearchInput'),
+  groups: [...settingsView.children]
+    .filter(element => element.classList.contains('settings-list'))
+    .map(element => ({ element, rows: [...element.querySelectorAll('.settings-list-row')].map(row => ({ element: row })) })),
+  emptyState: $('settingsSearchEmpty')
+})
 let connection = null
 let connectionAttempt = false
 const pendingGroupMemberUpdates = new Set()
@@ -189,7 +210,9 @@ let marmotOnboardingSnapshot = null
 let desktopNotifications = false
 const notifiedEventIds = new Set()
 let groups = []
+let chatSwipeActions = normalizeChatSwipeActions()
 let activeGroup = null
+let settingsOrigin = null
 let groupMenuTrigger = null
 const groupInstanceStops = new Map()
 let liveConnection = null
@@ -197,15 +220,30 @@ let groupWatchStop = null
 let selectedRelays = defaults.relays
 let groupRefreshTimer = null
 let showArchived = false
+let showGroupChats = false
 let pendingAttachments = []
 let renderedMediaUrls = []
 const mediaUrlCache = new Map()
 let mediaUrlCacheBytes = 0
 const MEDIA_URL_CACHE_LIMIT = 48 * 1024 * 1024
 let inviteRefreshTimer = null
+let inboxRelayDeclarationReady = true
+const INBOX_RETRY_EXHAUSTED_MESSAGE = 'Account connected. Invitation setup needs attention. Retry it in Account settings.'
+const publishAccountInboxRelaysOnce = createAccountInboxRelayPublisher()
+const inboxRelayRetry = createInboxRelayRetry({
+  publish: ({ accountRef, operations }) => publishAccountInboxRelaysOnce(accountRef, operations),
+  isCurrent: ({ session, accountRef, operations }) => connection === session && marmotAccountRef === accountRef && marmotAccountOperations === operations,
+  onReady: () => {
+    inboxRelayDeclarationReady = true
+    message('Invitation inbox is ready.')
+  },
+  onFailure: error => console.warn('[white-noise] Inbox relay declaration retry failed:', error?.message || error),
+  onExhausted: () => message(INBOX_RETRY_EXHAUSTED_MESSAGE, false, true)
+})
 let signerWatchTimer = null
 let pendingInvites = []
 let pendingMarmotInvites = []
+const inviteDeliveryStatusRequests = createLatestRequestFence()
 let activeInviteReview = null
 let inviteReviewReturnFocus = null
 let contactAction = 'invite'
@@ -213,9 +251,12 @@ const selectedInviteContacts = new Map()
 let replyTarget = null
 let retentionRefreshTimeout = null
 let folders = []
+let nativeSmartFolderMatchIds = new Map()
 let selectedFolderId = 'all'
+let folderEditor = null
+let onboardingProfileContext = null
 const profiles = createProfileLookupCache({
-  getConnection: () => connection,
+  getConnection: () => connection || onboardingProfileContext,
   requestProfile: (pubkey, current) => ncc.nostr.getProfile(pubkey, current.relays),
   onProfile: (pubkey, profile, current) => {
     if (pubkey === current.pubkey) renderAccountProfile(profile)
@@ -229,6 +270,9 @@ let composerChatId = null
 let unconfirmed = new Set()
 const UNCONFIRMED_LIMIT = 200
 const unconfirmedKey = pubkey => `marmot:unconfirmed:${pubkey}`
+const optimisticPendingSends = new Map()
+let pendingMarmotMessageIdsForTimeline = new Set()
+let marmotLatestMessageDeliveryForGroup = new Map()
 
 async function loadUnconfirmed(session) {
   const key = unconfirmedKey(session.pubkey)
@@ -245,6 +289,7 @@ async function setUnconfirmed(session, id, value) {
 
 const photoFailures = new Map()
 const marmotGroupPhotoCache = new Map()
+const photoRequestGate = createPhotoRequestGate()
 const PHOTO_RETRY = 60_000
 // Whether new messages should scroll into view. False while older ones are being read.
 let followLatest = true
@@ -284,12 +329,11 @@ function leaveComposer() {
 function updateComposerAvailability() {
   const status = activeGroup?.instance?.status || 'active'
   const enabled = Boolean(connection && activeGroup && status === 'active')
-  const appGroup = isMarmotAppGroup(activeGroup)
   $('composer').disabled = !enabled
   $('sendButton').disabled = !enabled
   $('plusButton').disabled = !enabled
   $('groupActions').disabled = !enabled
-  $('composer').placeholder = appGroup ? 'Message with MarmotApp' : enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
+  $('composer').placeholder = enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
 }
 
 function forgetDrafts() {
@@ -303,35 +347,69 @@ function forgetDrafts() {
 }
 
 function setStatus(text, connected = false) {
-  $('statusText').textContent = text
+  $('statusText').textContent = mobileConnectionStatusLabel(text, { connecting: Boolean(connectionAttempt), connected })
   $('statusDot').classList.toggle('connected', connected)
 }
 
+let messageTimeout = null
+
 function message(text, error = false, warning = false) {
+  if (messageTimeout) clearTimeout(messageTimeout)
   $('message').textContent = text
   $('message').classList.toggle('error', error)
   $('message').classList.toggle('warning', warning)
+  messageTimeout = text && !error && !warning
+    ? setTimeout(() => {
+      $('message').textContent = ''
+      messageTimeout = null
+    }, 5000)
+    : null
+}
+
+function cancelInboxRelayDeclarationRetry() {
+  inboxRelayRetry.cancel()
+}
+
+function scheduleInboxRelayDeclarationRetry(session) {
+  if (!marmotAccountRef || !marmotAccountOperations) return
+  inboxRelayRetry.start({ session, accountRef: marmotAccountRef, operations: marmotAccountOperations })
 }
 
 async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStatus')) {
+  const requestToken = inviteDeliveryStatusRequests.begin(target)
   target.replaceChildren()
   target.classList.add('hidden')
   const usesActiveStatusTarget = target === $('inviteDeliveryStatus')
   const session = connection
-  if (!session || !group?.marmotApp || !session.operations.inviteDeliveries) return
+  if (!session || !group?.marmotApp || !session.operations.allInviteDeliveries) return
+  const operations = session.operations
   const [deliveriesResult, pendingResult] = await Promise.allSettled([
-    session.operations.inviteDeliveries(group),
-    session.operations.pendingWelcomeDeliveries()
+    operations.allInviteDeliveries(),
+    operations.pendingWelcomeDeliveries()
   ])
-  if (connection !== session || (usesActiveStatusTarget && activeGroup !== group)) return
+  if (!inviteDeliveryStatusRequests.isCurrent(target, requestToken) ||
+    connection !== session || session.operations !== operations ||
+    (usesActiveStatusTarget && activeGroup !== group)) return
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
-  const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
-  const retryable = (Array.isArray(pending) ? pending : []).filter(item => item.group_id_hex === group.idStr)
+  let unavailableIds = new Set()
+  if (pendingResult.status === 'fulfilled' && typeof operations.unavailableWelcomeRetryIds === 'function') {
+    try {
+      unavailableIds = new Set(await operations.unavailableWelcomeRetryIds(pending))
+    } catch (error) {
+      console.warn('[white-noise] Could not restore unavailable Welcome retry states', error?.message || error)
+    }
+  }
+  const status = projectMobileInviteDeliveryStatus({
+    groupId: group.idStr,
+    deliveries,
+    pendingWelcomes: pending,
+    unavailableIds
+  })
   renderMobileInviteDeliveryStatus(target, {
     groupId: group.idStr,
-    deliveries: groupDeliveries,
-    queuedWelcomes: retryable,
+    ...status,
+    deliveryStatusAvailable: deliveriesResult.status === 'fulfilled',
     historyError: deliveriesResult.status === 'rejected' ? deliveriesResult.reason?.message || String(deliveriesResult.reason) : null,
     queueError: pendingResult.status === 'rejected' ? pendingResult.reason?.message || String(pendingResult.reason) : null,
     formatAddress: formatPubkey,
@@ -352,7 +430,16 @@ document.addEventListener('click', async event => {
     if (connection !== session || activeGroup !== group) return
     message('Welcome retry submitted. Relay acceptance still does not confirm recipient receipt or joining.')
   } catch (error) {
-    if (connection === session && activeGroup === group) message(error?.message || String(error), true)
+    if (connection === session && activeGroup === group) {
+      if (isWelcomeRetryUnavailableError(error)) {
+        await session.operations.markWelcomeRetryUnavailable(button.dataset.retryWelcomeId)
+        await refreshInviteDeliveryStatus(group)
+        if (connection !== session || activeGroup !== group) return
+        message('This Welcome cannot be retried from this device. Check with the recipient before inviting them again.', false, true)
+      } else {
+        message(error?.message || String(error), true)
+      }
+    }
   } finally {
     if (button.isConnected) button.disabled = false
   }
@@ -363,10 +450,21 @@ function shortPubkey(pubkey) {
 }
 
 function showSettings() {
-  mainView.classList.add('hidden')
-  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
-  settingsView.classList.remove('settings-subview-open')
-  settingsView.classList.remove('hidden')
+  if (!settingsView.classList.contains('hidden')) return
+  settingsSearch.reset()
+  settingsOrigin = captureSettingsOrigin({
+    conversationVisible: !$('conversationView').classList.contains('hidden'),
+    activeGroup,
+    session: connection,
+    focusedElementId: document.activeElement?.id
+  })
+  const opened = showSettingsView({
+    settingsView,
+    mainView,
+    conversationView: $('conversationView'),
+    pages: [...document.querySelectorAll('#settingsView > .settings-subview')]
+  })
+  if (!opened) return
   void refreshDeviceLinkState().catch(error => console.warn('[white-noise] MarmotApp device-link refresh failed', error?.message || error))
   if (!marmotDeviceLinkRefreshTimer) {
     marmotDeviceLinkRefreshTimer = setInterval(() => {
@@ -376,16 +474,37 @@ function showSettings() {
     }, 5000)
   }
 }
-function showMain() { settingsView.classList.add('hidden'); mainView.classList.remove('hidden') }
+function showMain() {
+  settingsSearch.reset()
+  showChatHomeView({ settingsView, mainView, conversationView: $('conversationView') })
+  settingsOrigin = null
+}
+
+function restoreSettingsOrigin() {
+  settingsSearch.reset()
+  const origin = settingsOrigin
+  settingsOrigin = null
+  restoreMobileSettingsOrigin({
+    origin,
+    session: connection,
+    activeGroup,
+    settingsView,
+    mainView,
+    conversationView: $('conversationView'),
+    findById: $
+  })
+}
 
 function openSettingsSubview(id, returnFocusId, returnViewId = '') {
-  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) page.classList.add('hidden')
-  const page = $(id)
-  page.classList.remove('hidden')
-  page.dataset.returnFocusId = returnFocusId
-  page.dataset.returnViewId = returnViewId
-  settingsView.classList.add('settings-subview-open')
-  page.focus()
+  openMobileSubview({
+    container: settingsView,
+    pages: [...document.querySelectorAll('#settingsView > .settings-subview')],
+    findById: $,
+    id,
+    returnFocusId,
+    returnViewId,
+    containerClass: 'settings-subview-open'
+  })
 }
 
 function closeSettingsSubview() {
@@ -405,24 +524,13 @@ function closeSettingsSubview() {
 }
 
 function closeSettingsSubviewPage() {
-  if (!settingsView.classList.contains('settings-subview-open')) return
-  const activePage = document.querySelector('#settingsView > .settings-subview:not(.hidden)')
-  const returnFocusId = activePage?.dataset.returnFocusId
-  const returnViewId = activePage?.dataset.returnViewId
-  for (const page of document.querySelectorAll('#settingsView > .settings-subview')) {
-    page.classList.add('hidden')
-    delete page.dataset.returnFocusId
-    delete page.dataset.returnViewId
-  }
-  if (returnViewId && $(returnViewId)) {
-    const parent = $(returnViewId)
-    parent.classList.remove('hidden')
-    parent.focus()
-    if (returnFocusId) $(returnFocusId).focus()
-    return
-  }
-  settingsView.classList.remove('settings-subview-open')
-  $(returnFocusId || 'manageMutedChats').focus()
+  closeMobileSubview({
+    container: settingsView,
+    pages: [...document.querySelectorAll('#settingsView > .settings-subview')],
+    findById: $,
+    containerClass: 'settings-subview-open',
+    fallbackFocusId: 'manageMutedChats'
+  })
 }
 
 function chatSettingsDraft() {
@@ -435,45 +543,48 @@ function chatSettingsDraftChanged() {
 }
 
 function openConversationSubview(id, returnFocusId = 'groupActions') {
-  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
-  const page = $(id)
-  page.dataset.returnFocusId = returnFocusId
-  page.classList.remove('hidden')
-  $('conversationView').classList.add('conversation-subview-open')
-  page.focus()
+  openMobileSubview({
+    container: $('conversationView'),
+    pages: [...document.querySelectorAll('#conversationView > .conversation-subview')],
+    findById: $,
+    id,
+    returnFocusId,
+    containerClass: 'conversation-subview-open'
+  })
 }
 
 function closeConversationSubview() {
   if (!$('conversationView').classList.contains('conversation-subview-open')) return
   const activePage = document.querySelector('#conversationView > .conversation-subview:not(.hidden)')
   if (activePage?.id === 'sharedMediaView') stopSharedMediaPlayback(activePage)
-  const returnFocusId = activePage?.dataset.returnFocusId || 'groupActions'
-  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) page.classList.add('hidden')
-  $('conversationView').classList.remove('conversation-subview-open')
-  for (const page of document.querySelectorAll('#conversationView > .conversation-subview')) delete page.dataset.returnFocusId
-  $(returnFocusId).focus()
+  closeMobileSubview({
+    container: $('conversationView'),
+    pages: [...document.querySelectorAll('#conversationView > .conversation-subview')],
+    findById: $,
+    containerClass: 'conversation-subview-open',
+    fallbackFocusId: 'groupActions'
+  })
 }
 
 function openMainSubview(id, returnFocusId = 'newChat') {
-  for (const page of document.querySelectorAll('#mainView > .main-subview')) page.classList.add('hidden')
-  const page = $(id)
-  page.dataset.returnFocusId = returnFocusId
-  page.classList.remove('hidden')
-  mainView.classList.add('main-subview-open')
-  page.focus()
+  openMobileSubview({
+    container: mainView,
+    pages: [...document.querySelectorAll('#mainView > .main-subview')],
+    findById: $,
+    id,
+    returnFocusId,
+    containerClass: 'main-subview-open'
+  })
 }
 
 function closeMainSubview() {
-  if (!mainView.classList.contains('main-subview-open')) return
-  const page = document.querySelector('#mainView > .main-subview:not(.hidden)')
-  const returnFocusId = page?.dataset.returnFocusId || 'newChat'
-  for (const item of document.querySelectorAll('#mainView > .main-subview')) {
-    item.classList.add('hidden')
-    delete item.dataset.returnFocusId
-  }
-  mainView.classList.remove('main-subview-open')
-  const target = $(returnFocusId)
-  if (target?.isConnected && !target.closest('.hidden')) target.focus()
+  closeMobileSubview({
+    container: mainView,
+    pages: [...document.querySelectorAll('#mainView > .main-subview')],
+    findById: $,
+    containerClass: 'main-subview-open',
+    fallbackFocusId: 'newChat'
+  })
 }
 
 function closeGroupSettings() {
@@ -590,6 +701,7 @@ function cancelContactTask() {
 async function load() {
   const saved = await chrome.storage.local.get({ ...defaults, relaysConfigured: false })
   applyThemeMode(saved.themeMode)
+  chatSwipeActions = renderMobileChatGestureSettings(chatGestureSettings, saved.chatSwipeActions)
   $('keyPackageEncoding').value = saved.keyPackageEncoding
   window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = saved.keyPackageEncoding
   const savedRelays = saved.relays || defaults.relays
@@ -617,10 +729,13 @@ async function load() {
   $('marmotDeviceLink').classList.toggle('hidden', !connection || !marmotAccountRef)
   renderDeviceLinkState()
   renderMarmotDeviceStatus()
-  $('connectButton').textContent = 'Connect account'
-  $('connectButton').classList.toggle('hidden', Boolean(connection))
-  $('connectButton').disabled = Boolean(connection || connectionAttempt)
-  if (connection) setStatus('Relay session active', true)
+  renderMobileAccountConnectButtons(document, {
+    connected: Boolean(connection),
+    connecting: connectionAttempt,
+    onboardingPending: marmotOnboardingPending
+  })
+  if (connectionAttempt) setStatus('Setting up your secure account…')
+  else if (connection) setStatus('Relay session active', true)
   else setStatus('Not connected')
   renderGroups()
 }
@@ -642,26 +757,46 @@ function renderAccountProfile(profile) {
   $('accountName').textContent = connection
     ? profile?.name || (profile ? 'Your account' : 'Connected account')
     : 'Not connected'
-  setAvatar(document.querySelector('.account .avatar'), profile, '●')
+  renderMobileProfileAvatar(document.querySelector('.account .avatar'), profile, '●')
+  const settingsName = $('settingsProfileName')
+  const settingsKey = $('settingsProfileKey')
+  if (settingsName) settingsName.textContent = connection
+    ? profile?.name || 'Your account'
+    : 'Not connected'
+  if (settingsKey) settingsKey.textContent = connection
+    ? `npub · ${formatPubkey(connection.pubkey)}`
+    : 'Connect your browser account'
+  const settingsAvatar = $('settingsProfileAvatar')
+  if (settingsAvatar) renderMobileProfileAvatar(settingsAvatar, profile, '●')
 }
 
-function setAvatar(element, profile, fallback) {
-  element.classList.add('profile-avatar')
-  element.classList.remove('profile-photo')
-  element.style.backgroundImage = ''
-  element.textContent = profile?.name?.slice(0, 1).toUpperCase() || fallback
-  if (profile?.pictureDataUrl) {
-    element.textContent = ''
-    element.style.backgroundImage = `url("${profile.pictureDataUrl}")`
-    element.classList.add('profile-photo')
-  }
-}
+const setAvatar = renderMobileProfileAvatar
 
 function clearMediaUrlCache() {
   for (const entry of mediaUrlCache.values()) URL.revokeObjectURL(entry.url)
   mediaUrlCache.clear()
   mediaUrlCacheBytes = 0
   renderedMediaUrls = []
+}
+
+function setGroupPhotoTarget(image, url) {
+  assignPhotoUrl(image, url, URL.revokeObjectURL, isCachedMarmotGroupPhotoUrl)
+  if (image instanceof HTMLImageElement) image.src = url
+  else image.style.backgroundImage = `url("${url}")`
+  image.classList.remove('hidden')
+  if (image.classList.contains('chat-avatar')) image.textContent = ''
+}
+
+function replaceMarmotGroupPhotoCache(key, entry) {
+  replacePhotoCacheEntry(marmotGroupPhotoCache, key, entry)
+}
+
+function isCachedMarmotGroupPhotoUrl(url) {
+  return [...marmotGroupPhotoCache.values()].some(entry => entry?.url === url)
+}
+
+function releaseGroupPhotoTarget(image) {
+  releasePhotoTarget(image, URL.revokeObjectURL, isCachedMarmotGroupPhotoUrl)
 }
 
 function rememberMediaUrl(key, attachment, data) {
@@ -676,12 +811,8 @@ function rememberMediaUrl(key, attachment, data) {
   const url = URL.createObjectURL(new Blob([data], { type: attachment.mediaType }))
   mediaUrlCache.set(key, { url, size, attachment })
   mediaUrlCacheBytes += size
-  while (mediaUrlCacheBytes > MEDIA_URL_CACHE_LIMIT) {
-    const [oldestKey, oldest] = mediaUrlCache.entries().next().value
-    mediaUrlCache.delete(oldestKey)
-    mediaUrlCacheBytes -= oldest.size
-    URL.revokeObjectURL(oldest.url)
-  }
+  mediaUrlCacheBytes = pruneMediaUrlCache(mediaUrlCache, MEDIA_URL_CACHE_LIMIT,
+    url => isMediaUrlInUse(document, url))
   return url
 }
 
@@ -691,57 +822,6 @@ function cachedMedia(key) {
   mediaUrlCache.delete(key)
   mediaUrlCache.set(key, entry)
   return entry
-}
-
-function appendMediaPreview(row, entry) {
-  const { url, attachment } = entry
-  if (attachment.mediaType.startsWith('audio/')) {
-    const audio = document.createElement('audio')
-    audio.src = url
-    audio.controls = true
-    audio.preload = 'metadata'
-    audio.setAttribute('aria-label', attachment.filename)
-    audio.className = 'attachment-audio'
-    const save = document.createElement('a')
-    save.href = url
-    save.download = attachment.filename
-    save.className = 'attachment-file'
-    save.textContent = `Save ${attachment.filename}`
-    row.append(audio, save)
-    return
-  }
-  if (attachment.mediaType.startsWith('video/')) {
-    const video = document.createElement('video')
-    video.src = url
-    video.controls = true
-    video.preload = 'metadata'
-    video.setAttribute('aria-label', attachment.filename)
-    video.className = 'attachment-video'
-    const caption = document.createElement('span')
-    caption.className = 'attachment-file'
-    caption.textContent = attachment.filename
-    const save = document.createElement('a')
-    save.href = url
-    save.download = attachment.filename
-    save.className = 'attachment-file'
-    save.textContent = 'Save video'
-    row.append(video, caption, save)
-    return
-  }
-  const link = document.createElement('a')
-  link.href = url
-  link.download = attachment.filename
-  link.className = 'attachment-file'
-  if (attachment.mediaType.startsWith('image/')) {
-    const img = document.createElement('img')
-    img.src = url
-    img.alt = attachment.filename
-    img.loading = 'lazy'
-    link.append(img)
-  } else {
-    link.textContent = `${attachment.filename} · ${attachment.mediaType} · click to save`
-  }
-  row.append(link)
 }
 
 function sameRelays(left, right) {
@@ -754,25 +834,48 @@ function withWhiteNoiseFallbacks(primaryRelays) {
 
 function renderGroups(filter = '') {
   const list = $('chatList')
-  for (const image of list.querySelectorAll('[data-image-url]')) URL.revokeObjectURL(image.dataset.imageUrl)
-  list.replaceChildren()
+  for (const image of list.querySelectorAll('[data-image-url]')) releaseGroupPhotoTarget(image)
+  for (const group of groups) {
+    const optimistic = hasOptimisticPendingSend(optimisticPendingSends, group)
+    group.pendingSend = pendingSendForChat(group, outbox.pending(group.idStr).length + Number(optimistic))
+  }
   const query = filter.trim().toLowerCase()
   renderFolderBar()
-  const matching = groups
-    .filter(group => Boolean(group.archived) === showArchived && (showArchived || selectedFolderId === 'all' || group.folderId === selectedFolderId) && (group.name || 'Untitled group').toLowerCase().includes(query))
-    .sort((left, right) => Number(right.pinned) - Number(left.pinned) || left.order - right.order)
-  $('toggleArchived').textContent = showArchived ? 'Chats' : 'Archived'
-  $('chatSectionTitle').textContent = showArchived ? 'Archived chats' : 'Chats'
+  const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
+  const archivedScope = showArchived || Boolean(selectedFolder?.rule?.archivedOnly)
+  const matching = sortChatsForFolder(groups
+    .filter(group => {
+      const conversationKind = String(group.conversationKind || '').toLowerCase()
+      const isGroup = conversationKind === 'group'
+      return Boolean(group.archived) === archivedScope &&
+        (showGroupChats ? isGroup : !isGroup) &&
+        (selectedFolderId === 'all' || chatMatchesFolder(selectedFolder, group)) &&
+        (group.name || 'Untitled group').toLowerCase().includes(query)
+    }), selectedFolder)
+  $('toggleArchived').textContent = archivedScope ? 'Chats' : 'Archived'
+  $('chatSectionTitle').textContent = archivedScope ? 'Archived chats' : 'Chats'
+  $('toggleArchived').setAttribute('aria-selected', String(archivedScope))
+  $('chatTabChats').setAttribute('aria-selected', String(!archivedScope))
+  $('chatTabGroups').setAttribute('aria-selected', String(showGroupChats && !archivedScope))
+  $('chatTabChats').classList.toggle('selected', !archivedScope)
+  $('chatTabGroups').classList.toggle('selected', showGroupChats && !archivedScope)
+  $('toggleArchived').classList.toggle('selected', archivedScope)
   if (!matching.length) {
-    const title = query ? 'No chats match your search' : !showArchived && selectedFolderId !== 'all' ? 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
-    const description = query ? 'Try a different name.' : !showArchived && selectedFolderId !== 'all' ? 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
+    if (connectionAttempt || (!connection && marmotAccountRef && marmotOnboardingPending)) {
+      renderMobileChatList(list, matching, {
+        emptyState: { title: 'Setting up your secure account…', progress: true }
+      })
+      return
+    }
+    const automaticFolder = Boolean(selectedFolder?.rule)
+    const title = query ? 'No chats match your search' : selectedFolderId !== 'all' ? automaticFolder ? 'No chats match this folder' : 'This folder is empty' : connection ? 'No chats yet' : 'Connect to get started'
+    const description = query ? 'Try a different name.' : selectedFolderId !== 'all' ? automaticFolder ? 'Chats that match this folder’s filters will appear here.' : 'Move a chat here from its chat options.' : connection ? 'Link an existing White Noise device in Settings to choose which chats and history sync to this device.' : 'Connect your browser account to load your chats.'
     const actionLabel = query ? undefined : connection ? 'Set up invitations' : 'Connect account'
     const onAction = connection ? () => void publishKeyPackage() : () => void connect()
-    const empty = createMobileChatEmptyState({ title, description, actionLabel, onAction })
-    list.append(empty)
+    renderMobileChatList(list, matching, { emptyState: { title, description, actionLabel, onAction } })
     return
   }
-  for (const group of matching) {
+  renderMobileChatList(list, matching, { renderRow: group => {
     const row = createMobileChatRow(group, {
       currentPubkey: connection?.pubkey,
       isAccountGroup: isMarmotAppGroup,
@@ -784,199 +887,151 @@ function renderGroups(filter = '') {
       onOpen: openGroup,
       onMenu: openGroupMenu
     })
-    list.append(row)
-  }
+    const allowedSwipe = action => group.accepted !== false && (action !== 'pinUnpin' || !group.archived) ? action : 'off'
+    const leftAction = allowedSwipe(chatSwipeActions.left)
+    const rightAction = allowedSwipe(chatSwipeActions.right)
+    const swipeLabel = action => action === 'readUnread' ? group.unread ? 'Mark read' : 'Mark unread'
+      : action === 'muteUnmute' ? group.muted ? 'Unmute' : 'Mute'
+        : action === 'pinUnpin' ? group.pinned ? 'Unpin' : 'Pin'
+          : 'Off'
+    return wrapMobileChatRow(row, {
+      leftAction,
+      rightAction,
+      leftLabel: swipeLabel(leftAction),
+      rightLabel: swipeLabel(rightAction),
+      onAction: action => void manageGroup(group, ({ readUnread: 'unread', muteUnmute: 'mute', pinUnpin: 'pin' })[action])
+    })
+  } })
 }
 
 function renderMutedChats() {
   const list = $('mutedChatsList')
-  list.replaceChildren()
-  const muted = groups.filter(group => group.muted).sort((left, right) => (left.name || '').localeCompare(right.name || ''))
-  if (!muted.length) {
-    const empty = document.createElement('p')
-    empty.className = 'field-hint'
-    empty.textContent = connection ? 'No chats are muted.' : 'Connect your account to manage muted chats.'
-    list.append(empty)
-    return
-  }
-  for (const group of muted) {
-    const row = document.createElement('div')
-    row.className = 'muted-chat-row'
-    const name = document.createElement('strong')
-    name.textContent = group.name || 'Encrypted group'
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'secondary'
-    button.textContent = 'Unmute'
-    button.addEventListener('click', async () => {
+  renderMobileMutedChats(list, groups, {
+    connected: Boolean(connection),
+    onUnmute: async (group, button) => {
       button.disabled = true
       await manageGroup(group, 'mute')
       renderMutedChats()
-    })
-    row.append(name, button)
-    list.append(row)
-  }
+    },
+  })
 }
 
 function renderFolderBar() {
   const bar = $('folderBar')
-  bar.replaceChildren()
-  bar.classList.toggle('hidden', showArchived)
-  if (showArchived) return
-  const addFilter = (id, label) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = `folder-chip${selectedFolderId === id ? ' active' : ''}`
-    button.textContent = label
-    button.addEventListener('click', () => { selectedFolderId = id; renderGroups($('search').value) })
-    bar.append(button)
-  }
-  addFilter('all', 'All')
-  for (const folder of folders) addFilter(folder.id, folder.name)
-  const manage = document.createElement('button')
-  manage.type = 'button'
-  manage.className = 'folder-manage text-button'
-  manage.textContent = 'Manage'
-  manage.addEventListener('click', () => { renderFolderManager(); openModal('folderManagerDialog') })
-  bar.append(manage)
+  const shortcut = $('manageFolders')
+  const visibleFolders = visibleChatFolders(folders, groups)
+  if (selectedFolderId !== 'all' && !visibleFolders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
+  renderMobileFolderBar(bar, visibleFolders, selectedFolderId, {
+    hidden: showArchived || !shortcut.classList.contains('folder-menu-open'),
+    onSelect: id => {
+      selectedFolderId = id
+      closeFolderMenu()
+      renderGroups($('search').value)
+      renderFolderBar()
+    },
+    onManage: () => {
+      closeFolderMenu()
+      renderFolderManager()
+      openMainSubview('folderManagerView', 'manageFolders')
+    },
+  })
 }
 
 function folderStorageKey(session = connection) {
   return session ? `marmot:folders:${session.pubkey}` : null
 }
 
-async function saveFolders(session = connection) {
+function folderDefaultsInitializedKey(session = connection) {
+  return session ? `marmot:folders-defaults-initialized:${session.pubkey}` : null
+}
+
+async function saveFolders(session = connection, folderRows = folders) {
   const key = folderStorageKey(session)
   if (!key) return
-  await chrome.storage.local.set({ [key]: folders })
+  await chrome.storage.local.set({ [key]: folderRows })
+}
+
+function openFolderEditor(folderId = null) {
+  const folder = folderId ? folders.find(item => item.id === folderId) : null
+  if (folderId && !folder) return
+  folderEditor = { folderId, session: connection, returnFocus: folderId ? $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(folderId)}"]`) : $('createFolderButton') }
+  folderEditorUi.open(folder)
+}
+
+function closeFolderEditor() {
+  if (!folderEditor) return
+  const { folderId, returnFocus } = folderEditor
+  folderEditor = null
+  folderEditorUi.close()
+  renderFolderManager()
+  const target = returnFocus?.isConnected
+    ? returnFocus
+    : folderId
+      ? $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(folderId)}"]`)
+      : $('createFolderButton')
+  target?.focus()
 }
 
 function renderFolderManager() {
-  const list = $('folderManagerList')
-  list.replaceChildren()
-  if (!folders.length) {
-    const empty = document.createElement('p')
-    empty.className = 'field-hint'
-    empty.textContent = 'Create folders to organize your chats.'
-    list.append(empty)
+  renderMobileFolderManagerList($('folderManagerList'), folders, groups, {
+    nativeSmartFolderMatchIds,
+    onEdit: openFolderEditor,
+    onDelete: (folderId, button) => void deleteFolder(folderId, button),
+    onRestoreDefaults: (button) => void restoreFolderDefaults(button),
+    missingDefaults: missingDefaultFolders(folders).length > 0
+  })
+}
+
+async function restoreFolderDefaults(button) {
+  const session = connection
+  if (!session || !missingDefaultFolders(folders).length) return
+  button.disabled = true
+  const restored = restoreDefaultFolders(folders)
+  try { await saveFolders(session, restored) }
+  catch (error) { button.disabled = false; message(error?.message || String(error), true); return }
+  if (connection !== session) return
+  folders = restored
+  renderFolderManager()
+  renderFolderBar()
+  renderGroups($('search').value)
+  message('Default folders restored.')
+}
+
+async function deleteFolder(folderId, button) {
+  const folder = folders.find(item => item.id === folderId)
+  const session = connection
+  if (!folder || !session) return
+  if (!await confirmSidebarAction({
+    title: 'Delete folder?',
+    message: `Delete “${folder.name}”? Chats in this folder will remain in All chats.`,
+    confirmLabel: 'Delete folder',
+    destructive: true
+  })) return
+  if (connection !== session) {
+    message('The active account changed. Reopen folder management before deleting a folder.', true)
     return
   }
-  for (const folder of folders) {
-    const row = document.createElement('div')
-    row.className = 'folder-manager-row'
-    const name = document.createElement('strong')
-    name.textContent = folder.name
-    const rename = document.createElement('button')
-    rename.type = 'button'
-    rename.className = 'secondary'
-    rename.textContent = 'Rename'
-    rename.dataset.folderRename = folder.id
-    rename.addEventListener('click', async () => {
-      const form = document.createElement('form')
-      form.className = 'folder-rename-form'
-      const input = document.createElement('input')
-      input.type = 'text'
-      input.maxLength = 40
-      input.value = folder.name
-      input.setAttribute('aria-label', `Rename ${folder.name}`)
-      input.required = true
-      const save = document.createElement('button')
-      save.type = 'submit'
-      save.className = 'primary'
-      save.textContent = 'Save'
-      const cancel = document.createElement('button')
-      cancel.type = 'button'
-      cancel.className = 'secondary'
-      cancel.textContent = 'Cancel'
-      form.append(input, save, cancel)
-      name.replaceWith(form)
-      rename.disabled = true
-      input.focus()
-      form.addEventListener('submit', async event => {
-        event.preventDefault()
-        const next = input.value.trim().slice(0, 40)
-        if (!next) { input.focus(); return }
-        if (folders.some(item => item.id !== folder.id && item.name.toLowerCase() === next.toLowerCase())) {
-          message('A folder with that name already exists.', true)
-          input.focus()
-          return
-        }
-        const session = connection
-        if (!session) return
-        save.disabled = true
-        cancel.disabled = true
-        const previous = folder.name
-        folder.name = next
-        try {
-          await saveFolders(session)
-          if (connection !== session) return
-          renderFolderManager()
-          renderGroups($('search').value)
-          $('folderManagerList').querySelector(`[data-folder-rename="${CSS.escape(folder.id)}"]`)?.focus()
-        } catch (error) {
-          folder.name = previous
-          save.disabled = false
-          cancel.disabled = false
-          message(error?.message || String(error), true)
-        }
-      })
-      cancel.addEventListener('click', () => {
-        renderFolderManager()
-        $('folderManagerList').querySelector(`[data-folder-rename="${CSS.escape(folder.id)}"]`)?.focus()
-      })
-    })
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'secondary'
-    remove.textContent = 'Delete'
-    remove.addEventListener('click', async () => {
-      const session = connection
-      if (!session) return
-      if (!await confirmSidebarAction({
-        title: 'Delete folder?',
-        message: `Delete “${folder.name}”? Chats in this folder will remain in All chats.`,
-        confirmLabel: 'Delete folder',
-        destructive: true
-      })) return
-      if (connection !== session) {
-        message('The active account changed. Reopen folder management before deleting a folder.', true)
-        return
-      }
-      remove.disabled = true
-      const remainingFolders = folders.filter(item => item.id !== folder.id)
-      const assignedGroups = groups.filter(group => group.folderId === folder.id)
-      try {
-        await Promise.all(assignedGroups.map(group => setChatUiState(group.idStr, { folderId: null }, session)))
-        await chrome.storage.local.set({ [folderStorageKey(session)]: remainingFolders })
-        if (connection !== session) return
-        folders = remainingFolders
-        if (selectedFolderId === folder.id) selectedFolderId = 'all'
-        await refreshGroups()
-        if (connection !== session) return
-        renderFolderManager()
-        renderFolderBar()
-      } catch (error) {
-        remove.disabled = false
-        message(error?.message || String(error), true)
-      }
-    })
-    row.append(name, rename, remove)
-    list.append(row)
+  button.disabled = true
+  const remainingFolders = folders.filter(item => item.id !== folderId)
+  const assignedGroups = groups.filter(group => group.folderId === folderId)
+  try {
+    await Promise.all(assignedGroups.map(group => setChatUiState(group.idStr, { folderId: null }, session)))
+    await chrome.storage.local.set({ [folderStorageKey(session)]: remainingFolders })
+    if (connection !== session) return
+    folders = remainingFolders
+    groups = removeDeletedFolderAssignment(groups, folderId)
+    if (selectedFolderId === folderId) selectedFolderId = 'all'
+    renderFolderManager()
+    renderGroups($('search').value)
+  } catch (error) {
+    button.disabled = false
+    message(error?.message || String(error), true)
   }
 }
 
 function openFolderAssignment(group) {
   const select = $('folderAssignmentSelect')
-  select.replaceChildren()
-  const addOption = (id, label) => {
-    const option = document.createElement('option')
-    option.value = id
-    option.textContent = label
-    select.append(option)
-  }
-  addOption('', 'No folder')
-  for (const folder of folders) addOption(folder.id, folder.name)
-  select.value = group.folderId || ''
+  renderMobileFolderAssignmentOptions(select, folders, group.folderId)
   $('folderAssignmentForm').dataset.groupId = group.idStr
   $('groupMenu').classList.add('hidden')
   openModal('folderAssignmentDialog')
@@ -1015,6 +1070,9 @@ function watchClient(owner = connection) {
   if (!owner?.client) return
   groupWatchStop = owner?.operations.watchCompatibility(update => {
     if (connection !== owner) return
+    if (update?.type === 'queued-outbound-delivery' && update.appEventId) {
+      void setUnconfirmed(owner, update.appEventId, !update.accepted)
+    }
     void refreshGroups().then(updateComposerAvailability)
     if (update?.type === 'invite-received') void refreshInvites()
   }, error => console.warn('[white-noise] group watcher failed', error), () => {
@@ -1026,18 +1084,39 @@ async function loadGroups() {
   const current = connection
   if (!current) return
   const foldersKey = folderStorageKey()
-  const storedFolders = (await chrome.storage.local.get(foldersKey))[foldersKey]
+  const defaultsKey = folderDefaultsInitializedKey(current)
+  const storedFolderState = await chrome.storage.local.get([foldersKey, defaultsKey])
+  if (connection !== current) return
+  const storedFolders = storedFolderState[foldersKey]
   folders = Array.isArray(storedFolders)
     ? storedFolders.filter(folder => folder && typeof folder.id === 'string' && typeof folder.name === 'string' && folder.name.trim()).slice(0, 100)
+      .map(folder => ({
+        ...folder,
+        rule: normalizeFolderRule(folder.rule),
+        systemKind: ['unread', 'groups'].includes(folder.systemKind) ? folder.systemKind : null
+      }))
     : []
-  if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
-  if (marmotAccountRef) {
-    try { marmotDeviceState = await current.operations.accountOverview() }
-    catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
+  if (storedFolderState[defaultsKey] !== true) {
+    const migrated = restoreDefaultFolders(folders)
+    await chrome.storage.local.set({ [foldersKey]: migrated, [defaultsKey]: true })
+    if (connection !== current) return
+    folders = migrated
   }
+  if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
+  let accountOverview = null
+  try { accountOverview = await current.operations.accountOverviewIfAvailable() }
+  catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
+  if (connection !== current) return
+  marmotDeviceState = accountOverview
+  let quarantinedGroups = []
+  try { quarantinedGroups = await current.operations.quarantinedGroups() }
+  catch (error) { console.warn('[white-noise] MarmotApp recovery list refresh failed', error?.message || error) }
+  if (connection !== current) return
   const loaded = await current.operations.compatibilityGroups()
-  const loadedGroups = await Promise.all(loaded.map(async group => {
-    const history = retainedHistory(group, await current.operations.compatibilityHistory(group))
+  if (connection !== current) return
+  const loadedGroups = (await Promise.all(loaded.map(async group => {
+    const historyPage = await current.operations.timelinePage(group, { limit: 200 })
+    if (connection !== current) return null
     if (!groupInstanceStops.has(group)) {
       const isCurrentSession = () => connection?.client === current.client
       const historyChanged = () => {
@@ -1050,7 +1129,7 @@ async function loadGroups() {
         onHistoryChange: historyChanged,
         onRumor: rumor => {
           if (!isCurrentSession()) return
-          if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && rumorIsRetained(group, rumor)) {
+          if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && isWithinMessageRetention(rumor, historyPage.retention_seconds)) {
             void current.operations.updateUnread(group, true)
             if (rumor.pubkey !== current.pubkey) void notifyIncomingMessage(rumor, group, current)
           }
@@ -1061,23 +1140,118 @@ async function loadGroups() {
     }
     const key = `marmot:chat-ui:${current.pubkey}:${group.idStr}`
     const uiState = (await chrome.storage.local.get(key))[key] || {}
-    return projectCompatibilityChat(group, history, uiState, loaded.indexOf(group))
-  }))
+    if (connection !== current) return null
+    return projectCompatibilityChat(group, historyPage.messages, uiState, loaded.indexOf(group), historyPage.retention_seconds)
+  }))).filter(Boolean)
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
-  const runtimeGroups = await Promise.all(runtimeChats.flatMap((chat, index) => {
+  const nativeFolderMatches = new Map()
+  if (current.operations.smartFolderChatIds) {
+    for (const folder of folders) {
+      const filter = normalizeFolderRule(folder.rule)?.smartFilter
+      if (!filter || !smartFolderFilterCanUseRustQuery(filter)) continue
+      try {
+        const ids = await current.operations.smartFolderChatIds(filter)
+        if (connection !== current) return
+        if (Array.isArray(ids)) nativeFolderMatches.set(folder.id, new Set(ids.map(id => String(id).toLowerCase())))
+      } catch (error) {
+        // Keep matching through the projected row when Rust says its query
+        // projection is still preparing; the next refresh retries the query.
+        console.warn('[white-noise] native smart-folder query deferred', error?.message || error)
+      }
+    }
+  }
+  const runtimeGroups = (await Promise.all(runtimeChats.flatMap((chat, index) => {
     const row = chat.row
     if (!row?.group_id_hex || legacyIds.has(String(row.group_id_hex).toLowerCase())) return []
     return [async () => {
       const key = `marmot:chat-ui:${current.pubkey}:${row.group_id_hex}`
       const saved = (await chrome.storage.local.get(key))[key] || {}
-      return projectMarmotAppChat(chat, saved, index)
+      if (connection !== current) return null
+      const projected = projectMarmotAppChat(chat, saved, index)
+      const optimistic = hasOptimisticPendingSend(optimisticPendingSends, projected)
+      projected.pendingSend = pendingSendForChat(projected,
+        outbox.pending(row.group_id_hex).length + Number(optimistic))
+      projected.smartFolderMatches = Object.fromEntries([...nativeFolderMatches].map(([folderId, ids]) => [folderId, ids.has(String(row.group_id_hex).toLowerCase())]))
+      return projected
     }]
-  }).map(load => load()))
+  }).map(load => load()))).filter(Boolean)
+  const quarantineById = new Map((quarantinedGroups || [])
+    .filter(row => /^[0-9a-f]{64}$/i.test(String(row.group_id_hex || '')))
+    .map(row => [String(row.group_id_hex).toLowerCase(), row]))
+  for (const group of runtimeGroups) {
+    const row = quarantineById.get(group.idStr.toLowerCase())
+    if (row) {
+      group.recoveryRequired = true
+      group.hydrationQuarantineReason = row.reason
+      group.status = 'recovery required'
+      group.accepted = false
+    }
+  }
+  const runtimeIds = new Set(runtimeGroups.map(group => group.idStr.toLowerCase()))
+  for (const [idStr, row] of quarantineById) {
+    if (runtimeIds.has(idStr)) continue
+    const key = `marmot:chat-ui:${current.pubkey}:${idStr}`
+    const saved = (await chrome.storage.local.get(key))[key] || {}
+    if (connection !== current) return
+    runtimeGroups.push({
+      id: idStr,
+      idStr,
+      name: 'Conversation needs recovery',
+      description: '',
+      status: 'recovery required',
+      accepted: false,
+      instance: null,
+      marmotApp: true,
+      recoveryRequired: true,
+      hydrationQuarantineReason: row.reason,
+      pinned: Boolean(saved.pinned),
+      muted: Boolean(saved.muted),
+      unread: Boolean(saved.unread),
+      archived: Boolean(saved.archived),
+      folderId: typeof saved.folderId === 'string' ? saved.folderId : null,
+      order: Number.isFinite(saved.order) ? saved.order : runtimeGroups.length
+    })
+  }
+  const needsParticipantRosters = folders.some(folder => {
+    const rule = normalizeFolderRule(folder.rule)
+    return rule?.participantPubkeys.length || smartFolderFilterReferences(rule?.smartFilter, 'PARTICIPANTS')
+  })
+  if (needsParticipantRosters && runtimeGroups.length && current.operations.groupMemberIdsPage) {
+    const rowsById = new Map(runtimeGroups.map(group => [group.id.toLowerCase(), group]))
+    const ids = [...rowsById.keys()]
+    const pageSize = 64
+    for (let offset = 0; offset < ids.length; offset += pageSize) {
+      try {
+        const page = await current.operations.groupMemberIdsPage(ids.slice(offset, offset + pageSize))
+        if (connection !== current) return
+        for (const roster of page || []) {
+          const group = rowsById.get(String(roster.group_id_hex || '').toLowerCase())
+          if (group && Array.isArray(roster.member_ids_hex)) group.memberPubkeys = roster.member_ids_hex
+        }
+      } catch (error) {
+        // The roster is unknown for this page; participant-only automatic
+        // membership stays false until a later refresh succeeds.
+        console.warn('[white-noise] participant folder roster refresh failed', error?.message || error)
+      }
+    }
+  }
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
+  nativeSmartFolderMatchIds = nativeFolderMatches
+  const previousLatestDelivery = marmotLatestMessageDeliveryForGroup
+  marmotLatestMessageDeliveryForGroup = marmotLatestMessageDeliveryByGroup(runtimeChats)
+  pendingMarmotMessageIdsForTimeline = pendingMarmotMessageIds(runtimeChats)
+  const activeGroupId = activeGroup?.marmotApp ? activeGroup.idStr.toLowerCase() : null
+  const previousActiveDelivery = activeGroupId ? previousLatestDelivery.get(activeGroupId) : null
+  const nextActiveDelivery = activeGroupId ? marmotLatestMessageDeliveryForGroup.get(activeGroupId) : null
+  const activeDeliveryChanged = Boolean(activeGroupId && (
+    previousActiveDelivery?.messageId !== nextActiveDelivery?.messageId ||
+    previousActiveDelivery?.deliveryState !== nextActiveDelivery?.deliveryState
+  ))
   groups = [...runtimeGroups, ...loadedGroups]
   renderGroups($('search').value)
+  if (activeDeliveryChanged && connection === current) void showMessages()
 }
 
 function notifyIncomingMessage(rumor, group, session = connection) {
@@ -1100,98 +1274,80 @@ async function loadInvites() {
     const invites = await current.operations.compatibilityInvites()
     if (connection !== current) return
     pendingInvites = invites
-    if (marmotAccountRef) {
-      try {
-        marmotDeviceState = await current.operations.accountOverview()
-        if (connection !== current) return
-        pendingMarmotInvites = (marmotDeviceState.chats || []).filter(chat => chat.row?.pending_confirmation)
-      } catch (error) {
-        pendingMarmotInvites = []
-        console.warn('[white-noise] MarmotApp invitation refresh failed', error?.message || error)
-      }
-    } else pendingMarmotInvites = []
+    try {
+      marmotDeviceState = await current.operations.accountOverviewIfAvailable()
+      if (connection !== current) return
+      pendingMarmotInvites = (marmotDeviceState?.chats || []).filter(chat => chat.row?.pending_confirmation)
+    } catch (error) {
+      pendingMarmotInvites = []
+      console.warn('[white-noise] MarmotApp invitation refresh failed', error?.message || error)
+    }
     renderInvites()
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === current) message(error?.message || String(error), true)
   }
 }
 
 function renderInvites() {
   const section = $('incomingInvites')
-  section.replaceChildren()
-  const inviteCount = pendingInvites.length + pendingMarmotInvites.length
-  section.classList.toggle('hidden', inviteCount === 0)
-  if (!inviteCount) return
-  section.append(createMobileInviteSectionHeader(inviteCount, {
-    onDismissAll: dismissAll => void dismissAllInvites(dismissAll)
-  }))
-  for (const item of pendingInvites) {
-    const inviter = item.preview.inviter
-    const relayCount = item.preview.group?.relays?.length || item.preview.relays?.length || 0
-    const inviterName = inviter ? formatPubkey(inviter) : null
-    const detail = !item.canJoin
-      ? 'This account no longer has the information needed to accept this invite.'
-      : inviterName ? `Invited by ${inviterName} · ${relayCount} group relays` : `${relayCount} group relays`
-    const inviteId = item.rumor.id
-    const inviteConnection = connection
-    const { element: card, details } = createMobileInviteCard({
-      title: item.preview.group?.name || 'Encrypted group invitation',
-      detail,
-      onAction: review => openInviteReview('compatibility', item, review)
+  const invitations = [
+    ...pendingInvites.map(item => {
+      const inviter = item.preview.inviter
+      const relayCount = item.preview.group?.relays?.length || item.preview.relays?.length || 0
+      const inviterName = inviter ? formatPubkey(inviter) : null
+      const detail = !item.canJoin
+        ? 'This account no longer has the information needed to accept this invite.'
+        : inviterName ? `Invited by ${inviterName} · ${relayCount} group relays` : `${relayCount} group relays`
+      return {
+        kind: 'compatibility',
+        item,
+        inviter,
+        relayCount,
+        title: item.preview.group?.name || 'Encrypted group invitation',
+        detail
+      }
+    }),
+    ...pendingMarmotInvites.map(chat => {
+      const row = chat.row
+      return {
+        kind: 'marmot-app',
+        item: chat,
+        title: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation',
+        detail: 'Review this authenticated White Noise group invitation.'
+      }
     })
-    if (item.canJoin && inviter) {
-      void profileFor(inviter).then(profile => {
-        if (!profile?.name || !card.isConnected || connection !== inviteConnection ||
-            !pendingInvites.some(pending => pending.rumor.id === inviteId)) return
-        details.textContent = `Invited by ${profile.name} · ${relayCount} group relays`
-      })
-    }
-    section.append(card)
-  }
-  for (const chat of pendingMarmotInvites) {
-    const row = chat.row
-    const { element: card } = createMobileInviteCard({
-      title: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group invitation',
-      detail: 'Review this authenticated White Noise group invitation.',
-      onAction: review => openInviteReview('marmot-app', chat, review)
+  ]
+  const inviteConnection = connection
+  const rendered = renderMobileInviteInbox(section, invitations, {
+    onDismissAll: button => void dismissAllInvites(button),
+    onReview: (invitation, button) => openInviteReview(invitation.kind, invitation.item, button)
+  })
+  for (const { invitation, element, details } of rendered) {
+    if (invitation.kind !== 'compatibility' || !invitation.item.canJoin || !invitation.inviter) continue
+    void profileFor(invitation.inviter).then(profile => {
+      if (!profile?.name || !element.isConnected || connection !== inviteConnection ||
+          !pendingInvites.includes(invitation.item)) return
+      details.textContent = `Invited by ${profile.name} · ${invitation.relayCount} group relays`
     })
-    section.append(card)
   }
 }
 
 function openInviteReview(kind, item, returnFocus) {
   activeInviteReview = { kind, item, connection, accountRef: marmotAccountRef }
   inviteReviewReturnFocus = returnFocus
-  const title = kind === 'marmot-app'
-    ? marmotPresentationTitle(item.presentation?.title) || marmotPresentationTitle(item.row?.title) || item.row?.group_name || 'Encrypted group invitation'
-    : item.preview.group?.name || 'Encrypted group invitation'
-  const inviter = kind === 'marmot-app' ? null : item.preview.inviter
-  const relayCount = kind === 'marmot-app'
-    ? (item.row?.relays || []).length
-    : item.preview.group?.relays?.length || item.preview.relays?.length || 0
-  renderMobileInviteReview(inviteReviewElements, {
-    title,
-    details: [inviter ? `Invited by ${formatPubkey(inviter)}` : '', `${relayCount} group relay${relayCount === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
-    notice: kind === 'marmot-app'
-      ? 'This authenticated White Noise invitation will add the group to this MarmotApp account.'
-      : item.canJoin
-        ? 'Joining adds this encrypted group to the connected account.'
-        : 'This account no longer has the information needed to accept this invitation. You can dismiss it.',
-    canAccept: kind === 'marmot-app' || item.canJoin,
-    acceptLabel: kind === 'marmot-app' ? 'Join group' : 'Accept invitation',
-    declineLabel: kind === 'marmot-app' ? 'Decline' : item.canJoin ? 'Dismiss' : 'Dismiss invitation'
-  })
-  $('incomingInvites').classList.add('hidden')
-  $('mainView').classList.add('invite-review-open')
-  $('inviteReviewView').classList.remove('hidden')
-  $('inviteReviewView').focus()
+  renderMobileInviteReview(inviteReviewElements, projectMobileInviteReview({
+    kind,
+    item,
+    formatPubkey,
+    formatTitle: marmotPresentationTitle
+  }))
+  showMobileInviteReview($('inviteReviewView'), $('mainView'), $('incomingInvites'))
 }
 
 function closeInviteReview() {
   if (!activeInviteReview) return
   activeInviteReview = null
-  $('inviteReviewView').classList.add('hidden')
-  $('mainView').classList.remove('invite-review-open')
+  hideMobileInviteReview($('inviteReviewView'), $('mainView'))
   renderInvites()
   const target = inviteReviewReturnFocus
   inviteReviewReturnFocus = null
@@ -1292,25 +1448,44 @@ async function dismissAllInvites(button) {
 async function connect() {
   if (connection || connectionAttempt) return
   connectionAttempt = true
+  message('')
+  renderMarmotDeviceStatus()
   marmotAccountError = null
   let requestedPubkey = null
   try {
     await load()
     setStatus('Reading browser account…')
     const configured = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
-    if (!configured.length) throw new Error('Add at least one relay in Settings first.')
-    const relays = [...new Set(configured.map(value => {
+    const savedSettings = await chrome.storage.local.get({ relaysConfigured: false })
+    const preferredRelays = savedSettings.relaysConfigured ? configured : defaults.relays
+    const configuredRelays = [...new Set(preferredRelays.map(value => {
       const url = new URL(value)
       if (url.protocol !== 'wss:' || !['relay.eu.whitenoise.chat', 'relay.us.whitenoise.chat', 'relay.damus.io', 'relay.primal.net', 'relay.ditto.pub', 'nos.lol'].includes(url.hostname) || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error(`Relay host is not permitted by this prototype: ${url.hostname}`)
       return url.toString().replace(/\/$/, '')
     }))]
-    const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
     requestedPubkey = publicKey
+    await chrome.storage.local.set({ onboardingSignerPubkey: publicKey })
+    setStatus('Finding account relays…')
+    const accountRelays = await resolveAccountOnboardingRelays(
+      ncc.nostr,
+      publicKey,
+      configuredRelays,
+      defaults.relays,
+      verifyEvent
+    )
+    const relays = accountRelays.relays
+    const inboxRelays = accountRelays.inboxRelays
+    const fallbackRelays = withWhiteNoiseFallbacks(relays)
+    onboardingProfileContext = { pubkey: publicKey, relays: fallbackRelays }
     const account = await connectMarmotAppAccount({
       marmot: ncc.marmot,
       publicKey,
       relays,
+      relayReadRelays: accountRelays.readRelays,
+      relayWriteRelays: accountRelays.writeRelays,
+      inboxRelays,
+      inboxKnown: accountRelays.inboxKnown,
       getCurrentPublicKey: () => ncc.nostr.getPublicKey(),
       resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
       onStatus: setStatus,
@@ -1325,6 +1500,7 @@ async function connect() {
     })
     marmotAccountRef = account.accountRef
     marmotAccountOperations = account.accountOperations
+    inboxRelayDeclarationReady = account.inboxRelayDeclarationReady !== false
     marmotOnboardingSnapshot = account.snapshot
     marmotOnboardingPending = false
     marmotAccountError = null
@@ -1359,6 +1535,7 @@ async function connect() {
         encodeBase64: bytesToBase64
       })
     }
+    onboardingProfileContext = null
     document.body.dataset.backend = runtime.backend
     updateComposerAvailability()
     liveConnection = runtime.live
@@ -1378,14 +1555,21 @@ async function connect() {
     if (signerWatchTimer) clearInterval(signerWatchTimer)
     signerWatchTimer = setInterval(() => { void checkActiveSigner() }, 5000)
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
+    await chrome.storage.local.remove('onboardingSignerPubkey')
     setStatus(`Connected · ${relays.length} relays`, true)
-    message('Account connected. Your encrypted chats and invitation inbox are ready.')
+    if (inboxRelayDeclarationReady) {
+      message('Account connected. Your encrypted chats and invitation inbox are ready.')
+    } else {
+      message('Account connected. Your encrypted chats are ready; the invitation inbox is syncing.')
+      scheduleInboxRelayDeclarationRetry(connection)
+    }
     void profileFor(runtime.pubkey)
   } catch (error) {
     if (requestedPubkey) {
       try {
         const currentPubkey = await ncc.nostr.getPublicKey()
         if (currentPubkey.toLowerCase() !== requestedPubkey.toLowerCase()) {
+          onboardingProfileContext = null
           marmotAccountRef = null
           marmotAccountOperations = null
           marmotOnboardingSnapshot = null
@@ -1395,10 +1579,20 @@ async function connect() {
         }
       } catch {}
     }
-    const setupNeedsReview = Boolean(marmotAccountRef && marmotOnboardingPending)
-    setStatus(setupNeedsReview ? 'Account setup needs review' : 'Connection failed')
-    marmotAccountError = error?.message || String(error)
-    message(error?.message || String(error), true)
+    const retryablePendingSetup = Boolean(marmotAccountRef && marmotOnboardingPending)
+    if (retryablePendingSetup) marmotOnboardingPending = false
+    if (!marmotOnboardingPending) onboardingProfileContext = null
+    const onboardingFailure = Boolean(requestedPubkey)
+    const userError = mobileAccountSetupFailureMessage(error, onboardingFailure)
+    if (onboardingFailure) console.warn('[white-noise] account onboarding failed:', error?.message || error)
+    setStatus('Connection failed')
+    marmotAccountError = userError
+    if (retryablePendingSetup && requestedPubkey) {
+      await chrome.storage.local.set({ onboardingSignerPubkey: requestedPubkey })
+    } else {
+      await chrome.storage.local.remove('onboardingSignerPubkey')
+    }
+    message(userError, true)
   } finally {
     connectionAttempt = false
     await load()
@@ -1432,13 +1626,20 @@ async function watchMarmotAppUpdates(session) {
 function renderMarmotDeviceStatus() {
   const target = $('marmotDeviceStatus')
   if (!target) return
+  renderMobileAccountConnectButtons(document, {
+    connected: Boolean(connection),
+    connecting: connectionAttempt,
+    onboardingPending: marmotOnboardingPending
+  })
   const inboxCheckButton = $('checkInboxRelaysButton')
+  const inboxRepublishButton = $('republishInboxRelaysButton')
   const inboxCheckStatus = $('inboxRelayHealth')
   inboxCheckButton.disabled = !canCheckInboxRelays({
     accountRef: marmotAccountRef,
     session: connection,
     connectionAttempt
   })
+  if (inboxRepublishButton) inboxRepublishButton.disabled = !marmotAccountRef || !marmotAccountOperations || !connection || connectionAttempt
   const availabilityMessage = inboxCheckAvailabilityMessage({
     accountRef: marmotAccountRef,
     session: connection,
@@ -1449,156 +1650,33 @@ function renderMarmotDeviceStatus() {
   const steps = $('marmotOnboardingSteps')
   const actionsTarget = $('marmotOnboardingActions')
   const proposalTarget = $('marmotOnboardingProposal')
-  const hasSetup = Boolean(marmotAccountRef && marmotOnboardingSnapshot)
+  const hasSetup = Boolean(marmotAccountRef && marmotOnboardingPending)
   proposalTarget.replaceChildren()
-  proposalTarget.classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
+  proposalTarget.classList.add('hidden')
   renderMobileOnboardingStatus(steps, actionsTarget, marmotOnboardingSnapshot, {
-    hasSetup,
-    showActions: Boolean(marmotOnboardingPending && marmotAccountRef && !connectionAttempt),
-    connectionAttempt
+    hasSetup
   })
-  if (hasSetup) renderMarmotOnboardingProposal(proposalTarget, marmotOnboardingSnapshot.proposal)
+  $('refreshAccountMetadataButton').classList.toggle('hidden', !shouldOfferOptionalMetadataRefresh(marmotOnboardingSnapshot))
   renderLinkedDevices()
-  $('cancelMarmotSetup').classList.toggle('hidden', !marmotOnboardingPending || !marmotAccountRef)
-  if (marmotAccountError) {
-    target.textContent = `MarmotApp account setup: ${marmotAccountError}`
-    return
-  }
-  if (!marmotAccountRef) {
-    target.textContent = 'MarmotApp account setup and linked-device status appear here after connecting.'
-    return
-  }
-  if (!marmotDeviceState?.available) {
-    target.textContent = marmotDeviceState?.error
-      ? `MarmotApp account is set up, but linked-device status could not be loaded: ${marmotDeviceState.error}`
-      : 'MarmotApp account is set up. No linked-device group is available yet.'
-    return
-  }
-  const devices = marmotDeviceState.devices || []
-  const runtimeSummary = `MarmotApp runtime: ${marmotDeviceState.chat_count || 0} conversations.`
-  if (!devices.length) {
-    target.textContent = `${runtimeSummary} No linked devices were reported.`
-    return
-  }
-  const names = devices.map(device => {
-    const label = device.label || device.client || device.platform || (device.is_this_device ? 'This device' : 'Linked device')
-    return device.is_this_device ? `${label} (this device)` : label
+  const cancelSetup = $('cancelMarmotSetup')
+  cancelSetup.classList.add('hidden')
+  renderMobileAccountDeviceSummary(target, {
+    accountRef: marmotAccountRef,
+    accountError: marmotAccountError,
+    deviceState: marmotDeviceState,
+    connecting: connectionAttempt,
+    onboardingPending: marmotOnboardingPending
   })
-  target.textContent = `${runtimeSummary} Linked devices (${devices.length}): ${names.join(', ')}`
 }
 
-function renderMarmotOnboardingProposal(target, proposal) {
-  if (!proposal) return
-  const card = document.createElement('section')
-  card.className = 'device-link-card onboarding-proposal'
-  const heading = document.createElement('strong')
-  heading.textContent = 'Review account setup change'
-  const description = document.createElement('p')
-  description.textContent = proposal.inconclusive
-    ? 'Relay discovery was inconclusive. Review this proposal carefully before approving it.'
-    : 'MarmotApp prepared this change for review. It will not publish until you approve it.'
-  card.append(heading, description)
-  const details = document.createElement('pre')
-  details.className = 'onboarding-proposal-details'
-  const lines = []
-  if (proposal.profile) {
-    for (const key of ['name', 'display_name', 'about', 'picture', 'banner', 'nip05', 'lud16']) {
-      if (typeof proposal.profile[key] === 'string' && proposal.profile[key]) lines.push(`${key}: ${proposal.profile[key]}`)
-    }
-  }
-  if (Array.isArray(proposal.read_relays) && proposal.read_relays.length) lines.push(`Read relays:\n${proposal.read_relays.join('\n')}`)
-  if (Array.isArray(proposal.write_relays) && proposal.write_relays.length) lines.push(`Write relays:\n${proposal.write_relays.join('\n')}`)
-  if (Array.isArray(proposal.follows)) lines.push(`Followed public keys (${proposal.follows.length}):\n${proposal.follows.join('\n')}`)
-  if (proposal.relay_repair) {
-    lines.push(`Relay repair: ${proposal.relay_repair.mode || 'review'}`)
-    for (const change of proposal.relay_repair.changes || []) {
-      lines.push(`${change.disposition || 'Changed'} · ${change.endpoint || 'relay'}${change.role ? ` · ${change.role}` : ''}`)
-    }
-  }
-  details.textContent = lines.join('\n\n') || 'Review the proposed account update.'
-  card.append(details)
-  target.append(card)
-}
-
-function openMarmotOnboardingEditor(action, step) {
+function openMarmotOnboardingEditor(action, step, discoveredProfile = null) {
   const editor = $('marmotOnboardingEditor')
   const fields = $('marmotOnboardingEditorFields')
   $('marmotOnboardingEditorSubmit').textContent = action === 'EditDiscoveryRelays' ? 'Search again' : 'Preview changes'
-  fields.replaceChildren()
   editor.dataset.action = action
   editor.dataset.step = step
-  const proposal = marmotOnboardingSnapshot?.proposal
-  if (action === 'EditProfile') {
-    const profile = proposal?.profile || {}
-    for (const [key, label] of [['name', 'Name'], ['display_name', 'Display name'], ['about', 'About'], ['picture', 'Picture URL'], ['banner', 'Banner URL'], ['nip05', 'NIP-05'], ['lud16', 'Lightning address']]) {
-      const input = document.createElement(key === 'about' ? 'textarea' : 'input')
-      input.dataset.profileField = key
-      input.value = profile[key] || ''
-      input.setAttribute('aria-label', label)
-      if (key === 'name') input.required = true
-      const wrapper = document.createElement('label')
-      wrapper.textContent = label
-      wrapper.append(input)
-      fields.append(wrapper)
-    }
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Enter a name; all other fields are optional. The profile is published only after you review and approve the proposal.'
-    fields.prepend(hint)
-  } else if (action === 'EditDiscoveryRelays') {
-    const relays = document.createElement('textarea')
-    relays.dataset.discoveryRelays = 'discovery_relays'
-    relays.rows = 3
-    relays.setAttribute('aria-label', 'Device discovery relays')
-    relays.value = ''
-    const label = document.createElement('label')
-    label.textContent = 'Device discovery relays'
-    label.append(relays)
-    fields.append(label)
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Enter one wss:// relay per line. These relays are queried for device records and do not become your published read or write relays.'
-    fields.append(hint)
-  } else if (action === 'EditFollows') {
-    const follows = document.createElement('textarea')
-    follows.dataset.followList = 'follows'
-    follows.rows = 5
-    follows.setAttribute('aria-label', 'Followed public keys')
-    follows.value = (proposal?.follows || []).join('\n')
-    const label = document.createElement('label')
-    label.textContent = 'Followed public keys (64 character hex, one per line)'
-    label.append(follows)
-    fields.append(label)
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Each key is checked by MarmotApp. The preview does not publish until you approve it.'
-    fields.append(hint)
-  } else {
-    const read = document.createElement('textarea')
-    read.dataset.relayRole = 'read_relays'
-    read.rows = 3
-    read.setAttribute('aria-label', step === 'InboxRelays' ? 'Inbox relays' : 'Read relays')
-    read.value = (proposal?.read_relays || []).join('\n')
-    const readLabel = document.createElement('label')
-    readLabel.textContent = step === 'InboxRelays' ? 'Inbox relays' : 'Read relays'
-    readLabel.append(read)
-    fields.append(readLabel)
-    if (step === 'Relays') {
-      const write = document.createElement('textarea')
-      write.dataset.relayRole = 'write_relays'
-      write.rows = 3
-      write.setAttribute('aria-label', 'Write relays')
-      write.value = (proposal?.write_relays || []).join('\n')
-      const writeLabel = document.createElement('label')
-      writeLabel.textContent = 'Write relays'
-      writeLabel.append(write)
-      fields.append(writeLabel)
-    }
-    const hint = document.createElement('p')
-    hint.className = 'field-hint'
-    hint.textContent = 'Use one wss:// relay per line. Preview keeps the existing event details intact; MarmotApp validates the proposed relay roles.'
-    fields.append(hint)
-  }
+  const proposal = onboardingEditorProposal(marmotOnboardingSnapshot?.proposal, discoveredProfile)
+  renderMobileOnboardingEditorFields(fields, action, step, proposal)
   editor.classList.remove('hidden')
   editor.dataset.initialDraft = snapshotOnboardingEditorDraft(editor)
 }
@@ -1606,141 +1684,13 @@ function openMarmotOnboardingEditor(action, step) {
 function renderLinkedDevices() {
   const target = $('linkedDeviceList')
   if (!target) return
-  target.replaceChildren()
-  for (const device of marmotDeviceState?.devices || []) {
-    const card = document.createElement('section')
-    card.className = 'device-link-card'
-    const heading = document.createElement('strong')
-    heading.textContent = `${device.label || device.client || device.platform || 'Unnamed device'}${device.is_this_device ? ' · This device' : ''}`
-    const details = document.createElement('p')
-    const joined = Number.isSafeInteger(device.linked_at) ? new Date(device.linked_at * 1000).toLocaleDateString() : ''
-    details.textContent = [device.platform, device.client, joined && `Linked ${joined}`, device.inactive && 'Inactive', device.removal_pending && 'Removal pending']
-      .filter(Boolean).join(' · ')
-    card.append(heading, details)
-    const name = document.createElement('input')
-    name.type = 'text'
-    name.maxLength = 64
-    name.value = device.label || ''
-    name.placeholder = device.client || device.platform || 'Device name'
-    name.dataset.deviceLabel = ''
-    card.append(name)
-    const rename = document.createElement('button')
-    rename.type = 'button'
-    rename.className = 'secondary'
-    rename.dataset.deviceAction = 'rename'
-    rename.dataset.slotId = device.slot_id_hex
-    rename.textContent = 'Save device name'
-    card.append(rename)
-    const options = document.createElement('div')
-    options.className = 'device-link-options'
-    for (const [key, label, checked] of [
-      ['addToAllChats', 'Add to my chats', device.add_to_all_chats],
-      ['bringHistory', 'Bring available chat history', device.bring_history],
-      ['keepWhileInactive', 'Keep while inactive', device.keep_while_inactive]
-    ]) {
-      const row = document.createElement('label')
-      row.className = 'settings-toggle'
-      const checkbox = document.createElement('input')
-      checkbox.type = 'checkbox'
-      checkbox.checked = Boolean(checked)
-      checkbox.dataset.deviceSetting = key
-      row.append(checkbox, document.createTextNode(label))
-      options.append(row)
-    }
-    card.append(options)
-    const saveSettings = document.createElement('button')
-    saveSettings.type = 'button'
-    saveSettings.className = 'secondary'
-    saveSettings.dataset.deviceAction = 'settings'
-    saveSettings.dataset.slotId = device.slot_id_hex
-    saveSettings.textContent = 'Save device settings'
-    card.append(saveSettings)
-    if (!device.is_this_device && !device.removal_pending) {
-      const remove = document.createElement('button')
-      remove.type = 'button'
-      remove.className = 'secondary'
-      remove.dataset.deviceAction = 'remove'
-      remove.dataset.slotId = device.slot_id_hex
-      remove.textContent = 'Remove device'
-      card.append(remove)
-    }
-    target.append(card)
-  }
+  renderMobileLinkedDevices(target, marmotDeviceState?.devices || [])
 }
 
 function renderDeviceLinkState() {
   const target = $('deviceLinkState')
   if (!target) return
-  target.replaceChildren()
-  if (!marmotDeviceLinkState) return
-  const addCode = (card, code) => {
-    if (!Array.isArray(code) || !code.length) return
-    const row = document.createElement('div')
-    row.className = 'device-link-code'
-    row.setAttribute('aria-label', code.map(item => item.description).join(', '))
-    for (const item of code) {
-      const emoji = document.createElement('span')
-      emoji.textContent = item.emoji
-      emoji.title = item.description
-      row.append(emoji)
-    }
-    card.append(row)
-  }
-  const addAction = (card, action, label, promptId = '') => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = action === 'link' || action === 'confirm' ? 'primary' : 'secondary'
-    button.dataset.deviceAction = action
-    if (promptId) button.dataset.promptId = promptId
-    button.textContent = label
-    card.append(button)
-  }
-  const addCard = (heading, text) => {
-    const card = document.createElement('section')
-    card.className = 'device-link-card'
-    const title = document.createElement('strong')
-    title.textContent = heading
-    const detail = document.createElement('p')
-    detail.textContent = text
-    card.append(title, detail)
-    target.append(card)
-    return card
-  }
-  const own = marmotDeviceLinkState.new_device
-  if (own) {
-    const details = {
-      waiting_for_answer: ['Waiting for your other device', 'Keep this screen open while the device already using this account checks for the request.'],
-      waiting_for_other_device: ['Waiting for confirmation', 'You confirmed the matching code. The other device must also confirm before linking continues.'],
-      joining: ['Joining your device group', 'MarmotApp is finishing the secure link and syncing the account device group.'],
-      linked: ['Device linked', 'This device has joined the MarmotApp device group.'],
-      ended: ['Device link ended', `The link ended: ${(own.reason || 'unknown').replaceAll('_', ' ')}.`]
-    }[own.state]
-    if (own.state === 'comparing') {
-      const card = addCard('Compare device codes', 'Compare all seven emoji with the device already signed in. Continue only if they match on both screens.')
-      addCode(card, own.code)
-      addAction(card, 'confirm', 'They match')
-      addAction(card, 'cancel', 'Cancel link')
-    } else if (details) addCard(details[0], details[1])
-  }
-  for (const prompt of marmotDeviceLinkState.prompts || []) {
-    const status = prompt.status || {}
-    const title = status.state === 'comparing' ? 'Confirm this device' : `Device request: ${(status.state || 'unknown').replaceAll('_', ' ')}`
-    const text = status.state === 'comparing'
-      ? 'Compare all seven emoji with the new device. Link it only if both screens match.'
-      : status.state === 'cannot_link' ? `This device cannot link yet: ${(status.missing || []).join(', ')}`
-        : status.state === 'rate_limited' ? `Try again after ${new Date(status.retry_at * 1000).toLocaleTimeString()}.`
-          : status.state === 'too_many_devices' ? 'Remove a linked device before adding another.'
-            : 'Refresh to check this request again.'
-    const card = addCard(title, text)
-    if (status.state === 'comparing') {
-      addCode(card, status.code)
-      addAction(card, 'link', 'Link device', prompt.prompt_id)
-      addAction(card, 'decline', 'Not now', prompt.prompt_id)
-    }
-  }
-  if (marmotDeviceLinkState.device_group_stalled) {
-    addCard('Device group needs repair', 'MarmotApp could not recover this device group. This device must be repaired before it can link another device.')
-  }
+  renderMobileDeviceLinkState(target, marmotDeviceLinkState)
 }
 
 async function refreshDeviceLinkState() {
@@ -1752,11 +1702,11 @@ async function refreshDeviceLinkState() {
   const accountRef = marmotAccountRef
   const session = connection
   if (!session?.operations) return
-  const { linkState, accountState } = await session.operations.deviceLinkState()
+  const { linkState, devices } = await session.operations.deviceLinkState()
   if (connection !== session) return
   if (marmotAccountRef !== accountRef) return
   marmotDeviceLinkState = linkState
-  marmotDeviceState = accountState
+  marmotDeviceState = mergeMobileLinkedDeviceRoster(marmotDeviceState, devices)
   renderMarmotDeviceStatus()
   renderDeviceLinkState()
 }
@@ -1771,6 +1721,8 @@ function useBlossomServers(session) {
 }
 
 async function disconnectCurrentAccount() {
+  closePollVotes()
+  stopSharedMediaPlayback(document)
   groupWatchStop?.()
   groupWatchStop = null
   for (const stop of groupInstanceStops.values()) stop()
@@ -1784,7 +1736,11 @@ async function disconnectCurrentAccount() {
     if (timer) clearInterval(timer)
   }
   groupRefreshTimer = inviteRefreshTimer = signerWatchTimer = null
+  cancelInboxRelayDeclarationRetry()
+  inboxRelayDeclarationReady = true
   connection = null
+  onboardingProfileContext = null
+  nativeSmartFolderMatchIds = new Map()
   exitMessageSelection(false)
   marmotAccountRef = null
   marmotAccountOperations = null
@@ -1794,10 +1750,20 @@ async function disconnectCurrentAccount() {
   marmotDeviceLinkRefreshTimer = null
   marmotAccountError = null
   marmotOnboardingPending = false
+  for (const image of document.querySelectorAll('#editGroupPhotoPreview, .chat-avatar')) {
+    photoRequestGate.invalidate(image)
+  }
+  for (const cached of marmotGroupPhotoCache.values()) {
+    if (cached?.url) URL.revokeObjectURL(cached.url)
+  }
+  marmotGroupPhotoCache.clear()
   profiles.clear()
   photoFailures.clear()
   outbox.clear()
+  optimisticPendingSends.clear()
   unconfirmed = new Set()
+  pendingMarmotMessageIdsForTimeline = new Set()
+  marmotLatestMessageDeliveryForGroup = new Map()
   forgetDrafts()
   messageRows.clear()
   renderedChat = null
@@ -1831,15 +1797,17 @@ document.addEventListener('visibilitychange', () => {
 })
 
 async function publishKeyPackage() {
-  if (!connection) return
+  const session = connection
+  if (!session) return
   const button = $('newChat')
   button.disabled = true
   try {
     message('Preparing your invitation setup…')
-    const entry = await connection.operations.publishKeyPackage(connection.relays)
-    message(entry.summary, entry.error, entry.warning)
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+    const entry = await session.operations.publishKeyPackage(session.relays)
+    if (connection === session) message(entry.summary, entry.error, entry.warning)
+  } catch (error) {
+    if (connection === session) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 }
 
 async function renderMessages(group) {
@@ -1875,7 +1843,6 @@ async function renderMessages(group) {
       if (activeGroup?.idStr === group.idStr) void showMessages()
     }, Math.min(2147483647, Math.max(100, (nextExpiry - now) * 1000 + 50)))
   }
-  const visibleHistory = history.filter(rumor => rumor.kind === 9 || rumor.kind === 1068)
   const list = $('messageList')
   const chat = `${session.pubkey}:${group.idStr}`
   if (renderedChat !== chat) {
@@ -1890,42 +1857,21 @@ async function renderMessages(group) {
   for (const id of [...selectedMessageIds]) if (!selectableMessages.has(id)) selectedMessageIds.delete(id)
   updateMessageSelectionToolbar()
   const query = $('messageSearch').value.trim().toLowerCase()
-  const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) || (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) || getMediaAttachments(rumor.tags || []).some(item => item.filename.toLowerCase().includes(query)))
-  const sending = new Set(outbox.pending(group.idStr).map(entry => entry.rumorId).filter(Boolean))
-  const orderedMatches = [...matches].reverse().filter(rumor => query || !sending.has(rumor.id))
-  const items = []
-  let previousDay = null
-  for (let index = 0; index < orderedMatches.length; index += 1) {
-    const rumor = orderedMatches[index]
-    const previous = orderedMatches[index - 1]
-    const day = new Date(rumor.created_at * 1000)
-    const dayKey = localDayKey(day)
-    if (dayKey !== previousDay) items.push(createMobileDaySeparatorItem(day))
-    const next = orderedMatches[index + 1]
-    const sameSenderAsOlder = messagesShareSenderRun(previous, rumor)
-    const sameSenderAsNewer = messagesShareSenderRun(rumor, next)
-    const sender = transcriptSenderDecoration({
-      isDirect: usesDirectTranscriptChrome(group),
-      mine: rumor.pubkey.toLowerCase() === session.pubkey.toLowerCase(),
-      sameSenderAsOlder,
-      sameSenderAsNewer
-    })
-    items.push(messageItem(rumor, history, group, { ...sender, startsRun: !sameSenderAsOlder }))
-    previousDay = dayKey
-  }
-  if (!query) items.push(...outbox.pending(group.idStr).map(entry => createMobilePendingMessageItem(entry, {
-    onMoveToComposer: movePendingToComposer,
-    onDiscard: discardPendingMessage
-  })))
-  if (!items.length) {
-    const text = query ? 'No messages match this search.' : allHistory.length > history.length ? 'No messages remain under this group’s disappearing-message timer.' : 'No messages yet. Messages are end-to-end encrypted.'
-    items.push({ key: 'empty', className: 'message-empty', parts: [{ name: 'text', signature: text, render: wrapper => {
-      const empty = document.createElement('p')
-      empty.className = 'field-hint'
-      empty.textContent = text
-      wrapper.append(empty)
-    } }] })
-  }
+  const pending = outbox.pending(group.idStr)
+  const { items } = projectMobileTimeline({
+    allHistory,
+    history,
+    group,
+    selfPubkey: session.pubkey,
+    query,
+    getMediaAttachments,
+    sendingIds: new Set(pending.map(entry => entry.rumorId).filter(Boolean)),
+    pending,
+    isExpiredHistory: allHistory.length > history.length,
+    createMessageItem: messageItem,
+    onMovePendingToComposer: movePendingToComposer,
+    onDiscardPending: discardPendingMessage
+  })
   messageRows.sync(items)
   if (followLatest) list.scrollTop = list.scrollHeight
   updateLatestMessagesButton()
@@ -1936,6 +1882,9 @@ function updateMessageSelectionToolbar() {
   const selectedCount = selected.length
   const pendingIds = new Set(outbox.pending(activeGroup?.idStr || '').map(entry => entry.rumorId).filter(Boolean))
   const singleCommittedSelection = selectedCount === 1 && !pendingIds.has(selected[0]?.id)
+  const ownPubkey = String(connection?.pubkey || '').toLowerCase()
+  const canDelete = Boolean(activeGroup?.marmotApp && ownPubkey && selectedCount > 0 && selected.every(rumor =>
+    rumor?.kind === 9 && !rumor.deleted && !rumor.invalidated && !pendingIds.has(rumor.id) && String(rumor.pubkey || '').toLowerCase() === ownPubkey))
   const canForward = selectedCount > 0 && selected.every(rumor => forwardableMessage(rumor))
   const canSaveAttachments = selectedCount > 0 && selected.every(rumor => !pendingIds.has(rumor.id) &&
     getMediaAttachmentOutcomes(rumor.tags || []).some(outcome => outcome.kind === 'accepted'))
@@ -1946,7 +1895,8 @@ function updateMessageSelectionToolbar() {
     canForward,
     canInspect: singleCommittedSelection,
     canSaveAttachments,
-    canReply: singleCommittedSelection
+    canReply: singleCommittedSelection,
+    canDelete
   })
   updateLatestMessagesButton()
 }
@@ -2011,6 +1961,58 @@ async function copySelectedMessages() {
     message(messages.length === 1 ? 'Message copied.' : `${messages.length} messages copied.`)
   } catch (error) {
     message(error?.message || 'Could not copy the selected messages.', true)
+  }
+}
+
+async function deleteSelectedMessages() {
+  const session = connection
+  const group = activeGroup
+  const messages = selectedMessages()
+  const ownPubkey = String(session?.pubkey || '').toLowerCase()
+  const pendingIds = new Set(outbox.pending(group?.idStr || '').map(entry => entry.rumorId).filter(Boolean))
+  const eligible = Boolean(session && group?.marmotApp && messages.length && ownPubkey && messages.every(rumor =>
+    rumor?.kind === 9 && !rumor.deleted && !rumor.invalidated && !pendingIds.has(rumor.id) && String(rumor.pubkey || '').toLowerCase() === ownPubkey))
+  if (!eligible) return
+  const confirmed = await confirmSidebarAction({
+    title: messages.length === 1 ? 'Delete message for everyone?' : `Delete ${messages.length} messages for everyone?`,
+    message: 'This sends a deletion request to the group. Other devices and relays may take time to receive it.',
+    confirmLabel: 'Delete for everyone',
+    destructive: true
+  })
+  if (!confirmed || connection !== session || activeGroup !== group) return
+
+  let submitted = 0
+  const dispositions = []
+  let failure = null
+  for (const rumor of messages) {
+    if (connection !== session || activeGroup !== group) {
+      failure = new Error('The active account or chat changed.')
+      break
+    }
+    try {
+      const outcome = await session.operations.deleteMessage(group, rumor)
+      if (connection !== session || activeGroup !== group) return
+      dispositions.push(outcome?.accept_disposition || 'unknown')
+      submitted += 1
+    } catch (error) {
+      failure = error
+      break
+    }
+  }
+  if (connection !== session || activeGroup !== group) return
+  exitMessageSelection(false)
+  await showMessages()
+  if (connection !== session || activeGroup !== group) return
+  if (failure) {
+    message(`${submitted} deletion request${submitted === 1 ? '' : 's'} submitted; the next request failed: ${failure?.message || 'unknown error'}.`, true)
+  } else {
+    const pendingCount = dispositions.filter(value => value === 'accepted_pending').length
+    const unknownCount = dispositions.filter(value => value === 'completion_unknown').length
+    const details = [
+      pendingCount ? `${pendingCount} queued` : '',
+      unknownCount ? `${unknownCount} with unknown delivery` : ''
+    ].filter(Boolean).join('; ')
+    message(`${submitted} deletion request${submitted === 1 ? '' : 's'} accepted${details ? ` (${details})` : ''}. Relay propagation may take time.`)
   }
 }
 
@@ -2090,14 +2092,23 @@ function replyToSelectedMessage() {
 function showSelectedMessageInfo() {
   const rumor = selectedMessages()[0]
   if (!rumor || selectedMessages().length !== 1) return
-  $('selectedMessageInfoText').textContent = visibleChatContent(rumor.content).trim() || 'No text content'
-  $('selectedMessageInfoSender').textContent = rumor.pubkey === connection?.pubkey ? 'You' : formatPubkey(rumor.pubkey)
-  $('selectedMessageInfoTimeLabel').textContent = rumor.pubkey === connection?.pubkey ? 'Sent' : 'Received'
-  $('selectedMessageInfoTime').textContent = new Date(rumor.created_at * 1000).toLocaleString()
-  $('selectedMessageInfoId').textContent = rumor.id
   const expiry = Number(rumor.retention_expires_at)
-  $('selectedMessageInfoExpiryRow').classList.toggle('hidden', !Number.isFinite(expiry) || expiry <= 0)
-  if (Number.isFinite(expiry) && expiry > 0) $('selectedMessageInfoExpiry').textContent = new Date(expiry * 1000).toLocaleString()
+  renderMobileSelectedMessageInfo({
+    content: $('selectedMessageInfoText'),
+    sender: $('selectedMessageInfoSender'),
+    timeLabel: $('selectedMessageInfoTimeLabel'),
+    time: $('selectedMessageInfoTime'),
+    id: $('selectedMessageInfoId'),
+    expiryRow: $('selectedMessageInfoExpiryRow'),
+    expiry: $('selectedMessageInfoExpiry'),
+  }, {
+    content: visibleChatContent(rumor.content).trim(),
+    sender: rumor.pubkey === connection?.pubkey ? 'You' : formatPubkey(rumor.pubkey),
+    timeLabel: rumor.pubkey === connection?.pubkey ? 'Sent' : 'Received',
+    timeText: new Date(rumor.created_at * 1000).toLocaleString(),
+    messageId: rumor.id,
+    expiry: Number.isFinite(expiry) && expiry > 0 ? new Date(expiry * 1000).toLocaleString() : null,
+  })
   openModal('selectedMessageInfoDialog')
 }
 
@@ -2244,14 +2255,9 @@ async function showSharedMedia(group) {
   if (!connection) return
   const accountRef = connection.pubkey
   const list = $('sharedMediaList')
-  list.replaceChildren()
   sharedMediaViewState = { accountRef, groupId: group.idStr, group, operations: connection.operations, category: 'Image', pages: new Map(), loading: false }
   $('sharedMediaTitle').textContent = `Shared media · ${group.name || 'Group'}`
-  for (const tab of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
-    const selected = tab.dataset.mediaFilter === 'Image'
-    tab.setAttribute('aria-selected', String(selected))
-    tab.tabIndex = selected ? 0 : -1
-  }
+  selectMobileSharedMediaTab($('sharedMediaFilters'), 'Image')
   openConversationSubview('sharedMediaView')
   await loadSharedMediaPage(true)
 }
@@ -2265,19 +2271,12 @@ async function loadSharedMediaPage(reset = false) {
   state.loading = true
   const list = $('sharedMediaList')
   const loadMore = $('loadMoreSharedMedia')
-  loadMore.disabled = true
-  loadMore.classList.remove('hidden')
-  loadMore.textContent = 'Loading…'
   if (reset) {
     pageState.items = []
     pageState.cursor = null
     pageState.hasMore = true
-    list.replaceChildren()
   }
-  const status = document.createElement('p')
-  status.className = 'field-hint'
-  status.textContent = 'Loading…'
-  if (reset) list.append(status)
+  renderMobileSharedMediaLoading(list, loadMore, { reset })
   try {
     const page = await state.operations.sharedMediaPage(state.group, {
       limit: 50,
@@ -2297,18 +2296,13 @@ async function loadSharedMediaPage(reset = false) {
     if (state.category === category) renderSharedMediaItems(pageState.items)
   } catch (error) {
     if (sharedMediaViewState === state) {
-      list.replaceChildren()
-      const failure = document.createElement('p')
-      failure.className = 'field-hint'
-      failure.textContent = error?.message || String(error)
-      list.append(failure)
+      state.pages.set(category, pageState)
+      renderMobileSharedMediaFailure(list, error, { preserveItems: !reset })
     }
   } finally {
     state.loading = false
-    loadMore.disabled = false
     const visiblePage = state.pages.get(state.category)
-    loadMore.classList.toggle('hidden', !visiblePage?.hasMore)
-    loadMore.textContent = 'Load more'
+    renderMobileSharedMediaPagination(loadMore, { hasMore: visiblePage?.hasMore })
     if (sharedMediaViewState === state && state.category !== category && !visiblePage) void loadSharedMediaPage(true)
   }
 }
@@ -2420,7 +2414,8 @@ function messageItem(rumor, history, group, { startsRun = true, showName = false
     renderReplyContext,
     renderContactCard,
     visibleChatContent,
-    isUnconfirmed: id => unconfirmed.has(id),
+    isUnconfirmed: id => unconfirmed.has(id) || pendingMarmotMessageIdsForTimeline.has(String(id).toLowerCase()),
+    onDiscardFailedSend: (rumor, group) => void discardFailedSend(rumor, group),
     selectReplyTarget,
     getMediaAttachmentOutcomes,
     renderAttachments,
@@ -2433,6 +2428,41 @@ function reactionSummaryFor(target, history, group) {
   return connection.operations.summarizeReactions(group, target, history)
 }
 
+async function discardFailedSend(rumor, group) {
+  const session = connection
+  if (!session || !group?.marmotApp || rumor?.invalidationStatus !== 'local_publish_failed') return
+  const confirmed = await confirmSidebarAction({
+    title: 'Discard failed message?',
+    message: 'This removes the failed message and its encrypted media from this device. Nothing will be sent to the group.',
+    confirmLabel: 'Discard message',
+    destructive: true
+  })
+  if (!confirmed || connection !== session || activeGroup !== group) return
+  try {
+    const result = await session.operations.discardFailedSend(group, rumor)
+    if (connection !== session || activeGroup !== group) return
+    if (result?.outcome === 'discarded') {
+      for (const hash of result.media_ciphertext_sha256 || []) {
+        for (const [key, cached] of mediaUrlCache) {
+          if (cached.attachment?.ciphertextSha256 !== hash) continue
+          URL.revokeObjectURL(cached.url)
+          mediaUrlCache.delete(key)
+          mediaUrlCacheBytes -= cached.size
+        }
+      }
+      await showMessages()
+      message(result.erasure_pending ? 'Failed message discarded; secure storage cleanup will retry on the next deletion.' : 'Failed message discarded from this device.')
+    } else if (result?.outcome === 'still_sending') {
+      message('This group still has a send in progress. Wait for it to settle, then try again.', true)
+    } else {
+      message('This message is no longer a locally failed send. Refreshing the conversation.', true)
+      await showMessages()
+    }
+  } catch (error) {
+    message(error?.message || 'Could not discard the failed message.', true)
+  }
+}
+
 function movePendingToComposer(entry) {
   if (hasDraft(readComposer())) {
     message('Send or clear what is in the message box first.', true)
@@ -2442,72 +2472,63 @@ function movePendingToComposer(entry) {
   drafts.set(entry.chatId, { text: entry.text, reply: entry.reply, attachments: [...entry.attachments] })
   showDraft(entry.chatId)
   void showMessages()
+  if (connection === entry.session) void refreshGroups()
 }
 
 function discardPendingMessage(entry) {
   outbox.discard(entry.key)
   void showMessages()
+  if (connection === entry.session) void refreshGroups()
 }
 
 function renderAttachments(area, row, rumor, group) {
+  const session = connection
   const attachmentOutcomes = getMediaAttachmentOutcomes(rumor.tags || [])
   const acceptedOutcomes = attachmentOutcomes.filter(outcome => outcome.kind === 'accepted')
   const attachments = acceptedOutcomes.map(outcome => outcome.attachment)
-  const rejectedAttachments = attachmentOutcomes.filter(outcome => outcome.kind === 'rejected')
-  if (rejectedAttachments.length) {
-    const reasons = {
-      invalid_structure: 'incomplete attachment data',
-      unsupported_format: 'unsupported attachment format',
-      missing_field: 'missing attachment details',
-      duplicate_field: 'duplicate attachment details',
-      malformed_field: 'invalid attachment data'
-    }
-    const warning = document.createElement('p')
-    warning.className = 'attachment-warning'
-    warning.setAttribute('role', 'status')
-    warning.textContent = rejectedAttachments.map(outcome => `Attachment ${outcome.attachmentIndex + 1}: ${reasons[outcome.rejection.kind] || 'could not be read'}.`).join(' ')
-    area.append(warning)
-  }
-  if (attachments.length) {
-    const mediaKeys = attachments.map((attachment, index) => `${connection.pubkey}:${group.idStr}:${rumor.id}:${index}:${attachment.url}`)
-    const ready = mediaKeys.map(cachedMedia)
-    const mediaContent = document.createElement('div')
-    mediaContent.className = 'attachment-content'
-    for (const entry of ready) if (entry) appendMediaPreview(mediaContent, entry)
-    area.append(mediaContent)
-    const open = document.createElement('button')
-    open.type = 'button'
-    open.className = 'attachment-download secondary'
-    open.textContent = ready.every(Boolean) ? 'Reload attachments' : `Load ${attachments.length === 1 ? attachments[0].filename : `${attachments.length} attachments`}`
-    open.addEventListener('click', async () => {
-      open.disabled = true
-      open.textContent = 'Downloading and decrypting…'
+  const mediaKeys = attachments.map((attachment, index) => `${connection.pubkey}:${group.idStr}:${rumor.id}:${index}:${attachment.url}`)
+  const ready = mediaKeys.map(cachedMedia)
+  const rendered = renderMobileMessageAttachments(area, attachmentOutcomes, ready, {
+    onLoad: async ({ button, content, accepted }) => {
+      button.disabled = true
+      button.textContent = 'Downloading and decrypting…'
       try {
-        const results = await connection.operations.downloadAttachments(group, rumor, acceptedOutcomes)
-        mediaContent.replaceChildren()
-        for (const [index, result] of results.entries()) {
-          if (result.status !== 'ready') continue
-          const url = rememberMediaUrl(mediaKeys[index], result.attachment, result.data)
-          if (url) appendMediaPreview(mediaContent, { url, attachment: result.attachment })
+        const results = await session.operations.downloadAttachments(group, rumor, accepted)
+        const isCurrent = () => connection === session && activeGroup?.idStr?.toLowerCase() === group.idStr?.toLowerCase()
+        if (!isCurrent()) {
+          await consumeMediaDownloadResults(results, { isCurrent })
+          return
         }
-        if (results.some(result => result.status === 'unavailable')) message('Some attachments could not be downloaded or decrypted.', true)
-        open.disabled = false
-        open.textContent = 'Reload attachments'
+        content.replaceChildren()
+        const outcome = await consumeMediaDownloadResults(results, {
+          isCurrent,
+          onReady: (result, index) => {
+            const url = rememberMediaUrl(mediaKeys[index], result.attachment, result.data)
+            if (!url) return false
+            appendMobileAttachmentPreview(content, { url, attachment: result.attachment })
+            return true
+          }
+        })
+        if (outcome.stale) return
+        if (outcome.failed) message('Some attachments could not be downloaded or decrypted.', true)
+        button.disabled = false
+        button.textContent = 'Reload attachments'
       } catch (error) {
-        open.disabled = false
-        open.textContent = 'Retry download'
-        message(error?.message || String(error), true)
+        if (connection === session && activeGroup?.idStr?.toLowerCase() === group.idStr?.toLowerCase()) {
+          button.disabled = false
+          button.textContent = 'Retry download'
+          message(error?.message || String(error), true)
+        }
       }
-    })
-    area.append(open)
-    if (attachments.some(attachment => attachment.mediaType.startsWith('image/') || attachment.mediaType.startsWith('video/')) && !ready.every(Boolean)) {
-      const observer = new IntersectionObserver(entries => {
-        if (!entries.some(entry => entry.isIntersecting)) return
-        observer.disconnect()
-        if (!open.disabled && open.textContent.startsWith('Load ')) open.click()
-      }, { root: $('messageList'), rootMargin: '250px 0px' })
-      observer.observe(row)
     }
+  })
+  if (rendered?.shouldAutoLoad) {
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return
+      observer.disconnect()
+      if (!rendered.button.disabled && rendered.button.textContent.startsWith('Load ')) rendered.button.click()
+    }, { root: $('messageList'), rootMargin: '250px 0px' })
+    observer.observe(row)
   }
 }
 
@@ -2532,71 +2553,42 @@ function renderReactionDetails() {
   const state = reactionDetailsState
   if (!state) return
   const filters = $('reactionDetailFilters')
-  filters.replaceChildren()
-  for (const reaction of state.reactions) {
-    const filter = document.createElement('button')
-    filter.type = 'button'
-    filter.className = 'reaction-detail-filter'
-    filter.textContent = `${reaction.emoji} ${reaction.count}`
-    filter.setAttribute('aria-pressed', String(reaction.emoji === state.selectedEmoji))
-    filter.addEventListener('click', () => {
-      state.selectedEmoji = reaction.emoji
-      for (const candidate of filters.querySelectorAll('.reaction-detail-filter')) {
-        candidate.setAttribute('aria-pressed', String(candidate === filter))
-      }
-      renderReactionDetailPeople()
-    })
-    filters.append(filter)
-  }
-  renderReactionDetailPeople()
-}
-
-function renderReactionDetailPeople() {
-  const state = reactionDetailsState
-  if (!state) return
-  const selected = state.reactions.find(reaction => reaction.emoji === state.selectedEmoji)
-  const people = $('reactionDetailPeople')
-  people.replaceChildren()
-  if (!selected) return
-  for (const pubkey of selected.reactors || []) {
-    const person = document.createElement('div')
-    person.className = 'reaction-detail-person'
-    const name = document.createElement('strong')
-    name.textContent = knownProfile(pubkey)?.name || formatPubkey(pubkey)
-    const key = document.createElement('code')
-    key.textContent = formatPubkey(pubkey)
-    person.append(name, key)
-    people.append(person)
-    if (!knownProfile(pubkey)?.name) {
-      const stateAtLookup = state
+  renderMobileReactionDetails(filters, $('reactionDetailPeople'), state.reactions, state.selectedEmoji, {
+    label: reactionLabel,
+    displayName: pubkey => knownProfile(pubkey)?.name || formatPubkey(pubkey),
+    formatAddress: formatPubkey,
+    onSelect: emoji => {
+      state.selectedEmoji = emoji
+      renderReactionDetails()
+    },
+    onProfileNeeded: (pubkey, name) => {
+      if (knownProfile(pubkey)?.name) return
       void profiles.get(pubkey).then(profile => {
-        if (reactionDetailsState === stateAtLookup && name.isConnected && profile?.name) name.textContent = profile.name
+        if (reactionDetailsState === state && name.isConnected && profile?.name) name.textContent = profile.name
       })
-    }
-  }
-  if (selected.reacted) {
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.className = 'secondary reaction-detail-remove'
-    remove.textContent = `Remove your ${reactionLabel(selected.emoji)} reaction`
-    remove.addEventListener('click', async () => {
+    },
+    onRemove: async (selected, remove) => {
       const session = connection
       if (!session) return
+      const group = state.group
       remove.disabled = true
       try {
-        await session.operations.toggleReaction(state.group, state.target, selected.emoji, true)
-        if (connection !== session) return
+        await session.operations.toggleReaction(group, state.target, selected.emoji, true)
+        if (connection !== session || activeGroup !== group || reactionDetailsState !== state) return
         reactionDetailsState = null
         closeModal('reactionDetailsDialog')
         await showMessages()
-        message('Reaction removed.')
+        if (connection === session && activeGroup === group) message('Reaction removed.')
       } catch (error) {
-        remove.disabled = false
-        message(error?.message || String(error), true)
+        if (remove.isConnected) remove.disabled = false
+        if (connection === session && activeGroup === group && reactionDetailsState === state) message(error?.message || String(error), true)
       }
-    })
-    people.append(remove)
-  }
+    },
+  })
+}
+
+function renderReactionDetailPeople() {
+  renderReactionDetails()
 }
 
 function closeReactionDetails() {
@@ -2605,32 +2597,25 @@ function closeReactionDetails() {
 }
 
 async function sendReaction(target, emoji, group, control) {
+  const session = connection
+  if (!session) return
   control.disabled = true
   try {
     const removing = reactionSummaryFor(target, [], group).some(reaction => reaction.emoji === emoji && reaction.reacted)
-    const action = await connection.operations.toggleReaction(group, target, emoji, removing)
+    const action = await session.operations.toggleReaction(group, target, emoji, removing)
+    if (connection !== session || activeGroup !== group) return
     await showMessages()
-    control.disabled = false
-    message(action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
+    if (connection === session && activeGroup === group) message(action === 'removed' ? 'Reaction removed.' : 'Reaction sent.')
   } catch (error) {
-    control.disabled = false
-    message(error?.message || String(error), true)
+    if (control.isConnected) control.disabled = false
+    if (connection === session && activeGroup === group) message(error?.message || String(error), true)
+  } finally {
+    if (control.isConnected) control.disabled = false
   }
-}
-
-function retainedHistory(group, history) {
-  const retention = Number(group.snapshot.groupData?.messageRetention ?? 0n)
-  if (!Number.isSafeInteger(retention) || retention <= 0) return history
-  return history.filter(rumor => rumorIsRetained(group, rumor))
 }
 
 function isMarmotAppGroup(group) {
   return Boolean(connection?.operations.isMarmotAppGroup(group))
-}
-
-function rumorIsRetained(group, rumor, now = Math.floor(Date.now() / 1000)) {
-  const retention = Number(group.snapshot.groupData?.messageRetention ?? 0n)
-  return !Number.isSafeInteger(retention) || retention <= 0 || !Number.isSafeInteger(rumor.created_at) || rumor.created_at + retention > now
 }
 
 function visibleChatContent(content) {
@@ -2650,39 +2635,85 @@ function renderContactCard(row, rumor) {
   const npub = rumor.content.match(/^nostr:(npub1[023456789acdefghjklmnpqrstuvwxyz]+)$/i)?.[1]
   const taggedPubkey = (rumor.tags || []).find(tag => tag[0] === 'p')?.[1]
   if (!npub || !/^[0-9a-f]{64}$/i.test(taggedPubkey || '') || decodeContactNpub(npub) !== taggedPubkey.toLowerCase()) return false
-  const card = document.createElement('div')
-  card.className = 'contact-card'
-  const title = document.createElement('strong')
-  title.textContent = 'Shared contact'
-  const address = document.createElement('code')
-  address.textContent = `${npub.slice(0, 18)}…${npub.slice(-8)}`
-  const copy = document.createElement('button')
-  copy.type = 'button'
-  copy.className = 'secondary contact-copy'
-  copy.textContent = 'Copy profile address'
-  copy.addEventListener('click', async () => {
+  renderMobileContactCard(row, npub, {
+    onCopy: async address => {
     try {
-      await navigator.clipboard.writeText(npub)
+      await navigator.clipboard.writeText(address)
       message('Contact profile address copied.')
     } catch (error) { message(error?.message || 'Could not copy the profile address.', true) }
+    }
   })
-  card.append(title, address, copy)
-  row.append(card)
   return true
 }
 
 function renderPoll(row, poll, group, view) {
+  const session = connection
+  const owner = `${session?.pubkey || ''}:${group.idStr || group.id}:${poll.id}`
+  if (pollVotesState?.owner === owner && pollVotesState.signature !== (view.signature || '')) {
+    pollVotesState.signature = view.signature || ''
+    pollVotesState.view = view
+    void pollVotesState.pager.refresh()
+  }
   renderMobilePollCard(row, poll, view, {
     onVote: async next => {
-      await connection.operations.castPollVote(group, poll.id, next)
+      await session.operations.castPollVote(group, poll.id, next)
+      if (connection !== session || activeGroup !== group) return
       await showMessages()
-      message('Vote sent.')
+      if (connection === session && activeGroup === group) message('Vote sent.')
     },
-    loadVotes: cursor => connection.operations.pollVotes(group, poll.id, cursor, 100),
-    pubkey: connection.pubkey,
+    onViewVotes: () => openPollVotes(group, poll, view),
+    pubkey: session.pubkey,
     formatPubkey,
-    onError: error => message(error, true)
+    onError: error => {
+      if (connection === session && activeGroup === group) message(error, true)
+    }
   })
+}
+
+function openPollVotes(group, poll, view) {
+  closePollVotes()
+  const session = connection
+  const owner = `${session?.pubkey || ''}:${group.idStr || group.id}:${poll.id}`
+  const state = { owner, session, group, poll, view, signature: view.signature || '', pager: null }
+  state.pager = createMobilePollVotesPager({
+    read: (cursor, limit) => readPollVotes(session, group, poll, state.view, cursor, limit),
+    isCurrent: () => pollVotesState === state && connection === session && activeGroup === group,
+    onChange: snapshot => {
+      if (pollVotesState !== state) return
+      renderMobilePollVotesContent($('pollVotesContent'), snapshot, state.view.options, {
+        pubkey: session?.pubkey,
+        formatPubkey,
+        profileFor,
+        setAvatar,
+        statusElement: $('pollVotesStatus'),
+        onRetry: () => state.pager.retry(),
+        onLoadMore: () => state.pager.loadMore(),
+        documentRef: document
+      })
+    }
+  })
+  pollVotesState = state
+  openModal('pollVotesDialog')
+  void state.pager.refresh()
+}
+
+async function readPollVotes(session, group, poll, view, cursor, limit) {
+  if (session?.backend === 'marmot-app') return session.operations.pollVotes(group, poll.id, cursor, limit)
+  const all = [...(view.latestVotes || new Map()).entries()].map(([voter, entry]) => ({
+    voter,
+    voted_at: entry.vote?.created_at || 0,
+    option_ids: entry.responses || []
+  })).sort(comparePollVoteCursor)
+  const after = cursor
+    ? all.filter(vote => comparePollVoteCursor(vote, cursor) > 0)
+    : all
+  return { votes: after.slice(0, limit), has_more_after: after.length > limit }
+}
+
+function closePollVotes() {
+  if (pollVotesState) pollVotesState.pager.dispose()
+  pollVotesState = null
+  closeModal('pollVotesDialog')
 }
 
 function debounce(run, delay = 150) {
@@ -2693,26 +2724,15 @@ function debounce(run, delay = 150) {
   }
 }
 
-$('messageList').addEventListener('scroll', () => {
-  const list = $('messageList')
-  followLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 80
-  if (list.scrollTop < 60 && activeGroup) void loadOlderTimeline(activeGroup)
-  updateLatestMessagesButton()
-}, { passive: true })
-$('latestMessagesButton').addEventListener('click', () => {
-  followLatest = true
-  $('messageList').scrollTop = $('messageList').scrollHeight
-  updateLatestMessagesButton()
+bindMobileTimelineScroll({
+  list: $('messageList'),
+  latestButton: $('latestMessagesButton'),
+  getActiveGroup: () => activeGroup,
+  loadOlder: loadOlderTimeline,
+  getFollowingLatest: () => followLatest,
+  setFollowingLatest: value => { followLatest = value },
+  updateLatestButton: updateLatestMessagesButton
 })
-for (const loaded of ['load', 'loadedmetadata']) {
-  $('messageList').addEventListener(loaded, updateLatestMessagesButton, true)
-}
-// Images and videos grow the list after it is drawn.
-for (const loaded of ['load', 'loadedmetadata']) {
-  $('messageList').addEventListener(loaded, () => {
-    if (followLatest) $('messageList').scrollTop = $('messageList').scrollHeight
-  }, true)
-}
 
 $('messageSearch').addEventListener('input', debounce(() => {
   if (activeGroup) void showMessages()
@@ -2735,15 +2755,29 @@ $('clearMessageSearch').addEventListener('click', () => {
 })
 
 async function openGroup(group) {
+  const session = connection
+  if (!session) return
+  if (pollVotesState && pollVotesState.group !== group) closePollVotes()
+  if (group.recoveryRequired) {
+    closeConversationSubview()
+    activeGroup = group
+    $('conversationTitle').textContent = group.name
+    $('conversationView').classList.remove('hidden')
+    mainView.classList.add('hidden')
+    updateComposerAvailability()
+    await showGroupDetails(group)
+    if (connection !== session || activeGroup !== group) return
+    return
+  }
   closeConversationSubview()
   saveDraft()
   activeGroup = group
   showDraft(group.idStr)
   followLatest = true
-  if (isMarmotAppGroup(group) && group.memberCountStable !== true && group.conversationKind !== 'Direct') {
+  if (session.operations.isMarmotAppGroup(group) && group.memberCountStable !== true && group.conversationKind !== 'Direct') {
     const selectedGroup = group
-    void connection.operations.groupDetails(group).then(details => {
-      if (activeGroup !== selectedGroup || !Number.isSafeInteger(details.member_count)) return
+    void session.operations.groupDetails(group).then(details => {
+      if (connection !== session || activeGroup !== selectedGroup || !Number.isSafeInteger(details.member_count)) return
       selectedGroup.memberCount = details.member_count
       selectedGroup.memberCountStable = true
       void showMessages()
@@ -2759,11 +2793,15 @@ async function openGroup(group) {
   mainView.classList.add('hidden')
   updateComposerAvailability()
   await showMessages()
-  await connection.operations.updateUnread(group, false)
+  if (connection !== session || activeGroup !== group) return
+  await session.operations.updateUnread(group, false)
+  if (connection !== session || activeGroup !== group) return
   await refreshGroups()
 }
 
 async function manageGroup(group, action) {
+  const session = connection
+  if (!session) return
   closeGroupMenu()
   if (action === 'leave') {
     await requestLeaveGroup(group)
@@ -2773,10 +2811,11 @@ async function manageGroup(group, action) {
     await showSharedMedia(group)
     return
   }
-  if (isMarmotAppGroup(group)) {
+  if (session.operations.isMarmotAppGroup(group)) {
     try {
       if (action === 'details') {
         if ($('conversationView').classList.contains('hidden')) await openGroup(group)
+        if (connection !== session || activeGroup !== group) return
         await showGroupDetails(group)
         return
       } else if (action === 'rename') {
@@ -2793,20 +2832,22 @@ async function manageGroup(group, action) {
         const other = peers[index + (action === 'move-up' ? -1 : 1)]
         if (!other) return
         await Promise.all([
-          setChatUiState(group.idStr, { order: other.order }),
-          setChatUiState(other.idStr, { order: group.order })
+          setChatUiState(group.idStr, { order: other.order }, session),
+          setChatUiState(other.idStr, { order: group.order }, session)
         ])
+        if (connection !== session) return
         await refreshGroups()
+        if (connection !== session) return
         message('Chat order updated.')
         return
       } else if (action === 'pin' || action === 'mute' || action === 'archive') {
-        await connection.operations.chatAction(group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
+        await session.operations.chatAction(group.idStr, action, !group[{ pin: 'pinned', mute: 'muted', archive: 'archived' }[action]])
+        if (connection !== session) return
       } else if (action === 'unread') {
         const shouldMarkUnread = !group.unread
-        await connection.operations.updateUnread(group, shouldMarkUnread)
+        await session.operations.updateUnread(group, shouldMarkUnread)
+        if (connection !== session) return
       } else if (action === 'delete') {
-        const session = connection
-        if (!session) return
         const confirmed = await confirmSidebarAction({
           title: 'Delete local chat data?',
           message: `Delete the messages stored on this device for “${group.name}”? Your MLS membership remains active.`,
@@ -2835,15 +2876,17 @@ async function manageGroup(group, action) {
         return
       }
       await refreshGroups()
+      if (connection !== session) return
       message(action === 'pin' ? (group.pinned ? 'Chat unpinned.' : 'Chat pinned.')
         : action === 'mute' ? (group.muted ? 'Notifications unmuted.' : 'Notifications muted.')
           : action === 'archive' ? (group.archived ? 'Chat restored.' : 'Chat archived.')
             : group.unread ? 'Chat marked read.' : 'Chat marked unread.')
-    } catch (error) { message(error?.message || String(error), true) }
+    } catch (error) { if (connection === session) message(error?.message || String(error), true) }
     return
   }
   if (action === 'details') {
     if ($('conversationView').classList.contains('hidden')) await openGroup(group)
+    if (connection !== session || activeGroup !== group) return
     showGroupDetails(group)
     return
   }
@@ -2855,8 +2898,10 @@ async function manageGroup(group, action) {
     if (action === 'pin' || action === 'mute' || action === 'unread') {
       const field = action === 'pin' ? 'pinned' : action === 'mute' ? 'muted' : 'unread'
       const value = !group[field]
-      await setChatUiState(group.idStr, { [field]: value })
+      await setChatUiState(group.idStr, { [field]: value }, session)
+      if (connection !== session) return
       await refreshGroups()
+      if (connection !== session) return
       message(field === 'pinned'
         ? (value ? 'Chat pinned.' : 'Chat unpinned.')
         : field === 'muted'
@@ -2870,21 +2915,23 @@ async function manageGroup(group, action) {
       const other = peers[index + (action === 'move-up' ? -1 : 1)]
       if (!other) return
       await Promise.all([
-        setChatUiState(group.idStr, { order: other.order }),
-        setChatUiState(other.idStr, { order: group.order })
+        setChatUiState(group.idStr, { order: other.order }, session),
+        setChatUiState(other.idStr, { order: group.order }, session)
       ])
+      if (connection !== session) return
       await refreshGroups()
+      if (connection !== session) return
       message('Chat order updated.')
     } else if (action === 'rename') {
       await openGroupSettings(group)
     } else if (action === 'archive' || action === 'restore') {
       const shouldArchive = action === 'archive' && !group.archived
-      await setChatUiState(group.idStr, { archived: shouldArchive })
+      await setChatUiState(group.idStr, { archived: shouldArchive }, session)
+      if (connection !== session) return
       await refreshGroups()
+      if (connection !== session) return
       message(shouldArchive ? 'Chat archived.' : 'Chat restored.')
     } else if (action === 'clear') {
-      const session = connection
-      if (!session) return
       const confirmed = await confirmSidebarAction({
         title: 'Clear message history?',
         message: `Clear the local message history for “${group.name}”? This cannot be undone.`,
@@ -2901,10 +2948,9 @@ async function manageGroup(group, action) {
       await refreshGroups()
       if (connection !== session) return
       if (activeGroup?.idStr === group.idStr) await showMessages()
+      if (connection !== session) return
       message('Local message history cleared.')
     } else if (action === 'delete') {
-      const session = connection
-      if (!session) return
       const confirmed = await confirmSidebarAction({
         title: 'Delete local chat data?',
         message: `Delete “${group.name}” from this device? This only removes local chat data.`,
@@ -2928,7 +2974,7 @@ async function manageGroup(group, action) {
       message('Local chat data deleted from this device.')
     }
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   }
 }
 
@@ -2939,7 +2985,7 @@ async function requestLeaveGroup(group) {
     const plan = await session.operations.leavePlan(group)
     if (connection !== session) return
     if (plan.requiresAdminHandoff) {
-      openAdminHandoff(group, session)
+      await openAdminHandoff(group, session)
       return
     }
     if (!await confirmSidebarAction({
@@ -2973,7 +3019,7 @@ async function requestLeaveGroup(group) {
     }[result.status] || ['Leave request submitted.', false]
     message(feedback[0], feedback[1])
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   }
 }
 
@@ -2990,59 +3036,26 @@ function updateGroupMenu(group) {
 }
 
 function closeGroupMenu(restoreFocus = false) {
-  $('groupMenu').classList.add('hidden')
-  groupMenuTrigger?.setAttribute('aria-expanded', 'false')
+  closeMobileMenu($('groupMenu'), groupMenuTrigger, { restoreFocus })
   $('groupActions').setAttribute('aria-expanded', 'false')
-  const trigger = groupMenuTrigger
   groupMenuTrigger = null
-  if (restoreFocus && trigger?.isConnected && !trigger.closest('.hidden')) trigger.focus()
 }
 
 function closeNewChatMenu(restoreFocus = false) {
-  $('newChatMenu').classList.add('hidden')
-  $('newChat').setAttribute('aria-expanded', 'false')
-  if (restoreFocus && !$('newChat').closest('.hidden')) $('newChat').focus()
+  closeMobileMenu($('newChatMenu'), $('newChat'), { restoreFocus })
 }
 
 function closeComposerMenu(restoreFocus = false) {
-  $('composerMenu').classList.add('hidden')
-  $('plusButton').setAttribute('aria-expanded', 'false')
-  if (restoreFocus && !$('plusButton').closest('.hidden')) $('plusButton').focus()
-}
-
-function handleMenuKeydown(event, menu, close, stopEscape = false) {
-  const items = [...menu.querySelectorAll('[role="menuitem"]')]
-    .filter(item => !item.classList.contains('hidden') && !item.disabled)
-  const index = items.indexOf(document.activeElement)
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    if (stopEscape) event.stopPropagation()
-    close(true)
-    return
-  }
-  if (event.key === 'Tab') {
-    close()
-    return
-  }
-  if (!items.length) return
-  let next = null
-  if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length
-  else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = items.length - 1
-  if (next === null) return
-  event.preventDefault()
-  items[next].focus()
+  closeMobileMenu($('composerMenu'), $('plusButton'), { restoreFocus })
 }
 
 function openGroupMenu(group, trigger) {
   if (groupMenuTrigger && groupMenuTrigger !== trigger) groupMenuTrigger.setAttribute('aria-expanded', 'false')
   activeGroup = group
   groupMenuTrigger = trigger
-  trigger.setAttribute('aria-expanded', 'true')
   updateGroupMenu(group)
   const menu = $('groupMenu')
-  menu.classList.remove('hidden')
+  openMobileMenu(menu, trigger)
   const appRect = document.querySelector('.app').getBoundingClientRect()
   const triggerRect = trigger.getBoundingClientRect()
   const width = menu.offsetWidth || 190
@@ -3053,7 +3066,6 @@ function openGroupMenu(group, trigger) {
   if (top + height > appRect.height - 8) top = Math.max(8, triggerRect.top - appRect.top - height - 4)
   menu.style.left = `${left}px`
   menu.style.top = `${top}px`
-  menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
 }
 
 async function setChatUiState(groupId, patch, session = connection) {
@@ -3064,51 +3076,44 @@ async function setChatUiState(groupId, patch, session = connection) {
 }
 
 function showGroupDetails(group) {
-  return renderGroupDetails(group).catch(error => message(error?.message || String(error), true))
+  const session = connection
+  return renderGroupDetails(group).catch(error => {
+    if (connection === session) message(error?.message || String(error), true)
+  })
 }
 
 async function renderGroupDetails(group) {
   const session = connection
   if (!session) return
+  const recovery = session.operations.groupRecoveryState(group)
+  if (recovery.required) {
+    const content = $('groupDetailsContent')
+    content.replaceChildren()
+    renderMobileGroupDetails(content, group, {
+      recoveryRequired: true,
+      hydration_quarantine_reason: recovery.reason
+    }, {
+      onRetryHydration: button => void retryGroupRecovery(group, session, button)
+    })
+    openConversationSubview('groupDetailsView')
+    return
+  }
   const details = await session.operations.groupDetails(group)
   if (connection !== session) return
   const content = $('groupDetailsContent')
   content.replaceChildren()
   renderMobileGroupDetails(content, group, details, {
-    retentionLabel,
     onEdit: () => openGroupSettings(group),
     onEnableMedia: () => void enableGroupMedia(group)
   })
-  const members = details.members || []
-  const memberSearch = document.createElement('input')
-  memberSearch.type = 'search'
-  memberSearch.className = 'member-search'
-  memberSearch.placeholder = 'Search members'
-  memberSearch.setAttribute('aria-label', 'Search group members')
-  content.append(memberSearch)
-  const memberList = document.createElement('div')
-  memberList.className = 'group-member-list'
-  memberList.setAttribute('aria-live', 'polite')
-  content.append(memberList)
-  const renderMembers = () => {
-    if (!memberList.isConnected) return
-    const filtered = members.filter(member => {
-      const pubkey = member.member_id_hex
-      const profile = knownProfile(pubkey)
-      return memberMatchesSearch(member, profile, memberSearch.value)
-    })
-    memberList.replaceChildren()
-    if (!filtered.length) {
-      const empty = document.createElement('p')
-      empty.className = 'field-hint'
-      empty.textContent = memberSearch.value.trim() ? 'No members match this search.' : 'No members are available.'
-      memberList.append(empty)
-    }
-    for (const member of filtered) {
+  let memberList
+  memberList = mountMobileGroupMemberList(content, details.members || [], {
+    matches: (member, query) => memberMatchesSearch(member, knownProfile(member.member_id_hex), query),
+    renderMember: (parent, member) => {
       const pubkey = member.member_id_hex
       const cachedProfile = knownProfile(pubkey)
       const memberName = member.display_name || cachedProfile?.name || formatPubkey(pubkey)
-      renderMobileGroupMember(memberList, member, {
+      renderMobileGroupMember(parent, member, {
         name: memberName,
         profile: cachedProfile,
         canToggleAdmin: details.self_is_admin && details.supports_admin_changes && !member.is_self,
@@ -3117,36 +3122,54 @@ async function renderGroupDetails(group) {
         onProfileLoad: async key => {
           if (profiles.has(key)) return
           await profileFor(key)
-          if (memberList.isConnected) renderMembers()
+          if (memberList.list.isConnected) memberList.render()
         },
         onToggleAdmin: () => updateGroupMember(group, member, 'set-admin', !member.is_admin),
         onRemove: () => updateGroupMember(group, member, 'remove')
       })
     }
-  }
-  memberSearch.addEventListener('input', renderMembers)
-  renderMembers()
+  })
   if (isMarmotAppGroup(group)) {
-    const deliveryStatus = document.createElement('section')
-    deliveryStatus.className = 'invite-delivery-status hidden'
-    deliveryStatus.setAttribute('aria-live', 'polite')
-    deliveryStatus.setAttribute('aria-label', 'Invitation delivery status')
-    content.append(deliveryStatus)
+    const deliveryStatus = mountMobileInviteDeliveryStatus(content)
     try { await refreshInviteDeliveryStatus(group, deliveryStatus) } catch (error) {
       console.warn('[white-noise] invitation delivery status could not be loaded', error?.message || error)
     }
   }
+  if (connection !== session || activeGroup?.idStr !== group.idStr) return
   openConversationSubview('groupDetailsView')
 }
 
-function retentionLabel(value) {
-  const seconds = Number(value ?? 0)
-  const labels = new Map([[0, 'Off'], [3600, '1 hour'], [86400, '1 day'], [604800, '1 week'], [2419200, '4 weeks']])
-  return labels.get(seconds) || `${seconds} seconds`
+async function retryGroupRecovery(group, session, button) {
+  if (connection !== session || activeGroup?.idStr !== group.idStr) return
+  button.disabled = true
+  try {
+    const recovered = await session.operations.retryGroupRecovery(group)
+    if (connection !== session || activeGroup?.idStr !== group.idStr) return
+    if (!recovered) {
+      message('The conversation could not be recovered. Reconnect the account before retrying.', true)
+      return
+    }
+    await refreshGroups()
+    if (connection !== session || activeGroup?.idStr !== group.idStr) return
+    const refreshedGroup = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase()) || group
+    activeGroup = refreshedGroup
+    updateComposerAvailability()
+    await showMessages()
+    if (connection !== session || activeGroup?.idStr !== group.idStr) return
+    await renderGroupDetails(refreshedGroup)
+    message('Group recovery succeeded.')
+  } catch (error) {
+    if (connection === session && activeGroup?.idStr === group.idStr) message(error?.message || String(error), true)
+  } finally {
+    if (button.isConnected) button.disabled = false
+  }
 }
 
 function openGroupSettings(group) {
-  return renderGroupSettings(group).catch(error => message(error?.message || String(error), true))
+  const session = connection
+  return renderGroupSettings(group).catch(error => {
+    if (connection === session) message(error?.message || String(error), true)
+  })
 }
 
 async function renderGroupSettings(group) {
@@ -3157,25 +3180,15 @@ async function renderGroupSettings(group) {
   if (connection !== session) return
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
   $('groupSettingsForm').dataset.originalRelays = JSON.stringify(details.relays || [])
+  setMobileGroupRelayEditorAvailable($('groupRelayEditor'), !isMarmotAppGroup(group))
   $('editGroupRelays').value = (details.relays || []).join('\n')
-  $('groupRelayEditor').classList.remove('hidden')
-  document.querySelector('[data-wasm-feature="group-image"]').classList.remove('hidden')
-  $('editGroupRetention').parentElement.classList.remove('hidden')
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''
   $('editGroupPhoto').value = ''
   resetMobileGroupPhotoEditor($('groupSettingsForm'), $('editGroupPhotoPreview'), $('clearGroupPhoto'), {
     hasPhoto: isMarmotAppGroup(group) ? Boolean(details.image_present) : true
   })
-  const retention = String(details.retention_seconds ?? 0)
-  const select = $('editGroupRetention')
-  if (![...select.options].some(option => option.value === retention)) {
-    const option = document.createElement('option')
-    option.value = retention
-    option.textContent = retentionLabel(Number(retention))
-    select.append(option)
-  }
-  select.value = retention
+  selectMobileGroupRetention($('editGroupRetention'), details.retention_seconds)
   $('groupSettingsForm').dataset.groupId = group.idStr
   $('groupSettingsForm').dataset.initialDraft = groupSettingsDraft($('groupSettingsForm'))
   openConversationSubview('groupSettingsView')
@@ -3183,61 +3196,57 @@ async function renderGroupSettings(group) {
 }
 
 async function loadGroupPhoto(group, image) {
-  if (!connection || !image) return false
-  const attempt = `${group.idStr}:${group.epoch}`
+  const session = connection
+  if (!session || !image) return false
+  const isLatest = photoRequestGate.begin(image)
+  const attempt = `${session.pubkey}:${group.idStr}:${group.epoch}`
   if (Date.now() - (photoFailures.get(attempt) ?? -PHOTO_RETRY) < PHOTO_RETRY) return false
+  let result
   try {
-    await connection.blossomReady
-    const result = await connection.operations.readGroupImage(group, connection.blossomServers)
+    await session.blossomReady
+    if (connection !== session || !image.isConnected || !isLatest()) return false
+    result = await session.operations.readGroupImage(group, session.blossomServers)
     if (result.kind !== 'available' && result.reason !== 'no-image') photoFailures.set(attempt, Date.now())
-    if (result.kind !== 'available' || !image.isConnected) return false
+    if (result.kind !== 'available' || connection !== session || !image.isConnected || !isLatest()) return false
     if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
-    let url
-    try { url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType })) }
-    finally { result.bytes.fill(0) }
-    if (image.dataset.imageUrl) URL.revokeObjectURL(image.dataset.imageUrl)
-    image.dataset.imageUrl = url
-    if (image instanceof HTMLImageElement) image.src = url
-    else image.style.backgroundImage = `url("${url}")`
-    image.classList.remove('hidden')
-    if (image.classList.contains('chat-avatar')) image.textContent = ''
+    const url = URL.createObjectURL(new Blob([result.bytes], { type: result.mediaType }))
+    setGroupPhotoTarget(image, url)
     return true
   } catch (error) {
     photoFailures.set(attempt, Date.now())
     console.debug('[white-noise] group image unavailable:', error?.message || error)
+  } finally {
+    result?.bytes?.fill?.(0)
   }
   return false
 }
 
 async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
-  if (!marmotAccountRef || !image) return false
+  const session = connection
+  if (!session?.accountRef || !image) return false
+  const isLatest = photoRequestGate.begin(image)
   try {
-    const details = knownDetails || await connection.operations.groupDetails(group)
+    const details = knownDetails || await session.operations.groupDetails(group)
+    if (connection !== session || !image.isConnected || !isLatest()) return false
     if (!details.image_present) {
-      invalidateMarmotGroupPhoto(group.idStr)
+      invalidateMarmotGroupPhoto(group.idStr, session)
       return false
     }
-    const cached = marmotGroupPhotoCache.get(group.idStr.toLowerCase())
+    const cacheKey = `${session.pubkey}:${group.idStr.toLowerCase()}`
+    const cached = marmotGroupPhotoCache.get(cacheKey)
     if (cached?.hash === details.image_hash_hex) {
-      image.dataset.imageUrl = cached.url
-      if (image instanceof HTMLImageElement) image.src = cached.url
-      else image.style.backgroundImage = `url("${cached.url}")`
-      image.classList.remove('hidden')
-      if (image.classList.contains('chat-avatar')) image.textContent = ''
+      if (!isLatest()) return false
+      setGroupPhotoTarget(image, cached.url)
       return true
     }
-    const downloaded = await connection.operations.downloadGroupImage(group)
+    const downloaded = await session.operations.downloadGroupImage(group)
     const bytes = base64ToBytes(downloaded.plaintext_base64)
     try {
+      if (connection !== session || !image.isConnected || !isLatest()) return false
       if (image === $('editGroupPhotoPreview') && $('groupSettingsForm').dataset.clearPhoto === 'true') return false
       const url = URL.createObjectURL(new Blob([bytes], { type: details.image_media_type || 'image/png' }))
-      if (cached?.url) URL.revokeObjectURL(cached.url)
-      marmotGroupPhotoCache.set(group.idStr.toLowerCase(), { hash: details.image_hash_hex, url })
-      image.dataset.imageUrl = url
-      if (image instanceof HTMLImageElement) image.src = url
-      else image.style.backgroundImage = `url("${url}")`
-      image.classList.remove('hidden')
-      if (image.classList.contains('chat-avatar')) image.textContent = ''
+      replaceMarmotGroupPhotoCache(cacheKey, { hash: details.image_hash_hex, url })
+      setGroupPhotoTarget(image, url)
       return true
     } finally { bytes.fill(0) }
   } catch (error) {
@@ -3246,11 +3255,10 @@ async function loadMarmotAppGroupPhoto(group, image, knownDetails = null) {
   }
 }
 
-function invalidateMarmotGroupPhoto(groupId) {
-  const key = String(groupId).toLowerCase()
-  const cached = marmotGroupPhotoCache.get(key)
-  if (cached?.url) URL.revokeObjectURL(cached.url)
-  marmotGroupPhotoCache.delete(key)
+function invalidateMarmotGroupPhoto(groupId, session = connection) {
+  if (!session?.pubkey) return
+  const key = `${session.pubkey}:${String(groupId).toLowerCase()}`
+  replaceMarmotGroupPhotoCache(key, null)
 }
 
 async function enableGroupMedia(group) {
@@ -3271,17 +3279,20 @@ async function enableGroupMedia(group) {
   }
   try {
     const result = await session.operations.enableGroupMedia(group, servers)
+    const disposition = isMarmotAppGroup(group)
+      ? normalizeMarmotAcceptDisposition(result?.accept_disposition)
+      : result?.accept_disposition
     if (connection !== session) return
     await refreshGroups()
     if (connection !== session) return
     const updated = groups.find(item => item.idStr === group.idStr)
-    if (updated) showGroupDetails(updated)
-    message(result?.accept_disposition === 'completion_unknown'
+    if (updated && activeGroup?.idStr === group.idStr && !$('groupDetailsView').classList.contains('hidden')) showGroupDetails(updated)
+    message(disposition === 'completion_unknown'
       ? 'The encrypted media policy may not have propagated. Check the group before retrying.'
-      : result?.accept_disposition === 'accepted_pending'
+      : disposition === 'accepted_pending'
         ? 'Encrypted media policy queued; relay delivery is pending.'
-        : 'Encrypted media enabled for this group.', result?.accept_disposition === 'completion_unknown')
-  } catch (error) { message(error?.message || String(error), true) }
+        : 'Encrypted media enabled for this group.', disposition === 'completion_unknown')
+  } catch (error) { if (connection === session) message(error?.message || String(error), true) }
 }
 
 function renderPendingAttachments() {
@@ -3295,11 +3306,13 @@ function renderPendingAttachments() {
 }
 
 function addAttachments(files) {
-  const selection = selectAttachmentsWithinBudget(pendingAttachments, [...files])
+  const maxAttachmentBytes = connection?.backend === 'marmot-app' ? MAX_ATTACHMENT_BYTES : MAX_COMPATIBILITY_ATTACHMENT_BYTES
+  const selection = selectAttachmentsWithinBudget(pendingAttachments, [...files], maxAttachmentBytes)
   pendingAttachments = selection.accepted
-  const rejected = selection.rejected
   renderPendingAttachments()
-  if (rejected.length) message('Choose up to 10 non-empty files, 25 MB each and 25 MB total per message.', true)
+  const notice = attachmentSelectionNotice(selection)
+  if (notice) message(notice, true)
+  else if (isAttachmentSelectionNotice($('message').textContent)) message('')
 }
 
 function formatBytes(size) {
@@ -3307,6 +3320,8 @@ function formatBytes(size) {
 }
 
 async function updateGroupMember(group, member, action, isAdmin) {
+  const session = connection
+  if (!session) return
   const memberId = typeof member === 'string' ? member : member?.member_id_hex
   if (!memberId) return
   const updateKey = `${group.idStr}:${memberId}`.toLowerCase()
@@ -3321,8 +3336,6 @@ async function updateGroupMember(group, member, action, isAdmin) {
         ? `Give ${name} admin access to “${group.name}”?`
         : `Remove ${name}'s admin access from “${group.name}”?`
       : `Remove ${name} from “${group.name}”? They will lose access to future group messages.`
-    const session = connection
-    if (!session) return
     const confirmCopy = action === 'remove'
       ? { title: 'Remove member?', confirmLabel: 'Remove member', destructive: true }
       : isAdmin
@@ -3335,30 +3348,46 @@ async function updateGroupMember(group, member, action, isAdmin) {
     }
     try {
       const result = await session.operations.updateGroupMember(group, memberId, action, isAdmin)
+      const disposition = isMarmotAppGroup(group)
+        ? normalizeMarmotAcceptDisposition(result?.accept_disposition)
+        : result?.accept_disposition
       if (connection !== session) return
       await refreshGroups()
       if (connection !== session) return
       const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
-      if (refreshed) await showGroupDetails(refreshed)
-      message(result?.accept_disposition === 'completion_unknown'
+      if (refreshed && activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase() && !$('groupDetailsView').classList.contains('hidden')) {
+        await showGroupDetails(refreshed)
+        if (connection !== session) return
+      }
+      message(disposition === 'completion_unknown'
         ? 'The group could not confirm this member update. Check the group before retrying.'
-        : result?.accept_disposition === 'accepted_pending'
+        : disposition === 'accepted_pending'
           ? 'Member update queued; relay delivery is pending.'
           : action === 'remove' ? 'Member removal submitted.' : 'Admin role updated.',
-      result?.accept_disposition === 'completion_unknown')
+      disposition === 'completion_unknown')
     } catch (error) {
-      message(error?.message || String(error), true)
+      if (connection === session) message(error?.message || String(error), true)
     }
   } finally {
     pendingGroupMemberUpdates.delete(updateKey)
   }
 }
 
-function openAdminHandoff(group, session = connection) {
+async function openAdminHandoff(group, session = connection) {
   if (!session || connection !== session) return
-  const members = group.instance.snapshot.members || []
-  const admins = group.instance.snapshot.groupData?.adminPubkeys || []
-  const candidates = members.filter(pubkey => pubkey !== connection.pubkey)
+  const details = await session.operations.groupDetails(group)
+  if (connection !== session) return
+  if (!details.self_is_admin) {
+    message('You are no longer an admin of this group. Refresh group details and try again.', true)
+    return
+  }
+  const members = details.members || []
+  const candidates = members
+    .filter(member => /^[0-9a-f]{64}$/i.test(member.member_id_hex || '') &&
+      member.is_self !== true &&
+      String(member.member_id_hex).toLowerCase() !== session.pubkey.toLowerCase())
+    .map(member => member.member_id_hex)
+  const admins = members.filter(member => member.is_admin).map(member => member.member_id_hex)
   if (!candidates.length) {
     message('You are the only group member and admin. This group cannot be left through a member handoff.', true)
     return
@@ -3391,7 +3420,7 @@ $('adminHandoffForm').addEventListener('submit', async event => {
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
-    await session.operations.transferAdminAndLeave(group, $('adminSuccessor').value)
+    const result = await session.operations.transferAdminAndLeave(group, $('adminSuccessor').value)
     if (connection !== session) {
       adminHandoffState = null
       closeModal('adminHandoffDialog')
@@ -3399,50 +3428,72 @@ $('adminHandoffForm').addEventListener('submit', async event => {
     }
     adminHandoffState = null
     closeModal('adminHandoffDialog')
-    activeGroup = null
-    $('conversationView').classList.add('hidden')
-    mainView.classList.remove('hidden')
+    if (result?.status !== 'unknown') {
+      activeGroup = null
+      $('conversationView').classList.add('hidden')
+      mainView.classList.remove('hidden')
+    }
     await refreshGroups()
-    message('Admin transferred and leave request acknowledged.')
+    if (connection !== session) return
+    message(result?.status === 'unknown'
+      ? 'The successor is an admin, but the leave outcome is unknown. Refresh group details before retrying.'
+      : result?.status === 'pending'
+        ? 'Admin transferred. The leave request is pending.'
+        : 'Admin transferred. The leave request was submitted.')
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   } finally {
-    submit.disabled = false
+    if (submit.isConnected) submit.disabled = false
   }
 })
 
 async function backupChats() {
-  if (!connection) { $('recoveryStatus').textContent = 'Connect your account before backing up chats.'; return }
+  const session = connection
+  if (!session) { $('recoveryStatus').textContent = 'Connect your account before backing up chats.'; return }
   const button = $('backupChatsButton')
   button.disabled = true
   $('recoveryStatus').textContent = 'Encrypting chats and saving the backup to your vault…'
   try {
-    const result = await connection.operations.createRecoveryBackup(connection.blossomServers || ['https://blossom.ditto.pub', 'https://blossom.primal.net'])
+    const result = await session.operations.createRecoveryBackup(session.blossomServers || ['https://blossom.ditto.pub', 'https://blossom.primal.net'])
+    if (connection !== session) return
     $('recoveryStatus').textContent = `Backup saved to your NCC vault · ${new Date(result.createdAt).toLocaleString()}`
     message('Encrypted chat backup saved to your NCC vault.')
   } catch (error) {
+    if (connection !== session) return
     $('recoveryStatus').textContent = error?.message || String(error)
     message($('recoveryStatus').textContent, true)
-  } finally { button.disabled = false }
+  } finally { if (button.isConnected) button.disabled = false }
 }
 
 async function restoreChats() {
-  if (!connection) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
+  const session = connection
+  if (!session) { $('recoveryStatus').textContent = 'Connect your account before restoring chats.'; return }
   const button = $('restoreChatsButton')
   button.disabled = true
-  const pubkey = connection.pubkey
-  const operations = connection.operations
+  const pubkey = session.pubkey
+  const operations = session.operations
   $('recoveryStatus').textContent = 'Checking your vault and downloading the encrypted backup…'
-  await disconnectCurrentAccount()
   try {
+    await disconnectCurrentAccount()
     const result = await operations.restoreRecoveryBackup(pubkey)
-    $('recoveryStatus').textContent = `Chats restored from backup · ${new Date(result.createdAt).toLocaleString()}`
-    message('Chats restored. Reconnecting to relays…')
+    let currentPubkey = null
+    try { currentPubkey = await ncc.nostr.getPublicKey() } catch {}
+    const switched = currentPubkey && currentPubkey.toLowerCase() !== pubkey.toLowerCase()
+    $('recoveryStatus').textContent = switched
+      ? `Chats restored for the account that started this operation · ${new Date(result.createdAt).toLocaleString()}. The active browser account changed; switch back to view those chats.`
+      : `Chats restored from backup · ${new Date(result.createdAt).toLocaleString()}`
+    message(switched
+      ? 'Chats restored for the previously active account. Switch back to that account to view them.'
+      : 'Chats restored. Reconnecting to relays…')
   } catch (error) {
-    $('recoveryStatus').textContent = error?.message || String(error)
-    message($('recoveryStatus').textContent, true)
+    let currentPubkey = null
+    try { currentPubkey = await ncc.nostr.getPublicKey() } catch {}
+    if (!currentPubkey || currentPubkey.toLowerCase() === pubkey.toLowerCase()) {
+      $('recoveryStatus').textContent = error?.message || String(error)
+      message($('recoveryStatus').textContent, true)
+    }
   } finally {
-    button.disabled = false
+    if (button.isConnected) button.disabled = false
     await connect()
   }
 }
@@ -3481,22 +3532,42 @@ $('desktopNotifications').addEventListener('change', async event => {
 })
 $('checkInboxRelaysButton').addEventListener('click', async () => {
   const accountRef = marmotAccountRef
+  const operations = marmotAccountOperations
   const session = connection
   const button = $('checkInboxRelaysButton')
   const status = $('inboxRelayHealth')
-  if (!accountRef || !session || button.disabled) return
+  const isCurrentOperation = () => isCurrentInboxRelayOperation({
+    accountRef,
+    operations,
+    session,
+    currentAccountRef: marmotAccountRef,
+    currentOperations: marmotAccountOperations,
+    currentSession: connection
+  })
+  if (!accountRef || !operations || !session || button.disabled) return
   button.disabled = true
   status.textContent = 'Checking this account’s invitation inbox relays…'
   try {
-    const [health, overview] = await Promise.all([
-      session.operations.checkAccountRelays(),
-      session.operations.accountOverview()
-    ])
-    if (connection !== session || marmotAccountRef !== accountRef) return
-    marmotDeviceState = overview
-    pendingMarmotInvites = (overview.chats || []).filter(chat => chat.row?.pending_confirmation)
-    renderInvites()
+    const {
+      health,
+      overview,
+      overviewAvailable,
+      persistedInboxRelays,
+      persistedInboxRelaysAvailable
+    } = await loadInboxRelayCheck({
+      getHealth: () => session.operations.checkAccountRelays(),
+      getOverview: () => session.operations.accountOverview(),
+      getInboxRelays: () => operations.accountInboxRelays?.() ?? Promise.resolve(null)
+    })
+    if (!isCurrentOperation()) return
+    if (overviewAvailable) {
+      marmotDeviceState = overview
+      pendingMarmotInvites = (overview.chats || []).filter(chat => chat.row?.pending_confirmation)
+      renderInvites()
+    }
     const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
+    const reconnectButton = $('reconnectInboxRelaysButton')
+    if (reconnectButton) reconnectButton.classList.toggle('hidden', !shouldOfferInboxRelayReconnect({ rows: inboxRows }))
     const relayName = value => {
       try { return new URL(value).hostname || String(value) }
       catch { return String(value || 'Unknown relay') }
@@ -3513,8 +3584,10 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
           session.pubkey,
           Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60
         )
+        if (!isCurrentOperation()) return
         const unansweredRelays = result.relayReport?.unansweredRelays?.map(relayName) || []
         const relayFailures = result.relayReport?.failures || []
+        if (reconnectButton) reconnectButton.classList.toggle('hidden', !shouldOfferInboxRelayReconnect({ rows: inboxRows, relayReport: result.relayReport }))
         const failureReason = reason => ({
           timeout: 'timed out',
           pin_mismatch: 'TLS pin mismatch',
@@ -3547,19 +3620,30 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
         giftWrapSummary = result.count
           ? ` Inbox relays returned ${result.count} recent encrypted message${result.count === 1 ? '' : 's'} addressed to this account${result.latestCreatedAt ? `; newest at ${new Date(result.latestCreatedAt * 1000).toLocaleString()}` : ''}. The message contents were not inspected.${relayStatus}`
           : `${emptyResult}${relayStatus}`
-      } catch (error) {
-        giftWrapSummary = ` Encrypted-message lookup failed: ${error?.message || String(error)}.`
+      } catch {
+        giftWrapSummary = ' Encrypted-message lookup failed; relay responses are unavailable.'
       }
     }
-    if (connection !== session || marmotAccountRef !== accountRef) return
+    if (!isCurrentOperation()) return
+    const declaredInboxRelays = persistedInboxRelaysAvailable ? persistedInboxRelays : null
+    const declaredRelayDrift = declaredInboxRelays && JSON.stringify([...declaredInboxRelays].sort()) !== JSON.stringify(inboxRows.map(row => row.url).filter(Boolean).sort())
+      ? ` Rust account record declares ${declaredInboxRelays.map(relayName).join(', ') || 'no Inbox relays'}, which differs from the relay-health report.`
+      : ''
+    const optionalReadWarnings = [
+      !overviewAvailable ? 'MarmotApp invitation status could not be refreshed.' : '',
+      !persistedInboxRelaysAvailable ? 'MarmotApp’s persisted Inbox relay declaration could not be read.' : ''
+    ].filter(Boolean)
+    const invitationSummary = overviewAvailable
+      ? pendingMarmotInvites.length
+        ? ` ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
+        : ' No pending invitation is currently recorded by MarmotApp.'
+      : ''
     const inboxMessage = inboxRows.length
-      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}.${giftWrapSummary} A healthy reply or an addressed gift wrap does not confirm MarmotApp processed this invitation.`
+      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}.${declaredRelayDrift}${giftWrapSummary}${optionalReadWarnings.length ? ` ${optionalReadWarnings.join(' ')}` : ''} A healthy reply or an addressed gift wrap does not confirm MarmotApp processed this invitation.`
       : 'No inbox relays are configured for this account.'
-    status.textContent = pendingMarmotInvites.length
-      ? `${inboxMessage} ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
-      : `${inboxMessage} No pending invitation is currently recorded by MarmotApp. Checking again refreshes account state; it cannot recover a Welcome the runtime has not received.`
+    status.textContent = `${inboxMessage}${invitationSummary}${overviewAvailable ? ' Checking again refreshes account state; it cannot recover a Welcome the runtime has not received.' : ''}`
   } catch (error) {
-    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
   } finally {
     button.disabled = !canCheckInboxRelays({
       accountRef: marmotAccountRef,
@@ -3568,12 +3652,118 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
     })
   }
 })
+$('reconnectInboxRelaysButton').addEventListener('click', async () => {
+  const accountRef = marmotAccountRef
+  const operations = marmotAccountOperations
+  const session = connection
+  const button = $('reconnectInboxRelaysButton')
+  const status = $('inboxRelayHealth')
+  const isCurrentOperation = () => isCurrentInboxRelayOperation({
+    accountRef,
+    operations,
+    session,
+    currentAccountRef: marmotAccountRef,
+    currentOperations: marmotAccountOperations,
+    currentSession: connection
+  })
+  if (!canReconnectInboxRelays({ accountRef, operations, session, connectionAttempt }) || button.disabled) return
+  button.disabled = true
+  status.textContent = 'Reconnecting unavailable invitation inbox relays…'
+  try {
+    const health = await operations.checkAccountRelays()
+    if (!isCurrentOperation()) return
+    const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
+    const hostReport = await queryInboxGiftWrapSummary(
+      ncc.nostr,
+      inboxRows.map(row => row.url).filter(Boolean),
+      session.pubkey,
+      Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60
+    )
+    if (!isCurrentOperation()) return
+    const unavailable = selectUnavailableInboxRelays(inboxRows, hostReport.relayReport)
+    if (!unavailable.length) {
+      status.textContent = 'All configured invitation inbox relays are connected. Check again to refresh relay status.'
+      button.classList.add('hidden')
+      return
+    }
+    const outcomes = await Promise.allSettled(unavailable.map(row => operations.reconnectAccountRelay(row.url)))
+    if (!isCurrentOperation()) return
+    status.textContent = summarizeInboxRelayReconnect(outcomes, unavailable.length)
+    const failedOrUnavailable = outcomes.some(outcome =>
+      outcome.status === 'rejected' || (outcome.status === 'fulfilled' && outcome.value?.status !== 'Connected')
+    )
+    button.classList.toggle('hidden', !failedOrUnavailable)
+  } catch (error) {
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
+  } finally {
+    button.disabled = !canReconnectInboxRelays({
+      accountRef: marmotAccountRef,
+      operations: marmotAccountOperations,
+      session: connection,
+      connectionAttempt
+    })
+  }
+})
+$('republishInboxRelaysButton').addEventListener('click', async () => {
+  const accountRef = marmotAccountRef
+  const operations = marmotAccountOperations
+  const session = connection
+  const button = $('republishInboxRelaysButton')
+  const status = $('inboxRelayHealth')
+  const isCurrentOperation = () => isCurrentInboxRelayOperation({
+    accountRef,
+    operations,
+    session,
+    currentAccountRef: marmotAccountRef,
+    currentOperations: marmotAccountOperations,
+    currentSession: connection
+  })
+  if (!accountRef || !operations || !session || button.disabled) return
+  let relays
+  try { relays = await operations.accountInboxRelays() }
+  catch (error) {
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
+    return
+  }
+  if (!isCurrentOperation()) return
+  if (!Array.isArray(relays) || relays.length === 0) {
+    status.textContent = 'No Inbox relays are configured for this account. Complete Inbox relay setup first.'
+    return
+  }
+  const approved = await confirmSidebarAction({
+    title: 'Republish inbox relay declaration?',
+    message: `MarmotApp will sign and republish this account’s Inbox relay declaration to ${relays.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. This can help other devices and group senders discover where to deliver invitations.`,
+    confirmLabel: 'Republish declaration'
+  })
+  if (!approved || !isCurrentOperation()) return
+  button.disabled = true
+  status.textContent = 'Republishing the Inbox relay declaration through MarmotApp…'
+  try {
+    await publishAccountInboxRelaysOnce(accountRef, operations)
+    if (!isCurrentOperation()) return
+    inboxRelayDeclarationReady = true
+    cancelInboxRelayDeclarationRetry()
+    if ($('message').textContent === INBOX_RETRY_EXHAUSTED_MESSAGE) message('Invitation inbox is ready.')
+    status.textContent = inboxRelayRepublishSuccessMessage()
+  } catch (error) {
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
+  } finally {
+    button.disabled = !marmotAccountRef || !marmotAccountOperations || !connection || connectionAttempt
+  }
+})
 $('manageMutedChats').addEventListener('click', () => {
   renderMutedChats()
   openSettingsSubview('mutedChatsView', 'manageMutedChats', 'notificationSettingsView')
 })
 $('closeMutedChats').addEventListener('click', closeSettingsSubview)
 $('openAccountSettings').addEventListener('click', () => openSettingsSubview('accountSettingsView', 'openAccountSettings'))
+$('settingsProfileCard').addEventListener('click', () => openSettingsSubview('accountSettingsView', 'settingsProfileCard'))
+$('chatHomeProfileButton').addEventListener('click', showSettings)
+$('switchProfileSettings').addEventListener('click', () => {
+  void ncc.runtime.openIdentitySettings().catch(error => {
+    message(error?.message || String(error), true)
+  })
+})
 $('closeAccountSettings').addEventListener('click', closeSettingsSubview)
 $('manageDevicesButton').addEventListener('click', () => openSettingsSubview('linkedDevicesView', 'manageDevicesButton', 'accountSettingsView'))
 $('closeLinkedDevices').addEventListener('click', closeSettingsSubview)
@@ -3586,9 +3776,69 @@ $('openChatSettings').addEventListener('click', () => {
   openSettingsSubview('chatSettingsView', 'openChatSettings')
 })
 $('closeChatSettings').addEventListener('click', closeSettingsSubview)
+$('openGestureSettings').addEventListener('click', () => openSettingsSubview('gestureSettingsView', 'openGestureSettings'))
+$('closeGestureSettings').addEventListener('click', closeSettingsSubview)
+for (const side of ['left', 'right']) {
+  chatGestureSettings.selectors[side].addEventListener('change', async event => {
+    chatSwipeActions = normalizeChatSwipeActions({ ...chatSwipeActions, [side]: event.currentTarget.value })
+    await chrome.storage.local.set({ chatSwipeActions })
+    renderGroups($('search').value)
+  })
+}
+chatGestureSettings.reset.addEventListener('click', async () => {
+  chatSwipeActions = normalizeChatSwipeActions()
+  renderMobileChatGestureSettings(chatGestureSettings, chatSwipeActions)
+  await chrome.storage.local.set({ chatSwipeActions })
+  renderGroups($('search').value)
+})
 $('openRecoverySettings').addEventListener('click', () => openSettingsSubview('recoverySettingsView', 'openRecoverySettings'))
 $('closeRecoverySettings').addEventListener('click', closeSettingsSubview)
-$('toggleArchived').addEventListener('click', () => { showArchived = !showArchived; selectedFolderId = 'all'; renderGroups($('search').value) })
+$('toggleArchived').addEventListener('click', () => {
+  closeFolderMenu()
+  const selectedFolder = folders.find(folder => folder.id === selectedFolderId)
+  const currentlyArchived = showArchived || Boolean(selectedFolder?.rule?.archivedOnly)
+  showArchived = !currentlyArchived
+  showGroupChats = false
+  selectedFolderId = 'all'
+  renderGroups($('search').value)
+})
+$('chatTabChats').addEventListener('click', () => {
+  closeFolderMenu()
+  showArchived = false
+  showGroupChats = false
+  selectedFolderId = 'all'
+  renderGroups($('search').value)
+})
+$('chatTabGroups').addEventListener('click', () => {
+  closeFolderMenu()
+  showArchived = false
+  showGroupChats = true
+  selectedFolderId = 'all'
+  renderGroups($('search').value)
+})
+$('manageFolders').addEventListener('click', () => {
+  const shortcut = $('manageFolders')
+  const opening = !shortcut.classList.contains('folder-menu-open')
+  shortcut.classList.toggle('folder-menu-open', opening)
+  shortcut.setAttribute('aria-expanded', String(opening))
+  renderFolderBar()
+  if (opening) $('folderBar').querySelector('[role="menuitemradio"][aria-checked="true"]')?.focus()
+})
+function closeFolderMenu(restoreFocus = false) {
+  const shortcut = $('manageFolders')
+  shortcut.classList.remove('folder-menu-open')
+  shortcut.setAttribute('aria-expanded', 'false')
+  $('folderBar').classList.add('hidden')
+  if (restoreFocus) shortcut.focus()
+}
+$('folderBar').addEventListener('keydown', event => {
+  handleMobileMenuKeydown(event, $('folderBar'), closeFolderMenu, { stopEscape: true })
+})
+document.addEventListener('click', event => {
+  const shortcut = $('manageFolders')
+  if (!shortcut.classList.contains('folder-menu-open') || shortcut.contains(event.target) || $('folderBar').contains(event.target)) return
+  closeFolderMenu()
+})
 $('groupActions').addEventListener('click', () => {
   if (!activeGroup) return
   if (!$('groupMenu').classList.contains('hidden') && groupMenuTrigger === $('groupActions')) {
@@ -3598,7 +3848,7 @@ $('groupActions').addEventListener('click', () => {
   openGroupMenu(activeGroup, $('groupActions'))
 })
 $('groupMenu').addEventListener('keydown', event => {
-  handleMenuKeydown(event, $('groupMenu'), closeGroupMenu)
+  handleMobileMenuKeydown(event, $('groupMenu'), closeGroupMenu)
 })
 $('groupMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-group-action]')?.dataset.groupAction
@@ -3606,23 +3856,112 @@ $('groupMenu').addEventListener('click', event => {
     void manageGroup(activeGroup, action)
   }
 })
-$('createFolderForm').addEventListener('submit', async event => {
+$('createFolderButton').addEventListener('click', () => openFolderEditor())
+$('toggleFolderRuleMode').addEventListener('click', () => {
+  void (async () => {
+    const nextAdvanced = !folderEditorUi.advanced
+    const confirmed = await confirmSidebarAction({
+      title: nextAdvanced ? 'Use advanced filters?' : 'Use basic filters?',
+      message: nextAdvanced
+        ? 'Switching replaces the current basic conditions. Add at least one condition to the new rule tree before saving.'
+        : 'Switching replaces the advanced rule tree with the basic filter settings.',
+      confirmLabel: nextAdvanced ? 'Use advanced' : 'Use basic',
+      destructive: true
+    })
+    if (!confirmed || !folderEditor) return
+    folderEditorUi.setAdvanced(nextAdvanced, { resetTree: nextAdvanced })
+  })()
+})
+$('cancelFolderEdit').addEventListener('click', () => closeFolderEditor())
+$('folderEditorForm').addEventListener('submit', async event => {
   event.preventDefault()
-  const session = connection
+  const editing = folderEditor
+  const session = editing?.session
   if (!session) return
-  const name = $('newFolderName').value.trim().slice(0, 40)
+  if (connection !== session) {
+    closeFolderEditor()
+    message('The active account changed. Reopen folder management before saving.', true)
+    return
+  }
+  const name = $('folderName').value.trim().slice(0, 40)
   if (!name) return
-  if (folders.some(folder => folder.name.toLowerCase() === name.toLowerCase())) { message('A folder with that name already exists.', true); return }
-  const created = { id: crypto.randomUUID(), name }
-  folders.push(created)
-  try { await saveFolders(session) }
-  catch (error) { folders = folders.filter(folder => folder.id !== created.id); message(error?.message || String(error), true); return }
+  if (folders.some(folder => folder.id !== editing.folderId && folder.name.toLowerCase() === name.toLowerCase())) {
+    message('A folder with that name already exists.', true)
+    $('folderName').focus()
+    return
+  }
+  let participantPubkeys = []
+  let advancedFilter = null
+  if (folderEditorUi.advanced) {
+    try { advancedFilter = smartFolderTreeUi.getFilter() }
+    catch (error) {
+      message(error?.message || String(error), true)
+      smartFolderTreeUi.focus()
+      return
+    }
+    if (!advancedFilter) {
+      message('Add a complete condition to the advanced rule tree before saving.', true)
+      smartFolderTreeUi.focus()
+      return
+    }
+  } else {
+    try { participantPubkeys = parseFolderParticipantInput($('folderParticipants').value, decodeContactNpub) }
+    catch (error) {
+      message(error?.message || String(error), true)
+      $('folderParticipants').focus()
+      return
+    }
+  }
+  const description = $('folderDescription').value.trim().slice(0, 180)
+  const sort = ['recent', 'name', 'unread'].includes($('folderSort').value) ? $('folderSort').value : 'recent'
+  const rule = normalizeFolderRule({
+    keyword: $('folderKeyword').value.trim().slice(0, 256),
+    includeAll: $('folderIncludeAll').checked,
+    unreadOnly: $('folderUnreadOnly').checked,
+    mentionsOnly: $('folderMentionsOnly').checked,
+    draftOnly: $('folderDraftOnly').checked,
+    pendingSendOnly: $('folderPendingSendOnly').checked,
+    groupsOnly: $('folderGroupsOnly').checked,
+    directChatsOnly: $('folderDirectChatsOnly').checked,
+    pinnedOnly: $('folderPinnedOnly').checked,
+    archivedOnly: $('folderArchivedOnly').checked,
+    participantPubkeys,
+    participantMode: $('folderParticipantMode').value,
+    participantNot: $('folderParticipantNot').checked,
+    smartFilter: advancedFilter,
+    includeMuted: $('folderIncludeMuted').checked
+  })
+  const updatedFolder = {
+    ...(folders.find(folder => folder.id === editing.folderId) || {}),
+    id: editing.folderId || crypto.randomUUID(), name, description, sort,
+    showWhenEmpty: $('folderShowWhenEmpty').checked,
+    rule
+  }
+  const updatedFolders = editing.folderId
+    ? folders.map(folder => folder.id === editing.folderId ? updatedFolder : folder)
+    : [...folders, updatedFolder]
+  const submit = $('saveFolderEdit')
+  submit.disabled = true
+  try { await saveFolders(session, updatedFolders) }
+  catch (error) { submit.disabled = false; message(error?.message || String(error), true); return }
   if (connection !== session) return
-  $('newFolderName').value = ''
+  folders = updatedFolders
+  folderEditor = null
+  $('folderEditorForm').classList.add('hidden')
+  $('folderManagerList').classList.remove('hidden')
+  $('createFolderButton').classList.remove('hidden')
+  $('folderManagerTitle').textContent = 'Chat folders'
+  $('folderManagerSubtitle').textContent = 'Organize your chats'
+  submit.disabled = false
+  if (rule.participantPubkeys.length || smartFolderFilterReferences(rule.smartFilter, 'PARTICIPANTS') || rule.smartFilter) {
+    await refreshGroups()
+    if (connection !== session) return
+  }
   renderFolderManager()
   renderGroups($('search').value)
+  $('folderManagerList').querySelector(`[data-folder-edit="${CSS.escape(updatedFolder.id)}"]`)?.focus()
 })
-$('closeFolderManager').addEventListener('click', () => closeModal('folderManagerDialog'))
+$('closeFolderManager').addEventListener('click', () => folderEditor ? closeFolderEditor() : closeMainSubview())
 $('cancelFolderAssignment').addEventListener('click', () => closeModal('folderAssignmentDialog'))
 $('folderAssignmentForm').addEventListener('submit', async event => {
   event.preventDefault()
@@ -3642,33 +3981,18 @@ $('sharedMediaFilters').addEventListener('click', event => {
   selectSharedMediaCategory(tab)
 })
 $('sharedMediaFilters').addEventListener('keydown', event => {
-  const tabs = [...$('sharedMediaFilters').querySelectorAll('[data-media-filter]')]
-  const current = tabs.indexOf(document.activeElement)
-  if (current < 0) return
-  let next = null
-  if (event.key === 'ArrowRight') next = (current + 1) % tabs.length
-  else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length
-  else if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = tabs.length - 1
-  if (next == null) return
-  event.preventDefault()
-  tabs[next].focus()
-  tabs[next].click()
+  handleMobileSharedMediaTabKeydown(event, $('sharedMediaFilters'))
 })
 
 function selectSharedMediaCategory(tab) {
   if (!tab || !sharedMediaViewState) return
   stopSharedMediaPlayback($('sharedMediaList'))
   sharedMediaViewState.category = tab.dataset.mediaFilter
-  for (const candidate of $('sharedMediaFilters').querySelectorAll('[data-media-filter]')) {
-    const selected = candidate === tab
-    candidate.setAttribute('aria-selected', String(selected))
-    candidate.tabIndex = selected ? 0 : -1
-  }
+  selectMobileSharedMediaTab($('sharedMediaFilters'), tab.dataset.mediaFilter)
   const cached = sharedMediaViewState.pages.get(sharedMediaViewState.category)
   if (cached) {
     renderSharedMediaItems(cached.items)
-    $('loadMoreSharedMedia').classList.toggle('hidden', !cached.hasMore)
+    renderMobileSharedMediaPagination($('loadMoreSharedMedia'), { hasMore: cached.hasMore })
   } else void loadSharedMediaPage(true)
 }
 $('cancelGroupSettings').addEventListener('click', closeGroupSettings)
@@ -3687,7 +4011,9 @@ $('groupSettingsForm').addEventListener('submit', async event => {
   event.preventDefault()
   const form = event.currentTarget
   const group = groups.find(item => item.idStr === form.dataset.groupId)
-  if (!group || !connection) return
+  const session = connection
+  if (!group || !session) return
+  const isCurrentEdit = () => connection === session && form.dataset.groupId === group.idStr && !$('groupSettingsView').classList.contains('hidden')
   const submit = form.querySelector('button[type="submit"]')
   submit.disabled = true
   try {
@@ -3706,84 +4032,84 @@ $('groupSettingsForm').addEventListener('submit', async event => {
       try { photoData = { plaintext_base64: bytesToBase64(bytes), media_type: photo.type } }
       finally { bytes.fill(0) }
     }
-    const result = await connection.operations.saveGroupSettings(group, {
+    if (!isCurrentEdit()) return
+    const result = await session.operations.saveGroupSettings(group, {
       name: $('editGroupName').value.trim(),
       description: $('editGroupDescription').value.trim(),
       retentionSeconds: retention,
       relays: relayListChanged ? requestedRelays : null,
       photo: photoData,
       clearPhoto,
-      blossomReady: connection.blossomReady,
-      blossomServers: connection.blossomServers
+      blossomReady: session.blossomReady,
+      blossomServers: session.blossomServers
     })
+    const disposition = isMarmotAppGroup(group)
+      ? normalizeMarmotAcceptDisposition(result?.acceptDisposition)
+      : result?.acceptDisposition
+    if (connection !== session) return
     if (photo || clearPhoto) {
       if (isMarmotAppGroup(group)) invalidateMarmotGroupPhoto(group.idStr)
       else photoFailures.clear()
     }
+    if (!isCurrentEdit()) {
+      message(disposition === 'completion_unknown'
+        ? 'The group update may not have propagated. Check the group before retrying.'
+        : disposition === 'accepted_pending'
+          ? 'Group update queued; relay delivery is pending.'
+          : 'Group details updated for members.', disposition === 'completion_unknown')
+      return
+    }
     closeConversationSubview()
     await refreshGroups()
+    if (connection !== session) return
     const refreshed = groups.find(item => item.idStr.toLowerCase() === group.idStr.toLowerCase())
     if (refreshed) {
       if (activeGroup?.idStr.toLowerCase() === group.idStr.toLowerCase()) {
         activeGroup = refreshed
         $('conversationTitle').textContent = refreshed.name
         await showMessages()
+        if (connection !== session || activeGroup !== refreshed) return
+        showGroupDetails(refreshed)
+      } else {
+        message(disposition === 'completion_unknown'
+          ? 'The group update may not have propagated. Check the group before retrying.'
+          : disposition === 'accepted_pending'
+            ? 'Group update queued; relay delivery is pending.'
+            : 'Group details updated for members.', disposition === 'completion_unknown')
+        return
       }
-      showGroupDetails(refreshed)
-    }
-    message(result.acceptDisposition === 'completion_unknown'
+    } else return
+    message(disposition === 'completion_unknown'
       ? 'The group update may not have propagated. Check the group before retrying.'
-      : result.acceptDisposition === 'accepted_pending'
+      : disposition === 'accepted_pending'
         ? 'Group update queued; relay delivery is pending.'
-        : 'Group details updated for members.', result.acceptDisposition === 'completion_unknown')
+        : 'Group details updated for members.', disposition === 'completion_unknown')
   } catch (error) {
-    message(error?.message || String(error), true)
+    if (connection === session) message(error?.message || String(error), true)
   } finally {
-    submit.disabled = false
+    if (submit.isConnected) submit.disabled = false
   }
 })
-document.addEventListener('click', event => {
-  if (!event.target.closest('#groupMenu, #groupActions, .row-menu')) {
-    closeGroupMenu()
-  }
-  if (!event.target.closest('#newChatMenu, #newChat')) {
-    closeNewChatMenu()
-  }
-  if (!event.target.closest('#composerMenu, #plusButton')) {
-    closeComposerMenu()
-  }
-})
+bindMobileMenuOutsideDismissal(document, [
+  { insideSelector: '#groupMenu, #groupActions, .row-menu', close: closeGroupMenu },
+  { insideSelector: '#newChatMenu, #newChat', close: closeNewChatMenu },
+  { insideSelector: '#composerMenu, #plusButton', close: closeComposerMenu }
+])
 document.addEventListener('keydown', event => {
   const modal = [...document.querySelectorAll('.modal-backdrop:not(.hidden)')].at(-1)
-  if (event.key === 'Escape' && modal) {
-    event.preventDefault()
-    if (modal.id === 'sidebarActionConfirmDialog') {
-      finishSidebarActionConfirmation(false)
-      return
+  if (modal && handleMobileModalKeydown(event, modal, {
+    documentRef: document,
+    onEscape: activeModal => {
+      if (activeModal.id === 'sidebarActionConfirmDialog') {
+        finishSidebarActionConfirmation(false)
+        return
+      }
+      if (activeModal.id === 'adminHandoffDialog') adminHandoffState = null
+      if (activeModal.id === 'pollVotesDialog') { closePollVotes(); return }
+      if (activeModal.id === 'editorDiscardDialog') finishEditorDiscard(false)
+      else closeModal(activeModal.id)
     }
-    if (modal.id === 'adminHandoffDialog') adminHandoffState = null
-    if (modal.id === 'editorDiscardDialog') finishEditorDiscard(false)
-    else closeModal(modal.id)
-    return
-  }
-  if (event.key === 'Tab' && modal) {
-    const focusable = modalFocusables(modal)
-    if (!focusable.length) {
-      event.preventDefault()
-      modal.querySelector('[role="dialog"]')?.focus()
-      return
-    }
-    const first = focusable[0]
-    const last = focusable.at(-1)
-    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
-      event.preventDefault()
-      first.focus()
-    }
-    return
-  }
+  })) return
   if (event.key === 'Escape' && messageSelectionMode && !$('conversationView').classList.contains('conversation-subview-open')) {
     event.preventDefault()
     exitMessageSelection()
@@ -3875,63 +4201,79 @@ $('backButton').addEventListener('click', () => {
     closeSettingsSubview()
     return
   }
-  showMain()
+  restoreSettingsOrigin()
 })
 $('connectButton').addEventListener('click', () => void connect())
 $('connectButtonSettings').addEventListener('click', () => { void connect() })
 $('refreshDeviceLink').addEventListener('click', async event => {
   const button = event.currentTarget
+  const session = connection
+  const accountRef = marmotAccountRef
+  if (!session?.accountRef || session.accountRef !== accountRef) return
   button.disabled = true
   try { await refreshDeviceLinkState() }
-  catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  }
+  finally { if (button.isConnected) button.disabled = false }
 })
 $('startDeviceLink').addEventListener('click', async event => {
   const button = event.currentTarget
-  if (!marmotAccountRef) return
+  const session = connection
+  const accountRef = marmotAccountRef
+  if (!session?.accountRef || !accountRef || session.accountRef !== accountRef) return
   button.disabled = true
   try {
-    await connection.operations.startDeviceLink()
+    await session.operations.startDeviceLink()
+    if (connection !== session || marmotAccountRef !== accountRef) return
     await refreshDeviceLinkState()
+    if (connection !== session || marmotAccountRef !== accountRef) return
     message('Device link request started. Confirm the matching code on both devices before linking.')
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('deviceLinkState').addEventListener('click', async event => {
   const button = event.target.closest('[data-device-action]')
-  if (!button || !marmotAccountRef) return
+  const session = connection
+  const accountRef = marmotAccountRef
+  if (!button || !session?.accountRef || !accountRef || session.accountRef !== accountRef) return
   button.disabled = true
   try {
     const action = button.dataset.deviceAction
     const promptId = button.dataset.promptId
-    await connection.operations.deviceLinkAction(action, {
+    await session.operations.deviceLinkAction(action, {
       promptId,
       label: $('deviceLinkLabel').value.trim() || 'NCC Browser',
       addAllChats: $('deviceLinkAddAll').checked,
       bringHistory: $('deviceLinkBringHistory').checked
     })
+    if (connection !== session || marmotAccountRef !== accountRef) return
     await refreshDeviceLinkState()
+    if (connection !== session || marmotAccountRef !== accountRef) return
     await refreshGroups()
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('linkedDeviceList').addEventListener('click', async event => {
   const button = event.target.closest('[data-device-action]')
   const session = connection
-  if (!button || !session?.accountRef) return
+  const accountRef = marmotAccountRef
+  if (!button || !session?.accountRef || session.accountRef !== accountRef) return
   const card = button.closest('.device-link-card')
   const slotIdHex = button.dataset.slotId
   button.disabled = true
   try {
     if (button.dataset.deviceAction === 'rename') {
       await session.operations.updateLinkedDevice('rename', slotIdHex, card.querySelector('[data-device-label]').value.trim())
-      if (connection !== session) return
+      if (connection !== session || marmotAccountRef !== accountRef) return
       message('Device name updated.')
     } else if (button.dataset.deviceAction === 'settings') {
       const settings = Object.fromEntries([...card.querySelectorAll('[data-device-setting]')]
         .map(input => [input.dataset.deviceSetting, input.checked]))
       await session.operations.updateLinkedDevice('settings', slotIdHex, settings)
-      if (connection !== session) return
+      if (connection !== session || marmotAccountRef !== accountRef) return
       message('Device settings updated.')
     } else if (button.dataset.deviceAction === 'remove') {
       const device = (marmotDeviceState?.devices || []).find(item => item.slot_id_hex === slotIdHex)
@@ -3943,68 +4285,71 @@ $('linkedDeviceList').addEventListener('click', async event => {
         destructive: true
       })
       if (!confirmed) return
-      if (connection !== session) {
-        message('The active account changed. Reopen linked devices before removing a device.', true)
-        return
-      }
+      if (connection !== session || marmotAccountRef !== accountRef) return
       await session.operations.updateLinkedDevice('remove', slotIdHex)
-      if (connection !== session) return
+      if (connection !== session || marmotAccountRef !== accountRef) return
       message('Device removal requested. MarmotApp will show when it is still pending.')
     }
-    if (connection !== session) return
+    if (connection !== session || marmotAccountRef !== accountRef) return
     marmotDeviceState = await session.operations.accountOverview()
-    if (connection !== session) return
+    if (connection !== session || marmotAccountRef !== accountRef) return
     renderMarmotDeviceStatus()
     await refreshDeviceLinkState()
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('cancelMarmotSetup').addEventListener('click', async event => {
   const button = event.currentTarget
-  if (!marmotAccountRef || !marmotAccountOperations || !marmotOnboardingPending) return
+  const accountRef = marmotAccountRef
+  const accountOperations = marmotAccountOperations
+  if (!accountRef || !accountOperations || !marmotOnboardingPending || connectionAttempt) return
   button.disabled = true
   try {
-    await marmotAccountOperations.cancelOnboarding()
+    await accountOperations.cancelOnboarding()
+    if (marmotAccountRef !== accountRef || marmotAccountOperations !== accountOperations) return
     marmotOnboardingPending = false
     marmotAccountError = null
     marmotAccountRef = null
     marmotAccountOperations = null
     marmotOnboardingSnapshot = null
+    onboardingProfileContext = null
+    profiles.clear()
     renderMarmotDeviceStatus()
     message('MarmotApp account setup cancelled.')
   } catch (error) {
+    if (marmotAccountRef !== accountRef || marmotAccountOperations !== accountOperations) return
     marmotAccountError = error?.message || String(error)
     renderMarmotDeviceStatus()
     message(marmotAccountError, true)
   } finally {
-    button.disabled = false
+    if (button.isConnected) button.disabled = connectionAttempt
   }
 })
 $('marmotOnboardingActions').addEventListener('click', async event => {
   const editButton = event.target.closest('[data-onboarding-edit]')
   if (editButton) {
-    if (!marmotAccountRef || !marmotAccountOperations) return
+    if (!marmotAccountRef || !marmotAccountOperations || connectionAttempt) return
     const action = editButton.dataset.onboardingEdit
     const step = editButton.dataset.onboardingStep
+    // EditRelays requires a concrete selection. Calling the Rust action while
+    // opening the form sends no selection and MarmotApp correctly rejects it.
+    // Show the editor first; submission then creates the reviewed proposal.
+    const accountRef = marmotAccountRef
     const accountOperations = marmotAccountOperations
-    if (action !== 'EditRelays' || marmotOnboardingSnapshot?.proposal?.step === step) {
-      openMarmotOnboardingEditor(action, step)
-      return
-    }
-    connectionAttempt = true
-    renderMarmotDeviceStatus()
+    const revision = marmotOnboardingSnapshot?.revision
+    editButton.disabled = true
     try {
-      marmotOnboardingSnapshot = await accountOperations.onboardingAction(
-        action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch
-      )
-      renderMarmotDeviceStatus()
-      openMarmotOnboardingEditor(action, step)
-    } catch (error) {
-      marmotAccountError = error?.message || String(error)
-      message(marmotAccountError, true)
+      const discoveredProfile = action === 'EditProfile' && step === 'Profile'
+        ? await profileFor(accountRef)
+        : null
+      if (marmotAccountRef !== accountRef || marmotAccountOperations !== accountOperations || marmotOnboardingSnapshot?.revision !== revision) {
+        message('Account setup changed while loading profile metadata. Review the latest setup step and try again.', true)
+        return
+      }
+      openMarmotOnboardingEditor(action, step, discoveredProfile)
     } finally {
-      connectionAttempt = false
-      renderMarmotDeviceStatus()
+      if (editButton.isConnected) editButton.disabled = false
     }
     return
   }
@@ -4016,6 +4361,8 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   const accountRef = marmotAccountRef
   const retryingProfileDiscovery = action === 'Retry' && step === 'Profile'
   const accountOperations = marmotAccountOperations
+  const isCurrentOnboarding = () =>
+    marmotAccountRef === accountRef && marmotAccountOperations === accountOperations
   const confirmOnboardingAction = async options => {
     if (!await confirmSidebarAction(options)) return false
     if (marmotAccountRef !== accountRef || marmotOnboardingSnapshot?.revision !== revision) {
@@ -4050,36 +4397,88 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   marmotAccountError = null
   renderMarmotDeviceStatus()
   try {
-    if (retryingProfileDiscovery && connection) {
+    if (retryingProfileDiscovery) {
       const result = await retryProfileDiscovery({
         lookupCache: profiles,
-        pubkey: connection.pubkey,
+        pubkey: accountRef,
+        isCurrent: isCurrentOnboarding,
         retry: () => accountOperations.onboardingAction(
           action, step, revision, marmotOnboardingSnapshot.recovery_epoch
         )
       })
+      if (result.stale || !isCurrentOnboarding()) return
       marmotOnboardingSnapshot = result.onboarding
       if (result.profile) renderAccountProfile(result.profile)
     } else {
-      marmotOnboardingSnapshot = await accountOperations.onboardingAction(
+      const snapshot = await accountOperations.onboardingAction(
         action, step, revision, marmotOnboardingSnapshot.recovery_epoch
       )
+      if (!isCurrentOnboarding()) return
+      marmotOnboardingSnapshot = snapshot
     }
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     if (marmotOnboardingPending) {
       message(action.startsWith('Use') || action.startsWith('Remove') ? 'Relay repair preview updated. Review it before approving.' : 'Account setup updated. Review the remaining steps in Settings.', true)
     } else {
-      marmotDeviceState = await accountOperations.accountOverview()
+      const accountState = await accountOperations.accountOverview()
+      if (!isCurrentOnboarding()) return
+      marmotDeviceState = accountState
       message('MarmotApp account setup is complete. Connect the account to load chats.')
     }
   } catch (error) {
+    if (!isCurrentOnboarding()) return
     marmotAccountError = error?.message || String(error)
-    try { marmotOnboardingSnapshot = await accountOperations.onboardingSnapshot() } catch {}
+    try {
+      const snapshot = await accountOperations.onboardingSnapshot()
+      if (!isCurrentOnboarding()) return
+      marmotOnboardingSnapshot = snapshot
+    } catch {}
+    if (!isCurrentOnboarding()) return
     marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
     message(marmotAccountError, true)
   } finally {
     connectionAttempt = false
     button.disabled = false
+    renderMarmotDeviceStatus()
+  }
+})
+$('refreshAccountMetadataButton').addEventListener('click', async event => {
+  if (!marmotAccountRef || !marmotAccountOperations || connectionAttempt) return
+  const accountRef = marmotAccountRef
+  const accountOperations = marmotAccountOperations
+  const isCurrent = () => marmotAccountRef === accountRef && marmotAccountOperations === accountOperations
+  const button = event.currentTarget
+  button.disabled = true
+  connectionAttempt = true
+  marmotOnboardingPending = true
+  marmotAccountError = null
+  renderMarmotDeviceStatus()
+  try {
+    marmotOnboardingSnapshot = await refreshOptionalAccountMetadata({
+      accountOperations,
+      accountRef,
+      snapshot: marmotOnboardingSnapshot,
+      isCurrent,
+      onSnapshot: snapshot => {
+        if (isCurrent()) marmotOnboardingSnapshot = snapshot
+      }
+    })
+    if (!isCurrent()) return
+    marmotOnboardingPending = !marmotOnboardingSnapshot.ready
+    message('Account details refreshed.')
+  } catch (error) {
+    if (!isCurrent()) return
+    marmotAccountError = error?.message || String(error)
+    try {
+      const snapshot = await accountOperations.onboardingSnapshot()
+      if (!isCurrent()) return
+      marmotOnboardingSnapshot = snapshot
+    } catch {}
+    marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
+    message(marmotAccountError, true)
+  } finally {
+    connectionAttempt = false
+    if (button.isConnected) button.disabled = false
     renderMarmotDeviceStatus()
   }
 })
@@ -4091,23 +4490,19 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   const action = editor.dataset.action
   const step = editor.dataset.step
   const accountOperations = marmotAccountOperations
-  const edit = action === 'EditProfile'
-    ? Object.fromEntries([...editor.querySelectorAll('[data-profile-field]')].map(input => [input.dataset.profileField, input.value.trim() || null]))
-    : action === 'EditFollows'
-      ? { follows: editor.querySelector('[data-follow-list]').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
-      : action === 'EditDiscoveryRelays'
-        ? { discovery_relays: editor.querySelector('[data-discovery-relays]').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean) }
-      : Object.fromEntries([...editor.querySelectorAll('[data-relay-role]')].map(input => [input.dataset.relayRole, input.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)]))
-  connectionAttempt = true
-  marmotAccountError = null
   const accountRef = marmotAccountRef
   const revision = marmotOnboardingSnapshot.revision
+  const recoveryEpoch = marmotOnboardingSnapshot.recovery_epoch
+  const isCurrentOnboarding = () => marmotAccountRef === accountRef && marmotAccountOperations === accountOperations
+  const edit = collectMobileOnboardingEdit(editor, action)
+  connectionAttempt = true
+  marmotAccountError = null
   const confirmed = action !== 'EditDiscoveryRelays' || await confirmSidebarAction({
     title: 'Change discovery sources?',
     message: 'Changing discovery sources reruns account setup now. MarmotApp may publish setup records for other steps that become ready. Review any repair proposal before approving it.',
     confirmLabel: 'Change sources'
   })
-  if (!confirmed || marmotAccountRef !== accountRef || marmotOnboardingSnapshot?.revision !== revision) {
+  if (!confirmed || !isCurrentOnboarding() || marmotOnboardingSnapshot?.revision !== revision) {
     connectionAttempt = false
     renderMarmotDeviceStatus()
     if (confirmed) message('Account setup changed while the confirmation was open. Review the latest setup step and try again.', true)
@@ -4115,15 +4510,31 @@ $('marmotOnboardingEditor').addEventListener('submit', async event => {
   }
   renderMarmotDeviceStatus()
   try {
-    marmotOnboardingSnapshot = await accountOperations.onboardingAction(
-      action, step, marmotOnboardingSnapshot.revision, marmotOnboardingSnapshot.recovery_epoch, edit
-    )
+    const result = await runFencedOnboardingAction({
+      accountRef,
+      accountOperations,
+      revision,
+      recoveryEpoch,
+      action,
+      step,
+      edit,
+      getAccountRef: () => marmotAccountRef,
+      getAccountOperations: () => marmotAccountOperations
+    })
+    if (result.stale || !isCurrentOnboarding()) return
+    marmotOnboardingSnapshot = result.snapshot
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
     dismissOnboardingEditor(editor)
     message('Proposal prepared. Review every field below before approving it.')
   } catch (error) {
+    if (!isCurrentOnboarding()) return
     marmotAccountError = error?.message || String(error)
-    try { marmotOnboardingSnapshot = await accountOperations.onboardingSnapshot() } catch {}
+    try {
+      const snapshot = await accountOperations.onboardingSnapshot()
+      if (!isCurrentOnboarding()) return
+      marmotOnboardingSnapshot = snapshot
+    } catch {}
+    if (!isCurrentOnboarding()) return
     marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
     message(marmotAccountError, true)
   } finally {
@@ -4136,9 +4547,7 @@ $('newChat').addEventListener('click', () => {
     closeNewChatMenu()
     return
   }
-  $('newChatMenu').classList.remove('hidden')
-  $('newChat').setAttribute('aria-expanded', 'true')
-  $('newChatMenu').querySelector('[role="menuitem"]:not(.hidden)')?.focus()
+  openMobileMenu($('newChatMenu'), $('newChat'))
 })
 $('newChatMenu').addEventListener('click', event => {
   const action = event.target.closest('[data-new-action]')?.dataset.newAction
@@ -4151,7 +4560,7 @@ $('newChatMenu').addEventListener('click', event => {
   else if (action === 'keypackage') void publishKeyPackage()
 })
 $('newChatMenu').addEventListener('keydown', event => {
-  handleMenuKeydown(event, $('newChatMenu'), closeNewChatMenu, true)
+  handleMobileMenuKeydown(event, $('newChatMenu'), closeNewChatMenu, { stopEscape: true })
 })
 let contactPickerPurpose = 'chat'
 let contactsPickerReturnFocus = null
@@ -4231,24 +4640,21 @@ function closeContactsPicker() {
 }
 function renderContactPickerStep() {
   const reviewing = contactPickerPurpose === 'invite' && inviteSelectionReviewOpen
-  $('contactsPickerTitle').textContent = reviewing
-    ? 'Review members'
-    : contactPickerPurpose === 'invite' ? 'Choose members to invite' : 'New chat'
-  $('closeContactsPicker').setAttribute('aria-label', reviewing ? 'Back to member selection' : 'Back')
-  for (const tools of $('contactsPicker').querySelectorAll('.contacts-picker-tools')) {
-    tools.classList.toggle('hidden', reviewing)
-  }
-  $('contactsList').classList.toggle('hidden', reviewing)
-  $('directAddressForm').classList.toggle('hidden', contactPickerPurpose === 'invite' || reviewing)
-  $('selectedInviteReview').classList.toggle('hidden', !reviewing)
-  const action = $('useSelectedInviteContacts')
-  action.classList.toggle('hidden', contactPickerPurpose !== 'invite' || selectedInviteContacts.size === 0)
-  action.disabled = selectedInviteContacts.size === 0
-  const count = selectedInviteContacts.size
-  action.textContent = reviewing
-    ? `Use ${count} selected member${count === 1 ? '' : 's'}`
-    : `Review ${count} selected member${count === 1 ? '' : 's'}`
-  if (reviewing) renderSelectedInviteReview()
+  renderMobileContactPickerStep({
+    page: $('contactsPicker'),
+    title: $('contactsPickerTitle'),
+    back: $('closeContactsPicker'),
+    tools: $('contactsPicker').querySelectorAll('.contacts-picker-tools'),
+    list: $('contactsList'),
+    directForm: $('directAddressForm'),
+    selectedReview: $('selectedInviteReview'),
+    reviewAction: $('useSelectedInviteContacts'),
+  }, {
+    purpose: contactPickerPurpose,
+    reviewing,
+    selectedCount: selectedInviteContacts.size,
+    onRenderReview: renderSelectedInviteReview,
+  })
 }
 function renderSelectedInviteReview() {
   const target = $('selectedInviteReview')
@@ -4281,22 +4687,14 @@ let contactEntries = []
 let relayProfileEntries = []
 async function loadContacts(refresh) {
   const list = $('contactsList')
-  list.replaceChildren()
-  const loading = document.createElement('div')
-  loading.className = 'contacts-empty'
-  loading.textContent = refresh ? 'Refreshing contacts…' : 'Loading contacts…'
-  list.append(loading)
+  renderMobileContactLoading(list, refresh)
   try {
     let state = refresh ? await ncc.contacts.refresh() : await ncc.contacts.state()
     if (!state?.list) state = await ncc.contacts.refresh()
     contactEntries = Array.isArray(state?.list?.contacts) ? state.list.contacts : []
     renderContactChoices($('contactSearch').value)
   } catch (error) {
-    list.replaceChildren()
-    const empty = document.createElement('div')
-    empty.className = 'contacts-empty'
-    empty.textContent = error?.message || 'Contacts could not be loaded.'
-    list.append(empty)
+    renderMobileContactFailure(list, error)
   }
 }
 
@@ -4344,49 +4742,32 @@ function renderContactChoices(query = '') {
       })
     }
   }, { root: list, rootMargin: '80px 0px' })
-  list.replaceChildren()
-  const term = query.trim().toLocaleLowerCase()
   const eligibleKeys = contactPickerPurpose === 'invite'
     ? new Set(filterInvitePubkeys(contactEntries.map(contact => contact.pubkey), [...inviteGroupMemberIds, ...invitePendingRecipientIds], connection?.pubkey).eligible)
     : null
-  const combined = new Map()
-  for (const contact of [...contactEntries, ...relayProfileEntries]) {
-    const key = String(contact.pubkey || '').toLowerCase()
-    if (key && !combined.has(key)) combined.set(key, contact)
-  }
-  const matchingContacts = [...combined.values()].filter(contact => [contact.displayName, contact.name, contact.nip05, contact.pubkey].some(value => String(value || '').toLocaleLowerCase().includes(term)))
-  const matches = eligibleKeys ? matchingContacts.filter(contact => eligibleKeys.has(String(contact.pubkey).toLowerCase())) : matchingContacts
-  if (!matches.length) {
-    const emptyText = contactPickerPurpose === 'invite' && matchingContacts.length
-      ? 'Matching contacts are already members or have an outstanding invitation.'
-      : contactEntries.length ? 'No matching contacts.' : contactPickerPurpose === 'invite'
-      ? 'No contacts found. Follow someone to add them from contacts.'
-      : 'No contacts found. Follow someone or enter their npub below.'
-    renderMobileContactEmpty(list, emptyText)
-    return
-  }
-  for (const contact of matches.slice(0, 200)) {
-    const name = contact.displayName?.trim() || contact.name?.trim() || contact.nip05?.trim() || shortPubkey(contact.pubkey)
-    const button = createMobileContactChoice(contact, {
-      name,
-      detail: contact.nip05 || shortPubkey(contact.pubkey),
-      selected: contactPickerPurpose === 'invite' ? selectedInviteContacts.has(contact.pubkey.toLowerCase()) : null,
-      onAvatar: setAvatar,
-      onSelect: choice => {
-        if (contactPickerPurpose === 'invite') {
-          const key = contact.pubkey.toLowerCase()
-          if (selectedInviteContacts.has(key)) selectedInviteContacts.delete(key)
-          else selectedInviteContacts.set(key, contact.pubkey)
-          renderContactPickerStep()
-          renderContactChoices($('contactSearch').value)
-        } else {
-          void startDirectChat(contact.pubkey, name, choice)
-        }
+  renderMobileContactChoices(list, {
+    contacts: contactEntries,
+    relayProfiles: relayProfileEntries,
+    query,
+    purpose: contactPickerPurpose,
+    eligibleKeys,
+    selectedKeys: new Set(selectedInviteContacts.keys()),
+    nameFor: contact => contact.displayName?.trim() || contact.name?.trim() || contact.nip05?.trim() || shortPubkey(contact.pubkey),
+    formatAddress: shortPubkey,
+    onAvatar: setAvatar,
+    observe: button => contactAvatarObserver.observe(button),
+    onSelect: (contact, name, choice) => {
+      if (contactPickerPurpose === 'invite') {
+        const key = contact.pubkey.toLowerCase()
+        if (selectedInviteContacts.has(key)) selectedInviteContacts.delete(key)
+        else selectedInviteContacts.set(key, contact.pubkey)
+        renderContactPickerStep()
+        renderContactChoices($('contactSearch').value)
+      } else {
+        void startDirectChat(contact.pubkey, name, choice)
       }
-    })
-    contactAvatarObserver.observe(button)
-    list.append(button)
-  }
+    },
+  })
 }
 $('useSelectedInviteContacts').addEventListener('click', () => {
   if (!inviteSelectionReviewOpen) {
@@ -4406,34 +4787,33 @@ $('useSelectedInviteContacts').addEventListener('click', () => {
   message(`${selected.length} member${selected.length === 1 ? '' : 's'} added. Review the addresses before inviting.`)
 })
 async function startDirectChat(address, name, button = null) {
-  if (!connection) { message('Connect your browser account first.', true); return }
+  const session = connection
+  if (!session) { message('Connect your browser account first.', true); return }
   let pubkey
   try { pubkey = decodeContactNpub(address) }
   catch (error) { message(error?.message || String(error), true); return }
   if (!name || name === 'New chat') name = `Chat · ${shortPubkey(pubkey)}`
-  const existing = groups.find(group => {
-    const members = group.instance?.snapshot?.members || []
-    return members.length === 2 && members.includes(connection.pubkey) && members.includes(pubkey)
-  })
-  if (existing) {
-    closeContactsPicker()
-    await openGroup(existing)
-    return
-  }
   if (button) button.disabled = true
   $('contactsList').setAttribute('aria-busy', 'true')
   try {
     message(`Starting an encrypted chat with ${name}.`)
-    const groupId = (await connection.operations.startDirectConversation(pubkey, name, connection.relays)).group_id_hex
+    const groupId = (await session.operations.startDirectConversation(pubkey, name, session.relays)).group_id_hex
+    if (connection !== session) return
     closeContactsPicker()
     await refreshGroups()
+    if (connection !== session) return
     const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
-    if (entry) await openGroup(entry)
-    message(`Chat started with ${name}.`)
-  } catch (error) { message(error?.message || String(error), true) }
+    if (entry) {
+      await openGroup(entry)
+      if (connection !== session || activeGroup !== entry) return
+    }
+    if (connection === session) message(`Chat started with ${name}.`)
+  } catch (error) {
+    if (connection === session) message(error?.message || String(error), true)
+  }
   finally {
-    $('contactsList').removeAttribute('aria-busy')
-    if (button) button.disabled = false
+    if ($('contactsList').isConnected) $('contactsList').removeAttribute('aria-busy')
+    if (button?.isConnected) button.disabled = false
   }
 }
 $('closeContactsPicker').addEventListener('click', () => {
@@ -4457,7 +4837,8 @@ $('cancelCreateGroup').addEventListener('click', () => {
 })
 $('createGroupForm').addEventListener('submit', async event => {
   event.preventDefault()
-  if (!connection) { message('Connect your browser account first.', true); return }
+  const session = connection
+  if (!session) { message('Connect your browser account first.', true); return }
   const name = $('groupName').value.trim()
   if (!name) { message('Enter a group name.', true); return }
   const initialPhoto = $('groupInitialImage').files?.[0]
@@ -4475,17 +4856,19 @@ $('createGroupForm').addEventListener('submit', async event => {
       try { initialImage = { plaintext_base64: bytesToBase64(bytes), media_type: initialPhoto.type } }
       finally { bytes.fill(0) }
     }
-    const created = await connection.operations.createGroup(
+    if (connection !== session) return
+    const created = await session.operations.createGroup(
       name,
       $('groupDescription').value,
       Number($('groupRetention').value),
       initialImage,
       {
-        relays: connection.relays,
-        blossomReady: connection.blossomReady,
-        blossomServers: connection.blossomServers
+        relays: session.relays,
+        blossomReady: session.blossomReady,
+        blossomServers: session.blossomServers
       }
     )
+    if (connection !== session) return
     const groupId = created.group_id_hex
     photoWarning = created.photo_warning || ''
     if (!groupId) throw new Error('MarmotApp did not create the group. Check member readiness and try again.')
@@ -4494,11 +4877,16 @@ $('createGroupForm').addEventListener('submit', async event => {
     $('groupRetention').value = '0'
     $('groupInitialImage').value = ''
     await refreshGroups()
+    if (connection !== session) return
     const entry = groups.find(item => item.idStr.toLowerCase() === String(groupId).toLowerCase())
-    if (entry) await openGroup(entry)
+    if (entry) {
+      await openGroup(entry)
+      if (connection !== session || activeGroup !== entry) return
+    }
     message(photoWarning ? `Group created, but its photo could not be set: ${photoWarning}. You can retry in group settings.` : 'Group created.', Boolean(photoWarning))
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { $('createGroupButton').disabled = false }
+  } catch (error) {
+    if (connection === session) message(error?.message || String(error), true)
+  } finally { if ($('createGroupButton').isConnected) $('createGroupButton').disabled = false }
 })
 $('backConversation').addEventListener('click', () => {
   if ($('conversationView').classList.contains('conversation-subview-open')) {
@@ -4515,8 +4903,9 @@ $('backConversation').addEventListener('click', () => {
 })
 $('plusButton').addEventListener('click', async () => {
   const menu = $('composerMenu')
-  const open = menu.classList.toggle('hidden') === false
-  $('plusButton').setAttribute('aria-expanded', String(open))
+  if (menu.classList.contains('hidden')) openMobileMenu(menu, $('plusButton'))
+  else closeComposerMenu()
+  const open = !menu.classList.contains('hidden')
   const mediaActions = [$('addMediaButton'), $('addFileButton')]
   const mediaHint = $('mediaUnavailableHint')
   mediaHint.textContent = 'This group’s settings allow text only.'
@@ -4524,11 +4913,9 @@ $('plusButton').addEventListener('click', async () => {
   if (!open) return
   if (!activeGroup || !isMarmotAppGroup(activeGroup)) {
     mediaActions.forEach(button => button.classList.remove('hidden'))
-    menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
     return
   }
   mediaActions.forEach(button => button.classList.add('hidden'))
-  menu.querySelector('[role="menuitem"]:not(.hidden)')?.focus()
   const session = connection
   const group = activeGroup
   try {
@@ -4545,11 +4932,12 @@ $('plusButton').addEventListener('click', async () => {
   }
 })
 $('composerMenu').addEventListener('keydown', event => {
-  handleMenuKeydown(event, $('composerMenu'), closeComposerMenu, true)
+  handleMobileMenuKeydown(event, $('composerMenu'), closeComposerMenu, { stopEscape: true })
 })
 $('selectMessagesButton').addEventListener('click', enterMessageSelection)
 $('exitMessageSelection').addEventListener('click', () => exitMessageSelection())
 $('copySelectedMessages').addEventListener('click', () => void copySelectedMessages())
+$('deleteSelectedMessages').addEventListener('click', () => void deleteSelectedMessages())
 $('forwardSelectedMessages').addEventListener('click', openForwardSelectedMessages)
 $('forwardTargetList').addEventListener('change', () => {
   $('confirmForwardSelectedMessages').disabled = !$('forwardTargetList').querySelector('input:checked')
@@ -4610,16 +4998,20 @@ $('cancelPoll').addEventListener('click', closeConversationSubview)
 $('pollForm').addEventListener('submit', async event => {
   event.preventDefault()
   if (!connection || !activeGroup) { message('Open a group and connect your browser account first.', true); return }
+  const session = connection
+  const group = activeGroup
   const button = $('pollForm').querySelector('button[type="submit"]')
   const options = [...$('pollOptions').querySelectorAll('input')].map(input => input.value)
   button.disabled = true
   try {
-    await connection.operations.createPoll(activeGroup, $('pollQuestion').value, options, $('pollType').value)
+    await session.operations.createPoll(group, $('pollQuestion').value, options, $('pollType').value)
+    if (connection !== session || activeGroup !== group) return
     closeConversationSubview()
     await showMessages()
-    message('Poll posted.')
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+    if (connection === session && activeGroup === group) message('Poll posted.')
+  } catch (error) {
+    if (connection === session && activeGroup === group) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 $('inviteForm').addEventListener('submit', async event => {
   event.preventDefault()
@@ -4683,8 +5075,9 @@ $('inviteForm').addEventListener('submit', async event => {
       message(summary.text || 'Invite delivery could not be confirmed.', summary.error, summary.warning)
       await refreshGroups()
     }
-  } catch (error) { message(error?.message || String(error), true) }
-  finally { button.disabled = false }
+  } catch (error) {
+    if (connection === submissionSession && activeGroup === submissionGroup) message(error?.message || String(error), true)
+  } finally { if (button.isConnected) button.disabled = false }
 })
 
 function renderInviteOutcomeResults(rows) {
@@ -4697,6 +5090,7 @@ $('sendButton').addEventListener('click', () => {
   // before sending finishes.
   const chat = activeGroup
   outbox.submit(chat.idStr, { text, reply: replyTarget, attachments: [...pendingAttachments], group: chat, session: connection })
+  void refreshGroups()
   $('composer').value = ''
   composerField.resize()
   pendingAttachments = []
@@ -4710,16 +5104,24 @@ $('sendButton').addEventListener('click', () => {
 async function deliverMessage(entry) {
   const { session, group, text, reply, attachments } = entry
   if (connection !== session) throw new Error('The account changed before this could be sent.')
-  return session.operations.sendMessage(group, text, reply, attachments, id => { entry.rumorId = id })
+  return session.operations.sendMessage(
+    group,
+    text,
+    reply,
+    attachments,
+    id => { entry.rumorId = id },
+    async id => { await setUnconfirmed(session, id, true) }
+  )
 }
 
 function messageSent(entry, result) {
-  if (!result.saved && entry.attachments.length) message('MarmotApp did not return a message id. Check the chat before retrying.', true)
-  else if (!result.saved) message(`Message sent to ${entry.group.name}, but it could not be saved on this device.`, true)
-  else if (entry.attachments.length && result.acceptDisposition === 'accepted_pending') message('Attachment queued in MarmotApp; relay delivery is pending.')
-  else if (entry.attachments.length && result.acceptDisposition === 'completion_unknown') message('MarmotApp could not confirm attachment delivery. Check the chat before retrying.', true)
-  else if (entry.attachments.length && result.acceptDisposition === 'published') message(`Attachment sent; ${result.published} relay${result.published === 1 ? '' : 's'} accepted it.`)
-  else message(entry.reply ? 'Reply sent.' : entry.attachments.length ? 'Attachment sent.' : 'Message sent.')
+  if (entry.group?.marmotApp && ['accepted_pending', 'completion_unknown'].includes(result?.acceptDisposition)) {
+    rememberPendingSend(optimisticPendingSends, entry.chatId, result.rumorId)
+  }
+  if (result?.queuedDelivery && result.id) void setUnconfirmed(entry.session, result.id, true)
+  const copy = messageDeliveryCopy(entry, result)
+  message(copy.text, copy.error)
+  if (connection === entry.session) void refreshGroups()
   if (activeGroup?.idStr === entry.chatId) void showMessages()
 }
 
@@ -4745,10 +5147,13 @@ async function messageFailed(entry) {
     if (open) showDraft(entry.chatId)
   }
   message(`${saved ? `No relay confirmed your message to ${entry.group.name}.` : `Not sent to ${entry.group.name}.`} ${entry.error}`, true)
+  if (connection === entry.session) void refreshGroups()
   if (activeGroup?.idStr === entry.chatId) void showMessages()
 }
 $('composer').addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); $('sendButton').click() } })
 $('saveButton').addEventListener('click', async () => {
+  if (connectionAttempt) return
+  const session = connection
   const relays = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
   if (!relays.length || !relays.every(value => /^wss:\/\//i.test(value))) { message('Relay addresses must start with wss://.', true); return }
   const normalizedRelays = [...new Set(relays.map(value => {
@@ -4759,51 +5164,84 @@ $('saveButton').addEventListener('click', async () => {
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
   const fallbackRelays = withWhiteNoiseFallbacks(normalizedRelays)
   let relayOutcome = null
-  if (connection) {
-    if (connection.accountRef && !sameRelays(connection.relays, normalizedRelays)) marmotUpdateGeneration += 1
-    try {
-      relayOutcome = await connection.operations.applyRelaySettings({
-        previousRelays: connection.relays,
+  if (session) {
+    connectionAttempt = true
+    renderMarmotDeviceStatus()
+  }
+  try {
+    if (session) {
+      if (session.accountRef && !sameRelays(session.relays, normalizedRelays)) marmotUpdateGeneration += 1
+      relayOutcome = await session.operations.applyRelaySettings({
+        previousRelays: session.relays,
         relays: normalizedRelays,
         fallbackRelays,
-        live: liveConnection,
-        inviteListener: connection.inviteListener
+        live: session.live,
+        inviteListener: session.inviteListener
       })
     }
-    catch (error) {
-      if (connection.accountRef) void watchMarmotAppUpdates(connection)
-      message(error?.message || String(error), true)
+    await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, keyPackageEncoding })
+  } catch (error) {
+    if (session?.accountRef && connection === session) void watchMarmotAppUpdates(session)
+    if (!session || connection === session) message(error?.message || String(error), true)
+    return
+  } finally {
+    if (session) {
+      connectionAttempt = false
+      renderMarmotDeviceStatus()
+    }
+  }
+  window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
+  selectedRelays = normalizedRelays
+  if (session) {
+    await checkActiveSigner()
+    if (connection !== session) {
+      message(connection
+        ? 'Relay list saved and the active account reconnected with the new relays.'
+        : 'Relay list saved. Reconnect your browser account to apply the new relays.')
       return
     }
   }
-  await chrome.storage.local.set({ relays: normalizedRelays, relaysConfigured: true, keyPackageEncoding })
-  window.__NCC_WHITE_NOISE_KEY_PACKAGE_ENCODING__ = keyPackageEncoding
-  selectedRelays = normalizedRelays
-  if (connection && relayOutcome) {
+  if (session && relayOutcome) {
     liveConnection = relayOutcome.live
-    connection = {
-      ...connection,
+    const updatedSession = {
+      ...session,
       relays: selectedRelays,
       fallbackRelays,
       live: relayOutcome.live,
       inviteListener: relayOutcome.inviteListener
     }
+    connection = updatedSession
     if (relayOutcome.refreshGroupWatcher) {
       groupWatchStop?.()
       watchClient(connection)
     }
     await refreshGroups()
+    if (connection !== updatedSession) return
     await refreshInvites()
-    if (relayOutcome.refreshAccountWatcher) void watchMarmotAppUpdates(connection)
+    if (connection !== updatedSession) return
+    if (relayOutcome.refreshAccountWatcher) void watchMarmotAppUpdates(updatedSession)
     if (relayOutcome.refreshDeviceLinkState) await refreshDeviceLinkState()
+    if (connection !== updatedSession) return
     message(relayOutcome.summary, relayOutcome.error)
   } else message('Relay list saved. It will be used when you connect your browser account.')
 })
 $('relayInput').setAttribute('placeholder', 'Primary relays, one per line. White Noise EU/US are selected by default.')
 $('search').addEventListener('input', debounce(() => renderGroups($('search').value)))
+const chatHomeHeader = $('chatHomeHeaderMount')
+const mobileChatSearch = chatHomeHeader.querySelector('.search')
+const mobileChatSearchButton = $('chatHomeSearchButton')
+createMobileChatSearch({
+  heading: chatHomeHeader,
+  container: mobileChatSearch,
+  trigger: mobileChatSearchButton,
+  input: $('search'),
+  onQuery: query => renderGroups(query)
+})
 async function initialize() {
-  const { connectedSignerPubkey } = await chrome.storage.local.get('connectedSignerPubkey')
-  if (connectedSignerPubkey) await connect()
+  const { connectedSignerPubkey, onboardingSignerPubkey } = await chrome.storage.local.get([
+    'connectedSignerPubkey', 'onboardingSignerPubkey'
+  ])
+  if (connectedSignerPubkey || onboardingSignerPubkey) await connect()
   else await load()
 }
 

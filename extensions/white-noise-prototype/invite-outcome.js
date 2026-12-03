@@ -1,17 +1,25 @@
 export function summarizeMemberInvites(outcome, formatPubkey = value => String(value || '')) {
   const memberOutcomes = Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []
-  const selected = memberOutcomes.filter(item => item.status === 'selected')
-  const skipped = memberOutcomes.filter(item => item.status !== 'selected')
-  const selectedDevices = selected.reduce((total, item) => total + Math.max(0, Number(item.selected_device_count) || 0), 0)
+  const operationSubmitted = Boolean(outcome?.operation)
+  const selected = memberOutcomes.filter(item => operationSubmitted && item.status === 'selected' && hasSelectedDevices(item))
+  const selectedSet = new Set(selected)
+  const skipped = memberOutcomes.filter(item => !selectedSet.has(item))
+  const selectedDevices = selected.reduce((total, item) => total + item.selected_device_count, 0)
   const skippedSummary = skipped.map(item => {
     const account = formatPubkey(item.account_id_hex)
+    if (item.status === 'selected') {
+      if (!operationSubmitted) return account ? `${account}: no invitation was submitted` : 'no invitation was submitted'
+      return account ? `${account}: no confirmed devices were selected` : 'no confirmed devices were selected'
+    }
     const status = String(item.status || 'not selected').replaceAll('_', ' ')
     return account ? `${account}: ${status}` : status
   }).join('; ')
 
-  if (!outcome?.operation) {
+  if (!outcome?.operation || memberOutcomes.length === 0 || selected.length === 0) {
     return {
-      text: skippedSummary || 'No compatible White Noise devices were found for these contacts.',
+      text: skippedSummary || (memberOutcomes.length
+        ? 'MarmotApp returned no confirmed invitation recipients. Check invitation delivery before retrying.'
+        : 'MarmotApp did not report invitation recipients. Check invitation delivery before retrying.'),
       error: true,
       warning: false,
       selectedMembers: selected.length,
@@ -31,12 +39,21 @@ export function summarizeMemberInvites(outcome, formatPubkey = value => String(v
 }
 
 export function projectMemberInviteOutcomes(outcome, formatPubkey = value => String(value || '')) {
+  const operationSubmitted = Boolean(outcome?.operation)
   const rows = (Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []).map(item => ({
     account: formatPubkey(item.account_id_hex),
-    status: String(item.status || 'unknown').replaceAll('_', ' '),
-    detail: item.status === 'selected'
-      ? `${Math.max(0, Number(item.selected_device_count) || 0)} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`
-      : 'No invitation was submitted for this contact.'
+    status: item.status === 'selected' && !operationSubmitted
+      ? 'not submitted'
+      : item.status === 'selected' && !hasSelectedDevices(item)
+      ? 'invalid selection'
+      : String(item.status || 'unknown').replaceAll('_', ' '),
+    detail: item.status === 'selected' && !operationSubmitted
+      ? 'MarmotApp selected this recipient, but returned no group update operation. No invitation was submitted.'
+      : item.status === 'selected' && !hasSelectedDevices(item)
+      ? 'MarmotApp returned a selected recipient without a confirmed device count. Check invitation delivery before retrying.'
+      : item.status === 'selected'
+        ? `${item.selected_device_count} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`
+      : memberInviteFailureDetail(item.status)
   }))
   for (const item of outcome?.outcomes || []) {
     const state = item.kind === 'succeeded' ? 'relay accepted' : item.kind === 'delivery'
@@ -53,9 +70,31 @@ export function projectMemberInviteOutcomes(outcome, formatPubkey = value => Str
   return rows
 }
 
+function hasSelectedDevices(item) {
+  return Number.isSafeInteger(item?.selected_device_count) && item.selected_device_count > 0
+}
+
+function memberInviteFailureDetail(status) {
+  const details = {
+    missing_inbox_route: 'No invitation was submitted. This account has no usable inbox route. Ask the contact to finish inbox-relay setup, then retry.',
+    missing_key_package: 'No invitation was submitted. This account has no current published KeyPackage. Ask the contact to check White Noise account setup, then retry.',
+    obsolete_key_package: 'No invitation was submitted. The available KeyPackage is outdated. Ask the contact to reopen White Noise and refresh account setup, then retry.',
+    invalid_key_package: 'No invitation was submitted. The available KeyPackage could not be validated. Ask the contact to refresh account setup, then retry.',
+    incompatible_key_package: 'No invitation was submitted. The available device does not support this group configuration.',
+    incomplete: 'No invitation was submitted because member discovery did not finish. Check your relay connection and retry.'
+  }
+  return details[status] || 'MarmotApp returned an unrecognized recipient status. Check invitation delivery before retrying.'
+}
+
 export function inviteDeliveryStateLabel(state, delivery) {
   const stateName = typeof state === 'string' ? state : Object.keys(state || {})[0] || 'unknown'
   if (stateName === 'relay_accepted') {
+    const acceptedDevices = delivery?.accepted_device_count
+    const totalDevices = delivery?.device_count
+    if (!Number.isSafeInteger(acceptedDevices) || acceptedDevices < 1 ||
+        !Number.isSafeInteger(totalDevices) || totalDevices < acceptedDevices) {
+      return 'An inbox relay accepted a Welcome, but its device counts were unavailable. This does not confirm the recipient received or joined.'
+    }
     return `Inbox relay accepted a Welcome for ${delivery.accepted_device_count} of ${delivery.device_count} device${delivery.device_count === 1 ? '' : 's'}. This does not confirm the recipient received or joined.`
   }
   if (stateName === 'waiting') return 'The group update is waiting to confirm before the Welcome can be sent.'
@@ -69,6 +108,15 @@ export function inviteDeliveryStateLabel(state, delivery) {
 }
 
 export function summarizeCompatibilityInvites(outcomes, formatPubkey = value => String(value || '')) {
+  if (!Array.isArray(outcomes) || outcomes.length === 0) {
+    return {
+      text: 'The messaging runtime returned no invitation outcomes. Check invitation delivery before retrying.',
+      accepted: 0,
+      failed: 0,
+      error: true,
+      warning: false
+    }
+  }
   const lines = []
   let accepted = 0
   let failed = 0

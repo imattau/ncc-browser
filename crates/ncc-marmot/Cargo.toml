@@ -7,12 +7,12 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-marmot-app = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
-marmot-account = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
-cgka-traits = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
+marmot-app = { git = "https://github.com/marmot-protocol/mdk.git", rev = "fe6af0de1dfd907494d43b33c4ad2430275253fb" }
+marmot-account = { git = "https://github.com/marmot-protocol/mdk.git", rev = "fe6af0de1dfd907494d43b33c4ad2430275253fb" }
+cgka-traits = { git = "https://github.com/marmot-protocol/mdk.git", rev = "fe6af0de1dfd907494d43b33c4ad2430275253fb" }
 base64 = "0.23.1"
 hex = "0.4"
-transport-nostr-peeler = { git = "https://github.com/marmot-protocol/mdk.git", rev = "1b5dbc47111a046752daa1cfa20da724768af63b" }
+transport-nostr-peeler = { git = "https://github.com/marmot-protocol/mdk.git", rev = "fe6af0de1dfd907494d43b33c4ad2430275253fb" }
 nostr = { git = "https://github.com/nostrdevkit/nostr", rev = "4904ffb85f60178375a1dda659a61793f36f03b8", features = ["nip44"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

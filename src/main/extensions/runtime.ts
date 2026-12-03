@@ -367,6 +367,16 @@ export class ExtensionService {
         setTimeout(() => this.deps.host.closeExtensionPanel(extensionId), 0)
         return undefined
       }
+      case 'ncc.identity.open-settings': {
+        if (sender.from !== 'page') throw new Error('Only extension pages can open browser identity settings')
+        if (sender.incognito) throw new Error('Identity settings are unavailable in a private window')
+        const sidePanel = this.deps.registry.get(extensionId)?.manifest.ncc.side_panel
+        if (!sidePanel || sender.extensionPagePath !== `/${sidePanel.replace(/^\/+/, '')}`) {
+          throw new Error('Only the extension side panel can open browser identity settings')
+        }
+        this.deps.host.sendToChrome('ncc:open-settings', { section: 'identity' })
+        return undefined
+      }
       case 'runtime.sendMessage':
         return this.sendRuntimeMessage(record.id, args[0], sender)
       case 'storage.get': {
@@ -557,6 +567,8 @@ export class ExtensionService {
       case 'marmot.publish_key_package':
       case 'marmot.create_poll':
       case 'marmot.cast_poll_vote':
+      case 'marmot.delete_message':
+      case 'marmot.discard_failed_send':
       case 'marmot.react_to_message':
       case 'marmot.unreact_from_message':
       case 'marmot.poll_votes':
@@ -565,6 +577,10 @@ export class ExtensionService {
       case 'marmot.wait_for_update':
       case 'marmot.timeline_messages':
       case 'marmot.group_details':
+      case 'marmot.quarantined_groups':
+      case 'marmot.retry_group_hydration':
+      case 'marmot.group_member_ids_page':
+      case 'marmot.smart_folder_chat_ids':
       case 'marmot.update_group_relays':
       case 'marmot.enable_group_media':
       case 'marmot.update_group_profile':
@@ -573,12 +589,16 @@ export class ExtensionService {
       case 'marmot.set_group_member_admin':
       case 'marmot.invite_group_members':
       case 'marmot.group_invite_deliveries':
+      case 'marmot.all_invite_deliveries':
       case 'marmot.pending_welcome_deliveries':
       case 'marmot.redeliver_welcome':
       case 'marmot.send_text':
       case 'marmot.chat_action':
       case 'marmot.begin_external_signer_onboarding':
       case 'marmot.onboarding_snapshot':
+      case 'marmot.account_inbox_relays':
+      case 'marmot.republish_account_inbox_relays':
+      case 'marmot.set_account_inbox_relays':
       case 'marmot.run_onboarding':
       case 'marmot.acknowledge_onboarding_single_device':
       case 'marmot.onboarding_action':

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyMarmotAppRelayChange, connectCompatibilitySession, connectMarmotAppAccount, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
+import { applyMarmotAppRelayChange, connectCompatibilitySession, connectMarmotAppAccount, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount, refreshOptionalAccountMetadata } from '../marmot-app-session.js'
+import { MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES } from '../attachment-limits.js'
 
 const validImageTag = [
   'imeta', 'v encrypted-media-v2', 'locator blossom-v1 https://blossom.example/image',
@@ -29,6 +30,176 @@ test('Marmot account onboarding operations stay bound to the selected account', 
   assert.throws(() => createMarmotAccountOperations(marmot, ''), /runtime is unavailable/)
 })
 
+test('Inbox retry uses selected defaults when no user declaration was discovered', async () => {
+  const calls = []
+  const marmot = {
+    republishAccountInboxRelays: async (...args) => { calls.push(['republish', ...args]) },
+    setAccountInboxRelays: async (...args) => { calls.push(['set', ...args]) }
+  }
+  const defaults = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const fallbackOperations = createMarmotAccountOperations(marmot, 'account-ref', {
+    inboxRelays: defaults,
+    inboxKnown: false
+  })
+  await fallbackOperations.republishAccountInboxRelays()
+  const userListOperations = createMarmotAccountOperations(marmot, 'other-account', {
+    inboxRelays: ['wss://user-inbox.example'],
+    inboxKnown: true
+  })
+  await userListOperations.republishAccountInboxRelays()
+
+  assert.deepEqual(calls, [
+    ['set', 'account-ref', defaults],
+    ['republish', 'other-account']
+  ])
+})
+
+test('optional account metadata refresh retries only skipped steps without changing sign-in readiness', async () => {
+  const accountRef = 'a'.repeat(64)
+  const calls = []
+  const ready = (revision, profileStatus, followsStatus) => ({
+    account_id_hex: accountRef,
+    revision,
+    recovery_epoch: 3,
+    ready: true,
+    steps: [
+      { step: 'Profile', status: profileStatus, actions: profileStatus === 'Skipped' ? ['Retry'] : ['Retry'] },
+      { step: 'Follows', status: followsStatus, actions: followsStatus === 'Skipped' ? ['Retry'] : ['Retry'] }
+    ]
+  })
+  const operations = {
+    async onboardingSnapshot() { return ready(1, 'Skipped', 'Skipped') },
+    async onboardingAction(action, step, revision, epoch) {
+      calls.push([action, step, revision, epoch])
+      return step === 'Profile'
+        ? ready(revision + 1, 'Passed', 'Skipped')
+        : ready(revision + 1, 'Passed', 'Passed')
+    },
+    async runOnboarding() { throw new Error('No continuation is needed for available records.') }
+  }
+  const updates = []
+  const result = await refreshOptionalAccountMetadata({
+    accountOperations: operations,
+    accountRef,
+    snapshot: ready(1, 'Skipped', 'Skipped'),
+    onSnapshot: value => updates.push(value)
+  })
+  assert.deepEqual(calls, [
+    ['Retry', 'Profile', 1, 3],
+    ['Retry', 'Follows', 2, 3]
+  ])
+  assert.equal(result.ready, true)
+  assert.equal(result.steps.find(step => step.step === 'Profile').status, 'Passed')
+  assert.equal(result.steps.find(step => step.step === 'Follows').status, 'Passed')
+  assert.equal(updates.length, 2)
+})
+
+test('optional metadata refresh uses the account-bound Rust onboarding action facade', async () => {
+  const accountRef = 'c'.repeat(64)
+  const calls = []
+  let snapshot = {
+    account_id_hex: accountRef, revision: 1, recovery_epoch: 2, ready: true,
+    steps: [
+      { step: 'Profile', status: 'Skipped', actions: ['Retry'] },
+      { step: 'Follows', status: 'Passed', actions: [] }
+    ]
+  }
+  const marmot = {
+    async onboardingSnapshot(ref) { calls.push(['snapshot', ref]); return snapshot },
+    async onboardingAction(ref, ...args) {
+      calls.push(['action', ref, ...args])
+      snapshot = {
+        account_id_hex: accountRef, revision: 2, recovery_epoch: 2, ready: true,
+        steps: [
+          { step: 'Profile', status: 'Passed', actions: [] },
+          { step: 'Follows', status: 'Passed', actions: [] }
+        ]
+      }
+      return snapshot
+    }
+  }
+  const accountOperations = createMarmotAccountOperations(marmot, accountRef)
+  const result = await refreshOptionalAccountMetadata({ accountOperations, accountRef })
+  assert.equal(result.ready, true)
+  assert.deepEqual(calls, [
+    ['snapshot', accountRef],
+    ['action', accountRef, 'Retry', 'Profile', 1, 2, undefined]
+  ])
+})
+
+test('optional metadata refresh re-skips records that remain unavailable', async () => {
+  const accountRef = 'b'.repeat(64)
+  const calls = []
+  const operations = {
+    async onboardingAction(action, step, revision, epoch) {
+      calls.push([action, step, revision, epoch])
+      if (action === 'Retry') return {
+        account_id_hex: accountRef, revision: 2, recovery_epoch: 4, ready: false,
+        steps: [{ step: 'Profile', status: 'NeedsInput', actions: ['Retry', 'ContinueWithout'] }]
+      }
+      return {
+        account_id_hex: accountRef, revision: 3, recovery_epoch: 4, ready: true,
+        steps: [{ step: 'Profile', status: 'Skipped', actions: ['Retry'] }]
+      }
+    },
+    async runOnboarding() { throw new Error('ContinueWithout completed onboarding.') }
+  }
+  const result = await refreshOptionalAccountMetadata({
+    accountOperations: operations,
+    accountRef,
+    snapshot: {
+      account_id_hex: accountRef, revision: 1, recovery_epoch: 4, ready: true,
+      steps: [
+        { step: 'Profile', status: 'Skipped', actions: ['Retry'] },
+        { step: 'Follows', status: 'Passed', actions: ['Retry'] }
+      ]
+    }
+  })
+  assert.deepEqual(calls, [
+    ['Retry', 'Profile', 1, 4],
+    ['ContinueWithout', 'Profile', 2, 4]
+  ])
+  assert.equal(result.ready, true)
+  assert.equal(result.steps[0].status, 'Skipped')
+})
+
+test('optional account overview stays behind the session backend boundary', async () => {
+  const calls = []
+  const overview = { available: true, chats: [] }
+  const marmot = { accountOverview: async accountRef => { calls.push(accountRef); return overview } }
+  const accountOperations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot, compatibility: {}
+  })
+  const compatibilityOperations = createMarmotUiOperations({ backend: 'marmot-wasm', pubkey: 'pubkey', client: {} }, {
+    marmot, compatibility: {}
+  })
+
+  assert.equal(await accountOperations.accountOverviewIfAvailable(), overview)
+  assert.equal(await compatibilityOperations.accountOverviewIfAvailable(), null)
+  assert.deepEqual(calls, ['account-ref'])
+})
+
+test('configured relay reconnect stays bound to the active MarmotApp account', async () => {
+  const calls = []
+  const relay = { url: 'wss://inbox.example', status: 'Connected' }
+  const marmot = { reconnectAccountRelay: async (...args) => { calls.push(args); return relay } }
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot, compatibility: {}
+  })
+  assert.equal(await operations.reconnectAccountRelay('wss://inbox.example'), relay)
+  assert.deepEqual(calls, [['account-ref', 'wss://inbox.example']])
+  assert.throws(() => operations.reconnectAccountRelay(''), /Choose a configured relay/)
+})
+
+test('participant roster page reads stay bound to the MarmotApp account', async () => {
+  const calls = []
+  const marmot = { groupMemberIdsPage: async (...args) => { calls.push(args); return [{ group_id_hex: 'aa', member_ids_hex: ['bb'] }] } }
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), { marmot, compatibility: {} })
+  const ids = ['aa']
+  assert.deepEqual(await operations.groupMemberIdsPage(ids), [{ group_id_hex: 'aa', member_ids_hex: ['bb'] }])
+  assert.deepEqual(calls, [['account-ref', ids]])
+})
+
 test('group runtime classification follows the projected group capability', () => {
   const rustOperations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
     marmot: {}, compatibility: {}
@@ -47,12 +218,12 @@ test('account setup restores the matching signer and resumes onboarding through 
   const calls = []
   const publicKey = 'A'.repeat(64)
   const relays = ['wss://relay.example']
-  const staged = { ready: false, proposal: null, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'] }] }
-  const ready = { ready: true, steps: [] }
+  const staged = { account_id_hex: publicKey, ready: false, proposal: { step: 'Relays', inconclusive: true }, revision: 4, recovery_epoch: 2, steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'], findings: [{ context: 'RecordDiscovery', issue: 'DiscoveryIncomplete' }] }] }
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
   const observed = []
   const marmot = {
     listAccounts: async () => [],
-    beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return { account_id_hex: publicKey, ...staged } },
+    beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return staged },
     runOnboarding: async (...args) => { calls.push(['run', ...args]); return staged },
     onboardingAction: async (...args) => { calls.push(['action', ...args]); return ready }
   }
@@ -65,7 +236,7 @@ test('account setup restores the matching signer and resumes onboarding through 
     onSnapshot: (...args) => observed.push(args)
   })
 
-  assert.deepEqual(result, { accountRef: publicKey, snapshot: ready })
+  assert.deepEqual(result, { accountRef: publicKey, snapshot: ready, inboxRelayDeclarationReady: true })
   assert.deepEqual(calls.map(call => call[0]), ['status', 'discovery', 'begin', 'status', 'run', 'action'])
   assert.deepEqual(calls.find(call => call[0] === 'action'), [
     'action', publicKey, 'EditDiscoveryRelays', 'Discovery', 4, 2, { discovery_relays: ['wss://directory.example'] }
@@ -74,6 +245,514 @@ test('account setup restores the matching signer and resumes onboarding through 
   assert.equal(observed[0][0], publicKey)
   assert.equal(observed[0][1].ready, false)
   assert.equal(observed[1][1], ready)
+})
+
+test('unknown device discovery retries configured relays without auto-confirming one device', async () => {
+  const publicKey = 'D'.repeat(64)
+  const calls = []
+  const unknown = revision => ({
+    account_id_hex: publicKey,
+    ready: false,
+    revision,
+    recovery_epoch: 1,
+    proposal: null,
+    steps: [
+      {
+        step: 'SingleDevice',
+        status: 'NeedsInput',
+        findings: [{ context: 'RecordDiscovery', issue: 'Unreachable', endpoint: 'wss://relay.damus.io' }],
+        actions: ['ContinueAnyway', 'Retry', 'EditDiscoveryRelays']
+      },
+      { step: 'KeyPackage', status: 'Pending', actions: ['CancelOnboarding'] }
+    ]
+  })
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => unknown(1),
+    runOnboarding: async () => { calls.push(['run']); return unknown(2) },
+    onboardingAction: async (_account, action, step, revision, epoch, options) => {
+      calls.push(['action', action, step, revision, epoch, options])
+      return unknown(revision + 1)
+    }
+  }
+
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat']
+  }), /Secure account setup did not finish/)
+
+  assert.deepEqual(calls.filter(([kind]) => kind === 'action').map(([, action]) => action), [
+    'EditDiscoveryRelays',
+    'Retry'
+  ])
+  assert.equal(calls.some(([, action]) => action === 'ContinueAnyway'), false)
+})
+
+test('new npub-only accounts set the complete White Noise Inbox defaults after onboarding', async () => {
+  const publicKey = 'B'.repeat(64)
+  const calls = []
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return ready },
+    setAccountInboxRelays: async (...args) => { calls.push(['set-inbox', ...args]); return {} }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+    inboxRelays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+    inboxKnown: false,
+    resolveDiscoveryRelays: async () => [],
+    onStatus: value => calls.push(['status', value])
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.equal(result.inboxRelayDeclarationReady, true)
+  assert.deepEqual(calls.map(call => call[0]), ['status', 'begin', 'status', 'set-inbox'])
+  assert.deepEqual(calls.at(-1), ['set-inbox', publicKey, ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']])
+})
+
+test('restored accounts retry a missing Inbox declaration without blocking sign-in on relay failure', async () => {
+  const publicKey = 'C'.repeat(64)
+  const calls = []
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async (...args) => calls.push(['attach', ...args]),
+    onboardingSnapshot: async (...args) => { calls.push(['snapshot', ...args]); return ready },
+    setAccountInboxRelays: async (...args) => { calls.push(['set-inbox', ...args]); throw new Error('relay unavailable') }
+  }
+  const originalWarn = console.warn
+  console.warn = () => {}
+  let result
+  try {
+    result = await ensureMarmotAppAccount({
+      marmot,
+      publicKey,
+      relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+      inboxRelays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+      inboxKnown: false
+    })
+  } finally {
+    console.warn = originalWarn
+  }
+
+  assert.equal(result.snapshot, ready)
+  assert.equal(result.inboxRelayDeclarationReady, false)
+  assert.deepEqual(calls.map(call => call[0]), ['attach', 'snapshot', 'set-inbox'])
+})
+
+test('inconclusive relay repair retries through the verified discovery source set', async () => {
+  const publicKey = 'A'.repeat(64)
+  const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const calls = []
+  const pending = {
+    account_id_hex: publicKey, ready: false, revision: 3, recovery_epoch: 1,
+    proposal: { step: 'Relays', inconclusive: true },
+    steps: [{ step: 'Relays', actions: ['ApproveRepair', 'CancelRepair'] }]
+  }
+  const editable = {
+    account_id_hex: publicKey, ready: false, revision: 4, recovery_epoch: 1, proposal: null,
+    steps: [{
+      step: 'Relays', status: 'RetryableFailure', actions: ['EditDiscoveryRelays', 'EditRelays'],
+      findings: [
+        { context: 'RecordDiscovery', issue: 'DiscoveryIncomplete' },
+        { context: 'RecordDiscovery', issue: 'Unreachable' }
+      ]
+    }]
+  }
+  const afterDiscoveryEdit = { ...editable, revision: 5, steps: [{ step: 'Relays', actions: ['Retry'] }] }
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  let runs = 0
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => pending,
+    runOnboarding: async () => { calls.push(['run']); runs += 1; return runs === 1 ? pending : ready },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args.slice(1)])
+      if (args[1] === 'CancelRepair') return editable
+      if (args[1] === 'EditDiscoveryRelays') return afterDiscoveryEdit
+      throw new Error(`Unexpected action: ${args[1]}`)
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot, publicKey, relays,
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat'],
+    onSnapshot: () => {}
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls[0], ['run'])
+  assert.deepEqual(calls[1], ['action', 'CancelRepair', 'Relays', 3, 1])
+  assert.deepEqual(calls[2], [
+    'action', 'EditDiscoveryRelays', 'Relays', 4, 1,
+    { discovery_relays: ['wss://relay.eu.whitenoise.chat'] }
+  ])
+  assert.deepEqual(calls[3], ['run'])
+})
+
+test('a thrown relay setup call refreshes and follows the Rust retry action', async () => {
+  const publicKey = 'B'.repeat(64)
+  const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const calls = []
+  const retryable = {
+    account_id_hex: publicKey, ready: false, revision: 2, recovery_epoch: 1,
+    proposal: null,
+    steps: [{ step: 'Relays', status: 'NeedsInput', actions: ['Retry', 'EditDiscoveryRelays', 'CancelOnboarding'] }]
+  }
+  const ready = { account_id_hex: publicKey, ready: true, revision: 4, recovery_epoch: 1, steps: [] }
+  let runCount = 0
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => { calls.push(['snapshot']); return retryable },
+    runOnboarding: async () => {
+      calls.push(['run'])
+      if (++runCount === 1) throw new Error('Secure account setup did not finish.')
+      return ready
+    },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args.slice(1)])
+      if (args[1] === 'Retry') return { ...retryable, revision: 3, steps: [] }
+      throw new Error(`Unexpected action: ${args[1]}`)
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot, publicKey, relays,
+    resolveDiscoveryRelays: async () => relays
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls, [
+    ['snapshot'],
+    ['run'],
+    ['snapshot'],
+    ['action', 'Retry', 'Relays', 2, 1],
+    ['run']
+  ])
+})
+
+test('a repeated relay retry failure stops after one automatic Rust retry', async () => {
+  const publicKey = 'C'.repeat(64)
+  const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const calls = []
+  const retryable = {
+    account_id_hex: publicKey, ready: false, revision: 2, recovery_epoch: 1,
+    proposal: null,
+    steps: [{ step: 'Relays', status: 'RetryableFailure', actions: ['Retry', 'CancelOnboarding'] }]
+  }
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => { calls.push(['snapshot']); return retryable },
+    runOnboarding: async () => {
+      calls.push(['run'])
+      throw new Error('relay setup stalled')
+    },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args.slice(1)])
+      return { ...retryable, revision: retryable.revision + 1 }
+    }
+  }
+
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot, publicKey, relays,
+    resolveDiscoveryRelays: async () => relays
+  }), /relay setup stalled/)
+  assert.equal(calls.filter(([kind]) => kind === 'run').length, 2)
+  assert.equal(calls.filter(([kind]) => kind === 'action').length, 1)
+})
+
+test('confirmed missing relay lists are repaired with selected White Noise defaults', async () => {
+  const publicKey = 'A'.repeat(64)
+  const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const calls = []
+  const missing = {
+    account_id_hex: publicKey, ready: false, revision: 7, recovery_epoch: null, proposal: null,
+    steps: [{
+      step: 'Relays', status: 'NeedsInput', actions: ['Retry', 'EditDiscoveryRelays', 'UseRecommendedRelays', 'EditRelays'],
+      findings: [{ context: 'RecordDiscovery', issue: 'Missing' }]
+    }]
+  }
+  const proposal = {
+    account_id_hex: publicKey, ready: false, revision: 8, recovery_epoch: null,
+    proposal: { step: 'Relays', revision: 8, inconclusive: false, read_relays: relays, write_relays: relays },
+    steps: [{ step: 'Relays', actions: ['ApproveRepair', 'CancelRepair'] }]
+  }
+  const approved = { ...proposal, revision: 9, proposal: null }
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  let runs = 0
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => missing,
+    runOnboarding: async () => { calls.push(['run']); runs += 1; return runs === 1 ? missing : ready },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args.slice(1)])
+      if (args[1] === 'EditRelays') return proposal
+      if (args[1] === 'ApproveRepair') return approved
+      throw new Error(`Unexpected action: ${args[1]}`)
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot, publicKey, relays,
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat'],
+    onSnapshot: () => {}
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls[0], ['run'])
+  assert.deepEqual(calls[1], ['action', 'EditRelays', 'Relays', 7, null, { read_relays: relays, write_relays: relays }])
+  assert.deepEqual(calls[2], ['action', 'ApproveRepair', 'Relays', 8, null])
+  assert.deepEqual(calls[3], ['run'])
+})
+
+test('account setup rejects a missing or mismatched Rust account reference', async () => {
+  const publicKey = 'A'.repeat(64)
+  for (const snapshot of [
+    { account_id_hex: 'B'.repeat(64), ready: true, steps: [] },
+    { account_id_hex: ` ${publicKey} `, ready: true, steps: [] },
+    { ready: true, steps: [] }
+  ]) {
+    let exposed = false
+    await assert.rejects(ensureMarmotAppAccount({
+      marmot: {
+        listAccounts: async () => [],
+        beginExternalSignerOnboarding: async () => snapshot
+      },
+      publicKey,
+      relays: ['wss://relay.example'],
+      resolveDiscoveryRelays: async () => [],
+      onSnapshot: () => { exposed = true }
+    }), /account reference that does not match the active browser signer/)
+    assert.equal(exposed, false)
+  }
+})
+
+test('account setup rejects a restored snapshot for another signer before exposing it', async () => {
+  const publicKey = 'A'.repeat(64)
+  let exposed = false
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot: {
+      listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+      attachExternalSigner: async () => {},
+      onboardingSnapshot: async () => ({ account_id_hex: 'B'.repeat(64), ready: true, steps: [] })
+    },
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => [],
+    onSnapshot: () => { exposed = true }
+  }), /account reference that does not match the active browser signer/)
+  assert.equal(exposed, false)
+})
+
+test('account setup rejects a resumed snapshot for another signer before exposing it', async () => {
+  const publicKey = 'A'.repeat(64)
+  let exposed = 0
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot: {
+      listAccounts: async () => [],
+      beginExternalSignerOnboarding: async () => ({ account_id_hex: publicKey, ready: false, steps: [] }),
+      runOnboarding: async () => ({ account_id_hex: 'B'.repeat(64), ready: true, steps: [] })
+    },
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => [],
+    onSnapshot: () => { exposed += 1 }
+  }), /account reference that does not match the active browser signer/)
+  assert.equal(exposed, 1)
+})
+
+test('fresh onboarding skips absent profile and follows without requiring metadata publication', async () => {
+  const publicKey = 'A'.repeat(64)
+  const profile = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 1,
+    steps: [{ step: 'Profile', status: 'NeedsInput', actions: ['ContinueWithout', 'EditProfile'] }]
+  }
+  const follows = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 2,
+    steps: [{ step: 'Follows', status: 'NeedsInput', actions: ['ContinueWithout', 'EditFollows'] }]
+  }
+  const ready = {
+    account_id_hex: publicKey,
+    ready: true,
+    revision: 3,
+    steps: [
+      { step: 'Profile', status: 'Skipped' },
+      { step: 'Follows', status: 'Skipped' }
+    ]
+  }
+  const runSnapshots = [profile, follows, ready]
+  const actions = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => profile,
+    runOnboarding: async () => runSnapshots.shift(),
+    onboardingAction: async (_account, action, step) => {
+      actions.push([action, step])
+      return step === 'Profile' ? follows : ready
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat'],
+    inboxRelays: ['wss://relay.eu.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat']
+  })
+
+  assert.equal(result.snapshot.ready, true)
+  assert.deepEqual(actions, [
+    ['ContinueWithout', 'Profile'],
+    ['ContinueWithout', 'Follows']
+  ])
+})
+
+test('fresh onboarding skips optional profile and follow lookup failures and continues setup', async () => {
+  const publicKey = 'D'.repeat(64)
+  const profileUnavailable = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 1,
+    recovery_epoch: 2,
+    steps: [{ step: 'Profile', status: 'RetryableFailure', actions: ['Retry', 'ContinueWithout'] }]
+  }
+  const followsUnavailable = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 3,
+    recovery_epoch: 2,
+    steps: [
+      { step: 'Profile', status: 'Skipped', actions: ['Retry'] },
+      { step: 'Follows', status: 'RetryableFailure', actions: ['Retry', 'ContinueWithout'] }
+    ]
+  }
+  const ready = {
+    account_id_hex: publicKey,
+    ready: true,
+    revision: 5,
+    recovery_epoch: 2,
+    steps: [
+      { step: 'Profile', status: 'Skipped' },
+      { step: 'Follows', status: 'Skipped' }
+    ]
+  }
+  const runSnapshots = [profileUnavailable, followsUnavailable]
+  const actions = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => profileUnavailable,
+    runOnboarding: async () => runSnapshots.shift(),
+    onboardingAction: async (_account, action, step) => {
+      actions.push([action, step])
+      return step === 'Profile' ? followsUnavailable : ready
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat'],
+    inboxRelays: ['wss://relay.eu.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat']
+  })
+
+  assert.equal(result.snapshot.ready, true)
+  assert.deepEqual(actions, [
+    ['ContinueWithout', 'Profile'],
+    ['ContinueWithout', 'Follows']
+  ])
+})
+
+test('account onboarding preserves MarmotApp-discovered profile and follows without asking the user', async () => {
+  const publicKey = 'C'.repeat(64)
+  const ready = {
+    account_id_hex: publicKey,
+    ready: true,
+    revision: 7,
+    steps: [
+      { step: 'Profile', status: 'Passed', findings: [], actions: ['Retry'] },
+      { step: 'Follows', status: 'Passed', findings: [], actions: ['Retry'] }
+    ]
+  }
+  const calls = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async (_key, options) => {
+      calls.push(['begin', options])
+      return ready
+    },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args])
+      throw new Error('Discovered metadata should be accepted without an edit.')
+    },
+    runOnboarding: async () => {
+      throw new Error('A ready metadata import should not restart onboarding.')
+    }
+  }
+  const observed = []
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat'],
+    inboxRelays: ['wss://relay.us.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://directory.example'],
+    onSnapshot: (_account, snapshot) => observed.push(snapshot)
+  })
+
+  assert.equal(result.snapshot.ready, true)
+  assert.deepEqual(result.snapshot.steps.slice(0, 2).map(step => [step.step, step.status]), [
+    ['Profile', 'Passed'],
+    ['Follows', 'Passed']
+  ])
+  assert.deepEqual(calls, [['begin', {
+    default_relays: ['wss://relay.eu.whitenoise.chat'],
+    inbox_relays: ['wss://relay.us.whitenoise.chat'],
+    discovery_relays: ['wss://directory.example'],
+    create_missing_inbox_list: true,
+    pass_device_notice_when_none_found: true
+  }]])
+  assert.deepEqual(observed, [ready])
+})
+
+test('account setup rejects an onboarding-action snapshot for another signer before exposing it', async () => {
+  const publicKey = 'A'.repeat(64)
+  const pending = {
+    account_id_hex: publicKey,
+    ready: false,
+    proposal: null,
+    revision: 1,
+    recovery_epoch: null,
+    steps: [{ step: 'Discovery', actions: ['EditDiscoveryRelays'], findings: [{ context: 'RecordDiscovery', issue: 'Unreachable' }] }]
+  }
+  let exposed = 0
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot: {
+      listAccounts: async () => [],
+      beginExternalSignerOnboarding: async () => pending,
+      runOnboarding: async () => pending,
+      onboardingAction: async () => ({ account_id_hex: 'B'.repeat(64), ready: true, steps: [] })
+    },
+    publicKey,
+    relays: ['wss://relay.example'],
+    resolveDiscoveryRelays: async () => ['wss://directory.example'],
+    onSnapshot: () => { exposed += 1 }
+  }), /account reference that does not match the active browser signer/)
+  assert.equal(exposed, 1)
 })
 
 test('account setup rejects an account already unlinked from this device', async () => {
@@ -118,7 +797,63 @@ test('MarmotApp connection configures relays, completes onboarding, and loads ac
   assert.deepEqual(calls.at(-1), ['snapshot', publicKey])
   assert.equal(snapshots.length, 1)
   assert.deepEqual(calls.find(call => call[0] === 'begin'), [
-    'begin', publicKey, { default_relays: relays, inbox_relays: relays, discovery_relays: ['wss://directory.example'] }
+    'begin', publicKey, {
+      default_relays: relays,
+      inbox_relays: relays,
+      discovery_relays: ['wss://directory.example'],
+      create_missing_inbox_list: true,
+      pass_device_notice_when_none_found: true
+    }
+  ])
+})
+
+test('account setup silently applies the selected messaging and inbox relays', async () => {
+  const publicKey = 'A'.repeat(64)
+  const relayList = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const initial = {
+    account_id_hex: publicKey,
+    ready: false,
+    proposal: null,
+    revision: 1,
+    recovery_epoch: null,
+    steps: [{ step: 'Relays', status: 'NeedsInput', actions: ['EditRelays'] }]
+  }
+  const proposal = {
+    ...initial,
+    revision: 2,
+    proposal: {
+      step: 'Relays', revision: 2, inconclusive: false,
+      read_relays: relayList.map(value => `${value}/`),
+      write_relays: relayList.map(value => `${value}/`)
+    },
+    steps: [{ step: 'Relays', status: 'NeedsInput', actions: ['ApproveRepair', 'CancelRepair'] }]
+  }
+  const ready = { account_id_hex: publicKey, ready: true, proposal: null, steps: [] }
+  const calls = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => initial,
+    runOnboarding: async () => initial,
+    onboardingAction: async (...args) => {
+      calls.push(args)
+      return args[1] === 'EditRelays' ? proposal : ready
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: relayList,
+    relayReadRelays: relayList,
+    relayWriteRelays: relayList,
+    inboxRelays: relayList,
+    resolveDiscoveryRelays: async () => relayList
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls, [
+    [publicKey, 'EditRelays', 'Relays', 1, null, { read_relays: relayList, write_relays: relayList }],
+    [publicKey, 'ApproveRepair', 'Relays', 2, null]
   ])
 })
 
@@ -169,7 +904,7 @@ test('incomplete MarmotApp onboarding still publishes its bound operations for r
     relays: ['wss://relay.example'],
     resolveDiscoveryRelays: async () => ['wss://directory.example'],
     onAccountOperations: value => { operations = value }
-  }), /needs attention/)
+  }), /Secure account setup did not finish/)
   assert.ok(operations)
   assert.equal(snapshotCalls, 0)
   assert.deepEqual(await operations.onboardingSnapshot(), pending)
@@ -290,11 +1025,11 @@ test('direct conversations dispatch through the account runtime or compatibility
     compatibility: {
       createDirectChat: async (...args) => {
         calls.push(['compatibility', ...args])
-        return { snapshot: { id: new Uint8Array([0, 171, 255]) } }
+        return { id: new Uint8Array(32).fill(0xab), snapshot: { id: { malformed: 'snapshot object' } } }
       }
     }
   })
-  assert.deepEqual(await legacyOps.startDirectConversation('peer', 'Peer', ['wss://relay.example']), { group_id_hex: '00abff' })
+  assert.deepEqual(await legacyOps.startDirectConversation('peer', 'Peer', ['wss://relay.example']), { group_id_hex: 'ab'.repeat(32) })
   assert.deepEqual(calls, [
     ['rust', 'account-ref', 'peer'],
     ['compatibility', client, ['wss://relay.example'], 'peer', 'Peer']
@@ -332,7 +1067,19 @@ test('member invitations dispatch through the shared facade for Rust and compati
     ['compat', client, group.id, pubkeys[0], client.relays],
     ['compat', client, group.id, pubkeys[1], client.relays]
   ])
-  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, ['not-in-list']), /selected from the invitation list/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, ['c'.repeat(64)]), /selected once from the invitation list/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0], null]), /valid 64-character contact public key/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0], pubkeys[0]]), /duplicate contacts/)
+  assert.throws(() => rustOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, pubkeys, [pubkeys[1], pubkeys[1]]), /selected once from the invitation list/)
+
+  const selfInviteCalls = []
+  const selfInviteSession = createMarmotAppSession(pubkeys[0], 'self-account-ref')
+  const selfInviteOps = createMarmotUiOperations(selfInviteSession, {
+    marmot: { inviteGroupMembers: async (...args) => selfInviteCalls.push(args) },
+    compatibility: {}
+  })
+  assert.throws(() => selfInviteOps.inviteMembers({ marmotApp: true, idStr: 'group-hex' }, [pubkeys[0]]), /Adding another device for the same account is not supported/)
+  assert.deepEqual(selfInviteCalls, [])
 })
 
 test('contact sharing dispatches through Rust text or compatibility contact operations', async () => {
@@ -783,13 +1530,13 @@ test('device-link snapshots and mutations stay bound to the active MarmotApp acc
   const methods = [
     'startDeviceLink', 'confirmDeviceLinkMatch', 'cancelDeviceLink', 'linkDevice',
     'declineDeviceLink', 'renameLinkedDevice', 'updateLinkedDeviceSettings', 'removeLinkedDevice',
-    'waitForUpdate', 'checkAccountRelays'
+    'linkedDevices', 'waitForUpdate', 'checkAccountRelays'
   ]
   const marmot = Object.fromEntries(methods.map(method => [method, async (...args) => { calls.push([method, ...args]); return method }]))
   marmot.accountOverview = async (...args) => { calls.push(['accountOverview', ...args]); return overview }
   marmot.deviceLinkSnapshot = async (...args) => { calls.push(['deviceLinkSnapshot', ...args]); return linkSnapshot }
   const operations = createMarmotUiOperations(session, { marmot, compatibility: {} })
-  assert.deepEqual(await operations.deviceLinkState(), { linkState: linkSnapshot, accountState: overview })
+  assert.deepEqual(await operations.deviceLinkState(), { linkState: linkSnapshot, devices: 'linkedDevices' })
   await operations.startDeviceLink()
   await operations.deviceLinkAction('confirm')
   await operations.deviceLinkAction('cancel')
@@ -805,7 +1552,7 @@ test('device-link snapshots and mutations stay bound to the active MarmotApp acc
   assert.throws(() => operations.updateLinkedDevice('unknown', 'slot'), /Unsupported linked-device action/)
   assert.deepEqual(calls, [
     ['deviceLinkSnapshot', 'account-ref'],
-    ['accountOverview', 'account-ref'],
+    ['linkedDevices', 'account-ref'],
     ['startDeviceLink', 'account-ref'],
     ['confirmDeviceLinkMatch', 'account-ref'],
     ['cancelDeviceLink', 'account-ref'],
@@ -857,7 +1604,7 @@ test('message sends and failed-send lookup use the active backend behind one fac
   const rustOperations = createMarmotUiOperations(rust, {
     encodeBase64: bytes => Buffer.from(bytes).toString('base64'),
     marmot: {
-      sendText: async (...args) => { calls.push(['rust-text', ...args]); return { message_ids: ['rust-text-id'] } },
+      sendText: async (...args) => { calls.push(['rust-text', ...args]); return { message_ids: ['rust-text-id'], accept_disposition: 'accepted_pending', published: 0 } },
       uploadMedia: async (...args) => { calls.push(['rust-media', ...args]); return { sent: { message_ids: ['rust-media-id'], accept_disposition: 'accepted_pending', published: 0 } } },
       timelineMessages: async (...args) => { calls.push(['rust-history', ...args]); return { messages: [{ message_id_hex: 'rust-text-id' }] } }
     },
@@ -868,7 +1615,9 @@ test('message sends and failed-send lookup use the active backend behind one fac
     { ...file, size: 13 * 1024 * 1024 }, { ...file, size: 13 * 1024 * 1024 }
   ]), /25 MB or less per message/)
   const prepared = []
-  assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'hello', { id: 'parent', pubkey: 'peer' }, [], id => prepared.push(id)), { saved: true, rumorId: 'rust-text-id' })
+  assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'hello', { id: 'parent', pubkey: 'peer' }, [], id => prepared.push(id)), {
+    saved: true, rumorId: 'rust-text-id', acceptDisposition: 'accepted_pending', published: 0
+  })
   assert.deepEqual(await rustOperations.sendMessage(rustGroup, 'caption', { id: 'parent', pubkey: 'peer' }, [file], id => prepared.push(id)), {
     saved: true, rumorId: 'rust-media-id', acceptDisposition: 'accepted_pending', published: 0
   })
@@ -883,12 +1632,13 @@ test('message sends and failed-send lookup use the active backend behind one fac
 
   const client = { backend: 'marmot-wasm' }
   const history = []
+  const queuedCallbacks = []
   const legacyGroup = { id: new Uint8Array([1]), instance: { history: { saveRumor: async rumor => history.push(rumor) } } }
   const transport = { upload: true }
   const legacyOperations = createMarmotUiOperations({ client, mediaTransport: transport }, {
     marmot: {},
     compatibility: {
-      send: async (...args) => { calls.push(['legacy-text', ...args.slice(0, 4)]); args[4]('legacy-text-id'); return { id: 'legacy-text-id' } },
+      send: async (...args) => { calls.push(['legacy-text', ...args.slice(0, 4)]); args[4]('legacy-text-id'); args[5]?.('legacy-queued-id'); return { id: 'legacy-text-id' } },
       sendMedia: async (...args) => { calls.push(['legacy-media', ...args.slice(0, 6)]); args[6]('legacy-media-id'); return { id: 'legacy-media-id' } },
       history: async () => [{ id: 'legacy-text-id' }]
     }
@@ -897,28 +1647,115 @@ test('message sends and failed-send lookup use the active backend behind one fac
   await assert.rejects(legacyOperations.sendMessage(legacyGroup, 'too big', null, [
     { ...file, size: 13 * 1024 * 1024 }, { ...file, size: 13 * 1024 * 1024 }
   ]), /25 MB or less per message/)
-  assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'hello', null, [], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-text-id' })
+  assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'hello', null, [], id => legacyPrepared.push(id), id => queuedCallbacks.push(id)), { saved: true, rumorId: 'legacy-text-id' })
   assert.deepEqual(await legacyOperations.sendMessage(legacyGroup, 'caption', null, [file], id => legacyPrepared.push(id)), { saved: true, rumorId: 'legacy-media-id' })
   assert.equal(await legacyOperations.containsMessage(legacyGroup, 'legacy-text-id'), true)
   assert.deepEqual(legacyPrepared, ['legacy-text-id', 'legacy-media-id'])
+  assert.deepEqual(queuedCallbacks, ['legacy-queued-id'])
   assert.deepEqual(history, [{ id: 'legacy-text-id' }])
 })
 
-test('group settings save through Rust components or compatibility metadata APIs', async () => {
+test('Rust media send preserves image, video, audio, and generic file metadata', async () => {
+  const calls = []
+  const sourceBuffers = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const group = { marmotApp: true, idStr: 'rust-group' }
+  const operations = createMarmotUiOperations(session, {
+    encodeBase64: bytes => Buffer.from(bytes).toString('base64'),
+    marmot: {
+      uploadMedia: async (...args) => {
+        calls.push(args)
+        return { sent: { message_ids: ['media-batch-id'], accept_disposition: 'published', published: 1 } }
+      }
+    },
+    compatibility: {}
+  })
+  const media = [
+    ['image.png', 'image/png', [1, 2]],
+    ['clip.webm', 'video/webm', [3, 4, 5]],
+    ['voice.ogg', 'audio/ogg', [6]],
+    ['archive.bin', 'application/octet-stream', [7, 8]]
+  ].map(([name, type, values]) => {
+    const bytes = new Uint8Array(values)
+    sourceBuffers.push(bytes)
+    return { name, type, size: bytes.length, arrayBuffer: async () => bytes.buffer }
+  })
+
+  const result = await operations.sendMessage(group, 'caption', null, media)
+  assert.deepEqual(result, {
+    saved: true, rumorId: 'media-batch-id', acceptDisposition: 'published', published: 1
+  })
+  assert.deepEqual(calls, [[
+    'account-ref', 'rust-group', [
+      { file_name: 'image.png', media_type: 'image/png', plaintext_base64: 'AQI=' },
+      { file_name: 'clip.webm', media_type: 'video/webm', plaintext_base64: 'AwQF' },
+      { file_name: 'voice.ogg', media_type: 'audio/ogg', plaintext_base64: 'Bg==' },
+      { file_name: 'archive.bin', media_type: 'application/octet-stream', plaintext_base64: 'Bwg=' }
+    ], 'caption', []
+  ]])
+  assert.ok(sourceBuffers.every(bytes => bytes.every(byte => byte === 0)))
+})
+
+test('Rust media send rejects an invalid file name before reading file bytes', async () => {
+  let reads = 0
+  let uploads = 0
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    encodeBase64: () => { throw new Error('must not encode an invalid file') },
+    marmot: {
+      uploadMedia: async () => { uploads += 1; throw new Error('must not upload an invalid file') }
+    },
+    compatibility: {}
+  })
+  const group = { marmotApp: true, idStr: 'rust-group' }
+  const file = {
+    name: 'é'.repeat(128),
+    type: 'application/octet-stream',
+    size: 1,
+    arrayBuffer: async () => { reads += 1; return new Uint8Array([1]).buffer }
+  }
+
+  await assert.rejects(operations.sendMessage(group, '', null, [file]), /invalid file name/i)
+  assert.equal(reads, 0)
+  assert.equal(uploads, 0)
+})
+
+test('Rust media keeps the full plaintext allowance and compatibility send rejects ciphertext overflow', async () => {
+  let reads = 0
+  let uploads = 0
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    encodeBase64: bytes => Buffer.from(bytes).toString('base64'),
+    marmot: { uploadMedia: async () => { uploads += 1; return { sent: {} } } },
+    compatibility: { sendMedia: async () => { uploads += 1; return { id: 'unexpected' } } }
+  })
+  const rustFile = { name: 'rust-limit.bin', type: 'application/octet-stream', size: MAX_ATTACHMENT_BYTES, arrayBuffer: async () => new Uint8Array([1]).buffer }
+  await operations.sendMessage({ marmotApp: true, idStr: 'rust-group' }, '', null, [rustFile])
+  assert.equal(uploads, 1)
+
+  const compatibilityFile = {
+    name: 'ciphertext-over-limit.bin', type: 'application/octet-stream', size: MAX_COMPATIBILITY_ATTACHMENT_BYTES + 1,
+    arrayBuffer: async () => { reads += 1; throw new Error('must not read an over-limit file') }
+  }
+  await assert.rejects(operations.sendMessage({ id: new Uint8Array([1]) }, '', null, [compatibilityFile]), /25 MB or smaller/)
+  assert.equal(reads, 0)
+  assert.equal(uploads, 1)
+})
+
+test('group settings save supported Rust components or compatibility metadata APIs', async () => {
   const calls = []
   const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const rustOperations = createMarmotUiOperations(rust, {
-    marmot: Object.fromEntries(['updateGroupRelays', 'updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
+    marmot: Object.fromEntries(['updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
       .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'accepted_pending' } }])),
     compatibility: {}
   })
   const rustGroup = { marmotApp: true, idStr: 'rust-group' }
   assert.deepEqual(await rustOperations.saveGroupSettings(rustGroup, {
     name: 'New name', description: 'New description', retentionSeconds: 3600,
-    relays: ['wss://relay.example'], photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
+    photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
   }), { acceptDisposition: 'accepted_pending' })
   assert.deepEqual(calls, [
-    ['updateGroupRelays', 'account-ref', 'rust-group', ['wss://relay.example']],
     ['updateGroupImage', 'account-ref', 'rust-group', 'AQID', 'image/png'],
     ['updateGroupProfile', 'account-ref', 'rust-group', 'New name', 'New description'],
     ['updateMessageRetention', 'account-ref', 'rust-group', 3600]
@@ -949,12 +1786,40 @@ test('group settings save through Rust components or compatibility metadata APIs
   ])
 })
 
+test('missing Rust mutation dispositions resolve to completion unknown', async () => {
+  const session = createMarmotAppSession('pubkey', 'account-ref')
+  const marmot = {
+    chatAction: async () => ({}),
+    removeGroupMember: async () => ({}),
+    setGroupMemberAdmin: async () => ({ accept_disposition: 'future-status' }),
+    enableGroupMedia: async () => undefined,
+    updateGroupProfile: async () => ({}),
+    updateMessageRetention: async () => ({ accept_disposition: 'published' })
+  }
+  const operations = createMarmotUiOperations(session, { marmot, compatibility: {} })
+  const group = { marmotApp: true, idStr: 'group-id', name: 'Group' }
+
+  assert.deepEqual(await operations.leaveGroup(group), { status: 'unknown' })
+  assert.deepEqual(await operations.updateGroupMember(group, 'member-id', 'remove'), {
+    accept_disposition: 'completion_unknown'
+  })
+  assert.deepEqual(await operations.updateGroupMember(group, 'member-id', 'set-admin', true), {
+    accept_disposition: 'completion_unknown'
+  })
+  assert.deepEqual(await operations.enableGroupMedia(group, ['https://blossom.example']), {
+    accept_disposition: 'completion_unknown'
+  })
+  assert.deepEqual(await operations.saveGroupSettings(group, {
+    name: 'Group', description: '', retentionSeconds: 0
+  }), { acceptDisposition: 'completion_unknown' })
+})
+
 test('group photo clearing is staged with the shared settings save operation', async () => {
   const calls = []
   const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const rustOperations = createMarmotUiOperations(rust, {
     marmot: Object.fromEntries(['updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
-      .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'complete' } }])),
+      .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'published' } }])),
     compatibility: {}
   })
   await rustOperations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
@@ -980,12 +1845,68 @@ test('group photo clearing is staged with the shared settings save operation', a
   ])
 })
 
+test('Rust group relay edits fail before any supported settings mutation', async () => {
+  const calls = []
+  let rejectProfile = false
+  const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(rust, {
+    marmot: {
+      async updateGroupImage(...args) { calls.push('photo'); return { accept_disposition: 'accepted_pending' } },
+      async updateGroupProfile(...args) {
+        calls.push('profile')
+        if (rejectProfile) throw new Error('profile update rejected')
+      },
+      async updateMessageRetention(...args) { calls.push('retention') },
+      async updateGroupRelays(...args) { calls.push('relays') }
+    },
+    compatibility: {}
+  })
+
+  await assert.rejects(operations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
+    name: 'Group', description: '', retentionSeconds: 0,
+    relays: ['wss://relay.example'], photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
+  }), /Shared group relay changes are not supported by the MarmotApp runtime yet\./)
+  assert.deepEqual(calls, [])
+
+  rejectProfile = true
+  await assert.rejects(operations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
+    name: 'Group', description: '', retentionSeconds: 0,
+    photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
+  }), /Some group changes may already have been submitted\. The update stopped at group profile: profile update rejected\. Review the group before retrying\./)
+  assert.deepEqual(calls, ['photo', 'profile'])
+})
+
+test('compatibility group settings report earlier submissions when a later step fails', async () => {
+  const calls = []
+  const client = { backend: 'marmot-wasm' }
+  const group = { id: new Uint8Array([1]) }
+  const operations = createMarmotUiOperations({ client }, {
+    marmot: {},
+    compatibility: {
+      async updateGroupMetadata(...args) { calls.push('metadata') },
+      async updateGroupRelays(...args) { calls.push('relays'); throw new Error('relay update rejected') }
+    }
+  })
+
+  await assert.rejects(operations.saveGroupSettings(group, {
+    name: 'Group', description: '', retentionSeconds: 0, relays: ['wss://relay.example']
+  }), /Some group changes may already have been submitted\. The update stopped at relay settings: relay update rejected\. Review the group before retrying\./)
+  assert.deepEqual(calls, ['metadata', 'relays'])
+})
+
 test('invitation delivery inspection and retry stay bound to the active MarmotApp account', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const operations = createMarmotUiOperations(session, {
     marmot: {
       groupInviteDeliveries: async (...args) => { calls.push(['deliveries', ...args]); return [] },
+      allInviteDeliveries: async (...args) => {
+        calls.push(['all-deliveries', ...args])
+        return [{ devices: [
+          { delivery_id_hex: 'welcome-message-id', state: { sending: {} } },
+          { delivery_id_hex: 'stale-welcome-id', state: 'undeliverable' }
+        ] }]
+      },
       pendingWelcomeDeliveries: async (...args) => { calls.push(['pending', ...args]); return [] },
       redeliverWelcome: async (...args) => { calls.push(['retry', ...args]); return {} }
     },
@@ -994,14 +1915,57 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   const group = { marmotApp: true, idStr: 'group-hex' }
 
   await operations.inviteDeliveries(group)
+  await operations.allInviteDeliveries()
   await operations.pendingWelcomeDeliveries()
   await operations.redeliverWelcome('welcome-message-id')
+  await assert.rejects(operations.redeliverWelcome('stale-welcome-id'), /no longer queued for retry/)
 
   assert.deepEqual(calls, [
     ['deliveries', 'account-ref', 'group-hex'],
+    ['all-deliveries', 'account-ref'],
     ['pending', 'account-ref'],
-    ['retry', 'account-ref', 'welcome-message-id']
+    ['all-deliveries', 'account-ref'],
+    ['retry', 'account-ref', 'welcome-message-id'],
+    ['all-deliveries', 'account-ref']
   ])
+})
+
+test('unavailable Welcome retries persist per account and clear when Rust drops the stale row', async () => {
+  const data = {}
+  const storage = {
+    async get(key) { return { [key]: data[key] } },
+    async set(values) { Object.assign(data, values) }
+  }
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, { marmot: {}, compatibility: {}, storage })
+  const pending = [{ message_id_hex: 'welcome-live' }, { message_id_hex: 'welcome-stale' }]
+
+  await operations.markWelcomeRetryUnavailable('welcome-live')
+  await operations.markWelcomeRetryUnavailable('welcome-stale')
+  assert.deepEqual(await operations.unavailableWelcomeRetryIds(pending), ['welcome-live', 'welcome-stale'])
+  assert.deepEqual(data['marmot:unavailable-welcome-retries:account-ref'], ['welcome-live', 'welcome-stale'])
+  assert.deepEqual(await operations.unavailableWelcomeRetryIds([{ message_id_hex: 'welcome-live' }]), ['welcome-live'])
+  assert.deepEqual(data['marmot:unavailable-welcome-retries:account-ref'], ['welcome-live'])
+
+  const anotherAccount = createMarmotUiOperations(createMarmotAppSession('other-pubkey', 'other-account'), {
+    marmot: {}, compatibility: {}, storage
+  })
+  assert.deepEqual(await anotherAccount.unavailableWelcomeRetryIds(pending), [])
+})
+
+test('Welcome redelivery fails closed when current delivery status cannot be loaded', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      allInviteDeliveries: async () => { calls.push('status'); throw new Error('status unavailable') },
+      redeliverWelcome: async () => { calls.push('retry'); return {} }
+    },
+    compatibility: {}
+  })
+
+  await assert.rejects(operations.redeliverWelcome('welcome-id'), /status unavailable/)
+  assert.deepEqual(calls, ['status'])
 })
 
 test('invitation decisions use the active Rust account or compatibility client behind one operation', async () => {
@@ -1061,20 +2025,21 @@ test('shared group rename preserves the Rust group description and delegates com
   ])
 })
 
-test('shared group relay updates dispatch through Rust or compatibility operations', async () => {
+test('shared group relay updates reject unsupported Rust calls and retain compatibility support', async () => {
   const calls = []
   const relays = ['wss://relay.example', 'wss://relay2.example']
   const rustSession = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const rustOperations = createMarmotUiOperations(rustSession, {
     marmot: {
       updateGroupRelays: async (...args) => { calls.push(['rust', ...args]); return 'rust-result' },
-      enableGroupMedia: async (...args) => { calls.push(['rust-media', ...args]); return 'rust-media-result' }
+      enableGroupMedia: async (...args) => { calls.push(['rust-media', ...args]); return { accept_disposition: 'published' } }
     },
     compatibility: {}
   })
   const rustGroup = { marmotApp: true, idStr: 'rust-group' }
-  assert.equal(await rustOperations.updateGroupRelays(rustGroup, relays), 'rust-result')
-  assert.equal(await rustOperations.enableGroupMedia(rustGroup, ['https://blossom.example']), 'rust-media-result')
+  await assert.rejects(rustOperations.updateGroupRelays(rustGroup, relays),
+    /Shared group relay changes are not supported by the MarmotApp runtime yet\./)
+  assert.deepEqual(await rustOperations.enableGroupMedia(rustGroup, ['https://blossom.example']), { accept_disposition: 'published' })
 
   const client = { backend: 'marmot-wasm' }
   const legacyGroup = { id: new Uint8Array([7, 8]), idStr: 'legacy-group' }
@@ -1088,32 +2053,64 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
   assert.equal(await compatibilityOperations.updateGroupRelays(legacyGroup, relays), 'compat-result')
   assert.equal(await compatibilityOperations.enableGroupMedia(legacyGroup, ['https://blossom.example']), 'compat-media-result')
   assert.deepEqual(calls, [
-    ['rust', 'account-ref', 'rust-group', relays],
     ['rust-media', 'account-ref', 'rust-group', ['https://blossom.example']],
     ['compatibility', client, legacyGroup.id, relays],
     ['compatibility-media', client, legacyGroup.id, ['https://blossom.example']]
   ])
 })
 
+test('message deletion is account scoped and requires a MarmotApp group', async () => {
+  const calls = []
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot: { deleteMessage: async (...args) => { calls.push(args); return 'submitted' } },
+    compatibility: {}
+  })
+  assert.equal(await operations.deleteMessage({ marmotApp: true, idStr: 'group-hex' }, { id: 'message-id' }), 'submitted')
+  assert.deepEqual(calls, [['account-ref', 'group-hex', 'message-id']])
+  assert.throws(() => operations.deleteMessage({ idStr: 'compat-group' }, { id: 'message-id' }), /account-backed group/)
+})
+
+test('failed-send discard is account scoped and requires a MarmotApp group', async () => {
+  const calls = []
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot: { discardFailedSend: async (...args) => { calls.push(args); return { outcome: 'discarded' } } },
+    compatibility: {}
+  })
+  assert.deepEqual(await operations.discardFailedSend({ marmotApp: true, idStr: 'group-hex' }, { id: 'message-id' }), { outcome: 'discarded' })
+  assert.deepEqual(calls, [['account-ref', 'group-hex', 'message-id']])
+  assert.throws(() => operations.discardFailedSend({ idStr: 'compat-group' }, { id: 'message-id' }), /account-backed group/)
+})
+
 test('shared leave plan and action normalize outcomes across the account and compatibility runtimes', async () => {
   const calls = []
-  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
-  const operations = createMarmotUiOperations(session, {
-    marmot: {
-      groupDetails: async (...args) => { calls.push(['rust-details', ...args]); return { self_is_admin: true } },
-      chatAction: async (...args) => { calls.push(['rust', ...args]); return { accept_disposition: 'accepted_pending' } }
+  const ownPubkey = 'a'.repeat(64)
+  const session = createMarmotAppSession(ownPubkey, 'account-ref')
+  const marmot = {
+    groupDetails: async (...args) => {
+      calls.push(['rust-details', ...args])
+      return {
+        self_is_admin: true,
+        members: [
+          { member_id_hex: ownPubkey, is_self: true, is_admin: true },
+          { member_id_hex: 'b'.repeat(64), is_self: false, is_admin: false }
+        ]
+      }
     },
-    compatibility: { leaveGroup: async (...args) => { calls.push(['compat', ...args]); return { variant: 'LeaveRequested' } } }
-  })
+    chatAction: async (...args) => { calls.push(['rust', ...args]); return { accept_disposition: 'accepted_pending' } }
+  }
+  const compatibility = {
+    leaveGroup: async (...args) => { calls.push(['compat', ...args]); return { variant: 'LeaveRequested' } }
+  }
+  const operations = createMarmotUiOperations(session, { marmot, compatibility })
   const rustGroup = { marmotApp: true, idStr: 'rust-group', name: 'Rust group' }
   const compatibilityGroup = {
     id: new Uint8Array([3, 4]), idStr: 'compat-group', name: 'Compat group',
-    instance: { snapshot: { groupData: { adminPubkeys: ['nostr-pubkey'] } } }
+    instance: { snapshot: { groupData: { adminPubkeys: [ownPubkey] } } }
   }
   const client = { backend: 'marmot-wasm' }
   session.client = client
 
-  assert.match((await operations.leavePlan(rustGroup)).confirmation, /last active admin/)
+  assert.deepEqual(await operations.leavePlan(rustGroup), { requiresAdminHandoff: true, confirmation: null })
   assert.deepEqual(await operations.leaveGroup(rustGroup), { status: 'pending' })
   assert.match((await operations.leavePlan(compatibilityGroup)).confirmation, /step down your admin role/)
   assert.deepEqual(await operations.leaveGroup(compatibilityGroup), { status: 'requested' })
@@ -1125,6 +2122,26 @@ test('shared leave plan and action normalize outcomes across the account and com
     ['rust', 'account-ref', 'rust-group', 'leave'],
     ['compat', client, compatibilityGroup.id]
   ])
+})
+
+test('MarmotApp leave planning trusts the Rust self flag when selecting a handoff successor', async () => {
+  const session = createMarmotAppSession('browser-signer-key-does-not-match-roster', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async () => ({
+        self_is_admin: true,
+        members: [
+          { member_id_hex: 'a'.repeat(64), is_self: true, is_admin: true }
+        ]
+      })
+    },
+    compatibility: {}
+  })
+
+  assert.deepEqual(await operations.leavePlan({ marmotApp: true, idStr: 'group-id', name: 'Rust group' }), {
+    requiresAdminHandoff: false,
+    confirmation: 'Leave “Rust group”? MarmotApp will submit the request to the group. The request may be blocked when you are the last active admin.'
+  })
 })
 
 test('shared reaction action binds add and remove to the MarmotApp account', async () => {
@@ -1232,7 +2249,7 @@ test('timeline and media reads bind Rust requests to the active account', async 
     messages: [{
       id: 'event-id', pubkey: 'sender-key', kind: 9, content: 'hello', tags: [['t', 'test']],
       created_at: 123, source_epoch: 4, sticker: null, retention_expires_at: 456, deleted: undefined,
-      invalidated: false, marmotReactions: null, marmotPoll: null, timeline_at: 123, message_id_hex: 'event-id'
+      invalidated: false, invalidationStatus: null, marmotReactions: null, marmotPoll: null, timeline_at: 123, message_id_hex: 'event-id'
     }],
     has_more_before: true
   })
@@ -1488,6 +2505,49 @@ test('group details normalize both backends for the shared sidebar view', async 
   })
 })
 
+test('group recovery state and retries stay behind the session facade', async () => {
+  let retries = 0
+  const rustCalls = []
+  const group = {
+    idStr: 'compat-group',
+    instance: {
+      status: 'recovery required',
+      hydrationQuarantineReason: 'openmls load failed',
+      retryHydration() { retries++; return true }
+    }
+  }
+  const operations = createMarmotUiOperations(createMarmotAppSession('self-key', 'account-ref'), {
+    marmot: {
+      quarantinedGroups: async (...args) => { rustCalls.push(['list', ...args]); return [{ group_id_hex: 'rust-group', reason: 'openmls_group_missing' }] },
+      retryGroupHydration: async (...args) => { rustCalls.push(['retry', ...args]); return true }
+    }, compatibility: {}
+  })
+
+  assert.deepEqual(operations.groupRecoveryState(group), {
+    required: true,
+    reason: 'openmls load failed'
+  })
+  const rustGroup = {
+    marmotApp: true,
+    idStr: 'rust-group',
+    recoveryRequired: true,
+    hydrationQuarantineReason: 'openmls_group_missing'
+  }
+  assert.deepEqual(operations.groupRecoveryState(rustGroup), {
+    required: true,
+    reason: 'openmls_group_missing'
+  })
+  assert.deepEqual(await operations.quarantinedGroups(), [{ group_id_hex: 'rust-group', reason: 'openmls_group_missing' }])
+  assert.equal(await operations.retryGroupRecovery(rustGroup), true)
+  assert.deepEqual(rustCalls, [
+    ['list', 'account-ref'],
+    ['retry', 'account-ref', 'rust-group']
+  ])
+  assert.equal(operations.retryGroupRecovery(group), true)
+  assert.equal(retries, 1)
+  assert.throws(() => operations.retryGroupRecovery({ idStr: 'missing' }), /group recovery is unavailable/i)
+})
+
 test('invite roster combines Rust members and active delivery recipients behind the session facade', async () => {
   const calls = []
   const session = createMarmotAppSession('self-key', 'account-ref')
@@ -1551,7 +2611,8 @@ test('shared group and messaging operations bind every Rust call to the session 
   operations.startDirectConversation('peer')
   operations.createGroup('name', 'description', 0, null)
   operations.sendText(group, 'text', [['p', 'peer']], 'reply')
-  operations.inviteMembers(group, ['peer', 'second-peer'])
+  const invitePubkeys = ['a'.repeat(64), 'b'.repeat(64)]
+  operations.inviteMembers(group, invitePubkeys)
   operations.uploadMedia(group, [{ file_name: 'a.txt' }], 'caption', [])
 
   assert.deepEqual(calls, [
@@ -1564,7 +2625,7 @@ test('shared group and messaging operations bind every Rust call to the session 
     ['startDirectConversation', 'account-ref', 'peer'],
     ['createGroup', 'account-ref', 'name', 'description', 0, null],
     ['sendText', 'account-ref', 'group-id', 'text', [['p', 'peer']], 'reply'],
-    ['inviteGroupMembers', 'account-ref', 'group-id', ['peer', 'second-peer'], []],
+    ['inviteGroupMembers', 'account-ref', 'group-id', invitePubkeys, []],
     ['uploadMedia', 'account-ref', 'group-id', [{ file_name: 'a.txt' }], 'caption', []]
   ])
 })
@@ -1588,6 +2649,92 @@ test('compatibility member removal dispatches through the common operation and a
     ['remove', client, group.id, 'member-pubkey'],
     ['handoff', client, group.id, 'successor-pubkey']
   ])
+})
+
+test('MarmotApp admin handoff confirms successor promotion before requesting leave', async () => {
+  const calls = []
+  const successor = 'b'.repeat(64)
+  let promoted = false
+  const details = () => ({
+    self_is_admin: true,
+    members: [
+      { member_id_hex: 'self-pubkey', is_self: true, is_admin: true },
+      { member_id_hex: successor, is_self: false, is_admin: promoted }
+    ]
+  })
+  const session = createMarmotAppSession('self-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async (...args) => { calls.push(['details', ...args]); return details() },
+      setGroupMemberAdmin: async (...args) => { calls.push(['promote', ...args]); promoted = true },
+      chatAction: async (...args) => { calls.push(['leave', ...args]); return { accept_disposition: 'accepted_pending' } }
+    },
+    compatibility: {}
+  })
+
+  assert.deepEqual(await operations.transferAdminAndLeave({ marmotApp: true, idStr: 'group-id' }, successor), {
+    status: 'pending',
+    successorPromoted: true
+  })
+  assert.deepEqual(calls, [
+    ['details', 'account-ref', 'group-id'],
+    ['promote', 'account-ref', 'group-id', successor, true],
+    ['details', 'account-ref', 'group-id'],
+    ['leave', 'account-ref', 'group-id', 'leave']
+  ])
+})
+
+test('MarmotApp admin handoff does not leave on an unconfirmed promotion and explains partial failure', async () => {
+  const successor = 'b'.repeat(64)
+  let detailsReads = 0
+  const session = createMarmotAppSession('self-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async () => {
+        detailsReads += 1
+        return {
+          self_is_admin: true,
+          members: [
+            { member_id_hex: 'self-pubkey', is_self: true, is_admin: true },
+            { member_id_hex: successor, is_self: false, is_admin: detailsReads > 1 }
+          ]
+        }
+      },
+      setGroupMemberAdmin: async () => {},
+      chatAction: async () => { throw new Error('runtime refused leave') }
+    },
+    compatibility: {}
+  })
+
+  await assert.rejects(
+    operations.transferAdminAndLeave({ marmotApp: true, idStr: 'group-id' }, successor),
+    /successor is an admin, but the leave request failed: runtime refused leave/i
+  )
+  assert.equal(detailsReads, 2)
+
+  detailsReads = 0
+  const unconfirmed = createMarmotUiOperations(session, {
+    marmot: {
+      groupDetails: async () => {
+        detailsReads += 1
+        return {
+          self_is_admin: true,
+          members: [
+            { member_id_hex: 'self-pubkey', is_self: true, is_admin: true },
+            { member_id_hex: successor, is_self: false, is_admin: false }
+          ]
+        }
+      },
+      setGroupMemberAdmin: async () => {},
+      chatAction: async () => { throw new Error('leave must not run') }
+    },
+    compatibility: {}
+  })
+  await assert.rejects(
+    unconfirmed.transferAdminAndLeave({ marmotApp: true, idStr: 'group-id' }, successor),
+    /Admin transfer was not confirmed. The group was not left\./
+  )
+  assert.equal(detailsReads, 2)
 })
 
 test('media forwarding materializes once, sends fresh copies per destination, and clears plaintext bytes', async () => {

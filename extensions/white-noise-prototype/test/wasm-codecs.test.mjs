@@ -75,6 +75,7 @@ test('Rust wasm capability inspection uses the MDK engine surface', async () => 
   const storage = new wasm.MarmotStorageHandle()
   const engine = storage.into_ephemeral_engine_for_smoke()
 
+  assert.match(engine.own_signature_key_hex(), /^(?:[0-9a-f]{2})+$/)
   const constructable = JSON.parse(engine.constructable_capabilities_json('[]'))
   assert.deepEqual(Object.keys(constructable).sort(), ['app_components', 'extensions', 'proposals'])
   assert.throws(() => engine.constructable_capabilities_json('{'), /invalid KeyPackage list/i)
@@ -107,4 +108,32 @@ test('Rust wasm group creation keeps optional image state out of required compon
   const [group] = JSON.parse(engine.list_groups_json())
   sameBytes(group.group_image_data, image, 'optional group image state')
   assert.ok(!group.required_components.includes(0x8002), 'image is not a required capability')
+  assert.equal(group.hydration_quarantine_reason, null)
+  assert.deepEqual(JSON.parse(engine.quarantined_groups_json()), [])
+  assert.throws(() => engine.retry_group_hydration_json(created.group_id))
+})
+
+test('Rust wasm exposes the durable app-message outbox with strict intent bounds', async () => {
+  const engine = new wasm.MarmotStorageHandle().into_ephemeral_engine_for_smoke()
+  await assert.rejects(engine.queue_app_message_json('{}'), /invalid app-message intent/i)
+  await assert.rejects(engine.queue_app_message_json(JSON.stringify({ Invite: {
+    group_id: [1], key_packages: [], initial_admins: []
+  } })), /only application-message intents/i)
+
+  const created = JSON.parse(await engine.create_group_json(JSON.stringify({ name: 'Offline queue' })))
+  const groupId = created.group_id.match(/.{2}/g).map(byte => Number.parseInt(byte, 16))
+  const queued = JSON.parse(await engine.queue_app_message_json(JSON.stringify({ AppMessage: {
+    group_id: groupId,
+    payload: [1, 2, 3],
+    expected_epoch: null,
+    only_to_members: null
+  } })))
+  assert.ok(Object.hasOwn(queued, 'Queued'))
+  assert.deepEqual(queued.Queued.group_id, groupId)
+  assert.equal(JSON.parse(await engine.regenerated_queued_intent_for_message_json(JSON.stringify(Array(32).fill(0)))), null)
+  assert.throws(() => engine.regenerated_queued_intent_for_message_json('"not-an-id"'), /invalid message id/i)
+
+  await assert.rejects(engine.queue_app_message_json(JSON.stringify({ AppMessage: {
+    group_id: groupId, payload: [1], expected_epoch: null, only_to_members: [[1]]
+  } })), /does not support epoch or recipient restrictions/i)
 })

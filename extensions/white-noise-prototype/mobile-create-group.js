@@ -8,6 +8,6 @@ export function mountMobileCreateGroupForm(parent, documentRef = globalThis.docu
     <label for="groupRetention">Disappearing messages</label><select id="groupRetention" aria-label="Disappearing messages"><option value="0">Messages stay</option><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">1 week</option><option value="2419200">4 weeks</option></select>
     <div class="invite-actions"><button id="createGroupButton" class="primary" type="submit">Create group</button></div>
   </form>`
-  parent.replaceChildren(template.content)
+  parent.append(template.content)
   return parent.querySelector('#createGroupForm')
 }

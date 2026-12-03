@@ -7,12 +7,13 @@ import { decryptMediaFile, deriveMediaFileKey, encryptMediaFile } from './media-
 import { encryptedMediaBlossomDefaultV2 } from './media-policy.js'
 import { createInboxRelayListEvent, getInboxRelays } from './inbox-relays.js'
 import { coalesce } from './refresh-queue.js'
-import { gatherFromRelays, publishToRelays } from './relay-wait.js'
+import { anyRelayAccepted, gatherFromRelays, publishToRelays } from './relay-wait.js'
 import { createHistoryCache } from './history-cache.js'
 import { createOutbox } from './outbox.js'
 import { createKeyedList } from './keyed-list.js'
 import { createLiveRelays } from './relay-live.js'
 import { createRelayRequester } from './relay-request.js'
+import { drainQueuedWasmOutbound, publishWasmApplicationMessage } from './wasm-outbox-recovery.js'
 import { createOrReuseDirectChat } from './direct-chat.js'
 import { selectUsableKeyPackage } from './key-package-selection.js'
 import { createRustKeyPackageEvent, selectRustInviteKeyPackage } from './key-package-event.js'
@@ -27,13 +28,14 @@ import { projectMarmotPoll, summarizeMarmotReactions } from './marmot-reactions.
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
 import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
+import { MAX_COMPATIBILITY_ENCRYPTED_ATTACHMENT_BYTES, MEDIA_ENCRYPTION_OVERHEAD_BYTES } from './attachment-limits.js'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { isMalformedMarmotRelayEventError } from './wasm-relay.js'
 import { emptyGroupImageData, readGroupImageData, uploadGroupImageData } from './group-image.js'
 import { deserializeApplicationRumor } from './application-rumor.js'
-import { classifyInboxRumor } from './inbox-welcome.js'
+import { unsealWasmWelcome } from './marmot-inbox-welcome.js'
 import { createRecoveryBackup, restoreRecoveryBackup } from './recovery-backup.js'
 
 // The library reads and decodes every stored message on each query, and the panel
@@ -190,39 +192,6 @@ function hexBytes(value) {
   return Array.from({ length: value.length / 2 }, (_, index) => Number.parseInt(value.slice(index * 2, index * 2 + 2), 16))
 }
 
-async function unsealWasmWelcome(event, engine, signer) {
-  const transport = JSON.parse(await engine.transport_message_json(JSON.stringify(event)))
-  const seal = JSON.parse(await signer.nip44.decrypt(event.pubkey, event.content))
-  if (seal?.kind !== 13 || !verifyEvent(seal) || !Array.isArray(seal.tags) || seal.tags.length !== 0) {
-    throw new Error('The account inbox gift wrap contains an invalid NIP-59 seal.')
-  }
-  const rumor = JSON.parse(await signer.nip44.decrypt(seal.pubkey, seal.content))
-  const classified = classifyInboxRumor(rumor, seal.pubkey)
-  if (classified.kind === 'unsupported') {
-    return { transport, ignoredRumorKind: classified.rumorKind }
-  }
-  const unsealed = {
-    id: hexBytes(event.id),
-    group_id: null,
-    sender: hexBytes(seal.pubkey),
-    content: {
-      Welcome: {
-        bytes: [...recoveryBytes(rumor.content)],
-        created_at: rumor.created_at,
-        key_package_event_id: hexBytes(classified.keyPackageEventId)
-      }
-    },
-    origin: transport
-  }
-  return {
-    transport,
-    unsealed,
-    rumorId: rumor.id,
-    inviter: seal.pubkey,
-    relays: relayTags[0].slice(1)
-  }
-}
-
 function randomGiftWrapTime() {
   return Math.round(Date.now() / 1000 - Math.random() * 2 * 24 * 60 * 60)
 }
@@ -279,7 +248,7 @@ async function publishWasmWelcomes(welcomes, signer) {
   for (const welcome of welcomes || []) {
     const { event, relays } = await sealWasmWelcome(welcome, signer)
     const responses = await network.publish(relays, event)
-    results.push({ recipient: [...welcome.recipient].map(byte => byte.toString(16).padStart(2, '0')).join(''), eventId: event.id, responses, accepted: Object.values(responses).some(response => response.ok) })
+    results.push({ recipient: [...welcome.recipient].map(byte => byte.toString(16).padStart(2, '0')).join(''), eventId: event.id, responses, accepted: anyRelayAccepted(responses) })
   }
   return results
 }
@@ -296,8 +265,11 @@ async function publishWasmSendResult(engine, relays, resultJson, signer) {
   }
   if (variant === 'ApplicationMessage' || variant === 'Proposal' || variant === 'GroupEvolution') {
     const event = transportMessageEvent(value?.msg)
-    const responses = await network.publish(relays, event)
-    const accepted = Object.values(responses).some(response => response.ok)
+    const publication = variant === 'ApplicationMessage'
+      ? await publishWasmApplicationMessage(engine, value?.msg?.id, value?.app_event_id, event, event => network.publish(relays, event))
+      : await network.publish(relays, event).then(responses => ({ responses, accepted: anyRelayAccepted(responses) }))
+    const { responses, accepted, queuedDelivery } = publication
+    if (queuedDelivery) return { variant, eventId: event.id, responses, accepted, queuedDelivery }
     if (variant === 'GroupEvolution') {
       if (accepted) await engine.confirm_published_json(BigInt(value.pending))
       else await engine.publish_failed(BigInt(value.pending))
@@ -328,7 +300,7 @@ async function inviteSuppressionStore(client) {
 }
 
 const DEFAULT_BLOSSOM_SERVERS = ['https://blossom.ditto.pub', 'https://blossom.primal.net']
-const MEDIA_MAX_BYTES = 25 * 1024 * 1024
+const MEDIA_MAX_BYTES = MAX_COMPATIBILITY_ENCRYPTED_ATTACHMENT_BYTES
 
 async function publishWithNip42(relay, event) {
   return new Promise((resolve, reject) => {
@@ -438,6 +410,7 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
   const timers = new Map()
   let active = true
   let queue = Promise.resolve()
+  let queuedOutboundDrainScheduled = false
   const enqueue = operation => {
     queue = queue.catch(() => {}).then(async () => {
       if (!active) return
@@ -452,13 +425,16 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
   const drainPublishWork = async () => {
     try {
       for (const publish of JSON.parse(await engine.drain_auto_publish_json())) {
-        try { await publishWasmSendResult(engine, targets, JSON.stringify({ GroupEvolution: publish }), signer) }
+        try {
+          const result = await publishWasmSendResult(engine, targets, JSON.stringify({ GroupEvolution: publish }), signer)
+          if (result.queuedDelivery) await observer.next?.({ type: 'queued-outbound-delivery', ...result.queuedDelivery })
+        }
         catch (error) { observer.error?.(error instanceof Error ? error : new Error(String(error))) }
       }
       for (const proposal of JSON.parse(await engine.drain_auto_proposals_json())) {
         const event = transportMessageEvent(proposal)
         const responses = await network.publish(targets, event)
-        if (!Object.values(responses).some(response => response.ok)) observer.error?.(new Error('No relay accepted an engine-generated proposal.'))
+        if (!anyRelayAccepted(responses)) observer.error?.(new Error('No relay accepted an engine-generated proposal.'))
       }
     } finally {
       await emitEngineEvents()
@@ -477,7 +453,10 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
       enqueue(async () => {
         const results = JSON.parse(await engine.advance_convergence_json(json))
         for (const result of results) {
-          try { await publishWasmSendResult(engine, targets, result, signer) }
+          try {
+            const published = await publishWasmSendResult(engine, targets, result, signer)
+            if (published.queuedDelivery) await observer.next?.({ type: 'queued-outbound-delivery', ...published.queuedDelivery })
+          }
           catch (error) { observer.error?.(error instanceof Error ? error : new Error(String(error))) }
         }
         await drainPublishWork()
@@ -488,6 +467,26 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
   }
   armPendingConvergence = async () => {
     for (const groupId of JSON.parse(await engine.drain_pending_convergence_groups_json())) await armConvergence(groupId)
+  }
+  const drainQueuedOutboundOnReconnect = () => {
+    if (!active || queuedOutboundDrainScheduled) return
+    queuedOutboundDrainScheduled = true
+    enqueue(async () => {
+      try {
+        await drainQueuedWasmOutbound(engine, async result => {
+          try {
+            const published = await publishWasmSendResult(engine, targets, JSON.stringify(result), signer)
+            if (published.queuedDelivery) await observer.next?.({ type: 'queued-outbound-delivery', ...published.queuedDelivery })
+          } catch (error) {
+            observer.error?.(error instanceof Error ? error : new Error(String(error)))
+          }
+        }, () => active)
+        await drainPublishWork()
+        await armPendingConvergence()
+      } finally {
+        queuedOutboundDrainScheduled = false
+      }
+    })
   }
   const processEvent = async event => {
     let outcome
@@ -525,6 +524,7 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
     { kinds: [1059], '#p': [pubkey] }
   ]).subscribe({
     next: event => enqueue(() => processEvent(event)),
+    onConnected: drainQueuedOutboundOnReconnect,
     error: error => { if (active) observer.error?.(error) }
   })
   enqueue(async () => {
@@ -532,6 +532,10 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
     await armPendingConvergence()
   })
   return {
+    kick: () => enqueue(async () => {
+      await drainPublishWork()
+      await armPendingConvergence()
+    }),
     unsubscribe() {
       if (!active) return
       active = false
@@ -641,14 +645,15 @@ function encodeWasmMessageRetention(module, seconds) {
   return module.encode_message_retention_v1_json(JSON.stringify(seconds))
 }
 
-function createWasmGroupHandle(record, history, mediaSources, module) {
+function createWasmGroupHandle(record, history, mediaSources, module, engine) {
   const id = Uint8Array.from(record.id)
   const idStr = wasmIdHex(id)
   const listeners = new Map()
-  return {
+  const group = {
     id,
     idStr,
-    status: record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active',
+    status: record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : record.hydration_quarantine_reason ? 'recovery required' : 'active',
+    hydrationQuarantineReason: record.hydration_quarantine_reason || null,
     snapshot: {
       id,
       epoch: BigInt(record.epoch),
@@ -665,6 +670,7 @@ function createWasmGroupHandle(record, history, mediaSources, module) {
     },
     history,
     mediaSources,
+    retryHydration: () => engine.retry_group_hydration_json(idStr),
     on(name, listener) {
       const entries = listeners.get(name) || new Set()
       entries.add(listener)
@@ -673,6 +679,7 @@ function createWasmGroupHandle(record, history, mediaSources, module) {
     },
     emit(name, value) { for (const listener of listeners.get(name) || []) listener(value) }
   }
+  return group
 }
 
 function createWasmRumor(pubkey, kind, content, tags = []) {
@@ -680,7 +687,7 @@ function createWasmRumor(pubkey, kind, content, tags = []) {
   return { ...rumor, id: getEventHash(rumor) }
 }
 
-async function sendWasmRumor(client, relays, groupId, rumor) {
+async function sendWasmRumor(client, relays, groupId, rumor, onQueued = () => {}) {
   if (rumor.pubkey !== client.pubkey || rumor.id !== getEventHash(rumor)) throw new Error('The application message is not authored by the active account.')
   const payload = new TextEncoder().encode(JSON.stringify({
     id: rumor.id,
@@ -698,13 +705,25 @@ async function sendWasmRumor(client, relays, groupId, rumor) {
       only_to_members: null
     }
   }
-  const delivery = await client.wasm.sendIntent(relays, intent)
-  if (delivery.variant === 'ApplicationMessage' && !delivery.accepted) {
+  let delivery = await client.wasm.sendIntent(relays, intent)
+  let queued = delivery.variant === 'Queued' || (delivery.variant === 'ApplicationMessage' && !delivery.accepted)
+  // Encrypted media carries secrets bound to the source epoch and cannot be
+  // safely regenerated from an unrestricted durable app-message intent.
+  const queueable = rumor.kind === 9 && getMediaAttachments(rumor.tags || []).length === 0
+  if (queued && queueable) {
+    delivery = await client.wasm.queueAppMessage(relays, groupId, payload)
+  } else if (delivery.variant === 'ApplicationMessage' && !delivery.accepted) {
     throw new Error('No relay acknowledged this message. It was not added to local chat history.')
+  } else if (delivery.variant === 'Queued' && !queueable) {
+    throw new Error('This message is queued while the group converges. Retry it after convergence completes.')
   }
   const group = await client.groups.get(groupId)
   await group.history.saveRumor(rumor)
-  return rumor
+  if (queued && queueable) {
+    await onQueued(rumor.id)
+    client.kickConvergence?.()
+  }
+  return queued && queueable ? { ...rumor, queuedDelivery: true } : rumor
 }
 
 async function updateWasmGroupComponents(client, groupId, updates, relays = client.relays) {
@@ -778,7 +797,7 @@ const api = {
         const idStr = wasmIdHex(record.id)
         let group = groupHandles.get(idStr)
         if (!group) {
-          group = createWasmGroupHandle(record, historyFor(record.id), mediaSourcesFor(record.id), module)
+          group = createWasmGroupHandle(record, historyFor(record.id), mediaSourcesFor(record.id), module, engine)
           groupHandles.set(idStr, group)
         } else {
           group.snapshot.epoch = BigInt(record.epoch)
@@ -792,7 +811,8 @@ const api = {
           group.snapshot.groupData.requiredComponents = record.required_components || []
           group.snapshot.groupData.encryptedMedia = record.encrypted_media_policy_data ? decodeWasmMediaPolicy(module, record.encrypted_media_policy_data) : null
           group.snapshot.groupData.groupImageData = record.group_image_data ? Uint8Array.from(record.group_image_data) : null
-          group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : 'active'
+          group.status = record.disbanded ? 'disbanded' : record.removed ? 'removed' : record.unrecoverable ? 'unrecoverable' : record.hydration_quarantine_reason ? 'recovery required' : 'active'
+          group.hydrationQuarantineReason = record.hydration_quarantine_reason || null
         }
         return group
       })
@@ -804,6 +824,7 @@ const api = {
       relays,
       network,
       signer,
+      kickConvergence: null,
       keyPackageStore,
       pendingWelcomeStore,
       wasm: {
@@ -814,6 +835,13 @@ const api = {
           const result = await engine.send_json(json)
           return publishWasmSendResult(engine, targetRelays, result, signer)
         },
+        queueAppMessage: async (targetRelays, groupId, payload) => {
+          const intent = JSON.stringify({ AppMessage: {
+            group_id: [...groupId], payload: [...payload], expected_epoch: null, only_to_members: null
+          } })
+          const result = await engine.queue_app_message_json(intent)
+          return publishWasmSendResult(engine, targetRelays, result, signer)
+        },
         createGroup: async (targetRelays, request) => {
           const json = await engine.create_group_json(JSON.stringify(request))
           const created = JSON.parse(json)
@@ -821,7 +849,9 @@ const api = {
           return { groupId: created.group_id, delivery }
         },
         currentMediaSecret: async groupId => Uint8Array.from(await engine.current_encrypted_media_secret(wasmIdHex(groupId))),
-        retainedMediaSecret: async (groupId, epoch) => Uint8Array.from(await engine.retained_encrypted_media_secret(wasmIdHex(groupId), BigInt(epoch)))
+        retainedMediaSecret: async (groupId, epoch) => Uint8Array.from(await engine.retained_encrypted_media_secret(wasmIdHex(groupId), BigInt(epoch))),
+        quarantinedGroups: async () => JSON.parse(await engine.quarantined_groups_json()),
+        retryGroupHydration: groupId => engine.retry_group_hydration_json(typeof groupId === 'string' ? groupId : wasmIdHex(groupId))
       },
       groups: {
         loadAll: loadWasmGroups,
@@ -838,7 +868,7 @@ const api = {
         async listen() { return { unsubscribe() {} } }
       },
       watch(observer) {
-        return watchWasmEngine(engine, signer, pubkey, client.relays, {
+        const watcher = watchWasmEngine(engine, signer, pubkey, client.relays, {
           next: async update => {
             if (update.type === 'engine-events') {
               for (const item of update.events) {
@@ -869,6 +899,8 @@ const api = {
           await pendingWelcomeStore.setItem(`pending:${welcome.rumorId}`, welcome)
           observer.next?.({ type: 'invite-received', inviteId: welcome.rumorId })
         })
+        client.kickConvergence = watcher.kick
+        return watcher
       }
     }
     return {
@@ -957,7 +989,7 @@ const api = {
         const signedInbox = await client.signer.signEvent(inboxEvent)
         if (!verifyEvent(signedInbox) || signedInbox.pubkey !== account) throw new Error('The signed inbox relay list did not match the active NCC profile.')
         inboxPublication = await network.publish(relays, signedInbox)
-        if (!Object.values(inboxPublication).some(result => result.ok)) throw new Error('No relay acknowledged the inbox relay list. Check the selected relays and retry.')
+        if (!anyRelayAccepted(inboxPublication)) throw new Error('No relay acknowledged the inbox relay list. Check the selected relays and retry.')
         await chrome.storage.local.set({ [inboxKey]: { relays: [...relays], createdAt: signedInbox.created_at, publication: inboxPublication } })
       }
 
@@ -980,7 +1012,7 @@ const api = {
         const signed = await client.signer.signEvent(template)
         if (!verifyEvent(signed) || signed.pubkey !== account) throw new Error('The signed KeyPackage did not match the active NCC profile.')
         const responses = await network.publish(relays, signed)
-        if (!Object.values(responses).some(result => result.ok)) throw new Error('No relay acknowledged the KeyPackage. Check the selected relays and retry.')
+        if (!anyRelayAccepted(responses)) throw new Error('No relay acknowledged the KeyPackage. Check the selected relays and retry.')
         published = true
         return { keyPackage: parsedKeyPackage, publication: { eventId: signed.id, responses }, inboxPublication }
       } finally {
@@ -997,7 +1029,7 @@ const api = {
       const signed = await client.signer.signEvent(event)
       if (!verifyEvent(signed) || signed.pubkey !== await client.signer.getPublicKey()) throw new Error('The signed inbox relay list did not match the active NCC profile.')
       const responses = await client.network.publish(relays, signed)
-      const accepted = Object.values(responses).some(response => response.ok)
+      const accepted = anyRelayAccepted(responses)
       if (!accepted) throw new Error('No relay acknowledged the inbox relay list. Check the selected relays and retry.')
       inboxPublication = responses
       await chrome.storage.local.set({ [inboxKey]: { relays: [...relays], createdAt: signed.created_at, publication: responses } })
@@ -1412,14 +1444,13 @@ const api = {
   },
   // `onPrepared` gets the message ID before publishing. The library saves the message
   // to history before it reaches any relay.
-  async send(client, groupId, text, replyTo = null, onPrepared = () => {}) {
+  async send(client, groupId, text, replyTo = null, onPrepared = () => {}, onQueued = () => {}) {
     const pubkey = await client.signer.getPublicKey()
     if (client.backend === 'marmot-wasm') {
       const tags = replyTo?.id && replyTo?.pubkey ? [['q', replyTo.id, '', replyTo.pubkey]] : []
       const rumor = createWasmRumor(pubkey, 9, text, tags)
       onPrepared(rumor.id)
-      await sendWasmRumor(client, client.relays, groupId, rumor)
-      return rumor
+      return sendWasmRumor(client, client.relays, groupId, rumor, onQueued)
     }
     let rumor
     if (replyTo?.id && replyTo?.pubkey) {
@@ -1451,7 +1482,7 @@ const api = {
         if (!endpoints.length) throw new Error('This group has no permitted Blossom upload endpoint.')
         for (const { blob, metadata } of files) {
           signal.throwIfAborted()
-          if (blob.size + 16 > MEDIA_MAX_BYTES) throw new Error('Media upload exceeds the 25 MB limit.')
+          if (blob.size + MEDIA_ENCRYPTION_OVERHEAD_BYTES > MEDIA_MAX_BYTES) throw new Error('Media upload exceeds the 25 MB limit.')
           const plaintext = new Uint8Array(await blob.arrayBuffer())
           const fields = {
             plaintextSha256: bytesToHex(sha256(plaintext)),

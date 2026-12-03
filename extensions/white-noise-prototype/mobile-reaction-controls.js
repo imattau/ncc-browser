@@ -61,3 +61,49 @@ export function renderMobileReactionControls(parent, {
   parent.append(area)
   return area
 }
+
+/** Render the reaction-details dialog body while the shell owns profiles and mutations. */
+export function renderMobileReactionDetails(filters, people, reactions, selectedEmoji, {
+  label = emoji => emoji,
+  displayName = pubkey => pubkey,
+  formatAddress = value => value,
+  onSelect = () => {},
+  onProfileNeeded = () => {},
+  onRemove = () => {},
+  documentRef = globalThis.document,
+} = {}) {
+  filters.replaceChildren()
+  for (const reaction of reactions) {
+    const filter = documentRef.createElement('button')
+    filter.type = 'button'
+    filter.className = 'reaction-detail-filter'
+    filter.textContent = `${reaction.emoji} ${reaction.count}`
+    filter.setAttribute('aria-pressed', String(reaction.emoji === selectedEmoji))
+    filter.addEventListener('click', () => onSelect(reaction.emoji))
+    filters.append(filter)
+  }
+
+  people.replaceChildren()
+  const selected = reactions.find(reaction => reaction.emoji === selectedEmoji)
+  if (!selected) return null
+  for (const pubkey of selected.reactors || []) {
+    const person = documentRef.createElement('div')
+    person.className = 'reaction-detail-person'
+    const name = documentRef.createElement('strong')
+    name.textContent = displayName(pubkey)
+    const key = documentRef.createElement('code')
+    key.textContent = formatAddress(pubkey)
+    person.append(name, key)
+    people.append(person)
+    onProfileNeeded(pubkey, name)
+  }
+  if (selected.reacted) {
+    const remove = documentRef.createElement('button')
+    remove.type = 'button'
+    remove.className = 'secondary reaction-detail-remove'
+    remove.textContent = `Remove your ${label(selected.emoji)} reaction`
+    remove.addEventListener('click', () => onRemove(selected, remove))
+    people.append(remove)
+  }
+  return selected
+}

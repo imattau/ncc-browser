@@ -16,31 +16,16 @@
     </header>
     <section id="mainView">
       <div id="chatHomeHeaderMount"></div>
-      <div id="chatHomeScreensMount"></div>
     </section>
     <section id="conversationView" class="hidden">
-      <div id="messageSelectionToolbar" class="message-selection-toolbar hidden" role="toolbar" aria-label="Selected messages">
-        <button id="exitMessageSelection" class="icon-button" type="button" aria-label="Cancel message selection">×</button>
-        <strong id="selectedMessageCount" aria-live="polite">0 selected</strong>
-        <button id="copySelectedMessages" class="secondary" type="button" disabled>Copy</button>
-        <button id="forwardSelectedMessages" class="secondary hidden" type="button" disabled>Forward</button>
-        <button id="infoSelectedMessage" class="secondary hidden" type="button" disabled>Info</button>
-        <button id="saveSelectedAttachments" class="secondary hidden" type="button" disabled>Save</button>
-        <button id="replyToSelectedMessage" class="secondary hidden" type="button" disabled>Reply</button>
-      </div>
+      <div id="messageSelectionToolbar" class="message-selection-toolbar hidden"></div>
       <div id="conversationHeaderMount"></div>
-      <div id="sharedMediaViewMount"></div>
-      <div id="groupDetailsViewMount"></div>
-      <div id="groupSettingsViewMount"></div>
       <div id="messageList" class="message-list"></div>
       <div id="composerWrap" class="composer-wrap">
         <div id="composerMenu" class="composer-menu hidden" role="menu" aria-label="More chat actions"></div>
         <input id="attachmentInput" type="file" multiple hidden>
         <div id="composerFieldMount" class="composer"></div>
       </div>
-      <div id="inviteFormMount"></div>
-      <div id="pollCreateViewMount"></div>
-      <div id="forwardSelectedMessagesViewMount"></div>
     </section>
     <div id="groupMenu" class="group-menu hidden" role="menu" aria-label="Chat options">
     </div>
@@ -49,53 +34,8 @@
     </div>
     <div id="adminHandoffDialog" class="modal-backdrop hidden">
     </div>
-    <div id="folderManagerDialog" class="modal-backdrop hidden">
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="folderManagerTitle" tabindex="-1">
-        <h2 id="folderManagerTitle">Chat folders</h2>
-        <form id="createFolderForm" class="folder-create-form"><input id="newFolderName" maxlength="40" placeholder="Folder name" aria-label="Folder name" required><button class="primary" type="submit">Create</button></form>
-        <div id="folderManagerList" class="folder-manager-list"></div>
-        <div class="invite-actions"><button id="closeFolderManager" class="secondary">Done</button></div>
-      </section>
-    </div>
-    <div id="folderAssignmentDialog" class="modal-backdrop hidden">
-      <form id="folderAssignmentForm" class="modal-card" role="dialog" aria-modal="true" aria-labelledby="folderAssignmentTitle" tabindex="-1">
-        <h2 id="folderAssignmentTitle">Move chat to folder</h2>
-        <label for="folderAssignmentSelect">Folder</label><select id="folderAssignmentSelect"></select>
-        <div class="invite-actions"><button type="button" id="cancelFolderAssignment" class="secondary">Cancel</button><button class="primary" type="submit">Save</button></div>
-      </form>
-    </div>
-    <div id="editorDiscardDialog" class="modal-backdrop hidden">
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editorDiscardTitle" aria-describedby="editorDiscardDescription" tabindex="-1">
-        <h2 id="editorDiscardTitle">Discard changes?</h2>
-        <p id="editorDiscardDescription">Your unsaved changes will be lost.</p>
-        <div class="invite-actions">
-          <button id="keepEditorChanges" type="button" class="secondary">Keep editing</button>
-          <button id="discardEditorChanges" type="button" class="danger-action">Discard</button>
-        </div>
-      </section>
-    </div>
-    <div id="sidebarActionConfirmDialog" class="modal-backdrop hidden">
-      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="sidebarConfirmTitle" aria-describedby="sidebarConfirmMessage" tabindex="-1">
-        <h2 id="sidebarConfirmTitle">Confirm action</h2>
-        <p id="sidebarConfirmMessage" class="field-hint"></p>
-        <div class="invite-actions"><button id="cancelSidebarActionConfirm" type="button" class="secondary">Cancel</button><button id="confirmSidebarAction" type="button" class="primary">Confirm</button></div>
-      </section>
-    </div>
-    <div id="reactionDetailsDialog" class="modal-backdrop hidden">
-      <section class="modal-card reaction-details-card" role="dialog" aria-modal="true" aria-labelledby="reactionDetailsTitle" tabindex="-1">
-        <h2 id="reactionDetailsTitle">Reactions</h2>
-        <div id="reactionDetailFilters" class="reaction-detail-filters" role="group" aria-label="Filter by reaction"></div>
-        <div id="reactionDetailPeople" class="reaction-detail-people" aria-live="polite"></div>
-        <div class="invite-actions"><button id="closeReactionDetails" type="button" class="secondary">Done</button></div>
-      </section>
-    </div>
-    <div id="selectedMessageInfoDialog" class="modal-backdrop hidden">
-      <section class="modal-card selected-message-info-card" role="dialog" aria-modal="true" aria-labelledby="selectedMessageInfoTitle" tabindex="-1">
-        <h2 id="selectedMessageInfoTitle">Message details</h2>
-        <div class="selected-message-info-content"><p id="selectedMessageInfoText"></p><p class="field-hint"><strong>From</strong><span id="selectedMessageInfoSender"></span></p><p class="field-hint"><strong id="selectedMessageInfoTimeLabel">Sent</strong><time id="selectedMessageInfoTime"></time></p><p id="selectedMessageInfoExpiryRow" class="field-hint hidden"><strong>Disappears</strong><time id="selectedMessageInfoExpiry"></time></p><p class="field-hint"><strong>Message ID</strong><code id="selectedMessageInfoId"></code></p></div>
-        <div class="invite-actions"><button id="copySelectedMessageId" type="button" class="secondary">Copy ID</button><button id="closeSelectedMessageInfo" type="button" class="primary">Done</button></div>
-      </section>
-    </div>
+    <div id="folderAssignmentDialogMount"></div>
+    <div id="mobileDialogsMount"></div>
     <p id="message" class="message" role="status"></p>
     <section id="inviteDeliveryStatus" class="invite-delivery-status hidden" aria-live="polite" aria-label="Invitation delivery status"></section>
   </main>

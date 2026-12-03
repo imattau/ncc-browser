@@ -116,6 +116,28 @@ export interface RelaySocketFactoryOptions {
   agentFor?: (url: string) => Agent | undefined
 }
 
+export type RelayClientOptions = ClientOptions & {
+  /** Node http request option consumed by the relay's underlying TCP socket. */
+  autoSelectFamily?: boolean
+}
+
+/**
+ * Build ws request options with the system's address ordering. Electron Node 24's
+ * default family race can time out a reachable IPv4 relay while an IPv6 attempt
+ * fails with ENETUNREACH. Disabling the race lets getaddrinfo choose a usable
+ * address first; hosts with only IPv6 answers still connect over IPv6.
+ */
+export function relaySocketClientOptions(
+  extra: RelayClientOptions = {},
+  agent?: Agent,
+  pinned = false
+): RelayClientOptions {
+  const merged: RelayClientOptions = { autoSelectFamily: false, ...extra }
+  if (agent) merged.agent = agent
+  if (pinned) merged.rejectUnauthorized = false
+  return merged
+}
+
 /**
  * Build a `ws` implementation that honours the pin store. `SimplePool` and other
  * pools take a `websocketImplementation`, so this is the only integration point.
@@ -127,11 +149,9 @@ export function createRelayWebSocket(
     constructor(address: string, protocols?: string | string[], extra?: ClientOptions) {
       const pin = options.pins.get(address)
       const agent = options.agentFor?.(address)
-      const merged: ClientOptions = { ...extra }
-      if (agent) merged.agent = agent
       // A pinned host may legitimately present a self-signed certificate. The
       // fingerprint, not the CA chain, is the trust anchor in that case.
-      if (pin) merged.rejectUnauthorized = false
+      const merged = relaySocketClientOptions(extra, agent, Boolean(pin))
 
       super(address, protocols ?? [], merged)
 

@@ -1,6 +1,7 @@
+import { groupRetentionLabel } from './mobile-group-settings.js'
+
 /** Render mobile-style group summary and admin actions; data and mutations come from the sidebar. */
 export function mountMobileGroupDetailsView(parent, documentRef = globalThis.document) {
-  parent.replaceChildren()
   const view = documentRef.createElement('section')
   view.id = 'groupDetailsView'
   view.className = 'group-details-view conversation-subview hidden'
@@ -27,10 +28,45 @@ export function mountMobileGroupDetailsView(parent, documentRef = globalThis.doc
   return { view, back, title, content }
 }
 
+/** Mount the mobile member roster's search and empty states around injected member rows. */
+export function mountMobileGroupMemberList(parent, members, {
+  matches = () => true,
+  renderMember = () => {},
+  documentRef = globalThis.document
+} = {}) {
+  const heading = documentRef.createElement('h3')
+  heading.textContent = 'Members'
+  const search = documentRef.createElement('input')
+  search.type = 'search'
+  search.className = 'member-search'
+  search.placeholder = 'Search members'
+  search.setAttribute('aria-label', 'Search group members')
+  const list = documentRef.createElement('div')
+  list.className = 'group-member-list'
+  list.setAttribute('aria-live', 'polite')
+  const render = () => {
+    const filtered = members.filter(member => matches(member, search.value))
+    list.replaceChildren()
+    if (!filtered.length) {
+      const empty = documentRef.createElement('p')
+      empty.className = 'field-hint'
+      empty.textContent = search.value.trim() ? 'No members match this search.' : 'No members are available.'
+      list.append(empty)
+      return
+    }
+    for (const member of filtered) renderMember(list, member)
+  }
+  search.addEventListener('input', render)
+  render()
+  parent.append(heading, search, list)
+  return { heading, search, list, render }
+}
+
 export function renderMobileGroupDetails(parent, group, details, {
-  retentionLabel = value => String(value ?? 0),
+  retentionLabel = groupRetentionLabel,
   onEdit = () => {},
   onEnableMedia = () => {},
+  onRetryHydration = null,
   documentRef = globalThis.document
 } = {}) {
   const addDetail = (label, value) => {
@@ -42,6 +78,21 @@ export function renderMobileGroupDetails(parent, group, details, {
     text.textContent = value
     row.append(heading, text)
     parent.append(row)
+  }
+  if (details.recoveryRequired) {
+    addDetail('Status', 'Group recovery required')
+    addDetail('Reason', String(details.hydration_quarantine_reason || 'Group state could not be loaded.').replaceAll('_', ' '))
+    if (details.hydration_quarantine_reason === 'rewind_restore_failed' || !onRetryHydration) {
+      addDetail('Next step', 'Reconnect this account to restore the saved group state.')
+    } else {
+      const retry = documentRef.createElement('button')
+      retry.type = 'button'
+      retry.className = 'secondary full'
+      retry.textContent = 'Retry group recovery'
+      retry.addEventListener('click', () => onRetryHydration(retry))
+      parent.append(retry)
+    }
+    return
   }
   addDetail('Group', details.name || group.name)
   addDetail('Description', details.description || 'No description')
@@ -67,7 +118,4 @@ export function renderMobileGroupDetails(parent, group, details, {
     enable.addEventListener('click', onEnableMedia)
     parent.append(enable)
   }
-  const memberHeading = documentRef.createElement('h3')
-  memberHeading.textContent = 'Members'
-  parent.append(memberHeading)
 }

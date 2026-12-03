@@ -5,6 +5,11 @@ export const LOOKUP_GRACE = 1500
 export const EMPTY_LOOKUP_GRACE = 4000
 export const PUBLISH_GRACE = 800
 
+/** Trust relay acceptance only when the response contains an actual boolean true. */
+export function anyRelayAccepted(responses) {
+  return Object.values(responses || {}).some(response => response?.ok === true)
+}
+
 // Asks every relay and merges the events. With `settleEarly`, the answer is returned a
 // short grace period after the first relay finishes, with a longer one while nothing
 // has been found. Fails only if no relay finished.

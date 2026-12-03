@@ -9,6 +9,11 @@ const HEARTBEAT = 60_000
 const MAX_RETRY = 60_000
 // A refused sign-in must not turn into a stream of signing requests.
 const AUTH_RETRY = 5 * 60_000
+// Live subscriptions can run for the lifetime of the browser window. Bound
+// cross-relay duplicate suppression so an active account cannot retain every
+// event ID it has ever observed.
+// Keep the same recent-event window used by MarmotApp's persisted dedupe set.
+const MAX_KNOWN_EVENT_IDS = 16_384
 // NIP-59 backdates gift wraps by up to two days.
 const GIFT_WRAP = 1059
 const GIFT_WRAP_OVERLAP = 3 * 24 * 3600
@@ -33,6 +38,13 @@ export function createLiveRelays({ signAuth, createSocket = url => new WebSocket
       relays.set(url, relay)
     }
     return relay
+  }
+
+  function rememberEventId(known, id) {
+    if (known.has(id)) return false
+    known.add(id)
+    if (known.size > MAX_KNOWN_EVENT_IDS) known.delete(known.values().next().value)
+    return true
   }
 
   const send = (relay, frame) => {
@@ -104,10 +116,12 @@ export function createLiveRelays({ signAuth, createSocket = url => new WebSocket
     for (const sub of relay.subs.values()) sub.caughtUp = false
     const connecting = later(relay, () => drop(relay, 'Relay connection timed out'), CONNECT_TIMEOUT)
     socket.onopen = () => {
+      if (relay.socket !== socket) return
       clearTimeout(connecting)
       relay.timers.delete(connecting)
       relay.heardAt = now()
       for (const id of relay.subs.keys()) request(relay, id)
+      for (const sub of relay.subs.values()) sub.onConnected?.(relay.url)
       heartbeat(relay)
     }
     socket.onerror = () => { if (relay.socket === socket) drop(relay, 'Relay connection failed') }
@@ -177,10 +191,10 @@ export function createLiveRelays({ signAuth, createSocket = url => new WebSocket
         relay.subs.set(id, {
           filters, aliveAt: null, caughtUp: false, attempts: 0, retry: null,
           onEvent: event => {
-            if (!active || known.has(event.id)) return
-            known.add(event.id)
+            if (!active || !rememberEventId(known, event.id)) return
             observer.next?.(event)
           },
+          onConnected: observer.onConnected,
           onError: error => { if (active) observer.error?.(error) }
         })
         if (!relay.socket) open(relay)
