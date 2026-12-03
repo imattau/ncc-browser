@@ -5335,6 +5335,13 @@ connection failure and completed-session labels remain visible. Focused status
 tests, the full companion suite, and companion build pass. Live Dev presentation
 review remains open.
 
+**Single-announcement onboarding progress (2026-12-03):** the Account screen
+still exposes one generic progress message while MarmotApp performs its
+multi-step work. Marked that live region atomic and disabled announcements on
+the hidden action region so fine-grained internal updates do not create a noisy
+screen-reader experience. The focused onboarding status test and full
+companion suite pass; live Dev accessibility review remains open.
+
 **Stale chat-list refresh fencing (2026-12-03):** account switching during a
 Rust-backed `loadGroups()` refresh could let a late account overview overwrite
 the shared device state before the final session check discarded its chat rows.

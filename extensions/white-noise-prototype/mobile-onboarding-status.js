@@ -23,9 +23,11 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
   steps.replaceChildren()
   actionsTarget.replaceChildren()
   steps.setAttribute('aria-live', 'polite')
-  steps.setAttribute('aria-atomic', 'false')
-  actionsTarget.setAttribute('aria-live', 'polite')
-  actionsTarget.setAttribute('aria-atomic', 'false')
+  // The underlying Rust flow can emit many fine-grained status updates. Keep
+  // the user-facing announcement as one coherent progress message.
+  steps.setAttribute('aria-atomic', 'true')
+  actionsTarget.setAttribute('aria-live', 'off')
+  actionsTarget.setAttribute('aria-atomic', 'true')
   steps.classList.toggle('hidden', !hasSetup)
   actionsTarget.classList.add('hidden')
   if (!hasSetup) return

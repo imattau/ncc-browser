@@ -48,9 +48,9 @@ test('onboarding exposes one live progress indication without step details or ac
   }, { hasSetup: true, documentRef })
 
   assert.equal(steps.attributes['aria-live'], 'polite')
-  assert.equal(steps.attributes['aria-atomic'], 'false')
-  assert.equal(actions.attributes['aria-live'], 'polite')
-  assert.equal(actions.attributes['aria-atomic'], 'false')
+  assert.equal(steps.attributes['aria-atomic'], 'true')
+  assert.equal(actions.attributes['aria-live'], 'off')
+  assert.equal(actions.attributes['aria-atomic'], 'true')
   assert.equal(steps.children.length, 1)
   assert.equal(steps.children[0].textContent, 'Setting up your secure account…')
   assert.deepEqual(actions.children, [])
