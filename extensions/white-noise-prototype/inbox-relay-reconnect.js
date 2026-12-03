@@ -3,11 +3,25 @@ export function canReconnectInboxRelays({ accountRef, operations, session, conne
 }
 
 /** Keep optional Inbox-check projections from hiding the required relay-health result. */
-export async function loadInboxRelayCheck({ getHealth, getOverview, getInboxRelays }) {
+export async function loadInboxRelayCheck({
+  getHealth,
+  getOverview,
+  getInboxRelays,
+  optionalReadTimeoutMs = 10_000
+}) {
   const health = await getHealth()
+  const withinTimeout = (read, label) => {
+    let timer
+    return Promise.race([
+      Promise.resolve().then(read),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out`)), optionalReadTimeoutMs)
+      })
+    ]).finally(() => clearTimeout(timer))
+  }
   const [overviewResult, inboxRelaysResult] = await Promise.allSettled([
-    Promise.resolve().then(getOverview),
-    Promise.resolve().then(getInboxRelays)
+    withinTimeout(getOverview, 'Invitation overview read'),
+    withinTimeout(getInboxRelays, 'Inbox declaration read')
   ])
   const overviewAvailable = overviewResult.status === 'fulfilled' &&
     overviewResult.value !== null && typeof overviewResult.value === 'object' && !Array.isArray(overviewResult.value)

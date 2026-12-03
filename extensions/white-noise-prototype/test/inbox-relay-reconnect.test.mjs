@@ -35,6 +35,20 @@ test('relay-health failure still fails the Inbox check', async () => {
   }), /relay health unavailable/)
 })
 
+test('a stalled optional Inbox read times out without holding relay health', async () => {
+  const health = { rows: [{ url: 'wss://inbox.example', roles: ['Inbox'] }] }
+  const result = await loadInboxRelayCheck({
+    getHealth: async () => health,
+    getOverview: () => new Promise(() => {}),
+    getInboxRelays: async () => ['wss://inbox.example'],
+    optionalReadTimeoutMs: 10
+  })
+
+  assert.equal(result.health, health)
+  assert.equal(result.overviewAvailable, false)
+  assert.equal(result.persistedInboxRelaysAvailable, true)
+})
+
 test('relay mutation result is fenced to the exact account session and operations facade', () => {
   const accountRef = { id: 'account' }
   const operations = { reconnectAccountRelay() {} }

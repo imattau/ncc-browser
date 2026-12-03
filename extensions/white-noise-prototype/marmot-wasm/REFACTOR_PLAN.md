@@ -6478,3 +6478,13 @@ which optional state could not be refreshed. Tests cover synchronous optional
 read failures and confirm a failed required health read still fails the check.
 The complete companion suite, production companion build, and integrated root
 desktop build pass. Live relay recovery remains unverified.
+
+**Bound Inbox-check secondary reads (2026-12-04):** a settled optional read was
+handled independently, but an unanswered account-overview or persisted-relay
+request could still keep the Settings check pending forever. Each secondary
+read now has a 10-second bound; timeout leaves relay-health status visible and
+reports that the optional state is unavailable. A regression uses a
+never-resolving overview read and confirms the check completes with relay
+health plus the successful Inbox declaration. The focused relay tests, full
+companion suite, companion production build, and integrated root build pass.
+Live outage/recovery evidence remains open.
