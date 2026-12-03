@@ -7053,3 +7053,8 @@ build pass. A fresh Dev UI pass on the changed wording was blocked because the
 isolated profile did not have the registered agent credential expected by the
 current browser MCP connection (HTTP 401); do not count this as live visual
 verification. Per-relay convergence and outage recovery remain open.
+CI run #843 on commit `949fde217eaab051695ab86c259c2f3e3021f2a4` passed both
+jobs, including the full root test/build job and the cold companion package
+job. CI confirms the code and packaging checks; it does not substitute for the
+missing live screenshot of this specific copy or close the other live release
+gates.
