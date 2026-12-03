@@ -288,13 +288,10 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "timeline_messages" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
-            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
-            let before = params.get("before").and_then(Value::as_u64);
-            let before_message_id = params
-                .get("before_message_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let attachment_type = params.get("attachment_type").and_then(Value::as_str);
+            let limit = bounded_limit_param(&params, "limit", 100)?;
+            let before = optional_u64_param(&params, "before")?;
+            let before_message_id = optional_string_param(&params, "before_message_id")?;
+            let attachment_type = optional_string_param(&params, "attachment_type")?;
             serde_json::to_value(
                 host.timeline_messages(
                     &account_ref,
@@ -302,7 +299,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                     limit,
                     before,
                     before_message_id,
-                    attachment_type,
+                    attachment_type.as_deref(),
                 )
                 .await
                 .map_err(display)?,
@@ -668,11 +665,8 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let poll_event_id = string_param(&params, "poll_event_id")?;
-            let after_voted_at = params.get("after_voted_at").and_then(Value::as_u64);
-            let after_voter = params
-                .get("after_voter")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            let after_voted_at = optional_u64_param(&params, "after_voted_at")?;
+            let after_voter = optional_string_param(&params, "after_voter")?;
             let after = match (after_voted_at, after_voter) {
                 (Some(voted_at), Some(voter)) => Some((voted_at, voter)),
                 (None, None) => None,
@@ -682,7 +676,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                     );
                 }
             };
-            let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
+            let limit = bounded_limit_param(&params, "limit", 200)?;
             serde_json::to_value(
                 host.poll_votes(&account_ref, &group_id_hex, &poll_event_id, after, limit)
                     .map_err(display)?,
@@ -1027,6 +1021,33 @@ fn bool_param(params: &Value, name: &str) -> Result<bool, String> {
         .ok_or_else(|| format!("missing boolean parameter: {name}"))
 }
 
+fn optional_u64_param(params: &Value, name: &str) -> Result<Option<u64>, String> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .map(Some)
+            .ok_or_else(|| format!("{name} must be an unsigned integer")),
+    }
+}
+
+fn optional_string_param(params: &Value, name: &str) -> Result<Option<String>, String> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_str()
+            .map(str::to_owned)
+            .map(Some)
+            .ok_or_else(|| format!("{name} must be a string")),
+    }
+}
+
+fn bounded_limit_param(params: &Value, name: &str, default: u64) -> Result<usize, String> {
+    Ok(optional_u64_param(params, name)?
+        .unwrap_or(default)
+        .clamp(1, 200) as usize)
+}
+
 fn string_array_param(params: &Value, name: &str) -> Result<Vec<String>, String> {
     let values = params
         .get(name)
@@ -1068,7 +1089,10 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{bool_param, optional_string_array_param, run_with_timeout, string_array_param};
+    use super::{
+        bool_param, bounded_limit_param, optional_string_array_param, optional_string_param,
+        optional_u64_param, run_with_timeout, string_array_param,
+    };
     use serde_json::json;
     use std::time::Duration;
 
@@ -1131,5 +1155,34 @@ mod tests {
         );
         assert!(bool_param(&json!({ "enabled": "false" }), "enabled").is_err());
         assert!(bool_param(&json!({ "enabled": null }), "enabled").is_err());
+    }
+
+    #[test]
+    fn pagination_inputs_reject_malformed_values_without_dropping_cursors() {
+        assert_eq!(optional_u64_param(&json!({}), "before"), Ok(None));
+        assert_eq!(
+            optional_u64_param(&json!({ "before": null }), "before"),
+            Ok(None)
+        );
+        assert_eq!(
+            optional_u64_param(&json!({ "before": 42 }), "before"),
+            Ok(Some(42))
+        );
+        assert!(optional_u64_param(&json!({ "before": "42" }), "before").is_err());
+        assert_eq!(
+            optional_string_param(&json!({}), "before_message_id"),
+            Ok(None)
+        );
+        assert_eq!(
+            optional_string_param(&json!({ "cursor": "abc" }), "cursor"),
+            Ok(Some("abc".to_owned()))
+        );
+        assert!(optional_string_param(&json!({ "cursor": 42 }), "cursor").is_err());
+        assert_eq!(bounded_limit_param(&json!({}), "limit", 100), Ok(100));
+        assert_eq!(
+            bounded_limit_param(&json!({ "limit": 999 }), "limit", 100),
+            Ok(200)
+        );
+        assert!(bounded_limit_param(&json!({ "limit": "10" }), "limit", 100).is_err());
     }
 }

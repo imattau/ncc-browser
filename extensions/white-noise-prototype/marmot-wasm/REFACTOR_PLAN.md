@@ -5351,3 +5351,13 @@ now requires an actual boolean for `mark_unread`, `pin`, `mute`, and `archive`
 before calling MarmotApp. Dispatcher tests cover true, false, missing, string,
 and null values. All 20 library tests and 4 dispatcher tests pass, and Rust
 formatting is clean.
+
+**Fail-closed timeline and poll pagination IPC (2026-12-03):** malformed
+optional `before`, `before_message_id`, `attachment_type`, poll cursor, or
+`limit` fields previously disappeared during JSON decoding, potentially changing
+an older-page or filtered query into a latest-page or unfiltered query. The
+sidecar now rejects wrong types, treats only missing/null optional fields as
+absent, requires poll cursor fields as a pair, and clamps valid limits to the
+supported 1–200 range. Dispatcher tests cover valid, absent, oversized, and
+malformed values. All 20 library tests and 5 dispatcher tests pass; rustfmt is
+clean. The desktop package rebuild follows.
