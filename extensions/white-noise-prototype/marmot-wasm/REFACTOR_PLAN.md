@@ -6815,3 +6815,14 @@ malformed row is removed without poisoning the total or evicting the visible
 entry. The focused lifecycle suite and full companion `npm test` pass. This
 closes a defensive cache-accounting bug, not the live attachment boundary or
 preview verification gate.
+
+**Repeat clean Dev onboarding and exact media-size boundary (2026-12-04):**
+a new physical `/tmp` Dev profile connected an npub-only local identity without
+kind-0 or kind-3 metadata and reached the chat list after about 20 seconds. A
+self-only “Note to self” group was created; the exact 25 MiB text fixture was
+accepted into the composer and displayed as `25.0 MB`. The file was not sent.
+The automation upload call reported loading the 25 MiB + 1 byte fixture, but
+the sidebar showed neither a chip nor the expected rejection notice, so this
+run cannot distinguish a large-file automation limitation from the UI path.
+Keep over-limit rejection and post-rejection notice clearing open for a
+reliable live picker run; the exact-limit acceptance itself is verified.
