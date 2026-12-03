@@ -6467,3 +6467,14 @@ before applying error or status results. A stale check can no longer overwrite
 the current account's relay health or invite projection. The focused relay
 regressions, full companion `npm test`, companion production build, and root
 integrated desktop build pass. Live relay outage/recovery remains open.
+
+**Keep Inbox relay health visible when optional reads fail (2026-12-04):**
+the Settings relay check previously used one `Promise.all` for Rust relay
+health, invitation overview, and the persisted Inbox declaration. A failed
+overview or declaration read therefore discarded successful relay-health
+results. The check now awaits relay health as its required result and settles
+the two secondary reads independently; it renders available data and explains
+which optional state could not be refreshed. Tests cover synchronous optional
+read failures and confirm a failed required health read still fails the check.
+The complete companion suite, production companion build, and integrated root
+desktop build pass. Live relay recovery remains unverified.

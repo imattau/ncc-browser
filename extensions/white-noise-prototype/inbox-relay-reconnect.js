@@ -2,6 +2,24 @@ export function canReconnectInboxRelays({ accountRef, operations, session, conne
   return Boolean(accountRef && operations && session && !connectionAttempt)
 }
 
+/** Keep optional Inbox-check projections from hiding the required relay-health result. */
+export async function loadInboxRelayCheck({ getHealth, getOverview, getInboxRelays }) {
+  const health = await getHealth()
+  const [overviewResult, inboxRelaysResult] = await Promise.allSettled([
+    Promise.resolve().then(getOverview),
+    Promise.resolve().then(getInboxRelays)
+  ])
+  const overviewAvailable = overviewResult.status === 'fulfilled' &&
+    overviewResult.value !== null && typeof overviewResult.value === 'object' && !Array.isArray(overviewResult.value)
+  return {
+    health,
+    overview: overviewAvailable ? overviewResult.value : null,
+    overviewAvailable,
+    persistedInboxRelays: inboxRelaysResult.status === 'fulfilled' ? inboxRelaysResult.value : null,
+    persistedInboxRelaysAvailable: inboxRelaysResult.status === 'fulfilled' && Array.isArray(inboxRelaysResult.value)
+  }
+}
+
 /** Fence async Inbox relay operations to the exact account session and facade that started them. */
 export function isCurrentInboxRelayOperation({
   accountRef,

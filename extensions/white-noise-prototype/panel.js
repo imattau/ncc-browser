@@ -79,7 +79,7 @@ import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
-import { canReconnectInboxRelays, isCurrentInboxRelayOperation, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, isCurrentInboxRelayOperation, loadInboxRelayCheck, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
@@ -3543,15 +3543,23 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
   button.disabled = true
   status.textContent = 'Checking this account’s invitation inbox relays…'
   try {
-    const [health, overview, persistedInboxRelays] = await Promise.all([
-      session.operations.checkAccountRelays(),
-      session.operations.accountOverview(),
-      operations.accountInboxRelays?.() ?? Promise.resolve(null)
-    ])
+    const {
+      health,
+      overview,
+      overviewAvailable,
+      persistedInboxRelays,
+      persistedInboxRelaysAvailable
+    } = await loadInboxRelayCheck({
+      getHealth: () => session.operations.checkAccountRelays(),
+      getOverview: () => session.operations.accountOverview(),
+      getInboxRelays: () => operations.accountInboxRelays?.() ?? Promise.resolve(null)
+    })
     if (!isCurrentOperation()) return
-    marmotDeviceState = overview
-    pendingMarmotInvites = (overview.chats || []).filter(chat => chat.row?.pending_confirmation)
-    renderInvites()
+    if (overviewAvailable) {
+      marmotDeviceState = overview
+      pendingMarmotInvites = (overview.chats || []).filter(chat => chat.row?.pending_confirmation)
+      renderInvites()
+    }
     const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
     const reconnectButton = $('reconnectInboxRelaysButton')
     if (reconnectButton) reconnectButton.classList.toggle('hidden', !shouldOfferInboxRelayReconnect({ rows: inboxRows }))
@@ -3612,16 +3620,23 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
       }
     }
     if (!isCurrentOperation()) return
-    const declaredInboxRelays = Array.isArray(persistedInboxRelays) ? persistedInboxRelays : null
+    const declaredInboxRelays = persistedInboxRelaysAvailable ? persistedInboxRelays : null
     const declaredRelayDrift = declaredInboxRelays && JSON.stringify([...declaredInboxRelays].sort()) !== JSON.stringify(inboxRows.map(row => row.url).filter(Boolean).sort())
       ? ` Rust account record declares ${declaredInboxRelays.map(relayName).join(', ') || 'no Inbox relays'}, which differs from the relay-health report.`
       : ''
+    const optionalReadWarnings = [
+      !overviewAvailable ? 'MarmotApp invitation status could not be refreshed.' : '',
+      !persistedInboxRelaysAvailable ? 'MarmotApp’s persisted Inbox relay declaration could not be read.' : ''
+    ].filter(Boolean)
+    const invitationSummary = overviewAvailable
+      ? pendingMarmotInvites.length
+        ? ` ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
+        : ' No pending invitation is currently recorded by MarmotApp.'
+      : ''
     const inboxMessage = inboxRows.length
-      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}.${declaredRelayDrift}${giftWrapSummary} A healthy reply or an addressed gift wrap does not confirm MarmotApp processed this invitation.`
+      ? `${summary || 'Inbox relay check completed.'}${warnings.length ? ` · ${warnings.join(', ').replace(/([a-z])([A-Z])/g, '$1 $2')}` : ''}.${declaredRelayDrift}${giftWrapSummary}${optionalReadWarnings.length ? ` ${optionalReadWarnings.join(' ')}` : ''} A healthy reply or an addressed gift wrap does not confirm MarmotApp processed this invitation.`
       : 'No inbox relays are configured for this account.'
-    status.textContent = pendingMarmotInvites.length
-      ? `${inboxMessage} ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
-      : `${inboxMessage} No pending invitation is currently recorded by MarmotApp. Checking again refreshes account state; it cannot recover a Welcome the runtime has not received.`
+    status.textContent = `${inboxMessage}${invitationSummary}${overviewAvailable ? ' Checking again refreshes account state; it cannot recover a Welcome the runtime has not received.' : ''}`
   } catch (error) {
     if (isCurrentOperation()) status.textContent = error?.message || String(error)
   } finally {

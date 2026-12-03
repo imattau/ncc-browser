@@ -1,6 +1,39 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canReconnectInboxRelays, isCurrentInboxRelayOperation, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, isCurrentInboxRelayOperation, loadInboxRelayCheck, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
+
+test('optional invite and declaration reads do not hide the relay-health result', async () => {
+  const health = { rows: [{ url: 'wss://inbox.example', roles: ['Inbox'] }] }
+  const result = await loadInboxRelayCheck({
+    getHealth: async () => health,
+    getOverview: () => { throw new Error('overview unavailable') },
+    getInboxRelays: async () => ['wss://inbox.example']
+  })
+
+  assert.equal(result.health, health)
+  assert.equal(result.overviewAvailable, false)
+  assert.equal(result.overview, null)
+  assert.equal(result.persistedInboxRelaysAvailable, true)
+  assert.deepEqual(result.persistedInboxRelays, ['wss://inbox.example'])
+
+  const noDeclaration = await loadInboxRelayCheck({
+    getHealth: async () => health,
+    getOverview: async () => ({ chats: [] }),
+    getInboxRelays: () => { throw new Error('declaration unavailable') }
+  })
+  assert.equal(noDeclaration.health, health)
+  assert.equal(noDeclaration.overviewAvailable, true)
+  assert.equal(noDeclaration.persistedInboxRelaysAvailable, false)
+  assert.equal(noDeclaration.persistedInboxRelays, null)
+})
+
+test('relay-health failure still fails the Inbox check', async () => {
+  await assert.rejects(loadInboxRelayCheck({
+    getHealth: async () => { throw new Error('relay health unavailable') },
+    getOverview: async () => ({}),
+    getInboxRelays: async () => []
+  }), /relay health unavailable/)
+})
 
 test('relay mutation result is fenced to the exact account session and operations facade', () => {
   const accountRef = { id: 'account' }
