@@ -217,7 +217,8 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Install wasm-pack and wasm toolchain
         run: |
-          brew install binaryen
+          brew install llvm binaryen
+          echo "CC_wasm32_unknown_unknown=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV"
           cargo install wasm-pack --locked
 
       - uses: actions/cache@v6
