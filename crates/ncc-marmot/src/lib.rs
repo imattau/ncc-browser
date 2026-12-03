@@ -211,10 +211,18 @@ fn normalize_other_member_public_key(value: &str, account_ref: &str) -> Result<S
 }
 
 fn parse_group_id_hex(value: &str) -> Result<GroupId, AppError> {
-    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    // MarmotApp's GroupId is an opaque byte string. OpenMLS-created group ids
+    // are commonly 16 bytes (32 hex characters), while imported/runtime ids may
+    // use other lengths. Do not confuse the MLS group id with the 32-byte
+    // Nostr transport group id.
+    if value.is_empty()
+        || value.len() > 2_048
+        || value.len() % 2 != 0
+        || !value.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "group_id_hex must be a 64-character hexadecimal group id",
+            "group_id_hex must be a non-empty, bounded hexadecimal group id",
         )
         .into());
     }
@@ -263,12 +271,14 @@ mod group_id_validation_tests {
     use super::{normalize_event_id_hex, parse_group_id_hex, parse_group_id_hex_page};
 
     #[test]
-    fn group_ids_require_exactly_32_hex_bytes() {
+    fn group_ids_accept_opaque_marmot_group_id_lengths() {
+        assert!(parse_group_id_hex(&"ab".repeat(16)).is_ok());
         assert!(parse_group_id_hex(&"ab".repeat(32)).is_ok());
         assert!(parse_group_id_hex(&"AB".repeat(32)).is_ok());
         assert!(parse_group_id_hex("").is_err());
-        assert!(parse_group_id_hex(&"ab".repeat(31)).is_err());
+        assert!(parse_group_id_hex("abc").is_err());
         assert!(parse_group_id_hex(&"g".repeat(32)).is_err());
+        assert!(parse_group_id_hex(&"ab".repeat(1_025)).is_err());
     }
 
     #[test]

@@ -6595,8 +6595,7 @@ Profiles were isolated in `/tmp`; Android identity parity, Welcome retry,
 relay outage/recovery and per-relay publication convergence, multi-voter
 pagination, and populated-chat UI review remain open.
 
-**Fix compatibility direct-chat group-ID extraction (2026-12-04):** traced the
-**Guard compatibility direct-chat group-ID extraction (2026-12-04):** the
+**Compatibility direct-chat group-ID validation (2026-12-04):** the
 compatibility group handle's canonical ID is its 32-byte `created.id`; its
 snapshot is an object. The adapter now reads only `created.id`, converts it
 with the shared byte-to-hex helper, and validates exactly 32 bytes before
@@ -6616,5 +6615,24 @@ making the Rust-backed `group_id_hex` error ambiguous among chat creation,
 refresh, and opening calls. The IPC boundary now logs the extension and method
 identifiers on failure while deliberately excluding arguments, which can carry
 account and message data. The Node TypeScript project and `git diff --check`
-pass. This is diagnostic support only; the malformed Rust-backed call remains
-unidentified until the Dev panel can be exercised again.
+pass. This is diagnostic support only; the malformed Rust-backed call remained
+unidentified pending the live two-profile rerun below.
+
+**Fix and live verification of Rust-backed direct chat (2026-12-04):** the
+sidecar had required every `group_id_hex` to encode exactly 32 bytes. That is
+the Nostr transport group ID size, not MarmotApp's opaque MLS `GroupId`; the
+runtime's OpenMLS-created group IDs commonly encode 16 bytes. The parser now
+accepts non-empty, even-length hexadecimal group IDs up to 1 KiB, preserving a
+bounded IPC input while passing the exact bytes through to MarmotApp. Rust
+regression coverage checks both 16-byte and 32-byte IDs plus malformed and
+oversized values; the focused `ncc-marmot` test passes. A fresh two-profile
+NCC Browser Dev run then opened the sender's direct chat without the previous
+parse error, delivered the authenticated invitation to the receiver, accepted
+it, and exchanged encrypted messages in both directions. Both profiles
+completed npub-only onboarding using the simple progress indicator and default
+Inbox relays. The receiver renderer console had no errors reported; both panels
+rendered the accepted chat and messages. This closes the direct-chat
+creation/opening and Welcome acceptance gates for this two-account desktop
+case. Android identity parity, relay outage/recovery and
+per-relay publication convergence, multi-voter pagination, broader populated
+chat visual review, and other listed cases remain open.
