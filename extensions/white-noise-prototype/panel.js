@@ -79,7 +79,7 @@ import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
-import { canReconnectInboxRelays, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
@@ -3544,7 +3544,7 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
     renderInvites()
     const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
     const reconnectButton = $('reconnectInboxRelaysButton')
-    if (reconnectButton) reconnectButton.classList.toggle('hidden', !inboxRows.some(row => row.liveness === 'Offline'))
+    if (reconnectButton) reconnectButton.classList.toggle('hidden', !shouldOfferInboxRelayReconnect({ rows: inboxRows }))
     const relayName = value => {
       try { return new URL(value).hostname || String(value) }
       catch { return String(value || 'Unknown relay') }
@@ -3563,9 +3563,7 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
         )
         const unansweredRelays = result.relayReport?.unansweredRelays?.map(relayName) || []
         const relayFailures = result.relayReport?.failures || []
-        if (reconnectButton && result.relayReport?.unansweredRelays?.length) {
-          reconnectButton.classList.remove('hidden')
-        }
+        if (reconnectButton) reconnectButton.classList.toggle('hidden', !shouldOfferInboxRelayReconnect({ rows: inboxRows, relayReport: result.relayReport }))
         const failureReason = reason => ({
           timeout: 'timed out',
           pin_mismatch: 'TLS pin mismatch',

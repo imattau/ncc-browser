@@ -2,6 +2,14 @@ export function canReconnectInboxRelays({ accountRef, operations, session, conne
   return Boolean(accountRef && operations && session && !connectionAttempt)
 }
 
+/** Offer reconnect when either relay health or a host-side request sees an outage. */
+export function shouldOfferInboxRelayReconnect({ rows, relayReport }) {
+  const inboxOffline = (Array.isArray(rows) ? rows : []).some(row =>
+    (Array.isArray(row?.roles) ? row.roles : []).includes('Inbox') && row.liveness === 'Offline'
+  )
+  return inboxOffline || Number(relayReport?.unanswered) > 0
+}
+
 /** Summarize per-relay reconnect outcomes without treating a non-connected response as success. */
 export function summarizeInboxRelayReconnect(outcomes, total = outcomes.length) {
   const settled = Array.isArray(outcomes) ? outcomes : []

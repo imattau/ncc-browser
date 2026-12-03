@@ -6238,3 +6238,11 @@ Connected results remain hidden until a new check discovers another outage.
 Focused relay reconnect and Inbox query tests pass, `panel.js` syntax and diff
 checks pass. This improves recovery affordance; live outage/reconnect and
 per-relay publication convergence remain open release gates.
+
+**Inbox reconnect visibility regression coverage (2026-12-03):** extracted the
+Retry visibility rule and added direct coverage for the split health sources:
+Rust Offline keeps Retry available; an unanswered host-side query also offers
+it when Rust says Online; a fully answered query hides it unless Rust still
+reports Offline. The reconnect and Inbox query suites pass (3 and 6 cases),
+the panel syntax check passes, and `git diff --check` is clean. Live outage and
+recovery remain unverified in Dev.
