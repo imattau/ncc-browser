@@ -6984,3 +6984,18 @@ of a relay-client defect. The earlier Electron-host timeout recorded above is
 not automatically closed by this result: verify relay failure and recovery in
 a network-enabled NCC Browser Dev process, with truthful per-relay publication
 outcomes, before closing that release gate.
+
+**Fresh isolated Dev onboarding after delayed relay startup (2026-12-04):**
+launched the latest source build with an empty physical profile at
+`/tmp/ncc-refactor-dev-IyFIW1` and opened the companion at 380 px. The first
+Connect attempt occurred before the browser's local Nostr identity had been
+generated and returned `No Nostr identity is configured`; generating a
+disposable local identity in the isolated profile and retrying Connect started
+the generic “Setting up your secure account…” progress state. The host logged
+repeated connection failures for `relay.damus.io`, while the extension
+renderer logs remained empty. Before the Rust onboarding call's 120-second
+timeout, the panel reached “No chats yet” and exposed “Set up
+invitations”; it did not remain stuck in progress or expose step-by-step
+onboarding. This verifies eventual npub-only completion under this profile's
+slow relay startup, but does not prove a Welcome failure-and-retry cycle,
+outage/recovery, or truthful per-relay publication convergence.
