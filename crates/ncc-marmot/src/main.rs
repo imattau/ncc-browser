@@ -387,13 +387,8 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .get("plaintext_base64")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "plaintext_base64 is required".to_owned())?;
-            if encoded.len() > MAX_GROUP_IMAGE_BASE64_BYTES {
-                return Err("group image exceeds the 5 MB limit".into());
-            }
-            let plaintext = STANDARD.decode(encoded).map_err(display)?;
-            if plaintext.len() > MAX_GROUP_IMAGE_BYTES {
-                return Err("group image exceeds the 5 MB limit".into());
-            }
+            let mut plaintext = decode_bounded_group_image(encoded)?;
+            validate_group_image_size(&mut plaintext, MAX_GROUP_IMAGE_BYTES)?;
             let result = host
                 .update_group_image(&account_ref, &group_id_hex, plaintext, media_type)
                 .await
@@ -428,26 +423,45 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                         .get("plaintext_base64")
                         .and_then(Value::as_str)
                         .ok_or_else(|| "initial image plaintext_base64 is required".to_owned())?;
-                    if encoded.len() > MAX_GROUP_IMAGE_BASE64_BYTES {
-                        return Err("group image exceeds the 5 MB limit".into());
-                    }
-                    let plaintext = STANDARD.decode(encoded).map_err(display)?;
-                    if plaintext.is_empty() || plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+                    let mut plaintext = decode_bounded_group_image(encoded)?;
+                    if plaintext.is_empty() {
+                        plaintext.fill(0);
                         return Err("group image must be between 1 byte and 5 MB".into());
                     }
-                    let media_type = string_param(image, "media_type")?;
+                    let media_type = match string_param(image, "media_type") {
+                        Ok(media_type) => media_type,
+                        Err(error) => {
+                            plaintext.fill(0);
+                            return Err(error);
+                        }
+                    };
                     if !matches!(
                         media_type.as_str(),
                         "image/jpeg" | "image/png" | "image/webp"
                     ) {
+                        plaintext.fill(0);
                         return Err("initial group image must be JPEG, PNG, or WebP".into());
                     }
+                    let dim = match optional_string_param(image, "dim") {
+                        Ok(dim) => dim,
+                        Err(error) => {
+                            plaintext.fill(0);
+                            return Err(error);
+                        }
+                    };
+                    let thumbhash = match optional_string_param(image, "thumbhash") {
+                        Ok(thumbhash) => thumbhash,
+                        Err(error) => {
+                            plaintext.fill(0);
+                            return Err(error);
+                        }
+                    };
                     Some(marmot_app::AppInitialGroupImage {
                         plaintext,
                         media_type,
                         source_url: None,
-                        dim: optional_string_param(image, "dim")?,
-                        thumbhash: optional_string_param(image, "thumbhash")?,
+                        dim,
+                        thumbhash,
                     })
                 }
             };
@@ -965,6 +979,27 @@ fn string_param(params: &Value, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing string parameter: {name}"))
 }
 
+fn decode_bounded_group_image(encoded: &str) -> Result<Vec<u8>, String> {
+    if encoded.len() > MAX_GROUP_IMAGE_BASE64_BYTES {
+        return Err("group image exceeds the 5 MB limit".into());
+    }
+    let mut plaintext = STANDARD.decode(encoded).map_err(display)?;
+    if plaintext.len() > MAX_GROUP_IMAGE_BYTES {
+        plaintext.fill(0);
+        return Err("group image exceeds the 5 MB limit".into());
+    }
+    Ok(plaintext)
+}
+
+fn validate_group_image_size(plaintext: &mut [u8], max_bytes: usize) -> Result<(), String> {
+    if plaintext.len() > max_bytes {
+        plaintext.fill(0);
+        Err("group image exceeds the 5 MB limit".into())
+    } else {
+        Ok(())
+    }
+}
+
 fn bool_param(params: &Value, name: &str) -> Result<bool, String> {
     params
         .get(name)
@@ -1079,11 +1114,12 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        bool_param, bounded_limit_param, encode_bounded_media_download, media_upload_attachments,
-        optional_bool_param, optional_string_array_param, optional_string_matrix_param,
-        optional_string_param, optional_u64_param, run_with_timeout, string_array_param,
-        string_param,
+        bool_param, bounded_limit_param, decode_bounded_group_image, encode_bounded_media_download,
+        media_upload_attachments, optional_bool_param, optional_string_array_param,
+        optional_string_matrix_param, optional_string_param, optional_u64_param, run_with_timeout,
+        string_array_param, string_param, validate_group_image_size,
     };
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
     use serde_json::json;
     use std::time::Duration;
 
@@ -1222,6 +1258,15 @@ mod tests {
         );
         assert!(string_param(&json!({}), "media_type").is_err());
         assert!(string_param(&json!({ "media_type": false }), "media_type").is_err());
+    }
+
+    #[test]
+    fn group_image_decode_zeroizes_oversized_plaintext() {
+        let mut plaintext = STANDARD.decode("AQID").unwrap();
+        assert!(validate_group_image_size(&mut plaintext, 2).is_err());
+        assert_eq!(plaintext, [0, 0, 0]);
+        assert_eq!(decode_bounded_group_image("AQID").unwrap(), [1, 2, 3]);
+        assert!(decode_bounded_group_image("!").is_err());
     }
 
     #[test]

@@ -5482,3 +5482,13 @@ both the encoded and over-limit paths. A regression observes the source buffer
 after each result. All 20 `ncc-marmot` library tests and 10 dispatcher tests
 pass; the edited dispatcher passes `rustfmt --check`, and the optimized Linux
 sidecar builds and stages. Live attachment transfers remain open.
+
+**Zeroize rejected group-image uploads (2026-12-03):** the native group-image
+IPC now shares a bounded decoder and clears decoded bytes when the decoded
+image is oversized or later create-image metadata validation fails. A focused
+regression verifies the reject path clears its buffer. All 20 `ncc-marmot`
+library tests and 11 dispatcher tests pass, the dispatcher passes
+`rustfmt --check`, and the optimized Linux sidecar builds and stages. The
+pinned MarmotApp image APIs consume ordinary `Vec<u8>` values without a
+zeroization contract, so cleanup after ownership crosses into MarmotApp remains
+an upstream API limitation; live group-image transfers remain open.
