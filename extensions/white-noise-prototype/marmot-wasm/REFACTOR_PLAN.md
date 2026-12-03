@@ -5334,3 +5334,12 @@ relay, MarmotApp, and chat-loading stage renders as `Connecting…`; explicit
 connection failure and completed-session labels remain visible. Focused status
 tests, the full companion suite, and companion build pass. Live Dev presentation
 review remains open.
+
+**Stale chat-list refresh fencing (2026-12-03):** account switching during a
+Rust-backed `loadGroups()` refresh could let a late account overview overwrite
+the shared device state before the final session check discarded its chat rows.
+The refresh now checks its originating session after each account-bound async
+read, avoids registering compatibility watchers for stale results, and publishes
+shared folder-match state only after the final check. `node --check panel.js`,
+the full companion suite, and companion build pass. Live rapid-switch verification
+in the Dev sidebar remains open.

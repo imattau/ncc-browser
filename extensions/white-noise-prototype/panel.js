@@ -1053,14 +1053,20 @@ async function loadGroups() {
     folders = migrated
   }
   if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
-  try { marmotDeviceState = await current.operations.accountOverviewIfAvailable() }
+  let accountOverview = null
+  try { accountOverview = await current.operations.accountOverviewIfAvailable() }
   catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
+  if (connection !== current) return
+  marmotDeviceState = accountOverview
   let quarantinedGroups = []
   try { quarantinedGroups = await current.operations.quarantinedGroups() }
   catch (error) { console.warn('[white-noise] MarmotApp recovery list refresh failed', error?.message || error) }
+  if (connection !== current) return
   const loaded = await current.operations.compatibilityGroups()
-  const loadedGroups = await Promise.all(loaded.map(async group => {
+  if (connection !== current) return
+  const loadedGroups = (await Promise.all(loaded.map(async group => {
     const historyPage = await current.operations.timelinePage(group, { limit: 200 })
+    if (connection !== current) return null
     if (!groupInstanceStops.has(group)) {
       const isCurrentSession = () => connection?.client === current.client
       const historyChanged = () => {
@@ -1084,18 +1090,19 @@ async function loadGroups() {
     }
     const key = `marmot:chat-ui:${current.pubkey}:${group.idStr}`
     const uiState = (await chrome.storage.local.get(key))[key] || {}
+    if (connection !== current) return null
     return projectCompatibilityChat(group, historyPage.messages, uiState, loaded.indexOf(group), historyPage.retention_seconds)
-  }))
+  }))).filter(Boolean)
   const legacyIds = new Set(loadedGroups.map(group => group.idStr.toLowerCase()))
   const runtimeChats = marmotDeviceState?.available ? marmotDeviceState.chats || [] : []
   const nativeFolderMatches = new Map()
-  nativeSmartFolderMatchIds = nativeFolderMatches
   if (current.operations.smartFolderChatIds) {
     for (const folder of folders) {
       const filter = normalizeFolderRule(folder.rule)?.smartFilter
       if (!filter || !smartFolderFilterCanUseRustQuery(filter)) continue
       try {
         const ids = await current.operations.smartFolderChatIds(filter)
+        if (connection !== current) return
         if (Array.isArray(ids)) nativeFolderMatches.set(folder.id, new Set(ids.map(id => String(id).toLowerCase())))
       } catch (error) {
         // Keep matching through the projected row when Rust says its query
@@ -1104,12 +1111,13 @@ async function loadGroups() {
       }
     }
   }
-  const runtimeGroups = await Promise.all(runtimeChats.flatMap((chat, index) => {
+  const runtimeGroups = (await Promise.all(runtimeChats.flatMap((chat, index) => {
     const row = chat.row
     if (!row?.group_id_hex || legacyIds.has(String(row.group_id_hex).toLowerCase())) return []
     return [async () => {
       const key = `marmot:chat-ui:${current.pubkey}:${row.group_id_hex}`
       const saved = (await chrome.storage.local.get(key))[key] || {}
+      if (connection !== current) return null
       const projected = projectMarmotAppChat(chat, saved, index)
       const optimistic = hasOptimisticPendingSend(optimisticPendingSends, projected)
       projected.pendingSend = pendingSendForChat(projected,
@@ -1117,7 +1125,7 @@ async function loadGroups() {
       projected.smartFolderMatches = Object.fromEntries([...nativeFolderMatches].map(([folderId, ids]) => [folderId, ids.has(String(row.group_id_hex).toLowerCase())]))
       return projected
     }]
-  }).map(load => load()))
+  }).map(load => load()))).filter(Boolean)
   const quarantineById = new Map((quarantinedGroups || [])
     .filter(row => /^[0-9a-f]{64}$/i.test(String(row.group_id_hex || '')))
     .map(row => [String(row.group_id_hex).toLowerCase(), row]))
@@ -1135,6 +1143,7 @@ async function loadGroups() {
     if (runtimeIds.has(idStr)) continue
     const key = `marmot:chat-ui:${current.pubkey}:${idStr}`
     const saved = (await chrome.storage.local.get(key))[key] || {}
+    if (connection !== current) return
     runtimeGroups.push({
       id: idStr,
       idStr,
@@ -1165,6 +1174,7 @@ async function loadGroups() {
     for (let offset = 0; offset < ids.length; offset += pageSize) {
       try {
         const page = await current.operations.groupMemberIdsPage(ids.slice(offset, offset + pageSize))
+        if (connection !== current) return
         for (const roster of page || []) {
           const group = rowsById.get(String(roster.group_id_hex || '').toLowerCase())
           if (group && Array.isArray(roster.member_ids_hex)) group.memberPubkeys = roster.member_ids_hex
@@ -1178,6 +1188,7 @@ async function loadGroups() {
   }
   // The account may have been switched or disconnected while this was loading.
   if (connection !== current) return
+  nativeSmartFolderMatchIds = nativeFolderMatches
   const previousLatestDelivery = marmotLatestMessageDeliveryForGroup
   marmotLatestMessageDeliveryForGroup = marmotLatestMessageDeliveryByGroup(runtimeChats)
   pendingMarmotMessageIdsForTimeline = pendingMarmotMessageIds(runtimeChats)
