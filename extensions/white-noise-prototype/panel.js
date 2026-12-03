@@ -78,6 +78,7 @@ import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardi
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
+import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
@@ -234,8 +235,18 @@ const mediaUrlCache = new Map()
 let mediaUrlCacheBytes = 0
 const MEDIA_URL_CACHE_LIMIT = 48 * 1024 * 1024
 let inviteRefreshTimer = null
-let inboxRelayDeclarationRetryTimer = null
 let inboxRelayDeclarationReady = true
+const publishAccountInboxRelaysOnce = createAccountInboxRelayPublisher()
+const inboxRelayRetry = createInboxRelayRetry({
+  publish: ({ accountRef, operations }) => publishAccountInboxRelaysOnce(accountRef, operations),
+  isCurrent: ({ session, accountRef, operations }) => connection === session && marmotAccountRef === accountRef && marmotAccountOperations === operations,
+  onReady: () => {
+    inboxRelayDeclarationReady = true
+    message('Invitation inbox is ready.')
+  },
+  onFailure: error => console.warn('[white-noise] Inbox relay declaration retry failed:', error?.message || error),
+  onExhausted: () => message('Account connected. Invitation setup needs attention. Retry it in Account settings.', false, true)
+})
 let signerWatchTimer = null
 let pendingInvites = []
 let pendingMarmotInvites = []
@@ -355,26 +366,12 @@ function message(text, error = false, warning = false) {
 }
 
 function cancelInboxRelayDeclarationRetry() {
-  if (inboxRelayDeclarationRetryTimer) clearTimeout(inboxRelayDeclarationRetryTimer)
-  inboxRelayDeclarationRetryTimer = null
+  inboxRelayRetry.cancel()
 }
 
-function scheduleInboxRelayDeclarationRetry(session, delayMs = 30_000) {
-  cancelInboxRelayDeclarationRetry()
-  inboxRelayDeclarationRetryTimer = setTimeout(async () => {
-    inboxRelayDeclarationRetryTimer = null
-    if (connection !== session || !marmotAccountOperations || !marmotAccountRef) return
-    try {
-      await marmotAccountOperations.republishAccountInboxRelays()
-      if (connection !== session || !marmotAccountRef) return
-      inboxRelayDeclarationReady = true
-      message('Invitation inbox is ready.')
-    } catch (error) {
-      if (connection !== session || !marmotAccountRef) return
-      console.warn('[white-noise] Inbox relay declaration retry failed:', error?.message || error)
-      scheduleInboxRelayDeclarationRetry(session, Math.min(delayMs * 2, 5 * 60_000))
-    }
-  }, delayMs)
+function scheduleInboxRelayDeclarationRetry(session) {
+  if (!marmotAccountRef || !marmotAccountOperations) return
+  inboxRelayRetry.start({ session, accountRef: marmotAccountRef, operations: marmotAccountOperations })
 }
 
 async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStatus')) {
@@ -3692,7 +3689,7 @@ $('republishInboxRelaysButton').addEventListener('click', async () => {
   button.disabled = true
   status.textContent = 'Republishing the Inbox relay declaration through MarmotApp…'
   try {
-    const result = await operations.republishAccountInboxRelays()
+    const result = await publishAccountInboxRelaysOnce(accountRef, operations)
     if (connection !== session || marmotAccountRef !== accountRef) return
     inboxRelayDeclarationReady = true
     cancelInboxRelayDeclarationRetry()

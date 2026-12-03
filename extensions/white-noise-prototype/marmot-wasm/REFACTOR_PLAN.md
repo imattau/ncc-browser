@@ -6026,3 +6026,11 @@ home uses a plain empty state rather than a bounded content card. The renderer
 console was empty. This run verified disconnected UI only: the account remains
 disconnected, and no signer request was made. It does not close connected
 onboarding, Welcome, or populated-chat gates.
+
+**Bound Inbox declaration recovery (2026-12-03):** automatic republishing after
+npub-only sign-in now uses bounded exponential retries (five attempts, capped
+at five minutes) and stops with a generic Account Settings retry hint if the
+declaration remains unavailable. Manual and automatic republishing share a
+single in-flight operation per account, avoiding duplicate signer prompts and
+overlapping publication. Focused retry regressions, the full companion suite,
+and panel syntax check pass. A live relay outage/recovery check remains open.
