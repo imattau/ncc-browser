@@ -5382,3 +5382,11 @@ and 7 dispatcher tests pass, and rustfmt is clean. Desktop rebuild follows.
 and action requests now reject a non-string `recovery_epoch` instead of silently
 treating it as absent. Missing and null values remain optional. The shared
 dispatcher regression covers absent, null, string, and wrong-type inputs.
+
+**Account-relay metadata discovery regression (2026-12-03):** account-selected
+messaging relays are queried for kind-0 profile and kind-3 follow records even
+when they are not configured as NCC read relays. Updated stale expectations to
+include responsive account relays alongside responsive configured read relays,
+and added direct coverage for an unconfigured account relay. The discovery test
+is now part of the companion `npm test` pretest chain. Six discovery-relay,
+ten account-onboarding-relay, and 79 Marmot account-session tests pass.
