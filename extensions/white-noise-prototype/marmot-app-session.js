@@ -341,12 +341,6 @@ export async function refreshOptionalAccountMetadata({
       assertSnapshot(current)
       onSnapshot(current)
     }
-    if (!current.ready) {
-      current = await accountOperations.runOnboarding()
-      assertCurrent()
-      assertSnapshot(current)
-      onSnapshot(current)
-    }
   }
   return current
 }

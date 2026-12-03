@@ -5653,3 +5653,27 @@ session suites and the full companion `npm test` pass. The full root production
 build passes, including companion/WASM packaging, MarmotApp sidecar staging,
 typechecks, Electron bundles, and packaged-module validation. Live media
 send/download remains a Dev verification gate.
+
+**Profile-free onboarding and retry adapter follow-up (2026-12-03):** a clean
+380 px Dev sidebar connected a disposable signer without kind-0 profile or
+kind-3 follow metadata. The only onboarding status shown was
+“Setting up your secure account…”; completion returned the normal connected
+state. The Inbox health check used the White Noise default
+`relay.eu.whitenoise.chat` and reported 1 of 1 configured Inbox relays healthy,
+with no recent matching gift wraps. This confirms the optional metadata and
+default Inbox fallback path for an account with no published lists; it does not
+confirm Welcome delivery or MarmotApp invitation processing.
+
+Using the Account screen's optional metadata retry exposed a stale call to
+`accountOperations.runOnboarding()`, which is not part of the account-bound
+adapter. The retry already advances Profile/Follows through the explicit Rust
+`onboardingAction` operation, so the extra call was removed and a regression
+now exercises that path through `createMarmotAccountOperations`. The focused
+account session suite (82 tests), full companion suite, companion 0.1.25
+package build, and five generated-WASM codec checks pass. A live retry of the
+patched build remains open: a second Dev process briefly shared the same
+profile and MarmotApp exited with `RuntimeBusy`; after stopping the older
+process, the local automation endpoint was no longer reachable and the desktop
+automation service reported no visible windows. The initially observed live
+retry failure is fixed in source and covered by the bound-adapter regression,
+but needs a single-process Dev UI rerun to close the live gate.

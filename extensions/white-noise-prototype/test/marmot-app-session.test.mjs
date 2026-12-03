@@ -69,6 +69,39 @@ test('optional account metadata refresh retries only skipped steps without chang
   assert.equal(updates.length, 2)
 })
 
+test('optional metadata refresh uses the account-bound Rust onboarding action facade', async () => {
+  const accountRef = 'c'.repeat(64)
+  const calls = []
+  let snapshot = {
+    account_id_hex: accountRef, revision: 1, recovery_epoch: 2, ready: true,
+    steps: [
+      { step: 'Profile', status: 'Skipped', actions: ['Retry'] },
+      { step: 'Follows', status: 'Passed', actions: [] }
+    ]
+  }
+  const marmot = {
+    async onboardingSnapshot(ref) { calls.push(['snapshot', ref]); return snapshot },
+    async onboardingAction(ref, ...args) {
+      calls.push(['action', ref, ...args])
+      snapshot = {
+        account_id_hex: accountRef, revision: 2, recovery_epoch: 2, ready: true,
+        steps: [
+          { step: 'Profile', status: 'Passed', actions: [] },
+          { step: 'Follows', status: 'Passed', actions: [] }
+        ]
+      }
+      return snapshot
+    }
+  }
+  const accountOperations = createMarmotAccountOperations(marmot, accountRef)
+  const result = await refreshOptionalAccountMetadata({ accountOperations, accountRef })
+  assert.equal(result.ready, true)
+  assert.deepEqual(calls, [
+    ['snapshot', accountRef],
+    ['action', accountRef, 'Retry', 'Profile', 1, 2, undefined]
+  ])
+})
+
 test('optional metadata refresh re-skips records that remain unavailable', async () => {
   const accountRef = 'b'.repeat(64)
   const calls = []
