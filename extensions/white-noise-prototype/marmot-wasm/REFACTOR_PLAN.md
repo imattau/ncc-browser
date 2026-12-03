@@ -6333,3 +6333,14 @@ metadata. Oversized frames are drained through their newline and rejected so
 subsequent requests remain aligned. Tests cover the byte limit, CRLF, EOF, and
 recovery after an oversized frame. This closes a native IPC memory-bound gap;
 Dev media-upload validation remains part of the runtime release gate.
+
+**Integrated desktop build after IPC boundary change (2026-12-03):** the full
+root `npm run build` passed: NCC Search and Site Publisher builds, White Noise
+0.1.25 packaging, all five generated-WASM codec checks, optimized MarmotApp
+sidecar staging, Node and web TypeScript checks, Electron main/preload/renderer
+builds, and the packaged-module verifier. This confirms the new bounded reader
+is included in the release sidecar artifact. Live connected-account onboarding,
+Welcome receipt/retry, relay outage recovery and per-relay convergence, media
+transfer cases, populated multi-voter rendering, and remaining Phase 8 parity
+still require their listed Dev/runtime evidence; a green integrated build does
+not close those release gates.
