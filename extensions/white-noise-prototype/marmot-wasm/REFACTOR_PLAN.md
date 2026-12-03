@@ -1431,6 +1431,20 @@ priority list. It does not close Welcome redelivery, relay outage/recovery or
 per-relay convergence, media preview/limit edges, live multi-voter pagination,
 or the broader Phase 8 parity audit.
 
+**Isolated Dev automation restart (2026-12-04):** the current checkout built
+and launched in `/tmp/ncc-browser-refactor-dev-20261204` with
+`NCC_DEV_USER_DATA_DIR`, `NCC_AUTOMATION=1`, a fixed local port, and Electron's
+X11/GPU switches passed through `ELECTRON_CLI_ARGS`. Companion 0.1.25 packaging,
+all five WASM codec checks, MarmotApp sidecar staging, and the Electron
+main/preload builds completed. The authorized disposable Agent Control
+identity authenticated to the local MCP endpoint; `initialize`, `tools/list`,
+and `tabs_list` succeeded. The extension-panel read is still waiting for the
+separate `browser://development` approval in this fresh profile. The CUA host
+reports no open windows and no X11/Wayland display, and the automation API has
+no approval action. No extension-panel or release-gate result is claimed from
+this launch; keep the Dev process/profile available for the user to accept the
+prompt, then resume the panel checks.
+
 **Current clean Dev onboarding gate (2026-12-02):** in an isolated physical
 `/tmp` profile, the current source-installed sidebar opened at 380 px with no
 renderer console errors. A generated disposable browser identity had no kind-0
