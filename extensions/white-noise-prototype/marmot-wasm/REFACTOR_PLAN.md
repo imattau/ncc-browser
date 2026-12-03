@@ -6288,3 +6288,11 @@ remove/promote/demote operations after normalizing the key. Focused member
 boundary tests and the full sidecar suite pass (23 library and 15 dispatcher
 tests). This complements runtime authorization; it does not replace the live
 two-device leave/handoff checks already recorded above.
+
+**Validate invite-batch keys as secp256k1 points (2026-12-03):** the earlier
+Rust invite-boundary check normalized case and validated hex length, but
+`PublicKey::parse` accepts 32-byte values that are not x-only curve points.
+Invite recipient and initial-admin parsing now requires `xonly()` validation
+before passing keys to MarmotApp. A 32-byte all-zero regression case fails as
+expected; all 23 sidecar library and 15 dispatcher tests pass. This closes the
+native-IPC invalid-public-key gap for invitation creation.

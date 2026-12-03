@@ -128,12 +128,15 @@ fn normalize_invite_public_keys(
                 )
                 .into());
             }
-            let public_key = PublicKey::parse(value).map_err(|_| {
-                std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    format!("{field} contains an invalid public key"),
-                )
-            })?;
+            let public_key = PublicKey::parse(value)
+                .ok()
+                .filter(|public_key| public_key.xonly().is_ok())
+                .ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!("{field} contains an invalid public key"),
+                    )
+                })?;
             normalized.push(public_key.to_hex());
         }
         let unique = normalized.iter().collect::<std::collections::HashSet<_>>();
@@ -244,6 +247,7 @@ mod invite_input_tests {
     fn rejects_invalid_public_keys() {
         assert!(normalize_invite_public_keys(&key(), &["g".repeat(64)], &[]).is_err());
         assert!(normalize_invite_public_keys(&key(), &["short".into()], &[]).is_err());
+        assert!(normalize_invite_public_keys(&key(), &["00".repeat(32)], &[]).is_err());
     }
 
     #[test]
