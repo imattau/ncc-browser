@@ -5036,6 +5036,17 @@ of that exact profile remain to be repeated because the automation endpoint
 from that run is no longer available. The two-distinct-account invitation and
 fanout gate remains open as recorded above.
 
+**Retry missing Inbox declaration after sign-in (2026-12-03):** if MarmotApp
+cannot republish the default kind-10050 Inbox declaration after onboarding,
+sign-in still completes, but the sidebar no longer claims the invitation inbox
+is ready. It shows one generic syncing message and retries the declaration in
+the background with capped backoff; disconnecting or switching accounts
+cancels the retry. Account settings retains its explicit republish action.
+Session regressions distinguish successful and failed publication without
+making Inbox relay trouble a profile-login requirement. Full companion tests
+and the root desktop build pass. The live retry and Welcome-receipt gates remain
+open.
+
 **One-sided NIP-65 relay roles (2026-12-03):** onboarding now preserves an
 account's explicit read-only or write-only messaging relay selection. If the
 kind-10002 event omits one role, only that role uses the White Noise defaults;

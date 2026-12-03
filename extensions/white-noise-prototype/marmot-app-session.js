@@ -277,6 +277,7 @@ export async function ensureMarmotAppAccount({
   if (snapshot && !snapshot.ready) {
     throw new Error('Secure account setup did not finish. Try connecting again.')
   }
+  let inboxRelayDeclarationReady = inboxKnown
   // MarmotApp can finish local InboxRelays setup without the public kind-10050
   // declaration when optional Profile/Follows discovery was skipped. Ensure
   // its persisted Inbox list is announced when discovery found no declaration;
@@ -286,20 +287,23 @@ export async function ensureMarmotAppAccount({
     onStatus('Setting up secure messaging…')
     await assertActiveSigner()
     if (typeof marmot.republishAccountInboxRelays !== 'function') {
+      inboxRelayDeclarationReady = false
       console.warn('[white-noise] MarmotApp cannot publish the Inbox relay declaration; it can be retried from Account settings.')
     } else {
       try {
         await marmot.republishAccountInboxRelays(accountRef)
+        inboxRelayDeclarationReady = true
       } catch (error) {
+        inboxRelayDeclarationReady = false
         // Relay trouble must not turn profile-free sign-in into a requirement.
-        // The next connect retries while no declaration is discoverable, and
-        // Account settings also keeps a manual retry action available.
+        // The connected shell retries in the background, and Account settings
+        // also keeps a manual retry action available.
         console.warn('[white-noise] Inbox relay declaration publish failed; it can be retried.', error?.message || error)
       }
     }
     await assertActiveSigner()
   }
-  return { accountRef, snapshot }
+  return { accountRef, snapshot, inboxRelayDeclarationReady }
 }
 
 /** Bind account lifecycle operations once so onboarding UI cannot mix account ids. */
@@ -399,7 +403,7 @@ export async function connectMarmotAppAccount({
   onStatus('Setting up MarmotApp account…')
   let boundAccountRef = null
   let boundAccountOperations = null
-  const { accountRef, snapshot } = await ensureMarmotAppAccount({
+  const { accountRef, snapshot, inboxRelayDeclarationReady } = await ensureMarmotAppAccount({
     marmot,
     publicKey,
     relays,
@@ -428,7 +432,7 @@ export async function connectMarmotAppAccount({
   try { deviceLinkState = await accountOperations.deviceLinkSnapshot() }
   catch (error) { onDeviceLinkError(error) }
   await assertActiveSigner()
-  return { accountRef, snapshot, accountState, deviceLinkState, accountOperations }
+  return { accountRef, snapshot, accountState, deviceLinkState, accountOperations, inboxRelayDeclarationReady }
 }
 
 /** Restart the sidecar on a new relay set and restore its external signer. */

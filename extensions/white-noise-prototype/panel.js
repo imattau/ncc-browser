@@ -234,6 +234,8 @@ const mediaUrlCache = new Map()
 let mediaUrlCacheBytes = 0
 const MEDIA_URL_CACHE_LIMIT = 48 * 1024 * 1024
 let inviteRefreshTimer = null
+let inboxRelayDeclarationRetryTimer = null
+let inboxRelayDeclarationReady = true
 let signerWatchTimer = null
 let pendingInvites = []
 let pendingMarmotInvites = []
@@ -350,6 +352,29 @@ function message(text, error = false, warning = false) {
   $('message').textContent = text
   $('message').classList.toggle('error', error)
   $('message').classList.toggle('warning', warning)
+}
+
+function cancelInboxRelayDeclarationRetry() {
+  if (inboxRelayDeclarationRetryTimer) clearTimeout(inboxRelayDeclarationRetryTimer)
+  inboxRelayDeclarationRetryTimer = null
+}
+
+function scheduleInboxRelayDeclarationRetry(session, delayMs = 30_000) {
+  cancelInboxRelayDeclarationRetry()
+  inboxRelayDeclarationRetryTimer = setTimeout(async () => {
+    inboxRelayDeclarationRetryTimer = null
+    if (connection !== session || !marmotAccountOperations || !marmotAccountRef) return
+    try {
+      await marmotAccountOperations.republishAccountInboxRelays()
+      if (connection !== session || !marmotAccountRef) return
+      inboxRelayDeclarationReady = true
+      message('Invitation inbox is ready.')
+    } catch (error) {
+      if (connection !== session || !marmotAccountRef) return
+      console.warn('[white-noise] Inbox relay declaration retry failed:', error?.message || error)
+      scheduleInboxRelayDeclarationRetry(session, Math.min(delayMs * 2, 5 * 60_000))
+    }
+  }, delayMs)
 }
 
 async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStatus')) {
@@ -1481,6 +1506,7 @@ async function connect() {
     })
     marmotAccountRef = account.accountRef
     marmotAccountOperations = account.accountOperations
+    inboxRelayDeclarationReady = account.inboxRelayDeclarationReady !== false
     marmotOnboardingSnapshot = account.snapshot
     marmotOnboardingPending = false
     marmotAccountError = null
@@ -1537,7 +1563,12 @@ async function connect() {
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
     await chrome.storage.local.remove('onboardingSignerPubkey')
     setStatus(`Connected · ${relays.length} relays`, true)
-    message('Account connected. Your encrypted chats and invitation inbox are ready.')
+    if (inboxRelayDeclarationReady) {
+      message('Account connected. Your encrypted chats and invitation inbox are ready.')
+    } else {
+      message('Account connected. Your encrypted chats are ready; the invitation inbox is syncing.')
+      scheduleInboxRelayDeclarationRetry(connection)
+    }
     void profileFor(runtime.pubkey)
   } catch (error) {
     if (requestedPubkey) {
@@ -1710,6 +1741,8 @@ async function disconnectCurrentAccount() {
     if (timer) clearInterval(timer)
   }
   groupRefreshTimer = inviteRefreshTimer = signerWatchTimer = null
+  cancelInboxRelayDeclarationRetry()
+  inboxRelayDeclarationReady = true
   connection = null
   onboardingProfileContext = null
   nativeSmartFolderMatchIds = new Map()
@@ -3661,6 +3694,8 @@ $('republishInboxRelaysButton').addEventListener('click', async () => {
   try {
     const result = await operations.republishAccountInboxRelays()
     if (connection !== session || marmotAccountRef !== accountRef) return
+    inboxRelayDeclarationReady = true
+    cancelInboxRelayDeclarationRetry()
     const relaysInResult = result?.inbox?.relays || relays
     status.textContent = `MarmotApp republished the Inbox relay declaration to ${relaysInResult.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. Check invitation inbox relays to confirm the relay can be reached.`
   } catch (error) {

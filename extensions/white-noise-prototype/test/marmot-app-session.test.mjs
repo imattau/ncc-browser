@@ -211,7 +211,7 @@ test('account setup restores the matching signer and resumes onboarding through 
     onSnapshot: (...args) => observed.push(args)
   })
 
-  assert.deepEqual(result, { accountRef: publicKey, snapshot: ready })
+  assert.deepEqual(result, { accountRef: publicKey, snapshot: ready, inboxRelayDeclarationReady: true })
   assert.deepEqual(calls.map(call => call[0]), ['status', 'discovery', 'begin', 'status', 'run', 'action'])
   assert.deepEqual(calls.find(call => call[0] === 'action'), [
     'action', publicKey, 'EditDiscoveryRelays', 'Discovery', 4, 2, { discovery_relays: ['wss://directory.example'] }
@@ -243,6 +243,7 @@ test('new npub-only accounts publish the selected default Inbox relay declaratio
   })
 
   assert.equal(result.snapshot, ready)
+  assert.equal(result.inboxRelayDeclarationReady, true)
   assert.deepEqual(calls.map(call => call[0]), ['status', 'begin', 'status', 'publish-inbox'])
   assert.deepEqual(calls.at(-1), ['publish-inbox', publicKey])
 })
@@ -267,6 +268,7 @@ test('restored accounts retry a missing Inbox declaration without blocking sign-
   }
 
   assert.equal(result.snapshot, ready)
+  assert.equal(result.inboxRelayDeclarationReady, false)
   assert.deepEqual(calls.map(call => call[0]), ['attach', 'snapshot', 'publish-inbox'])
 })
 
