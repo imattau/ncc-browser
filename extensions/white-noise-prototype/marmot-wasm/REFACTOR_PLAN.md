@@ -5072,3 +5072,22 @@ two-account gate. The focused regression and full companion suite pass, and
 the root `npm run build` passed with the packaged extension, WASM codec checks,
 MarmotApp sidecar, typechecks, and desktop bundle. Continue tracing the Rust
 account inbox receive/ingestion path before claiming invitation receipt.
+
+**Rust account inbox boundary audit (2026-12-03):** the pinned MarmotApp
+dependency activates a `kind:1059`/`#p:<account>` subscription for the account's
+Inbox endpoints, widened by the NIP-59 two-day timestamp randomization window.
+Its account worker claims adapter deliveries through
+`receive_next_delivery()`, processes them via `ingest_received_delivery()`,
+then projects the result to runtime events. The current NCC sidecar exposes
+only coarse MarmotApp runtime events; it does not expose a per-event inbox
+claim/ingest result. MDK has useful aggregate account-subscription EOSE/input
+snapshots on its private account adapter, but its public MarmotApp runtime
+does not expose that adapter or those snapshots. Relay-health checks report
+relay liveness and query reachability, not whether this worker received a
+specific gift wrap. The Dev profile was restarted on 2026-12-03 in its existing
+isolated `/tmp` directory; the recipient account still reports zero encrypted
+conversations and its existing invite inbox is empty. No new invite was sent
+during this inspection. Next live work must correlate a fresh unique Welcome
+with the Rust receive/ingest boundary, using an upstream-safe diagnostic or
+targeted MarmotApp test; do not infer worker receipt from exact-ID retrieval,
+successful host-side decryption, or aggregate relay health.
