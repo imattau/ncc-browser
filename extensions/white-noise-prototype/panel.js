@@ -693,7 +693,8 @@ async function load() {
     connecting: connectionAttempt,
     onboardingPending: marmotOnboardingPending
   })
-  if (connection) setStatus('Relay session active', true)
+  if (connectionAttempt) setStatus('Setting up your secure account…')
+  else if (connection) setStatus('Relay session active', true)
   else setStatus('Not connected')
   renderGroups()
 }

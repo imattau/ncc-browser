@@ -5350,6 +5350,13 @@ the hidden action region so fine-grained internal updates do not create a noisy
 screen-reader experience. The focused onboarding status test and full
 companion suite pass; live Dev accessibility review remains open.
 
+**Connection status during page refresh (2026-12-03):** `connect()` refreshes
+the page while its connection-attempt flag is already set. That refresh used to
+overwrite the generic setup status with “Not connected” (or the previous relay
+session status). The page now preserves one “Setting up your secure account…”
+label until setup completes or fails. This keeps relay discovery and Rust
+onboarding stages out of the user-facing sign-in flow.
+
 **Stale chat-list refresh fencing (2026-12-03):** account switching during a
 Rust-backed `loadGroups()` refresh could let a late account overview overwrite
 the shared device state before the final session check discarded its chat rows.
