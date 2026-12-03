@@ -6804,3 +6804,14 @@ notice-clearing change, including its onboarding pretests and all companion
 operation, UI projection, media, and retry suites. This updates automated
 regression evidence only; the live attachment-selection check and the other
 listed live release gates remain open.
+
+**Harden media cache pruning against invalid byte metadata (2026-12-04):** the
+initial cache total treated missing or invalid entry sizes as zero, but eviction
+subtracted the raw value. A malformed size could turn the running total into
+`NaN` and bypass the byte-limit stop condition. Eviction now subtracts the same
+validated positive safe-integer size used by the total. A regression combines
+an invalid-sized entry, an oversized dormant URL, and a visible URL; the
+malformed row is removed without poisoning the total or evicting the visible
+entry. The focused lifecycle suite and full companion `npm test` pass. This
+closes a defensive cache-accounting bug, not the live attachment boundary or
+preview verification gate.

@@ -85,7 +85,7 @@ export function pruneMediaUrlCache(cache, maxBytes, isUrlInUse, revoke = URL.rev
     if (bytes <= maxBytes) break
     if (isUrlInUse(entry.url)) continue
     cache.delete(key)
-    bytes -= entry.size
+    bytes -= Number.isSafeInteger(entry?.size) && entry.size > 0 ? entry.size : 0
     revoke(entry.url)
   }
   return bytes

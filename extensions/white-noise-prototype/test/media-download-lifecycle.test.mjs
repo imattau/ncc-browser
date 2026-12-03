@@ -87,6 +87,20 @@ test('media cache keeps visible previews when they alone exceed the soft byte li
   assert.deepEqual(revoked, [])
 })
 
+test('media cache pruning treats malformed sizes as zero without poisoning the byte count', () => {
+  const cache = new Map([
+    ['malformed', { url: 'blob:malformed', size: undefined }],
+    ['oversize', { url: 'blob:oversize', size: 12 }],
+    ['visible', { url: 'blob:visible', size: 5 }]
+  ])
+  const revoked = []
+  const bytes = pruneMediaUrlCache(cache, 5, () => false, url => revoked.push(url))
+
+  assert.equal(bytes, 5)
+  assert.deepEqual([...cache.keys()], ['visible'])
+  assert.deepEqual(revoked, ['blob:malformed', 'blob:oversize'])
+})
+
 test('media URL usage includes download links as well as rendered previews', () => {
   const url = 'blob:attachment'
   const elements = [
