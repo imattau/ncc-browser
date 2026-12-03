@@ -1669,6 +1669,49 @@ mod tests {
     }
 
     #[test]
+    fn production_media_upload_limit_accepts_exact_boundary_and_rejects_one_byte_over() {
+        let exact = vec![0x5a; MAX_COMPANION_MEDIA_BYTES];
+        let exact_items = [json!({
+            "file_name": "boundary.bin",
+            "media_type": "application/octet-stream",
+            "plaintext_base64": STANDARD.encode(&exact),
+        })];
+        let mut exact_attachments = Vec::new();
+        media_upload_attachments_into(
+            &exact_items,
+            MAX_COMPANION_MEDIA_BYTES,
+            MAX_COMPANION_MEDIA_BASE64_BYTES,
+            &mut exact_attachments,
+        )
+        .unwrap();
+        assert_eq!(exact_attachments.len(), 1);
+        assert_eq!(
+            exact_attachments[0].plaintext.len(),
+            MAX_COMPANION_MEDIA_BYTES
+        );
+        assert_eq!(exact_attachments[0].plaintext[0], 0x5a);
+        assert_eq!(*exact_attachments[0].plaintext.last().unwrap(), 0x5a);
+        drop(exact_attachments);
+
+        let oversized = vec![0x6b; MAX_COMPANION_MEDIA_BYTES + 1];
+        let oversized_items = [json!({
+            "file_name": "oversized.bin",
+            "media_type": "application/octet-stream",
+            "plaintext_base64": STANDARD.encode(&oversized),
+        })];
+        let mut oversized_attachments = Vec::new();
+        let error = media_upload_attachments_into(
+            &oversized_items,
+            MAX_COMPANION_MEDIA_BYTES,
+            MAX_COMPANION_MEDIA_BASE64_BYTES,
+            &mut oversized_attachments,
+        )
+        .unwrap_err();
+        assert!(error.contains("25 MB aggregate limit"));
+        assert!(oversized_attachments.is_empty());
+    }
+
+    #[test]
     fn media_download_zeroizes_plaintext_after_encoding_or_size_rejection() {
         let mut plaintext = [1, 2, 3];
         assert_eq!(

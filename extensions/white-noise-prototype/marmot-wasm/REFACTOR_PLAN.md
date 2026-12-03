@@ -6396,3 +6396,12 @@ tests), and the integrated root build passes with the rebuilt sidecar, WASM
 codec checks, typechecks, Electron bundles, and packaged-module verifier. This
 closes malformed-frame process recovery; live connected-account release gates
 remain open.
+
+**Exercise the production media upload boundary (2026-12-03):** the native
+sidecar regression now accepts exactly 25 MiB of decoded attachment plaintext
+and rejects 25 MiB plus one byte under the production limits. The test also
+checks the accepted payload's size and contents and confirms the rejected
+payload is not retained in the attachment batch. The full `ncc-marmot` suite
+passes (26 library and 21 sidecar tests). This closes the deterministic native
+upload-size boundary; actual large-file upload, download, and preview behavior
+in Dev remain open release gates.
