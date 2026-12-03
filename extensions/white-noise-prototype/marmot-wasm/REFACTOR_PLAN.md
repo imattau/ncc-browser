@@ -6034,3 +6034,10 @@ declaration remains unavailable. Manual and automatic republishing share a
 single in-flight operation per account, avoiding duplicate signer prompts and
 overlapping publication. Focused retry regressions, the full companion suite,
 and panel syntax check pass. A live relay outage/recovery check remains open.
+
+**Clear the exhausted-retry notice after manual recovery (2026-12-03):** when
+Account Settings successfully republishes the Inbox declaration after
+automatic retries were exhausted, the stale global “needs attention” notice is
+now replaced with a ready confirmation. The complete companion suite, panel
+syntax check, and production companion build pass. This keeps the visible
+recovery state aligned with the confirmed publication result.

@@ -236,6 +236,7 @@ let mediaUrlCacheBytes = 0
 const MEDIA_URL_CACHE_LIMIT = 48 * 1024 * 1024
 let inviteRefreshTimer = null
 let inboxRelayDeclarationReady = true
+const INBOX_RETRY_EXHAUSTED_MESSAGE = 'Account connected. Invitation setup needs attention. Retry it in Account settings.'
 const publishAccountInboxRelaysOnce = createAccountInboxRelayPublisher()
 const inboxRelayRetry = createInboxRelayRetry({
   publish: ({ accountRef, operations }) => publishAccountInboxRelaysOnce(accountRef, operations),
@@ -245,7 +246,7 @@ const inboxRelayRetry = createInboxRelayRetry({
     message('Invitation inbox is ready.')
   },
   onFailure: error => console.warn('[white-noise] Inbox relay declaration retry failed:', error?.message || error),
-  onExhausted: () => message('Account connected. Invitation setup needs attention. Retry it in Account settings.', false, true)
+  onExhausted: () => message(INBOX_RETRY_EXHAUSTED_MESSAGE, false, true)
 })
 let signerWatchTimer = null
 let pendingInvites = []
@@ -3693,6 +3694,7 @@ $('republishInboxRelaysButton').addEventListener('click', async () => {
     if (connection !== session || marmotAccountRef !== accountRef) return
     inboxRelayDeclarationReady = true
     cancelInboxRelayDeclarationRetry()
+    if ($('message').textContent === INBOX_RETRY_EXHAUSTED_MESSAGE) message('Invitation inbox is ready.')
     const relaysInResult = result?.inbox?.relays || relays
     status.textContent = `MarmotApp republished the Inbox relay declaration to ${relaysInResult.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. Check invitation inbox relays to confirm the relay can be reached.`
   } catch (error) {
