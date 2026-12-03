@@ -56,15 +56,19 @@ export function createMobileChatRow(group, {
     }
   }
   copy.append(heading, preview)
-  const accessibleName = [
-    group.name || 'Untitled group',
-    preview.textContent,
-    time.textContent,
-    group.pinned && 'Pinned',
-    group.muted && 'Muted',
-    group.unread && 'Unread'
-  ].filter(Boolean).join(', ')
-  openButton.setAttribute('aria-label', accessibleName)
+  let accessibleTitle = group.name || 'Untitled group'
+  const updateAccessibleName = () => {
+    const accessibleName = [
+      accessibleTitle,
+      preview.textContent,
+      time.textContent,
+      group.pinned && 'Pinned',
+      group.muted && 'Muted',
+      group.unread && 'Unread'
+    ].filter(Boolean).join(', ')
+    openButton.setAttribute('aria-label', accessibleName)
+  }
+  updateAccessibleName()
   openButton.append(avatar, copy)
   if (group.unread) {
     const unreadIndicator = createElement(documentRef, 'span', 'unread-indicator')
@@ -99,7 +103,11 @@ export function createMobileChatRow(group, {
     if (!row.isConnected) return
     const unnamed = !group.name || group.name === 'Encrypted group'
     const names = profiles.filter(profile => profile?.name).map(profile => profile.name)
-    if (unnamed && names.length) title.prepend(documentRef.createTextNode(`${names.join(', ')} · `))
+    if (unnamed && names.length) {
+      title.prepend(documentRef.createTextNode(`${names.join(', ')} · `))
+      accessibleTitle = `${names.join(', ')}, ${group.name || 'Group'}`
+      updateAccessibleName()
+    }
     if (!hasPhoto && otherMembers.length === 1) {
       setAvatar(avatar, profiles[0], (group.name || profiles[0]?.name || 'W').slice(0, 1).toUpperCase())
     }

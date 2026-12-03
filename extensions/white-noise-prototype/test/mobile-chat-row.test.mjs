@@ -6,6 +6,7 @@ import { createMobileChatEmptyState, createMobileChatRow } from '../mobile-chat-
 class ElementStub {
   constructor(tagName) { this.tagName = tagName; this.children = []; this.listeners = {}; this.classes = new Set() }
   append(...children) { this.children.push(...children) }
+  prepend(...children) { this.children.unshift(...children) }
   addEventListener(name, callback) { this.listeners[name] = callback }
   attributes = new Map()
   setAttribute(name, value) { this.attributes.set(name, value) }
@@ -13,7 +14,10 @@ class ElementStub {
   click() { this.listeners.click?.({ stopPropagation() {} }) }
 }
 
-const documentRef = { createElement: tagName => new ElementStub(tagName) }
+const documentRef = {
+  createElement: tagName => new ElementStub(tagName),
+  createTextNode: textContent => ({ textContent })
+}
 
 test('chat row accessible name includes visible preview, time, and row states', () => {
   const row = createMobileChatRow({
@@ -29,6 +33,23 @@ test('chat row accessible name includes visible preview, time, and row states', 
   })
 
   assert.equal(row.children[0].attributes.get('aria-label'), 'Max, You are a lost cause after all…, Mon, Pinned, Muted, Unread')
+})
+
+test('chat row accessible name follows asynchronously discovered direct-chat names', async () => {
+  const row = createMobileChatRow({
+    name: 'Encrypted group',
+    instance: { snapshot: { members: ['mine', 'other'] } },
+    last: { content: 'Hello', created_at: 1_764_000_000 }
+  }, {
+    documentRef,
+    currentPubkey: 'mine',
+    loadProfile: async () => ({ name: 'Max' }),
+    formatTimestamp: () => 'Mon'
+  })
+  row.isConnected = true
+  await new Promise(resolve => setImmediate(resolve))
+
+  assert.equal(row.children[0].attributes.get('aria-label'), 'Max, Encrypted group, Hello, Mon')
 })
 
 test('a quarantined Rust conversation opens recovery details without chat actions', () => {

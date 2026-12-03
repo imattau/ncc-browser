@@ -6506,3 +6506,12 @@ and muted state from assistive technology. The accessible name now includes
 those visible row details. A focused regression covers all five fields; the
 full companion suite, companion production build, and integrated root build
 pass. Populated direct-chat visual review remains a separate live gate.
+
+**Keep asynchronously discovered chat names accessible (2026-12-04):**
+compatibility direct-chat rows can render before participant profiles resolve,
+then replace their generic title with the discovered participant names. The
+row now updates its accessible name along with that visible title. A regression
+waits for asynchronous profile discovery and verifies the spoken name includes
+the participant. The focused and full companion suites, companion build, and
+integrated root build pass. Populated direct-chat visual review remains a
+separate live gate.
