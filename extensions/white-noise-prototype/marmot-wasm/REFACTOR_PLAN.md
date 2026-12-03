@@ -5575,3 +5575,10 @@ and discovery suites pass, including never-resolving directory and relay
 requests plus partial success with one stalled discovery relay. The full root
 build passes, including companion packaging, WASM codec checks, MarmotApp
 sidecar staging, typechecks, Electron bundles, and packaged-module validation.
+
+**Full companion regression after bounded relay discovery (2026-12-03):**
+`npm test` completed with exit code 0 after the timeout helper landed. The
+prescribed onboarding-operation, latest-request-fence, account-relay, and
+account-discovery pretests ran before the complete companion suite. This is
+local regression evidence only; supported Dev automation remains unavailable
+for live onboarding and relay convergence review.
