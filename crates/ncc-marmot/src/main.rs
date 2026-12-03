@@ -929,43 +929,69 @@ fn media_upload_attachments(
     max_plaintext_bytes: usize,
     max_encoded_bytes: usize,
 ) -> Result<Vec<marmot_app::MediaUploadAttachmentRequest>, String> {
-    if items.is_empty() || items.len() > MAX_MEDIA_UPLOAD_ATTACHMENTS {
-        return Err("media upload requires 1 to 10 attachments".into());
-    }
-    let mut encoded_total = 0usize;
-    let mut plaintext_total = 0usize;
-    let mut attachments = Vec::with_capacity(items.len());
-    for item in items {
-        let file_name = item
-            .get("file_name")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "attachment file_name is required".to_owned())?;
-        let media_type = item
-            .get("media_type")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "attachment media_type is required".to_owned())?;
-        let encoded = item
-            .get("plaintext_base64")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "attachment plaintext_base64 is required".to_owned())?;
-        encoded_total = encoded_total.saturating_add(encoded.len());
-        if encoded_total > max_encoded_bytes {
-            return Err("media upload exceeds the 25 MB aggregate limit".into());
-        }
-        let plaintext = STANDARD.decode(encoded).map_err(display)?;
-        plaintext_total = plaintext_total.saturating_add(plaintext.len());
-        if plaintext_total > max_plaintext_bytes {
-            return Err("media upload exceeds the 25 MB aggregate limit".into());
-        }
-        attachments.push(marmot_app::MediaUploadAttachmentRequest {
-            file_name: file_name.to_owned(),
-            media_type: media_type.to_owned(),
-            plaintext,
-            dim: optional_string_param(item, "dim")?,
-            thumbhash: optional_string_param(item, "thumbhash")?,
-        });
-    }
+    let mut attachments = Vec::with_capacity(items.len().min(MAX_MEDIA_UPLOAD_ATTACHMENTS));
+    media_upload_attachments_into(
+        items,
+        max_plaintext_bytes,
+        max_encoded_bytes,
+        &mut attachments,
+    )?;
     Ok(attachments)
+}
+
+fn media_upload_attachments_into(
+    items: &[Value],
+    max_plaintext_bytes: usize,
+    max_encoded_bytes: usize,
+    attachments: &mut Vec<marmot_app::MediaUploadAttachmentRequest>,
+) -> Result<(), String> {
+    let result = (|| {
+        if items.is_empty() || items.len() > MAX_MEDIA_UPLOAD_ATTACHMENTS {
+            return Err("media upload requires 1 to 10 attachments".into());
+        }
+        let mut encoded_total = 0usize;
+        let mut plaintext_total = 0usize;
+        for item in items {
+            let file_name = item
+                .get("file_name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "attachment file_name is required".to_owned())?;
+            let media_type = item
+                .get("media_type")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "attachment media_type is required".to_owned())?;
+            let encoded = item
+                .get("plaintext_base64")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "attachment plaintext_base64 is required".to_owned())?;
+            let dim = optional_string_param(item, "dim")?;
+            let thumbhash = optional_string_param(item, "thumbhash")?;
+            encoded_total = encoded_total.saturating_add(encoded.len());
+            if encoded_total > max_encoded_bytes {
+                return Err("media upload exceeds the 25 MB aggregate limit".into());
+            }
+            let mut plaintext = STANDARD.decode(encoded).map_err(display)?;
+            plaintext_total = add_media_upload_plaintext_bytes(
+                &mut plaintext,
+                plaintext_total,
+                max_plaintext_bytes,
+            )?;
+            attachments.push(marmot_app::MediaUploadAttachmentRequest {
+                file_name: file_name.to_owned(),
+                media_type: media_type.to_owned(),
+                plaintext,
+                dim,
+                thumbhash,
+            });
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        for attachment in attachments {
+            attachment.plaintext.fill(0);
+        }
+    }
+    result
 }
 
 fn encode_bounded_media_download(plaintext: &mut [u8], max_bytes: usize) -> Result<String, String> {
@@ -976,6 +1002,20 @@ fn encode_bounded_media_download(plaintext: &mut [u8], max_bytes: usize) -> Resu
     let encoded = STANDARD.encode(&*plaintext);
     plaintext.fill(0);
     Ok(encoded)
+}
+
+fn add_media_upload_plaintext_bytes(
+    plaintext: &mut [u8],
+    total_bytes: usize,
+    max_bytes: usize,
+) -> Result<usize, String> {
+    let next_total = total_bytes.saturating_add(plaintext.len());
+    if next_total > max_bytes {
+        plaintext.fill(0);
+        Err("media upload exceeds the 25 MB aggregate limit".into())
+    } else {
+        Ok(next_total)
+    }
 }
 
 fn string_param(params: &Value, name: &str) -> Result<String, String> {
@@ -1121,8 +1161,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        bool_param, bounded_limit_param, decode_bounded_group_image, encode_bounded_media_download,
-        media_upload_attachments, optional_bool_param, optional_string_array_param,
+        MAX_COMPANION_MEDIA_BASE64_BYTES, MAX_COMPANION_MEDIA_BYTES,
+        add_media_upload_plaintext_bytes, bool_param, bounded_limit_param,
+        decode_bounded_group_image, encode_bounded_media_download, media_upload_attachments,
+        media_upload_attachments_into, optional_bool_param, optional_string_array_param,
         optional_string_matrix_param, optional_string_param, optional_u64_param, run_with_timeout,
         string_array_param, string_param, validate_group_image_size,
     };
@@ -1337,6 +1379,50 @@ mod tests {
                 .unwrap_err()
                 .contains("dim must be a string")
         );
+    }
+
+    #[test]
+    fn rejected_media_upload_batch_zeroizes_previously_decoded_attachments() {
+        let items = json!([
+            { "file_name": "a.bin", "media_type": "application/octet-stream", "plaintext_base64": "AQID" },
+            { "file_name": "b.bin", "plaintext_base64": "BAUG" }
+        ]);
+        let mut attachments = Vec::new();
+        assert!(
+            media_upload_attachments_into(
+                items.as_array().unwrap(),
+                MAX_COMPANION_MEDIA_BYTES,
+                MAX_COMPANION_MEDIA_BASE64_BYTES,
+                &mut attachments
+            )
+            .is_err()
+        );
+        assert_eq!(attachments.len(), 1);
+        assert_eq!(attachments[0].plaintext, [0, 0, 0]);
+    }
+
+    #[test]
+    fn media_upload_batch_limit_zeroizes_current_and_prior_plaintext() {
+        let mut current = [3, 4];
+        assert!(add_media_upload_plaintext_bytes(&mut current, 2, 3).is_err());
+        assert_eq!(current, [0, 0]);
+
+        let items = json!([
+            { "file_name": "a.bin", "media_type": "application/octet-stream", "plaintext_base64": "AQI=" },
+            { "file_name": "b.bin", "media_type": "application/octet-stream", "plaintext_base64": "AwQ=" }
+        ]);
+        let mut attachments = Vec::new();
+        assert!(
+            media_upload_attachments_into(
+                items.as_array().unwrap(),
+                3,
+                MAX_COMPANION_MEDIA_BASE64_BYTES,
+                &mut attachments
+            )
+            .is_err()
+        );
+        assert_eq!(attachments.len(), 1);
+        assert_eq!(attachments[0].plaintext, [0, 0]);
     }
 
     #[test]

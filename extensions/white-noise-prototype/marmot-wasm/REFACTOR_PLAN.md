@@ -5518,3 +5518,14 @@ not prove a relay delivered the event into the live account subscription or
 that MarmotApp accepted it; isolate subscription timing/cursor, relay response,
 and receive processing after Dev access is restored. No filter workaround was
 added, and Welcome acceptance remains an open release gate.
+
+**Zeroize rejected media upload batches (2026-12-03):** the native upload
+parser now clears every previously decoded attachment if any later item fails
+validation, base64 decoding, or aggregate-limit checks. It also clears the
+current decoded buffer when that buffer crosses the plaintext aggregate limit.
+Regression tests observe both previously accepted buffers and the current
+over-limit buffer after rejection. All 20 `ncc-marmot` library tests and 13
+dispatcher tests pass; the dispatcher passes `rustfmt --check`, and the
+optimized Linux sidecar builds and stages. This covers adapter-owned rejects;
+live Rust-backed video, audio, and generic-file send/download still need Dev
+conversation verification.
