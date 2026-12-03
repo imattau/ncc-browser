@@ -6138,3 +6138,14 @@ failed Profile/Follows discovery can be skipped without authorizing replacement
 of the account's relays. This supplements extension-level tests for retryable
 optional metadata and White Noise relay fallback; it does not replace the
 pending live connected-account onboarding and multi-device identity checks.
+
+**Current-source Dev sidebar visual check (2026-12-03):** built the desktop
+renderer from this checkout, launched it with the isolated physical profile at
+`/tmp/ncc-browser-refactor-dev-profile`, and loaded the current extension source
+into the sidebar at 380×932. Captured the disconnected chat home and Settings
+screens: the home uses a flat charcoal canvas, mobile chat tabs, transparent
+Connect action, and floating New chat control; Settings has the profile header
+and grouped dark rows with back/search controls. The unsupported mobile-only
+settings remain disabled. The renderer console was empty. This provides fresh
+visual evidence for disconnected UI and the no-card empty-state treatment; it
+does not verify account onboarding, connected settings, or populated chats.
