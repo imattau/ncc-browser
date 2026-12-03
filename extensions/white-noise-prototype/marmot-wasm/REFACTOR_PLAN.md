@@ -6324,3 +6324,12 @@ the group ID and validate an optional message cursor. Roster-page requests
 validate every ID, reject duplicates, and enforce the 64-group limit used by
 the sidebar. Regression tests cover malformed, duplicate, and over-limit
 pages. The full sidecar suite passes (26 library and 15 dispatcher tests).
+
+**Bound newline-framed native IPC requests (2026-12-03):** the Rust sidecar
+previously used `Lines::next_line`, which could buffer an unlimited request
+before JSON parsing. It now caps each incoming frame at 40 MiB, enough for the
+existing 36 MiB aggregate base64 media budget plus JSON escaping and request
+metadata. Oversized frames are drained through their newline and rejected so
+subsequent requests remain aligned. Tests cover the byte limit, CRLF, EOF, and
+recovery after an oversized frame. This closes a native IPC memory-bound gap;
+Dev media-upload validation remains part of the runtime release gate.

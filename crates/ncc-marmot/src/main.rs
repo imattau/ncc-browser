@@ -12,6 +12,10 @@ use tokio::{
 
 const MAX_COMPANION_MEDIA_BYTES: usize = 25 * 1024 * 1024;
 const MAX_COMPANION_MEDIA_BASE64_BYTES: usize = 36 * 1024 * 1024;
+// Leave room for JSON escaping, attachment metadata, and the surrounding request
+// envelope while keeping newline-framed IPC input bounded.
+const MAX_IPC_LINE_BYTES: usize = 40 * 1024 * 1024;
+const IPC_LINE_READ_CHUNK_BYTES: usize = 64 * 1024;
 const MAX_MEDIA_UPLOAD_ATTACHMENTS: usize = 10;
 const MAX_GROUP_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_GROUP_IMAGE_BASE64_BYTES: usize = 7 * 1024 * 1024;
@@ -77,11 +81,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     out_tx.send(Outgoing::Ready)?;
     let stdin = tokio::io::stdin();
-    let mut lines = BufReader::new(stdin).lines();
+    let mut lines = BufReader::new(stdin);
     loop {
         tokio::select! {
-            line = lines.next_line() => {
+            line = read_bounded_line(&mut lines, MAX_IPC_LINE_BYTES) => {
                 let Some(line) = line? else { break };
+                let line = match line {
+                    BoundedLine::Complete(line) => line,
+                    BoundedLine::TooLong => {
+                        let _ = out_tx.send(Outgoing::Response {
+                            id: String::new(), result: Value::Null,
+                            error: Some(format!("request exceeds the {MAX_IPC_LINE_BYTES}-byte IPC limit")),
+                        });
+                        continue;
+                    }
+                };
                 let incoming: Incoming = match serde_json::from_str(&line) {
                     Ok(value) => value,
                     Err(error) => {
@@ -133,6 +147,114 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     drop(out_tx);
     let _ = writer.await;
     Ok(())
+}
+
+enum BoundedLine {
+    Complete(String),
+    TooLong,
+}
+
+/// Read one newline-framed IPC message without buffering more than `max_bytes`.
+/// An oversized frame is drained through its newline so the next request remains
+/// aligned on the stream.
+async fn read_bounded_line<R>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> std::io::Result<Option<BoundedLine>>
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+{
+    let mut bytes = Vec::with_capacity(IPC_LINE_READ_CHUNK_BYTES.min(max_bytes));
+    let mut oversized = false;
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            if bytes.is_empty() && !oversized {
+                return Ok(None);
+            }
+            if oversized {
+                return Ok(Some(BoundedLine::TooLong));
+            }
+            break;
+        }
+
+        let take = available
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(available.len(), |index| index + 1);
+        let content_len = take - usize::from(available[take - 1] == b'\n');
+        if !oversized {
+            let remaining = max_bytes.saturating_sub(bytes.len());
+            if content_len > remaining {
+                oversized = true;
+                bytes.clear();
+            } else {
+                bytes.extend_from_slice(&available[..take]);
+            }
+        }
+        let has_newline = available[take - 1] == b'\n';
+        reader.consume(take);
+
+        if has_newline {
+            if oversized {
+                return Ok(Some(BoundedLine::TooLong));
+            }
+            if bytes.last() == Some(&b'\n') {
+                bytes.pop();
+            }
+            if bytes.last() == Some(&b'\r') {
+                bytes.pop();
+            }
+            return String::from_utf8(bytes)
+                .map(BoundedLine::Complete)
+                .map(Some)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error));
+        }
+    }
+
+    String::from_utf8(bytes)
+        .map(BoundedLine::Complete)
+        .map(Some)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+#[cfg(test)]
+mod ipc_line_tests {
+    use super::{BoundedLine, read_bounded_line};
+    use tokio::io::BufReader;
+
+    #[tokio::test]
+    async fn bounded_line_reader_accepts_limit_and_crlf() {
+        let mut reader = BufReader::new(&b"abcd\r\nnext\n"[..]);
+        assert!(
+            matches!(read_bounded_line(&mut reader, 5).await.unwrap(), Some(BoundedLine::Complete(line)) if line == "abcd")
+        );
+        assert!(
+            matches!(read_bounded_line(&mut reader, 4).await.unwrap(), Some(BoundedLine::Complete(line)) if line == "next")
+        );
+        assert!(read_bounded_line(&mut reader, 4).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn oversized_line_is_drained_before_next_request() {
+        let mut reader = BufReader::new(&b"12345\nnext\n"[..]);
+        assert!(matches!(
+            read_bounded_line(&mut reader, 4).await.unwrap(),
+            Some(BoundedLine::TooLong)
+        ));
+        assert!(
+            matches!(read_bounded_line(&mut reader, 4).await.unwrap(), Some(BoundedLine::Complete(line)) if line == "next")
+        );
+    }
+
+    #[tokio::test]
+    async fn unterminated_line_at_eof_is_returned() {
+        let mut reader = BufReader::new(&b"last"[..]);
+        assert!(
+            matches!(read_bounded_line(&mut reader, 4).await.unwrap(), Some(BoundedLine::Complete(line)) if line == "last")
+        );
+        assert!(read_bounded_line(&mut reader, 4).await.unwrap().is_none());
+    }
 }
 
 async fn forward_signer_request(
