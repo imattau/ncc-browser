@@ -5883,3 +5883,13 @@ browser's `browser://development` approval prompt. Keep the Dev process alive
 and resume live release checks after the user accepts the prompt. This confirms
 Dev build and MCP identity setup only; it does not verify extension UI, account
 flow, or any live release gate.
+
+**Missing outbound Welcome copy recovery (2026-12-03):** the pinned Rust API
+can report a Welcome as pending while `redeliver_welcome` rejects the attempt
+because its stored outbound sent copy is missing. The sidebar now recognizes
+that terminal response, suppresses the unusable retry control for that Welcome
+for the current account session, and shows a plain-language status asking the
+user to check with the recipient before inviting again. This prevents repeated
+opaque Rust errors and duplicate invitations. Focused invitation UI tests pass;
+the change does not repair MarmotApp's durable pending row or establish live
+retry recovery, which remain open Rust and Dev verification items.

@@ -41,7 +41,7 @@ import { renderMobileSelectedInviteReview } from './mobile-selected-invite-revie
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
-import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
+import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
 import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mobileAccountSetupFailureMessage, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
@@ -193,6 +193,15 @@ const settingsSearch = createMobileSettingsSearch({
 })
 let connection = null
 let connectionAttempt = false
+const unavailableWelcomeRetryIds = new WeakMap()
+function unavailableWelcomeRetryIdsFor(session) {
+  let ids = unavailableWelcomeRetryIds.get(session)
+  if (!ids) {
+    ids = new Set()
+    unavailableWelcomeRetryIds.set(session, ids)
+  }
+  return ids
+}
 const pendingGroupMemberUpdates = new Set()
 let marmotAccountRef = null
 let marmotAccountOperations = null
@@ -361,12 +370,16 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
   const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
-  const retryable = (Array.isArray(pending) ? pending : []).filter(item =>
-    item.group_id_hex === group.idStr && hasRetryableWelcomeStatus(groupDeliveries, item.message_id_hex))
+  const unavailableIds = unavailableWelcomeRetryIdsFor(session)
+  const groupPending = (Array.isArray(pending) ? pending : []).filter(item => item.group_id_hex === group.idStr)
+  const unavailableWelcomes = groupPending.filter(item => unavailableIds.has(item.message_id_hex))
+  const retryable = groupPending.filter(item =>
+    !unavailableIds.has(item.message_id_hex) && hasRetryableWelcomeStatus(groupDeliveries, item.message_id_hex))
   renderMobileInviteDeliveryStatus(target, {
     groupId: group.idStr,
     deliveries: groupDeliveries,
     queuedWelcomes: retryable,
+    unavailableWelcomes,
     deliveryStatusAvailable: deliveriesResult.status === 'fulfilled',
     historyError: deliveriesResult.status === 'rejected' ? deliveriesResult.reason?.message || String(deliveriesResult.reason) : null,
     queueError: pendingResult.status === 'rejected' ? pendingResult.reason?.message || String(pendingResult.reason) : null,
@@ -388,7 +401,16 @@ document.addEventListener('click', async event => {
     if (connection !== session || activeGroup !== group) return
     message('Welcome retry submitted. Relay acceptance still does not confirm recipient receipt or joining.')
   } catch (error) {
-    if (connection === session && activeGroup === group) message(error?.message || String(error), true)
+    if (connection === session && activeGroup === group) {
+      if (isWelcomeRetryUnavailableError(error)) {
+        unavailableWelcomeRetryIdsFor(session).add(button.dataset.retryWelcomeId)
+        await refreshInviteDeliveryStatus(group)
+        if (connection !== session || activeGroup !== group) return
+        message('This Welcome cannot be retried from this device. Check with the recipient before inviting them again.', false, true)
+      } else {
+        message(error?.message || String(error), true)
+      }
+    }
   } finally {
     if (button.isConnected) button.disabled = false
   }

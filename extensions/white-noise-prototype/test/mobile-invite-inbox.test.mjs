@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { renderMobileInviteInbox } from '../mobile-invite-inbox.js'
-import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from '../mobile-invite-delivery.js'
+import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from '../mobile-invite-delivery.js'
 import { hideMobileInviteReview, projectMobileInviteReview, showMobileInviteReview } from '../mobile-invite-review.js'
 
 class Element {
@@ -70,6 +70,24 @@ test('mobile invitation delivery avoids stale claims and retry controls when sta
   assert.equal(allNodes.some(node => node.dataset?.retryWelcomeId), false)
   assert.ok(allNodes.some(node => /retry status is unavailable/.test(node.textContent)))
   assert.ok(allNodes.some(node => /could not be loaded/.test(node.textContent)))
+})
+
+test('a Welcome with a missing outbound copy is explained and stays out of the retry controls', () => {
+  assert.equal(isWelcomeRetryUnavailableError(new Error('stored message is not an outbound sent record')), true)
+  assert.equal(isWelcomeRetryUnavailableError(new Error('This Welcome is no longer queued for retry. Refresh invitation status and try again.')), true)
+  assert.equal(isWelcomeRetryUnavailableError(new Error('relay unavailable')), false)
+
+  const section = mountMobileInviteDeliveryStatus(new Element('div'), documentRef)
+  renderMobileInviteDeliveryStatus(section, {
+    groupId: 'group',
+    documentRef,
+    deliveries: [{ devices: [{ delivery_id_hex: 'welcome', state: 'waiting' }] }],
+    unavailableWelcomes: [{ recipient_hex: 'recipient', message_id_hex: 'welcome' }]
+  })
+
+  const allNodes = section.children.flatMap(node => [node, ...(node.children || [])])
+  assert.equal(allNodes.some(node => node.dataset?.retryWelcomeId), false)
+  assert.ok(allNodes.some(node => /sent copy is unavailable for retry/.test(node.textContent)))
 })
 
 test('mobile invitation inbox renders shared cards and delegates dismiss and review actions', () => {

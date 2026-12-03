@@ -8,11 +8,20 @@ export function mountMobileInviteDeliveryStatus(parent, documentRef = globalThis
   return target
 }
 
+/** Recognize Rust's terminal missing-copy response without exposing protocol error text. */
+export function isWelcomeRetryUnavailableError(error) {
+  const text = typeof error === 'string' ? error : error?.message
+  if (typeof text !== 'string') return false
+  return text.includes('stored message is not an outbound sent record') ||
+    text.includes('This Welcome is no longer queued for retry')
+}
+
 /** Render group invitation delivery status; delivery reads and retries are injected by the sidebar. */
 export function renderMobileInviteDeliveryStatus(target, {
   groupId,
   deliveries = [],
   queuedWelcomes = [],
+  unavailableWelcomes = [],
   historyError = null,
   queueError = null,
   deliveryStatusAvailable = true,
@@ -22,7 +31,7 @@ export function renderMobileInviteDeliveryStatus(target, {
 } = {}) {
   target.replaceChildren()
   target.classList.add('hidden')
-  if (!deliveries.length && !queuedWelcomes.length && !historyError && !queueError) return
+  if (!deliveries.length && !queuedWelcomes.length && !unavailableWelcomes.length && !historyError && !queueError) return
   const heading = documentRef.createElement('strong')
   heading.textContent = 'Invitation delivery'
   target.append(heading)
@@ -39,6 +48,11 @@ export function renderMobileInviteDeliveryStatus(target, {
   for (const delivery of deliveries) {
     const row = documentRef.createElement('p')
     row.textContent = `${formatAddress(delivery.recipient_hex)} · ${stateLabel(delivery.state, delivery)}`
+    target.append(row)
+  }
+  for (const item of unavailableWelcomes) {
+    const row = documentRef.createElement('p')
+    row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is listed as pending, but its sent copy is unavailable for retry. Check with the recipient before inviting them again.`
     target.append(row)
   }
   const deliveryByWelcomeId = new Map(deliveries.flatMap(delivery =>
