@@ -5987,3 +5987,13 @@ cannot revoke a URL while a rendered download link still uses it. Added focused
 coverage for anchor references. All 12 media lifecycle tests and the full
 companion suite pass; the production package builds and all five WASM codec
 tests pass. Live media size/preview-edge checks remain open.
+
+**Fresh isolated Dev sidebar check (2026-12-03):** rebuilt the source extension
+and optimized MarmotApp sidecar, then opened the companion in the isolated
+`/tmp/ncc-browser-refactor-dev-profile` at 380×932. The chat home rendered the
+mobile profile/search strip, Chats/Archived/Groups tabs, folder action, and
+floating New chat button. The Settings hub rendered the profile header and
+grouped mobile-style rows; the unsupported mobile-only destinations remained
+disabled. The renderer console was empty. This run verified disconnected UI
+only: the account remains disconnected, and no signer request was made. It
+does not close connected onboarding, Welcome, or populated-chat gates.
