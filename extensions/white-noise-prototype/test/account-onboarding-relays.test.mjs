@@ -70,6 +70,30 @@ test('failed account relay lookups do not block onboarding on White Noise defaul
   assert.equal(result.inboxKnown, false)
 })
 
+test('a relay directory that never responds falls back to White Noise defaults', async () => {
+  const result = await resolveAccountOnboardingRelays({
+    getRelays() { return new Promise(() => {}) },
+    requestEventsReport() { throw new Error('must not query without a relay directory') }
+  }, 'a'.repeat(64), ['wss://personal.example'], defaults, undefined, 5)
+
+  assert.deepEqual(result.relays, defaults)
+  assert.deepEqual(result.inboxRelays, defaults)
+  assert.equal(result.messagingKnown, false)
+  assert.equal(result.inboxKnown, false)
+})
+
+test('a relay metadata request that never responds falls back without holding login open', async () => {
+  const result = await resolveAccountOnboardingRelays({
+    async getRelays() { return {} },
+    requestEventsReport() { return new Promise(() => {}) }
+  }, 'a'.repeat(64), ['wss://personal.example'], defaults, undefined, 5)
+
+  assert.deepEqual(result.relays, defaults)
+  assert.deepEqual(result.inboxRelays, defaults)
+  assert.equal(result.messagingKnown, false)
+  assert.equal(result.inboxKnown, false)
+})
+
 test('account onboarding preserves verified NIP-65 roles and inbox relays', async () => {
   const secretKey = generateSecretKey()
   const pubkey = getPublicKey(secretKey)

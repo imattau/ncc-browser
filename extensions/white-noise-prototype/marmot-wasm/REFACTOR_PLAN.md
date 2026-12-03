@@ -5565,3 +5565,13 @@ Account settings, but is labeled “Refresh account details”; completion uses
 the same plain wording. The connection flow itself continues to show only one
 secure-account progress indication and does not require this optional data.
 The focused onboarding editor and progress suites pass.
+
+**Bounded account relay discovery (2026-12-03):** NIP-65/NIP-17 onboarding
+lookups and kind-0/kind-3 discovery now time out each relay request after six
+seconds. A stalled request can no longer hold first-run login indefinitely;
+answered relays still contribute their metadata, and missing or unavailable
+records keep the White Noise messaging and Inbox defaults. Focused onboarding
+and discovery suites pass, including never-resolving directory and relay
+requests plus partial success with one stalled discovery relay. The full root
+build passes, including companion packaging, WASM codec checks, MarmotApp
+sidecar staging, typechecks, Electron bundles, and packaged-module validation.

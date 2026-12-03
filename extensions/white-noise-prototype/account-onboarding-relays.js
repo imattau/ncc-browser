@@ -1,3 +1,5 @@
+import { withRelayLookupTimeout, ACCOUNT_RELAY_LOOKUP_TIMEOUT_MS } from './relay-request-timeout.js'
+
 const MAX_RELAY_COUNT = 8
 const MAX_LOOKUP_RELAY_COUNT = 12
 
@@ -55,7 +57,7 @@ function messagingRelaysFromEvent(event, fallback) {
 }
 
 /** Resolve the account's NIP-65 messaging relays and NIP-17 inbox relays. */
-export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRelays, defaultRelays, verify) {
+export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRelays, defaultRelays, verify, timeoutMs = ACCOUNT_RELAY_LOOKUP_TIMEOUT_MS) {
   const safeDefaults = uniqueRelays(defaultRelays)
   const safeFallback = uniqueRelays(fallbackRelays)
   // Extension-configured relays are discovery sources, not evidence that the
@@ -68,7 +70,7 @@ export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRela
   }
 
   let configured
-  try { configured = await nostr.getRelays() } catch {
+  try { configured = await withRelayLookupTimeout(() => nostr.getRelays(), timeoutMs) } catch {
     return { ...fallbackMessaging, inboxRelays: fallback, messagingKnown: false, inboxKnown: false }
   }
   const sources = [...new Set([...safeFallback, ...safeDefaults, ...Object.entries(configured || {})
@@ -79,7 +81,7 @@ export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRela
   if (!sources.length) return { ...fallbackMessaging, inboxRelays: fallback, messagingKnown: false, inboxKnown: false }
 
   const reports = await Promise.allSettled(sources.flatMap(relay => [10002, 10050].map(kind =>
-    nostr.requestEventsReport([relay], { kinds: [kind], authors: [pubkey], limit: 10 })
+    withRelayLookupTimeout(() => nostr.requestEventsReport([relay], { kinds: [kind], authors: [pubkey], limit: 10 }), timeoutMs)
   )))
   const events = reports.flatMap(result => result.status === 'fulfilled' && Array.isArray(result.value?.events)
     ? result.value.events

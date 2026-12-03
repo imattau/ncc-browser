@@ -1,3 +1,5 @@
+import { withRelayLookupTimeout, ACCOUNT_RELAY_LOOKUP_TIMEOUT_MS } from './relay-request-timeout.js'
+
 const MAX_ACCOUNT_DISCOVERY_RELAYS = 12
 
 function normalizeRelay(value) {
@@ -12,10 +14,10 @@ function normalizeRelay(value) {
 }
 
 /** Use the account's selected relays and reachable NCC read relays for discovery. */
-export async function resolveAccountDiscoveryRelays(nostr, pubkey, fallbackRelays) {
+export async function resolveAccountDiscoveryRelays(nostr, pubkey, fallbackRelays, timeoutMs = ACCOUNT_RELAY_LOOKUP_TIMEOUT_MS) {
   const fallback = [...new Set((fallbackRelays || []).map(normalizeRelay).filter(Boolean))]
   let configured
-  try { configured = await nostr.getRelays() } catch { return fallback }
+  try { configured = await withRelayLookupTimeout(() => nostr.getRelays(), timeoutMs) } catch { return fallback }
 
   const candidates = [...new Set([...fallback, ...Object.entries(configured || {})
     .filter(([, access]) => access?.read === true)
@@ -29,7 +31,7 @@ export async function resolveAccountDiscoveryRelays(nostr, pubkey, fallbackRelay
   if (typeof nostr.requestEventsReport !== 'function') return fallback
 
   const checks = await Promise.allSettled(candidates.map(relay =>
-    nostr.requestEventsReport([relay], { kinds: [0, 3], authors: [pubkey], limit: 10 })
+    withRelayLookupTimeout(() => nostr.requestEventsReport([relay], { kinds: [0, 3], authors: [pubkey], limit: 10 }), timeoutMs)
   ))
   const reachable = candidates.filter((_, index) =>
     checks[index].status === 'fulfilled' && checks[index].value.answered > 0

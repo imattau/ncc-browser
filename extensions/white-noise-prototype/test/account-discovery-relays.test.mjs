@@ -70,6 +70,20 @@ test('account discovery falls back to chat relays when no configured relay answe
   assert.deepEqual(result, fallback)
 })
 
+test('one relay discovery timeout does not discard another relay response', async () => {
+  const result = await resolveAccountDiscoveryRelays({
+    async getRelays() {
+      return { 'wss://responsive.example': { read: true }, 'wss://stalled.example': { read: true } }
+    },
+    requestEventsReport([relay]) {
+      if (relay === 'wss://stalled.example') return new Promise(() => {})
+      return Promise.resolve({ events: [], answered: 1, asked: 1, unanswered: [] })
+    }
+  }, 'a'.repeat(64), fallback, 5)
+
+  assert.deepEqual(result, [...fallback, 'wss://responsive.example'])
+})
+
 test('account discovery does not confuse an empty answered lookup with a failed relay', async () => {
   const result = await resolveAccountDiscoveryRelays({
     async getRelays() { return { 'wss://relay.eu.whitenoise.chat': { read: true, write: true } } },
