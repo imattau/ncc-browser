@@ -7049,17 +7049,21 @@ recipient. It now says the declaration was updated and at least one relay
 acknowledged it, then suggests checking relay health if invitations do not
 arrive. A focused regression test verifies the copy does not claim every
 relay accepted it. The full companion suite, root lint, and integrated desktop
-build pass. A fresh Dev UI pass on the changed wording was blocked because the
-isolated profile did not have the registered agent credential expected by the
-current browser MCP connection (HTTP 401); do not count this as live visual
-verification. Per-relay convergence and outage recovery remain open.
+build pass. A fresh Dev UI pass on the changed wording then succeeded using the
+isolated profile `/tmp/ncc-browser-refactor-mcp-20261204` and the authorized
+throwaway automation agent. At 380×932, the account settings view showed the
+new acknowledgement copy after republishing Inbox relays. A follow-up health
+check reported both default Inbox relays healthy and no pending invitations;
+the renderer console was clean. This verifies the healthy path and visible
+copy only. Per-relay convergence and outage/recovery behavior remain open.
 CI run #843 on commit `949fde217eaab051695ab86c259c2f3e3021f2a4` passed both
 jobs, including the full root test/build job and the cold companion package
-job. CI confirms the code and packaging checks; it does not substitute for the
-missing live screenshot of this specific copy or close the other live release
-gates.
-CI run #844 on the final PR head `34a451cc7b4b83b3a7b9c93368c242925b6970ed`
-also passed both jobs. The previously authorized local endpoint at port 41327
-is no longer listening, and the clean profile's 47821 endpoint rejects the
-existing MCP credential because the agent is not registered in that profile;
-the new wording still lacks a fresh Dev visual pass.
+job. CI confirms the code and packaging checks; it does not close the other
+live release gates. CI run #844 on commit
+`34a451cc7b4b83b3a7b9c93368c242925b6970ed` also passed both jobs. Run #845 on
+the current PR head `305146c6a1dc9f213f7d6275fa4ab1d3b5781ebb` passed both jobs
+as well. The live UI check above used the clean profile's automation agent
+registration; its temporary Dev browser session is stopped after verification.
+Other live release gates remain open: Welcome receipt and retry, relay
+outage/recovery and per-relay convergence, media boundaries and preview, live
+multi-voter pagination, and Android-to-desktop identity parity.
