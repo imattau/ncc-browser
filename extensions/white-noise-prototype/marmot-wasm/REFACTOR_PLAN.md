@@ -5699,3 +5699,15 @@ parity remains open. The renderer recorded six transient MarmotApp
 account subsequently reached `ready: true`, metadata refresh completed, and
 the Inbox check succeeded. Keep monitoring this startup window in the
 populated-account UI pass.
+
+**Two-recipient Welcome and encrypted message delivery (2026-12-03):** from a
+separate clean Dev profile, created a group with the default EU/US White Noise
+relays and invited two independent npub-only accounts. Both recipients showed
+the authenticated invitation, accepted it, and listed the same group in their
+Groups view. Group details on recipient C showed all three members (sender and
+both invitees) and the same EU/US relays. A short encrypted message sent from
+sender appeared in recipient B's group row and recipient C's conversation
+timeline. This verifies batch Welcome invitation, explicit acceptance on two
+devices, common membership, and message delivery across the two clean desktop
+profiles. It does not verify a linked second device for one identity, nor
+relay-outage recovery, multi-voter pagination, or populated-chat visual parity.
