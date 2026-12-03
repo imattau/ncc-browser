@@ -39,11 +39,15 @@ function messagingRelaysFromEvent(event, fallback) {
   const writeRelays = uniqueRelays((event.tags || [])
     .filter(tag => tag?.[0] === 'r' && tag?.[1] && tag?.[2] !== 'read')
     .map(tag => tag[1]))
-  const relays = uniqueRelays([...readRelays, ...writeRelays])
+  // Preserve explicit NIP-65 role tags. A relay marked read-only must not
+  // become a write target just because the account omitted write relays (and
+  // vice versa); use the White Noise defaults for only the missing role.
+  const selectedReadRelays = readRelays.length ? readRelays : fallback
+  const selectedWriteRelays = writeRelays.length ? writeRelays : fallback
   return {
-    relays: relays.length ? relays : fallback,
-    readRelays: readRelays.length ? readRelays : relays,
-    writeRelays: writeRelays.length ? writeRelays : relays
+    relays: uniqueRelays([...selectedReadRelays, ...selectedWriteRelays]),
+    readRelays: selectedReadRelays,
+    writeRelays: selectedWriteRelays
   }
 }
 

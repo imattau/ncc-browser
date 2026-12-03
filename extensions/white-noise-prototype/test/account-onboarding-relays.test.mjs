@@ -115,3 +115,44 @@ test('missing inbox declaration uses White Noise defaults instead of messaging r
   assert.equal(result.messagingKnown, true)
   assert.equal(result.inboxKnown, false)
 })
+
+test('one-sided NIP-65 roles retain the declared role and default only the missing role', async () => {
+  const secretKey = generateSecretKey()
+  const pubkey = getPublicKey(secretKey)
+  const scenarios = [
+    {
+      tag: ['r', 'wss://read-only.example', 'read'],
+      read: ['wss://read-only.example'],
+      write: defaults,
+      all: ['wss://read-only.example', ...defaults]
+    },
+    {
+      tag: ['r', 'wss://write-only.example', 'write'],
+      read: defaults,
+      write: ['wss://write-only.example'],
+      all: [...defaults, 'wss://write-only.example']
+    }
+  ]
+
+  for (const scenario of scenarios) {
+    const messaging = finalizeEvent({
+      kind: 10002,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [scenario.tag],
+      content: ''
+    }, secretKey)
+    const nostr = {
+      async getRelays() { return {} },
+      async requestEventsReport(_relays, filter) {
+        return { events: filter.kinds[0] === 10002 ? [messaging] : [], answered: 1, asked: 1, unanswered: [] }
+      }
+    }
+
+    const result = await resolveAccountOnboardingRelays(nostr, pubkey, defaults, defaults, verifyEvent)
+
+    assert.deepEqual(result.readRelays, scenario.read)
+    assert.deepEqual(result.writeRelays, scenario.write)
+    assert.deepEqual(result.relays, scenario.all)
+    assert.deepEqual(result.inboxRelays, defaults)
+  }
+})

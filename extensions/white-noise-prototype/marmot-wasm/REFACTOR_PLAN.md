@@ -4970,10 +4970,10 @@ setup. Profile and follow-list discovery are opportunistic and automatically
 skipped when no usable event is available; profile discovery remains retryable
 after connection. The resolver verifies the account's kind-10002 messaging
 relay list and kind-10050 inbox list when available, preserving read/write
-roles. If either list is absent or cannot be read, it falls back to configured
-roles. If either list is absent or cannot be read, it uses the default White
-Noise relays, including for the inbox. Saved extension relays remain query
-sources but do not substitute for account-published preferences. The selected
+roles. Each missing messaging role independently uses the default White Noise
+relays, and a missing or unusable inbox list uses those defaults as well. Saved
+extension relays remain query sources but do not substitute for
+account-published preferences. The selected
 lists are passed separately into MarmotApp onboarding. Step details, repair
 proposals, and setup actions remain hidden while connecting. An interrupted
 pending setup is resumed on startup with the same progress-only UI. Focused
@@ -4986,6 +4986,13 @@ pending. Fresh Dev screenshot verification of the final package and a restart
 of that exact profile remain to be repeated because the automation endpoint
 from that run is no longer available. The two-distinct-account invitation and
 fanout gate remains open as recorded above.
+
+**One-sided NIP-65 relay roles (2026-12-03):** onboarding now preserves an
+account's explicit read-only or write-only messaging relay selection. If the
+kind-10002 event omits one role, only that role uses the White Noise defaults;
+the declared relays are not incorrectly promoted into the missing role. The
+focused relay-resolution test covers both one-sided cases. Live Dev relay
+verification remains open.
 
 **Inconclusive relay recovery on resume (2026-12-03):** the isolated Dev profile
 reproduced an existing recipient checkpoint with an inconclusive kind-10002
