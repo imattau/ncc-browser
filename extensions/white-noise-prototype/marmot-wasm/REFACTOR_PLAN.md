@@ -6181,3 +6181,15 @@ bounded final-state read before claiming that behavior. The early first-relay
 acceptance remains valid for deciding that Marmot has accepted a message;
 user-visible convergence reporting remains part of the open relay convergence
 gate.
+
+**Fresh full-build Dev sidebar recheck (2026-12-03):** `npm run build` passed
+from the current branch, including the White Noise 0.1.25 package, five
+generated-WASM codec checks, MarmotApp sidecar, typecheck, and Electron
+renderer build. Launched the rebuilt desktop app in the isolated
+`/tmp/ncc-browser-refactor-dev-profile` with automation enabled, opened White
+Noise from the toolbar, and inspected the panel at 380×932. The disconnected
+view renders the flat dark canvas, Chats/Archived/Groups navigation, centered
+Connect prompt, and floating compose control, with no profile/follow inputs or
+onboarding steps. The renderer console was empty. The connected-account
+onboarding, populated chat, and relay recovery gates were not exercised because
+they require connecting/signing as an account; those release gates remain open.
