@@ -6424,4 +6424,7 @@ now live in a labelled region, while a separate visually hidden status node
 announces concise loading, count, empty, and retry states. Focused poll and
 dialog tests, the full companion `npm test` suite, and the production companion
 build pass. Live multi-voter Rust-backed pagination and screen-reader review in
-Dev remain open.
+Dev remain open. A further `NCC_AUTOMATION=1` Dev launch completed companion,
+WASM, sidecar, and Electron main/preload builds, but the process exited after
+starting Electron without a visible window or automation endpoint, so no live
+poll or populated-chat checks could run in this session.
