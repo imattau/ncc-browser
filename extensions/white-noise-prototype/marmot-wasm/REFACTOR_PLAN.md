@@ -6371,3 +6371,16 @@ typechecked, Electron main/preload/renderer bundles completed, and the
 packaged-module verifier passed. This confirms the preview fallback in the
 actual desktop package; the live Dev preview boundary and remaining connected
 account release gates are still open.
+
+**Reject empty attachment payloads at the native host boundary (2026-12-03):**
+the composer already rejects zero-byte files, but direct sidecar IPC could pass
+an empty base64 payload into MarmotApp and defer the predictable failure until
+upload processing. The Rust parser now rejects empty decoded plaintext before
+the runtime call. A batch regression confirms that a prior attachment's
+decoded plaintext is zeroized when a later item is empty. `ncc-marmot` passes
+26 library and 19 sidecar tests. The root `npm run build` also passes with the
+updated native sidecar, including White Noise 0.1.25 packaging, all five WASM
+codec checks, optimized sidecar staging, both TypeScript projects, Electron
+bundles, and the packaged-module verifier. This closes the deterministic
+empty-upload boundary case; live large-file boundary and preview-edge review
+remain open.

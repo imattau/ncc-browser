@@ -1090,6 +1090,10 @@ fn media_upload_attachments_into(
                 return Err("media upload exceeds the 25 MB aggregate limit".into());
             }
             let mut plaintext = STANDARD.decode(encoded).map_err(display)?;
+            if plaintext.is_empty() {
+                plaintext.fill(0);
+                return Err("empty attachments cannot be sent".into());
+            }
             plaintext_total = add_media_upload_plaintext_bytes(
                 &mut plaintext,
                 plaintext_total,
@@ -1543,6 +1547,32 @@ mod tests {
                 .unwrap_err()
                 .contains("dim must be a string")
         );
+        let empty = json!({ "file_name": "empty.bin", "media_type": "application/octet-stream", "plaintext_base64": "" });
+        assert_eq!(
+            media_upload_attachments(&[empty], 16, 64).unwrap_err(),
+            "empty attachments cannot be sent"
+        );
+    }
+
+    #[test]
+    fn empty_media_upload_zeroizes_previously_decoded_attachments() {
+        let items = json!([
+            { "file_name": "a.bin", "media_type": "application/octet-stream", "plaintext_base64": "AQID" },
+            { "file_name": "empty.bin", "media_type": "application/octet-stream", "plaintext_base64": "" }
+        ]);
+        let mut attachments = Vec::new();
+        assert!(
+            media_upload_attachments_into(
+                items.as_array().unwrap(),
+                MAX_COMPANION_MEDIA_BYTES,
+                MAX_COMPANION_MEDIA_BASE64_BYTES,
+                &mut attachments
+            )
+            .unwrap_err()
+            .contains("empty attachments")
+        );
+        assert_eq!(attachments.len(), 1);
+        assert_eq!(attachments[0].plaintext, [0, 0, 0]);
     }
 
     #[test]
