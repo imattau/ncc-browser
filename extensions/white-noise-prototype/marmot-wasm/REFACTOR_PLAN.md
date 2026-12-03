@@ -7058,3 +7058,8 @@ jobs, including the full root test/build job and the cold companion package
 job. CI confirms the code and packaging checks; it does not substitute for the
 missing live screenshot of this specific copy or close the other live release
 gates.
+CI run #844 on the final PR head `34a451cc7b4b83b3a7b9c93368c242925b6970ed`
+also passed both jobs. The previously authorized local endpoint at port 41327
+is no longer listening, and the clean profile's 47821 endpoint rejects the
+existing MCP credential because the agent is not registered in that profile;
+the new wording still lacks a fresh Dev visual pass.
