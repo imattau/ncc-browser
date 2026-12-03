@@ -1709,6 +1709,25 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("25 MB aggregate limit"));
         assert!(oversized_attachments.is_empty());
+        drop(oversized_items);
+        drop(oversized);
+
+        let mut exact_download = vec![0x7c; MAX_COMPANION_MEDIA_BYTES];
+        let encoded_download =
+            encode_bounded_media_download(&mut exact_download, MAX_COMPANION_MEDIA_BYTES).unwrap();
+        assert!(exact_download.iter().all(|byte| *byte == 0));
+        assert_eq!(
+            encoded_download.len(),
+            MAX_COMPANION_MEDIA_BYTES.div_ceil(3) * 4
+        );
+        drop(encoded_download);
+
+        let mut oversized_download = vec![0x2d; MAX_COMPANION_MEDIA_BYTES + 1];
+        let error =
+            encode_bounded_media_download(&mut oversized_download, MAX_COMPANION_MEDIA_BYTES)
+                .unwrap_err();
+        assert!(error.contains("25 MB limit"));
+        assert!(oversized_download.iter().all(|byte| *byte == 0));
     }
 
     #[test]
