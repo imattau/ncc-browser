@@ -693,10 +693,10 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let action = string_param(&params, "action")?;
-            let enabled = params
-                .get("enabled")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
+            let enabled = match action.as_str() {
+                "mark_unread" | "pin" | "mute" | "archive" => bool_param(&params, "enabled")?,
+                _ => false,
+            };
             let message_id_hex = params
                 .get("message_id_hex")
                 .and_then(Value::as_str)
@@ -1020,6 +1020,13 @@ fn string_param(params: &Value, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing string parameter: {name}"))
 }
 
+fn bool_param(params: &Value, name: &str) -> Result<bool, String> {
+    params
+        .get(name)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| format!("missing boolean parameter: {name}"))
+}
+
 fn string_array_param(params: &Value, name: &str) -> Result<Vec<String>, String> {
     let values = params
         .get(name)
@@ -1061,7 +1068,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{optional_string_array_param, run_with_timeout, string_array_param};
+    use super::{bool_param, optional_string_array_param, run_with_timeout, string_array_param};
     use serde_json::json;
     use std::time::Duration;
 
@@ -1109,5 +1116,20 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn chat_action_boolean_parameters_reject_missing_or_malformed_values() {
+        assert_eq!(bool_param(&json!({ "enabled": true }), "enabled"), Ok(true));
+        assert_eq!(
+            bool_param(&json!({ "enabled": false }), "enabled"),
+            Ok(false)
+        );
+        assert_eq!(
+            bool_param(&json!({}), "enabled").unwrap_err(),
+            "missing boolean parameter: enabled"
+        );
+        assert!(bool_param(&json!({ "enabled": "false" }), "enabled").is_err());
+        assert!(bool_param(&json!({ "enabled": null }), "enabled").is_err());
     }
 }

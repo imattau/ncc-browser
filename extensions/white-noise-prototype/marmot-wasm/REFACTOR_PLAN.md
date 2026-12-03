@@ -5343,3 +5343,11 @@ read, avoids registering compatibility watchers for stale results, and publishes
 shared folder-match state only after the final check. `node --check panel.js`,
 the full companion suite, and companion build pass. Live rapid-switch verification
 in the Dev sidebar remains open.
+
+**Fail-closed chat-action IPC booleans (2026-12-03):** the sidecar dispatcher
+previously treated missing or non-boolean `enabled` values as `false`, which
+could silently clear pin, mute, or archive state for a malformed request. It
+now requires an actual boolean for `mark_unread`, `pin`, `mute`, and `archive`
+before calling MarmotApp. Dispatcher tests cover true, false, missing, string,
+and null values. All 20 library tests and 4 dispatcher tests pass, and Rust
+formatting is clean.
