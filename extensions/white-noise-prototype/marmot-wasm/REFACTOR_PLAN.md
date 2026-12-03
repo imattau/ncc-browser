@@ -7083,8 +7083,8 @@ profile, the saved account completed onboarding and the panel reached “No
 chats yet”; the renderer console was empty. Its persisted snapshot reports
 SingleDevice Passed, discovery NoneFound and complete, and no acknowledgement
 timestamp. This verifies the safe no-other-device path after the earlier
-unreachable lookup without confirming Continue anyway. It does not verify
-discovery of an actually linked same-identity Android device, so
-Android-to-desktop Nostr/Marmot identity parity remains open. Patch release
-also remains gated on Welcome receipt/retry, relay outage and convergence,
-media previews/boundaries, and live multi-voter pagination.
+unreachable lookup without confirming Continue anyway. It does not repeat the
+paired Android/NCC identity, device-link, and selected-history check already
+passed in section 8. Patch release remains gated on Welcome receipt/retry,
+relay outage and convergence, media previews/boundaries, live multi-voter
+pagination, and broader populated-chat visual review.
