@@ -4884,13 +4884,15 @@ relay discovery or cached values, which remains open for the Dev release gate.
    desktop release path.
 
 Do not call the next minor release ready until the remaining relay
-outage/reconnect and publication-convergence, multi-recipient Welcome,
-Rust-backed media, multi-voter poll, and mobile-derived UI gates recorded in
-the Next-minor gate reconciliation below are verified. Items 1 and 2 have
-passed for first-run/populated-metadata onboarding and distinct desktop
-accounts. The Android/NCC same-account identity and selected history gate is
-already recorded as passed above; Android implementation work is not part of
-this desktop release focus.
+outage/reconnect and publication-convergence, reliable Welcome receipt/retry,
+media boundary/preview, multi-voter poll, and populated direct-chat visual
+gates recorded in the Next-minor reconciliation below are verified. First-run
+and populated-metadata onboarding, distinct desktop accounts, one two-recipient
+batch invitation, basic Rust-backed media transfer, and the supplied Settings
+and chat-home layouts have passed their recorded runs. Other populated UI and
+recovery cases remain open. The Android/NCC same-account identity and selected
+history gate is already recorded as passed above; Android implementation work
+is not part of this desktop release focus.
 
 **Settings and chat-home UI correction (2026-12-03):** comparison with the
 user-provided Android screenshots showed that the existing browser translation
@@ -5426,13 +5428,16 @@ predates evidence recorded later in this plan. First-run npub-only onboarding
 and restart passed in the isolated desktop Dev profile; the pinned Rust test
 now asserts populated kind-0 and kind-3 discovery as Passed; two independent
 desktop profiles completed Welcome acceptance, matching membership, and
-bidirectional text fanout; and one recipient downloaded all four supported
-attachment types intact. Treat those onboarding, distinct-account, and basic
-media-transfer gates as passed. The next-minor release is still not ready:
-live relay outage, reconnect, and per-relay publication convergence lack a
-supported MarmotApp protocol-routing update API; live multi-voter poll
-pagination has not been exercised; and the remaining mobile-derived sidebar
-screens and populated direct-chat presentation have not completed live review.
+bidirectional text fanout; two recipients accepted the same batch invite and
+received a message; and one recipient downloaded all four supported attachment
+types intact. Treat those onboarding, distinct-account, one batch-invite, and
+basic media-transfer flows as passed for those runs. The next-minor release is
+still not ready: another fresh Welcome run produced addressed kind-1059 events
+that the recipient UI did not expose, sender Retry Welcome failed with a stale
+outbound record, live relay outage/reconnect and per-relay publication
+convergence lack a supported MarmotApp protocol-routing update API, live
+multi-voter poll pagination has not been exercised, and populated direct-chat
+visual review remains open.
 In a new clean account run, the recipient's Inbox check returned no matching
 gift wraps and the invitation remained queued until the default Inbox relay
 declaration was manually republished; then the invitation appeared. The
@@ -5793,6 +5798,19 @@ the renderer-to-main IPC wiring check for the stale-queue reconciliation; the
 companion façade tests verify account binding, and the root TypeScript check
 passes. The release behavior still needs live Dev verification with a stale
 pending Welcome row and with a normal retryable Welcome.
+
+**Next-minor gate summary reconciliation (2026-12-03):** updated the current
+release checklist to include later evidence: the separate-profile two-account
+text flow, one two-recipient batch invitation with acceptance and message
+delivery, basic image/video/audio/file transfer, and the supplied Settings and
+chat-home hierarchy have passed their respective live runs. Kept reliability
+and edge gates open: another fresh Welcome was not exposed by the recipient
+runtime, the sender retry had a stale outbound record, inbox/relay
+recovery/convergence remains unverified, media boundary/preview cases remain
+automated-only, multi-voter pagination lacks a live populated relay run, and
+populated direct-chat screenshot review is still missing. This replaces the
+older blanket wording that called batch invitation and all Rust media flows
+unverified while preserving the separate failure evidence.
 
 **Reconcile queued Welcome UI against all-account Rust status (2026-12-03):**
 the prior UI guard removed Retry Welcome for stale IDs but queried status only
