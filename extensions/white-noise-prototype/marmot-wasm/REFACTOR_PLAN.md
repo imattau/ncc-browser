@@ -5620,3 +5620,15 @@ stall/retry, disposal, superseded reads, cursor ordering, and preservation of
 loaded voters. The full companion suite exits 0, and the full root build passes
 through WASM, sidecar, typecheck, Electron, and packaged-module checks. Live
 multi-voter relay pagination remains open.
+
+**Clean Dev UI recheck after automation reauthorization (2026-12-03):** after
+the user re-enabled automation, launched `npm run dev` with
+`NCC_AUTOMATION=1`, a fresh port, and a new `/tmp` config home. NCC Search,
+site-publisher, companion packaging, all five WASM codec checks, MarmotApp
+sidecar staging, and Electron renderer builds completed. The app process
+started, but the CUA host reported no X11/Wayland display, `list_windows`
+returned no windows, and the scratch profile had no automation agent
+configured. No live screenshot or account flow was therefore observed. The
+app process and named scratch profile were stopped and removed; the earlier
+`.tmp/` workspace data was left untouched. Resume visual/account checks when a
+usable desktop display and configured Dev automation agent are available.
