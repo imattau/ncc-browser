@@ -4815,9 +4815,13 @@ message-fanout verification; that live gate is now verified separately below.
    kind-0 profile unnecessarily, so do not treat profile publication as the
    release criterion. Continue the current Dev run through required relay,
    inbox relay, device, and KeyPackage setup, then verify the account connects
-   with Profile and Follows skipped and survives a clean restart. Separately
-   verify that an existing profile is discovered when its discovery relay
-   answers.
+   with Profile and Follows skipped and survives a clean restart. The two
+   separate-profile accounts rechecked on 2026-12-03 both have persisted Rust
+   snapshots with Profile/Follows Skipped, the remaining required steps Passed,
+   and a connected runtime after restart. This verifies the skip and restore
+   behavior for those disposable accounts; repeat on a newly created clean
+   profile and verify that existing profile/follow metadata is incorporated
+   when its discovery relays answer.
 2. **Two distinct accounts work end to end on desktop Dev builds.** Verified
    on 2026-12-03 in separate NCC Browser Dev profiles: one account invited the
    other, the recipient accepted the Welcome, both sides projected the same
@@ -5146,3 +5150,9 @@ timestamps. The sender's earlier apparent missing reply was a view-selection
 observation, not a delivery failure. Bidirectional text fanout is verified for
 this separate-profile group. This closes that test's message-fanout gap; the
 Android/NCC same-account identity check remains a separate release gate.
+The persisted MarmotApp onboarding snapshots in both profiles also report
+Profile and Follows as Skipped, Relays, InboxRelays, SingleDevice, and
+KeyPackage as Passed, and `ready: true`; both browser panels report the account
+connected. This confirms onboarding can reach a connected state without those
+metadata steps for these disposable accounts. A new clean-profile run is still
+needed to close the specific first-run release gate.
