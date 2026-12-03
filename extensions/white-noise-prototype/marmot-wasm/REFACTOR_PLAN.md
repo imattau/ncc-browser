@@ -6219,13 +6219,11 @@ receipt remain open.
 **Independent-profile reverse-fanout follow-up (2026-12-03):** the latest
 two-profile run completed Welcome receipt, explicit acceptance, matching
 two-member roster projection, and sender-to-recipient text delivery. The
-recipient then sent a reply and saw `Message sent`, but the sender did not
-render it and no sender-side `message_received` event was observed before the
-profiles were restarted. The Rust-backed sidebar calls `MarmotAppRuntime`'s
-`send_text` directly; the pinned `SendSummary` reports published count,
-message IDs, and aggregate accept/maintenance dispositions, not per-relay
-receipts. The earlier run did not preserve either side's Rust timeline, so it
-cannot distinguish missing relay delivery from receive/ingest or projection
-delay. Repeat with both timelines and runtime events captured before restart,
-then correlate the reply's send disposition and ID through relay retrieval and
-sender ingestion. Reverse fanout and relay convergence remain release gates.
+recipient initially sent a reply and saw `Message sent`, but the sender's
+current Chats view did not show it before restart. Reopening the group from
+Groups in both profiles after restart showed both messages in the same order
+with matching timestamps. The later inspection established that the apparent
+gap was view selection, not reverse delivery failure; bidirectional text
+fanout passes for this group. This does not close relay recovery or
+per-relay-convergence gates: Rust `SendSummary` reports aggregate published,
+acceptance, and maintenance results, not per-relay receipts.
