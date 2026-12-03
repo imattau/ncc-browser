@@ -5435,10 +5435,14 @@ mobile-derived sidebar screens and populated direct-chat presentation also
 have not completed their live review. Existing single-recipient acceptance,
 bidirectional text fanout, one image attachment, and one poll vote do not close
 these broader checks.
-The previously denied Dev automation route remains unavailable; do not retry
-or seek another route. Resume those live checks only after browser-development
-access is explicitly re-enabled. Root build, packaged companion, and full
-companion tests are green on the current branch.
+The earlier automation denial was later reauthorized by the user. A fresh
+isolated Dev launch was attempted with that authorization, but the available
+CUA service could not access a display and the temporary profile had no
+registered automation agent; see **Clean Dev UI recheck after automation
+reauthorization** below. Browser-development access is authorized, so continue
+the live checks when the Dev session exposes a usable display and registered
+agent. Root build, packaged companion, and full companion tests are green on
+the current branch.
 
 **Fail closed on unsupported Rust group-relay edits (2026-12-03):** the
 session facade now rejects Rust-backed shared relay changes before invoking
