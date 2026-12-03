@@ -6406,3 +6406,12 @@ zeroizes plaintext after either outcome. The full `ncc-marmot` suite passes
 (26 library and 21 sidecar tests). This closes the deterministic native size
 boundaries; actual large-file upload/download and preview behavior in Dev remain
 open release gates.
+
+**Keep media downloads available after preview errors (2026-12-03):** the
+shared attachment renderer already reports image, audio, and video decode
+failures with an accessible status while retaining the save action. Focused
+regressions now verify the status semantics and that the original Blob URL and
+download filename remain attached to each save link after preview failure. The
+focused renderer test and complete companion `npm test` suite pass. This closes
+that deterministic fallback interaction; browser-specific size, decoding, and
+preview behavior still needs Dev review.

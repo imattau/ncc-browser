@@ -56,10 +56,12 @@ test('mobile attachment previews use accessible native media elements', () => {
   assert.equal(root.children[0].tag, 'audio')
   assert.equal(root.children[0].attributes['aria-label'], 'voice.ogg')
   assert.equal(root.children[2].download, 'voice.ogg')
+  assert.equal(root.children[2].href, 'blob:audio')
   root.children[0].listeners.error()
   assert.equal(root.children[1].hidden, false)
   assert.equal(root.children[1].attributes.role, 'status')
   assert.equal(root.children[1].textContent, 'Preview unavailable · voice.ogg')
+  assert.equal(root.children[2].download, 'voice.ogg')
 })
 
 test('mobile attachment previews render video controls and a downloadable file link', () => {
@@ -73,9 +75,12 @@ test('mobile attachment previews render video controls and a downloadable file l
   assert.equal(root.children[0].attributes['aria-label'], 'clip.webm')
   assert.equal(root.children[1].textContent, 'clip.webm')
   assert.equal(root.children[3].download, 'clip.webm')
+  assert.equal(root.children[3].href, 'blob:video')
   root.children[0].listeners.error()
   assert.equal(root.children[2].hidden, false)
+  assert.equal(root.children[2].attributes.role, 'status')
   assert.equal(root.children[2].textContent, 'Preview unavailable · clip.webm')
+  assert.equal(root.children[3].download, 'clip.webm')
 })
 
 test('mobile attachment previews render images and generic files as save links', () => {
@@ -96,6 +101,7 @@ test('mobile attachment previews render images and generic files as save links',
   assert.equal(fileLink.textContent, 'notes.txt · text/plain · click to save')
   imageLink.children[0].listeners.error()
   assert.equal(imageLink.children[0].tag, 'span')
+  assert.equal(imageLink.children[0].attributes.role, 'status')
   assert.equal(imageLink.children[0].textContent, 'Preview unavailable · photo.png')
   assert.equal(imageLink.download, 'photo.png')
 })
