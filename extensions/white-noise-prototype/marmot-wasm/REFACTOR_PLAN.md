@@ -5108,3 +5108,26 @@ received, unsealed, or ingested it. Keep the Rust receive/ingest boundary as a
 release gate and add targeted instrumentation or a MarmotApp-level regression
 test that records event ID and stage without logging ciphertext or Welcome
 plaintext.
+
+**Separate-profile group and message check (2026-12-03):** the earlier
+two-account runs used two identities inside one browser process. That is not a
+valid independent-device receive check because the NCC signer bridge only
+services a Marmot operation for the currently active browser identity. The
+test was repeated with cloned disposable data in two independent Dev browser
+profiles and one active identity per process. The sender created
+`Codex separate-profile invite 2026-12-03` and invited the recipient. The
+recipient saw the new invitation, accepted it, and both profiles projected the
+same two-member group with the expected admin/member roles and EU/US group
+relays. A sender-to-recipient text message appeared in the recipient chat.
+The recipient then sent a reply and saw “Message sent,” but the sender UI did
+not show that reply and no corresponding sender-side message-received event
+was observed before the Dev profiles were restarted. Thus independent-profile
+Welcome receipt, acceptance, roster projection, and one-way fanout passed; the
+reverse fanout remains open. The Rust timelines were not captured after the
+restart, so it is not yet known whether the missing reply was absent from the
+sender's Rust timeline or only from the rendered UI. Repeat with timeline
+snapshots on both sides and trace the recipient's send result through relay
+publication and sender inbox ingestion before closing the multi-device/account
+release gate. This independent-process test supersedes earlier same-process
+claims about two-account delivery, but does not supersede the separate-device
+Android/NCC identity gate.
