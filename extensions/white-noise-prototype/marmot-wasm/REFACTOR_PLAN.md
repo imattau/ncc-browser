@@ -6257,3 +6257,14 @@ button is offered only when that same selection logic yields a configured URL.
 Focused outage-selection tests, the full companion suite, and companion
 0.1.25/WASM packaging pass. This closes the local retry-target mismatch, not
 the live outage/recovery or publication-convergence gate.
+
+**Validate poll-voter cursors at the native IPC boundary (2026-12-03):** the
+Rust `poll_votes` dispatcher now accepts either no cursor or a complete
+`(voted_at, 64-character hex voter key)` pair; partial, malformed, and
+non-hex cursors fail before reaching MarmotApp. This complements the pager's
+ordering and page-boundary checks in the extension. `ODIN=/tmp/odin-dev-2026-10/odin
+cargo test -p ncc-marmot --locked` passes 21 library and 15 dispatcher tests,
+including six cursor assertions; `rustfmt --check` passes for `main.rs`. The
+upstream storage ordering regression is still not executable in this
+environment, and live Rust-backed multi-voter pagination/rendering remains an
+open Dev release gate.

@@ -592,17 +592,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let poll_event_id = string_param(&params, "poll_event_id")?;
-            let after_voted_at = optional_u64_param(&params, "after_voted_at")?;
-            let after_voter = optional_string_param(&params, "after_voter")?;
-            let after = match (after_voted_at, after_voter) {
-                (Some(voted_at), Some(voter)) => Some((voted_at, voter)),
-                (None, None) => None,
-                _ => {
-                    return Err(
-                        "poll vote cursor requires both after_voted_at and after_voter".into(),
-                    );
-                }
-            };
+            let after = poll_vote_cursor_param(&params)?;
             let limit = bounded_limit_param(&params, "limit", 100, 100)?;
             serde_json::to_value(
                 host.poll_votes(&account_ref, &group_id_hex, &poll_event_id, after, limit)
@@ -1110,6 +1100,21 @@ fn bounded_limit_param(
         .clamp(1, maximum) as usize)
 }
 
+fn poll_vote_cursor_param(params: &Value) -> Result<Option<(u64, String)>, String> {
+    let after_voted_at = optional_u64_param(params, "after_voted_at")?;
+    let after_voter = optional_string_param(params, "after_voter")?;
+    match (after_voted_at, after_voter) {
+        (Some(voted_at), Some(voter))
+            if voter.len() == 64 && voter.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+        {
+            Ok(Some((voted_at, voter)))
+        }
+        (Some(_), Some(_)) => Err("after_voter must be a 64-character hex public key".into()),
+        (None, None) => Ok(None),
+        _ => Err("poll vote cursor requires both after_voted_at and after_voter".into()),
+    }
+}
+
 fn string_array_param(params: &Value, name: &str) -> Result<Vec<String>, String> {
     let values = params
         .get(name)
@@ -1179,8 +1184,9 @@ mod tests {
         add_media_upload_plaintext_bytes, bool_param, bounded_limit_param,
         decode_bounded_group_image, encode_bounded_media_download, media_upload_attachments,
         media_upload_attachments_into, optional_bool_param, optional_string_array_param,
-        optional_string_matrix_param, optional_string_param, optional_u64_param, run_with_timeout,
-        string_array_param, string_param, validate_group_image_size,
+        optional_string_matrix_param, optional_string_param, optional_u64_param,
+        poll_vote_cursor_param, run_with_timeout, string_array_param, string_param,
+        validate_group_image_size,
     };
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use serde_json::json;
@@ -1285,6 +1291,28 @@ mod tests {
             Ok(100)
         );
         assert!(bounded_limit_param(&json!({ "limit": "10" }), "limit", 100, 200).is_err());
+    }
+
+    #[test]
+    fn poll_vote_cursor_requires_a_complete_timestamp_and_hex_pubkey_pair() {
+        let voter = "ab".repeat(32);
+        assert_eq!(poll_vote_cursor_param(&json!({})), Ok(None));
+        assert_eq!(
+            poll_vote_cursor_param(&json!({ "after_voted_at": 42, "after_voter": voter })),
+            Ok(Some((42, "ab".repeat(32))))
+        );
+        assert!(poll_vote_cursor_param(&json!({ "after_voted_at": 42 })).is_err());
+        assert!(poll_vote_cursor_param(&json!({ "after_voter": "ab".repeat(32) })).is_err());
+        assert!(
+            poll_vote_cursor_param(&json!({ "after_voted_at": 42, "after_voter": "not-hex" }))
+                .is_err()
+        );
+        assert!(
+            poll_vote_cursor_param(
+                &json!({ "after_voted_at": 42, "after_voter": "ab".repeat(31) })
+            )
+            .is_err()
+        );
     }
 
     #[test]
