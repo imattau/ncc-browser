@@ -5482,6 +5482,21 @@ error path and preserve loaded rows. The focused poll-voter suite passes all
 11 tests, the full companion suite passes, and the companion production build
 passes. Live multi-voter pagination in the Rust-backed Dev UI remains open.
 
+**Pinned Rust poll-pagination contract cross-check (2026-12-03):** inspected
+the exact pinned `storage-sqlite` test
+`poll_votes_page_by_vote_time_then_voter_with_an_exclusive_cursor`. It seeds
+five distinct voters, includes equal timestamps, walks three exclusive pages,
+and asserts stable `(voted_at, voter)` order plus rejection below/above the
+1–100 limit. The current sidebar requests 100 and validates strictly advancing
+cursor pages; its focused suite covers response bounds, duplicates, retries,
+timeouts, and stale-session fencing. This confirms the underlying storage
+contract and the UI adapter contract separately. It still does not prove the
+Rust runtime bridge, a populated relay-backed multi-voter conversation, or the
+rendered Dev pagination flow; keep that live gate open. Direct execution of
+this pinned storage test previously failed at link time because SQLite's TLS
+relocations exceed the available linker model, as recorded in the earlier
+source audit.
+
 **Poll voter page-size contract (2026-12-03):** the pinned MarmotApp storage
 implementation accepts poll-voter pages only from 1 through 100, matching the
 sidebar's requested page size. The NCC dispatcher had accepted up to 200 and
