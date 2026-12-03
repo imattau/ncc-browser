@@ -28,6 +28,7 @@ import { projectMarmotPoll, summarizeMarmotReactions } from './marmot-reactions.
 import { MarmotClient, createApplicationMessageIntent, createChatRumor } from '@internet-privacy/marmot-ts'
 import { APP_COMPONENTS_COMPONENT_ID, GROUP_ADMIN_POLICY_COMPONENT_ID, GROUP_ENCRYPTED_MEDIA_V2_COMPONENT_ID, GROUP_MESSAGE_RETENTION_COMPONENT_ID, GROUP_PROFILE_COMPONENT_ID, NOSTR_ROUTING_COMPONENT_ID } from '@internet-privacy/marmot-ts/core'
 import { createBlossomMediaTransport, createInviteIntent, downloadMessageMedia, prepareMediaMessage, Proposals } from '@internet-privacy/marmot-ts/client'
+import { MAX_ENCRYPTED_ATTACHMENT_BYTES, MEDIA_ENCRYPTION_OVERHEAD_BYTES } from './attachment-limits.js'
 import { finalizeEvent, generateSecretKey, getEventHash, nip19, nip44, verifyEvent } from 'nostr-tools'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
@@ -299,7 +300,7 @@ async function inviteSuppressionStore(client) {
 }
 
 const DEFAULT_BLOSSOM_SERVERS = ['https://blossom.ditto.pub', 'https://blossom.primal.net']
-const MEDIA_MAX_BYTES = 25 * 1024 * 1024
+const MEDIA_MAX_BYTES = MAX_ENCRYPTED_ATTACHMENT_BYTES
 
 async function publishWithNip42(relay, event) {
   return new Promise((resolve, reject) => {
@@ -1481,7 +1482,7 @@ const api = {
         if (!endpoints.length) throw new Error('This group has no permitted Blossom upload endpoint.')
         for (const { blob, metadata } of files) {
           signal.throwIfAborted()
-          if (blob.size + 16 > MEDIA_MAX_BYTES) throw new Error('Media upload exceeds the 25 MB limit.')
+          if (blob.size + MEDIA_ENCRYPTION_OVERHEAD_BYTES > MEDIA_MAX_BYTES) throw new Error('Media upload exceeds the 25 MB limit.')
           const plaintext = new Uint8Array(await blob.arrayBuffer())
           const fields = {
             plaintextSha256: bytesToHex(sha256(plaintext)),

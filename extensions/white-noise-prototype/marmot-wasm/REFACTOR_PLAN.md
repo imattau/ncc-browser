@@ -6946,3 +6946,17 @@ MarmotApp sidecar staging, TypeScript checks, Electron bundles, and packaged
 module verification. This does not close the live Welcome retry, relay
 outage/recovery and per-relay convergence, media rejection/preview, or live
 multi-voter pagination release gates; the patch release is not yet ready.
+
+**Align attachment selection with encrypted upload limits (2026-12-04):** the
+25 MiB Blossom/Rust transport ceiling applies to ciphertext, but both the
+composer and account send preflight previously allowed a 25 MiB plaintext
+file. Encryption adds a 16-byte authentication tag, so that file was accepted
+into the composer and then rejected at send time. The shared attachment
+boundary now subtracts the tag overhead from the per-file plaintext limit;
+the compatibility uploader imports the same encrypted ceiling and overhead
+instead of duplicating those numbers. Boundary tests confirm the largest
+accepted plaintext plus tag equals the transport limit and a plaintext file at
+the full ciphertext limit is rejected before upload. The focused attachment
+suite, full companion `npm test`, and integrated desktop build pass. A live send
+at the corrected maximum still needs a Dev run; keep media boundary and preview
+verification open until that run.

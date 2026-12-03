@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentLimitError, attachmentSelectionNotice, isAttachmentSelectionNotice, isValidAttachmentFileName, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, selectAttachmentsWithinBudget } from '../attachment-limits.js'
+import { attachmentLimitError, attachmentSelectionNotice, isAttachmentSelectionNotice, isValidAttachmentFileName, MAX_ATTACHMENT_BYTES, MAX_ENCRYPTED_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MEDIA_ENCRYPTION_OVERHEAD_BYTES, selectAttachmentsWithinBudget } from '../attachment-limits.js'
 
 const file = (name, size) => ({ name, size })
 
 test('attachment picker enforces the shared count, per-file, and 25 MB message budgets', () => {
+  assert.equal(MAX_ATTACHMENT_BYTES + MEDIA_ENCRYPTION_OVERHEAD_BYTES, MAX_ENCRYPTED_ATTACHMENT_BYTES)
   const selected = selectAttachmentsWithinBudget([file('existing', 6 * 1024 * 1024)], [
     file('too much remaining', 20 * 1024 * 1024),
     file('fits remaining', 19 * 1024 * 1024),
@@ -23,10 +24,13 @@ test('attachment picker enforces the shared count, per-file, and 25 MB message b
 test('attachment selection notices clear for a valid boundary file and do not claim other errors', () => {
   const rejected = selectAttachmentsWithinBudget([], [file('over limit.txt', MAX_ATTACHMENT_BYTES + 1)])
   const accepted = selectAttachmentsWithinBudget([], [file('at limit.txt', MAX_ATTACHMENT_BYTES)])
+  const ciphertextOverLimit = selectAttachmentsWithinBudget([], [file('ciphertext over limit.txt', MAX_ENCRYPTED_ATTACHMENT_BYTES)])
   const notice = attachmentSelectionNotice(rejected)
   assert.ok(notice)
   assert.equal(isAttachmentSelectionNotice(notice), true)
   assert.equal(attachmentSelectionNotice(accepted), null)
+  assert.equal(ciphertextOverLimit.accepted.length, 0)
+  assert.match(attachmentLimitError(ciphertextOverLimit.rejected), /25 MB or smaller/)
   assert.equal(isAttachmentSelectionNotice('The relay is unavailable.'), false)
 })
 

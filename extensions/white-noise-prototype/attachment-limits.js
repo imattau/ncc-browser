@@ -1,5 +1,8 @@
 export const MAX_MESSAGE_ATTACHMENTS = 10
-export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+export const MAX_ENCRYPTED_ATTACHMENT_BYTES = 25 * 1024 * 1024
+export const MEDIA_ENCRYPTION_OVERHEAD_BYTES = 16
+// The transport limit applies to ciphertext, including its authentication tag.
+export const MAX_ATTACHMENT_BYTES = MAX_ENCRYPTED_ATTACHMENT_BYTES - MEDIA_ENCRYPTION_OVERHEAD_BYTES
 export const MAX_MESSAGE_ATTACHMENT_BYTES = 25 * 1024 * 1024
 export const INVALID_ATTACHMENT_NAME_NOTICE = 'One attachment has an invalid file name.'
 export const ATTACHMENT_LIMIT_NOTICE = 'Choose up to 10 non-empty files, 25 MB each and 25 MB total per message.'
