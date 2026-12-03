@@ -5303,5 +5303,6 @@ rendered on the hub. The companion suite and Dev package build pass. A fresh
 Dev launch with `NCC_AUTOMATION=1` created a local MCP endpoint but registered
 zero Agent Control agents, and no NCC Browser window appeared in the desktop
 surface inventory. The run was stopped without claiming a live screenshot
-check; register a disposable automation agent in the isolated profile before
-repeating visual review.
+check. A later browser-automation attempt was explicitly denied; do not retry
+or seek alternate access. The Dev visual review remains open and needs an
+authorized session.
