@@ -7,21 +7,22 @@ export async function loadInboxRelayCheck({
   getHealth,
   getOverview,
   getInboxRelays,
+  healthTimeoutMs = 15_000,
   optionalReadTimeoutMs = 10_000
 }) {
-  const health = await getHealth()
-  const withinTimeout = (read, label) => {
+  const withinTimeout = (read, timeoutMs, label) => {
     let timer
     return Promise.race([
       Promise.resolve().then(read),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${label} timed out`)), optionalReadTimeoutMs)
+        timer = setTimeout(() => reject(new Error(`${label} timed out`)), timeoutMs)
       })
     ]).finally(() => clearTimeout(timer))
   }
+  const health = await withinTimeout(getHealth, healthTimeoutMs, 'Inbox relay health check')
   const [overviewResult, inboxRelaysResult] = await Promise.allSettled([
-    withinTimeout(getOverview, 'Invitation overview read'),
-    withinTimeout(getInboxRelays, 'Inbox declaration read')
+    withinTimeout(getOverview, optionalReadTimeoutMs, 'Invitation overview read'),
+    withinTimeout(getInboxRelays, optionalReadTimeoutMs, 'Inbox declaration read')
   ])
   const overviewAvailable = overviewResult.status === 'fulfilled' &&
     overviewResult.value !== null && typeof overviewResult.value === 'object' && !Array.isArray(overviewResult.value)

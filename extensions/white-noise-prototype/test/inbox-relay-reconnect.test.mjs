@@ -49,6 +49,15 @@ test('a stalled optional Inbox read times out without holding relay health', asy
   assert.equal(result.persistedInboxRelaysAvailable, true)
 })
 
+test('a stalled required relay-health read reports a retryable timeout', async () => {
+  await assert.rejects(loadInboxRelayCheck({
+    getHealth: () => new Promise(() => {}),
+    getOverview: async () => ({}),
+    getInboxRelays: async () => [],
+    healthTimeoutMs: 10
+  }), /Inbox relay health check timed out/)
+})
+
 test('relay mutation result is fenced to the exact account session and operations facade', () => {
   const accountRef = { id: 'account' }
   const operations = { reconnectAccountRelay() {} }

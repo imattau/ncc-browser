@@ -6488,3 +6488,13 @@ never-resolving overview read and confirms the check completes with relay
 health plus the successful Inbox declaration. The focused relay tests, full
 companion suite, companion production build, and integrated root build pass.
 Live outage/recovery evidence remains open.
+
+**Bound the required Inbox relay-health read (2026-12-04):** the required Rust
+relay-health call could itself remain pending indefinitely, leaving the Settings
+check spinner active even though optional reads were already bounded. Relay
+health now has a 15-second timeout; the existing error path reports the
+failure and re-enables the check action. A stalled-health regression confirms
+the timeout remains a required-read failure, while stalled optional reads still
+return partial relay status. The focused and full companion suites, companion
+production build, and integrated desktop build pass. Live relay outage/recovery
+is still unverified.
