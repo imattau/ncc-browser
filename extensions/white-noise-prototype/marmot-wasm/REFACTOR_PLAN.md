@@ -6100,14 +6100,21 @@ from the current account, operations, session, and connection state; focused
 state regressions and the full companion suite plus production companion
 build pass.
 
-**Recheck Dev automation endpoint (2026-12-03):** rebuilt and relaunched the
-current source with `NCC_AUTOMATION=1`, the isolated physical profile, the
-authorized throwaway agent, and `NCC_DEV_ALLOW_PARALLEL=1` to bypass its stale
-single-instance lock. The build, companion/WASM codec suite, and optimized
-MarmotApp sidecar succeeded. The profile's authenticated MCP endpoint returned
-HTTP 200, listed the expected automation tools, and reported one new tab.
-`extension_panel_read_page` is waiting on the explicit
-`browser://development` session approval; `approvals_status` shows the site
-pending and none allowed. CUA still reports no top-level window. No approval
-was bypassed and no signer request was made, so current-source sidebar rendering
-and account flows remain unverified in this run.
+**Live disconnected sidebar and Settings recheck (2026-12-03):** rebuilt and
+relaunched the current source in the isolated physical profile with
+`NCC_AUTOMATION=1`, the authorized throwaway agent, and
+`NCC_DEV_ALLOW_PARALLEL=1` to bypass its stale single-instance lock. The build,
+companion/WASM codec suite, and optimized MarmotApp sidecar succeeded. After
+the user accepted the explicit `browser://development` approval, authenticated
+MCP inspection showed the chat home and Settings at 380×932. The home has the
+account/profile and search buttons, Chats/Archived/Groups tabs, folder action,
+flat chat list, and empty-state Connect action. The Settings hub has full-width
+grouped mobile rows; Account, Switch Profile, Notifications, Chats, and
+Appearance are enabled while unsupported mobile-only destinations are
+disabled. The disconnected Account view offers Connect and does not request
+profile/follow information; invitation relay actions remain disabled until an
+account exists. Extension renderer console is empty. Screenshot capture
+reported that the display surface is unavailable, so this is accessibility
+tree and page-text evidence rather than a saved visual capture. No Connect
+action or signer request was made; account onboarding and populated chat remain
+unverified in this run.
