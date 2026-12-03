@@ -51,7 +51,7 @@ test('Account settings offers optional metadata refresh without exposing onboard
   const template = { content: {}, innerHTML: '' }
   const parent = { replaceChildren(...children) { this.children = [...children] } }
   mountMobileAccountSettings(parent, { createElement: () => template })
-  assert.match(template.innerHTML, /id="refreshAccountMetadataButton"[^>]*hidden[^>]*>Refresh profile and follow info/)
+  assert.match(template.innerHTML, /id="refreshAccountMetadataButton"[^>]*hidden[^>]*>Refresh account details/)
   assert.match(template.innerHTML, /id="marmotOnboardingSteps"[^>]*hidden/)
   assert.deepEqual(parent.children, [template.content])
 })

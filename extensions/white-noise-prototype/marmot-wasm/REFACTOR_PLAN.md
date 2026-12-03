@@ -5558,3 +5558,10 @@ build script's vendored Git revision subprocess (`spawnSync git EPERM`); the
 same build passed with the already-authorized workspace permissions. Generated
 companion chunk hashes were restored after verification because this CSS-only
 change does not alter the shipped JavaScript bundle.
+
+**Plain-language optional metadata retry (2026-12-03):** the retryable lookup
+for a profile or follow list that was unavailable during login remains in
+Account settings, but is labeled “Refresh account details”; completion uses
+the same plain wording. The connection flow itself continues to show only one
+secure-account progress indication and does not require this optional data.
+The focused onboarding editor and progress suites pass.

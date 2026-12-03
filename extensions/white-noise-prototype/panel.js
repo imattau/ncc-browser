@@ -4342,7 +4342,7 @@ $('refreshAccountMetadataButton').addEventListener('click', async event => {
     })
     if (!isCurrent()) return
     marmotOnboardingPending = !marmotOnboardingSnapshot.ready
-    message('Profile and follow information refreshed.')
+    message('Account details refreshed.')
   } catch (error) {
     if (!isCurrent()) return
     marmotAccountError = error?.message || String(error)
