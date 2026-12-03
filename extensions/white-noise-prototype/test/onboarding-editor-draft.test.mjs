@@ -251,6 +251,21 @@ test('mobile account summary explains connection, unavailable state, and linked 
   assert.equal(target.textContent, '3 encrypted conversations. Linked devices (2): Desktop (this device), Android')
 })
 
+test('pending onboarding exposes one progress indicator instead of duplicate account status', () => {
+  const target = new ElementStub('p')
+  renderMobileAccountDeviceSummary(target, {
+    accountRef: 'account', connecting: true, onboardingPending: true
+  })
+  assert.equal(target.classes.has('hidden'), true)
+  assert.equal(target.textContent, '')
+  assert.equal(target.attributes['aria-busy'], 'true')
+
+  renderMobileAccountDeviceSummary(target, { accountRef: 'account', connecting: true })
+  assert.equal(target.classes.has('hidden'), false)
+  assert.equal(target.classes.has('account-setup-progress'), true)
+  assert.match(target.textContent, /Setting up your secure account/)
+})
+
 test('scoped linked-device refresh merges only a valid roster and retains prior account state on failure', () => {
   const prior = { available: true, chat_count: 3, chats: ['chat'], devices: [{ label: 'Laptop' }] }
   assert.equal(mergeMobileLinkedDeviceRoster(prior, { available: false, devices: [], error: 'offline' }), prior)

@@ -218,7 +218,13 @@ export function renderMobileDeviceLinkState(target, linkState, documentRef = glo
 /** Project the Rust account/device snapshot into the account settings status line. */
 export function renderMobileAccountDeviceSummary(target, { accountRef, accountError, deviceState, connecting = false, onboardingPending = false }) {
   if (!target) return
-  const progress = connecting || onboardingPending
+  target.classList.toggle('hidden', onboardingPending)
+  if (onboardingPending) {
+    target.textContent = ''
+    target.setAttribute('aria-busy', 'true')
+    return
+  }
+  const progress = connecting
   target.classList.toggle('account-setup-progress', progress)
   target.setAttribute('aria-busy', String(progress))
   if (progress) {

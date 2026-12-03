@@ -5224,6 +5224,14 @@ custom-settings/no-declaration and discovery-error cases; the complete
 companion suite and companion package build pass. Live Dev relay onboarding
 verification remains open.
 
+**Single onboarding progress indicator (2026-12-03):** the Account screen
+previously showed the generic onboarding spinner in both its device summary
+and the onboarding status region. The device summary now yields to the single
+accessible progress region while MarmotApp setup is pending, and still shows
+the generic connection spinner before the first setup snapshot arrives. Focused
+Account component coverage and the full companion suite pass; visual review in
+the isolated Dev build remains open.
+
 **Settings hub density follow-up (2026-12-03):** moved the extension-only
 `Chat swipe actions` and `Chat recovery` destinations from beneath the Settings
 hub into the Chats settings destination. The hub now contains only the mobile
