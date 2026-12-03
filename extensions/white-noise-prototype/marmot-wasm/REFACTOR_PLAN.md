@@ -6168,3 +6168,16 @@ on the active setup state. The focused chat-row, chat-home, and theme checks
 pass (11 tests); the rebuilt 0.1.25 extension package and five WASM codec checks
 pass. A 380×932 Dev capture confirms the disconnected Connect state has no
 spinner or bounded card, and the renderer console is empty.
+
+**Early publication outcome boundary audit (2026-12-03):** `publishToRelays`
+returns a mutable per-relay outcome map after the first kind-445/kind-1059
+acceptance and grace period; its unit test confirms late replies mutate that
+same in-process object. This proves the helper's local behavior only. The
+current test does not verify that consumers crossing an extension/runtime or
+UI message boundary receive those later mutations, since structured-clone
+boundaries snapshot objects. Verify the actual send-result path and, if late
+per-relay convergence must reach the UI, add an explicit update channel or a
+bounded final-state read before claiming that behavior. The early first-relay
+acceptance remains valid for deciding that Marmot has accepted a message;
+user-visible convergence reporting remains part of the open relay convergence
+gate.
