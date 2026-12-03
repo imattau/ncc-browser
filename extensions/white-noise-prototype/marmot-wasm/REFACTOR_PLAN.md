@@ -6609,3 +6609,12 @@ the chat, then showed the same validation error on the sender's Rust-backed
 `start_direct_conversation` path while opening the conversation. The malformed
 Rust-backed value has not been localized; a live rerun with IPC call attribution
 is required before this direct-chat release gate can close.
+
+**Log failed extension API method names without call data (2026-12-04):**
+Electron's `ext:invoke` rejection log omitted which extension operation failed,
+making the Rust-backed `group_id_hex` error ambiguous among chat creation,
+refresh, and opening calls. The IPC boundary now logs the extension and method
+identifiers on failure while deliberately excluding arguments, which can carry
+account and message data. The Node TypeScript project and `git diff --check`
+pass. This is diagnostic support only; the malformed Rust-backed call remains
+unidentified until the Dev panel can be exercised again.

@@ -121,7 +121,15 @@ export function registerExtensionIpc(service: ExtensionService, deps: ExtensionI
     }
     const sender = senderOf(service, event, value.extensionId, value.method)
     const args = Array.isArray(value.args) ? value.args : []
-    return service.invoke(value.extensionId, value.method, args, sender)
+    try {
+      return await service.invoke(value.extensionId, value.method, args, sender)
+    } catch (error) {
+      // Extension API errors cross IPC without their call name in Electron's
+      // rejection log. Record only method identifiers, never arguments,
+      // because extension calls can contain private account and message data.
+      console.error(`[extensions] ${value.extensionId}.${value.method} failed`)
+      throw error
+    }
   })
 
   ipcMain.on('ext:event-result', (event: IpcMainEvent, payload: unknown) => {
