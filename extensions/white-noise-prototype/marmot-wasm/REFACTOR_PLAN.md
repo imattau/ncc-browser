@@ -1560,6 +1560,16 @@ ENETUNREACH for both configured White Noise relay sockets. This verifies the
 visible retry state and action recovery, not screen-reader announcement or
 relay-query success. The initial launch required explicit X11 and automation
 flags; the live run used the previously authorized auto-approval settings.
+**Hide all account-setup stages behind one progress label (2026-12-04):** the
+sidebar status mapper now shows `Connecting…` for every intermediate
+connection status, not only the current known Rust/relay stage strings. This
+keeps future runtime steps from exposing onboarding implementation details;
+the explicit `Connection failed` and final connected states remain visible.
+The focused onboarding-status component test and complete companion suite pass.
+The integrated desktop build also passes with WASM codecs, MarmotApp sidecar,
+TypeScript, Electron bundles, and packaged-module verification. This is
+source-level verification; the fresh-profile Dev panel remains behind its
+Browser development approval.
 **Chat-row component update (2026-12-02):** the mobile-style list row now has
 its own browser UI component. It builds semantic controls with DOM APIs rather
 than interpolated HTML, and accepts open/options and profile/photo callbacks

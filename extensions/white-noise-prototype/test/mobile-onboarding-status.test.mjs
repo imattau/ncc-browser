@@ -31,7 +31,9 @@ test('connection hides relay and MarmotApp onboarding stages behind one progress
   ]) {
     assert.equal(mobileConnectionStatusLabel(stage, { connecting: true }), 'Connecting…')
   }
+  assert.equal(mobileConnectionStatusLabel('Discovering device routes…', { connecting: true }), 'Connecting…')
   assert.equal(mobileConnectionStatusLabel('Connection failed', { connecting: true }), 'Connection failed')
+  assert.equal(mobileConnectionStatusLabel('Not connected', { connecting: true }), 'Not connected')
   assert.equal(mobileConnectionStatusLabel('Relay session active', { connected: true }), 'Relay session active')
 })
 
