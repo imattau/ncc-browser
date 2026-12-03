@@ -6704,3 +6704,16 @@ verified in §8; the remaining next-minor live gates are relay
 outage/recovery and publication convergence, Welcome receipt/retry, media
 boundaries and previews, multi-voter pagination, and populated-chat visual
 review.
+
+**Execute the pinned Rust poll cursor regression with Clang (2026-12-04):**
+the earlier pinned `storage-sqlite` test attempt failed at link time under the
+default toolchain, leaving only source-level evidence. With Clang 23 and
+`CFLAGS=-fPIC`, the exact pinned test
+`app::timeline::tests::poll_votes_page_by_vote_time_then_voter_with_an_exclusive_cursor`
+now compiles, links, and passes. It checks five distinct voter rows, equal
+timestamps, three exclusive cursor pages, and rejection outside the supported
+page-size range. The NCC sidecar's `poll_vote_cursor_requires_a_complete_timestamp_and_hex_pubkey_pair`
+test passes, and the sidebar's focused `mobile-poll-votes.test.mjs` suite passes
+all cases. This closes the pinned storage and local adapter/IPC contract checks;
+it does not exercise the live Rust runtime bridge or show multiple voters over
+multiple pages in the Dev UI. Keep the live poll pagination gate open.
