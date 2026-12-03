@@ -212,19 +212,10 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "link_device" => {
             let account_ref = string_param(&params, "account_ref")?;
             let prompt_id = string_param(&params, "prompt_id")?;
-            let label = params
-                .get("label")
-                .and_then(Value::as_str)
-                .unwrap_or("NCC Browser")
-                .to_owned();
-            let add_to_all_chats = params
-                .get("add_to_all_chats")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            let bring_history = params
-                .get("bring_history")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
+            let label = optional_string_param(&params, "label")?
+                .unwrap_or_else(|| "NCC Browser".to_owned());
+            let add_to_all_chats = bool_param(&params, "add_to_all_chats")?;
+            let bring_history = bool_param(&params, "bring_history")?;
             host.link_device(
                 &account_ref,
                 &prompt_id,
@@ -254,13 +245,15 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "update_linked_device_settings" => {
             let account_ref = string_param(&params, "account_ref")?;
             let slot_id_hex = string_param(&params, "slot_id_hex")?;
-            let parse_bool = |key| params.get(key).and_then(Value::as_bool);
+            let add_to_all_chats = optional_bool_param(&params, "add_to_all_chats")?;
+            let bring_history = optional_bool_param(&params, "bring_history")?;
+            let keep_while_inactive = optional_bool_param(&params, "keep_while_inactive")?;
             host.update_linked_device_settings(
                 &account_ref,
                 slot_id_hex,
-                parse_bool("add_to_all_chats"),
-                parse_bool("bring_history"),
-                parse_bool("keep_while_inactive"),
+                add_to_all_chats,
+                bring_history,
+                keep_while_inactive,
             )
             .await
             .map_err(display)?;
@@ -311,25 +304,8 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
             let content = string_param(&params, "content")?;
-            let reply_to_message_id = params
-                .get("reply_to_message_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let tags = params
-                .get("tags")
-                .and_then(Value::as_array)
-                .map(|rows| {
-                    rows.iter()
-                        .filter_map(Value::as_array)
-                        .map(|row| {
-                            row.iter()
-                                .filter_map(Value::as_str)
-                                .map(str::to_owned)
-                                .collect()
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let reply_to_message_id = optional_string_param(&params, "reply_to_message_id")?;
+            let tags = optional_string_matrix_param(&params, "tags")?;
             serde_json::to_value(
                 host.send_text(
                     &account_ref,
@@ -382,32 +358,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                     file_name: file_name.to_owned(),
                     media_type: media_type.to_owned(),
                     plaintext,
-                    dim: item.get("dim").and_then(Value::as_str).map(str::to_owned),
-                    thumbhash: item
-                        .get("thumbhash")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned),
+                    dim: optional_string_param(item, "dim")?,
+                    thumbhash: optional_string_param(item, "thumbhash")?,
                 });
             }
-            let caption = params
-                .get("caption")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let tags = params
-                .get("tags")
-                .and_then(Value::as_array)
-                .map(|rows| {
-                    rows.iter()
-                        .filter_map(Value::as_array)
-                        .map(|row| {
-                            row.iter()
-                                .filter_map(Value::as_str)
-                                .map(str::to_owned)
-                                .collect()
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
+            let caption = optional_string_param(&params, "caption")?;
+            let tags = optional_string_matrix_param(&params, "tags")?;
             let result = host
                 .upload_media(&account_ref, &group_id_hex, attachments, caption, tags)
                 .await
@@ -499,15 +455,9 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "create_group" => {
             let account_ref = string_param(&params, "account_ref")?;
             let name = string_param(&params, "name")?;
-            let description = params
-                .get("description")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let disappearing_message_secs = params
-                .get("disappearing_message_secs")
-                .and_then(Value::as_u64)
-                .unwrap_or_default();
+            let description = optional_string_param(&params, "description")?.unwrap_or_default();
+            let disappearing_message_secs =
+                optional_u64_param(&params, "disappearing_message_secs")?.unwrap_or_default();
             let initial_image = match params.get("initial_image") {
                 None | Some(Value::Null) => None,
                 Some(image) => {
@@ -537,11 +487,8 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                         plaintext,
                         media_type,
                         source_url: None,
-                        dim: image.get("dim").and_then(Value::as_str).map(str::to_owned),
-                        thumbhash: image
-                            .get("thumbhash")
-                            .and_then(Value::as_str)
-                            .map(str::to_owned),
+                        dim: optional_string_param(image, "dim")?,
+                        thumbhash: optional_string_param(image, "thumbhash")?,
                     })
                 }
             };
@@ -691,10 +638,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 "mark_unread" | "pin" | "mute" | "archive" => bool_param(&params, "enabled")?,
                 _ => false,
             };
-            let message_id_hex = params
-                .get("message_id_hex")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            let message_id_hex = optional_string_param(&params, "message_id_hex")?;
             host.chat_action(
                 &account_ref,
                 &group_id_hex,
@@ -1021,6 +965,16 @@ fn bool_param(params: &Value, name: &str) -> Result<bool, String> {
         .ok_or_else(|| format!("missing boolean parameter: {name}"))
 }
 
+fn optional_bool_param(params: &Value, name: &str) -> Result<Option<bool>, String> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_bool()
+            .map(Some)
+            .ok_or_else(|| format!("{name} must be a boolean")),
+    }
+}
+
 fn optional_u64_param(params: &Value, name: &str) -> Result<Option<u64>, String> {
     match params.get(name) {
         None | Some(Value::Null) => Ok(None),
@@ -1072,6 +1026,29 @@ fn optional_string_array_param(params: &Value, name: &str) -> Result<Vec<String>
     }
 }
 
+fn optional_string_matrix_param(params: &Value, name: &str) -> Result<Vec<Vec<String>>, String> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(rows)) => rows
+            .iter()
+            .enumerate()
+            .map(|(row_index, row)| {
+                row.as_array()
+                    .ok_or_else(|| format!("{name}[{row_index}] must be an array"))?
+                    .iter()
+                    .enumerate()
+                    .map(|(column_index, value)| {
+                        value.as_str().map(str::to_owned).ok_or_else(|| {
+                            format!("{name}[{row_index}][{column_index}] must be a string")
+                        })
+                    })
+                    .collect()
+            })
+            .collect(),
+        Some(_) => Err(format!("{name} must be an array")),
+    }
+}
+
 fn display(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
@@ -1090,8 +1067,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        bool_param, bounded_limit_param, optional_string_array_param, optional_string_param,
-        optional_u64_param, run_with_timeout, string_array_param,
+        bool_param, bounded_limit_param, optional_bool_param, optional_string_array_param,
+        optional_string_matrix_param, optional_string_param, optional_u64_param, run_with_timeout,
+        string_array_param,
     };
     use serde_json::json;
     use std::time::Duration;
@@ -1184,5 +1162,27 @@ mod tests {
             Ok(200)
         );
         assert!(bounded_limit_param(&json!({ "limit": "10" }), "limit", 100).is_err());
+    }
+
+    #[test]
+    fn device_link_choices_and_message_tags_reject_malformed_types() {
+        assert_eq!(optional_bool_param(&json!({}), "bring_history"), Ok(None));
+        assert_eq!(
+            optional_bool_param(&json!({ "bring_history": false }), "bring_history"),
+            Ok(Some(false))
+        );
+        assert!(
+            optional_bool_param(&json!({ "bring_history": "false" }), "bring_history").is_err()
+        );
+        assert_eq!(
+            optional_string_matrix_param(&json!({}), "tags"),
+            Ok(Vec::<Vec<String>>::new())
+        );
+        assert_eq!(
+            optional_string_matrix_param(&json!({ "tags": [["p", "abc"]] }), "tags"),
+            Ok(vec![vec!["p".to_owned(), "abc".to_owned()]])
+        );
+        assert!(optional_string_matrix_param(&json!({ "tags": ["p"] }), "tags").is_err());
+        assert!(optional_string_matrix_param(&json!({ "tags": [["p", 42]] }), "tags").is_err());
     }
 }

@@ -5361,3 +5361,12 @@ absent, requires poll cursor fields as a pair, and clamps valid limits to the
 supported 1–200 range. Dispatcher tests cover valid, absent, oversized, and
 malformed values. All 20 library tests and 5 dispatcher tests pass; rustfmt is
 clean. The desktop package rebuild follows.
+
+**Strict device-link and message IPC inputs (2026-12-03):** device linking now
+requires explicit booleans for chat sharing and history transfer; malformed
+partial device-setting booleans are rejected. Targeted read IDs, reply IDs,
+message tags, media captions/tags, and optional media dimension/hash strings
+also reject wrong types rather than silently broadening or altering the action.
+Optional group description, retention, and image metadata preserve defaults only
+when absent or null. All 20 library tests and 6 dispatcher tests pass; rustfmt
+is clean. The desktop package rebuild follows.
