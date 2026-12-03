@@ -5610,3 +5610,13 @@ bounded-decoder and account-session suites pass, the full companion test suite
 exits 0, and the full root build passes through package/WASM checks, sidecar,
 typechecks, Electron bundles, and packaged-module validation. Live Rust-backed
 video, audio, and generic-file transfers remain a separate Dev gate.
+
+**Retryable timeout for Rust poll-voter pages (2026-12-03):** poll-voter page
+reads now time out after 15 seconds and enter the existing retryable failure
+state instead of leaving the sheet loading indefinitely. Refreshing or closing
+the sheet cancels the pending timeout; late data from a timed-out request
+cannot replace a newer page. All 12 focused poll-voter tests pass, including
+stall/retry, disposal, superseded reads, cursor ordering, and preservation of
+loaded voters. The full companion suite exits 0, and the full root build passes
+through WASM, sidecar, typecheck, Electron, and packaged-module checks. Live
+multi-voter relay pagination remains open.

@@ -1,4 +1,5 @@
 const POLL_VOTES_PAGE_SIZE = 100
+const POLL_VOTES_REQUEST_TIMEOUT_MS = 15_000
 
 /** Mount the conversation-level poll voter sheet so it survives timeline row recycling. */
 export function mountMobilePollVotesDialog(parent, documentRef = globalThis.document) {
@@ -38,12 +39,19 @@ export function mountMobilePollVotesDialog(parent, documentRef = globalThis.docu
 }
 
 /** Page the native per-voter projection without rebuilding ballots from relay history. */
-export function createMobilePollVotesPager({ read, isCurrent = () => true, onChange = () => {} }) {
+export function createMobilePollVotesPager({
+  read,
+  isCurrent = () => true,
+  onChange = () => {},
+  requestTimeoutMs = POLL_VOTES_REQUEST_TIMEOUT_MS
+}) {
   if (typeof read !== 'function') throw new TypeError('A poll-votes page reader is required.')
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 1) throw new TypeError('A positive poll-votes request timeout is required.')
   const state = { votes: [], phase: 'loading', hasMore: false, error: null }
   let generation = 0
   let reading = false
   let readingGeneration = null
+  let cancelPendingRead = null
   let disposed = false
 
   const publish = () => onChange({ ...state, votes: [...state.votes] })
@@ -79,12 +87,31 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
     return page
   }
   const readPage = async (mine, cursor) => {
+    let timer
+    let cancel
     try {
-      const page = validatePage(await read(cursor, POLL_VOTES_PAGE_SIZE), cursor, POLL_VOTES_PAGE_SIZE)
+      const response = read(cursor, POLL_VOTES_PAGE_SIZE)
+      const timeout = new Promise((_, reject) => {
+        const finish = error => {
+          if (cancelPendingRead === cancel) cancelPendingRead = null
+          clearTimeout(timer)
+          reject(error)
+        }
+        timer = setTimeout(() => finish(new Error('The poll vote request timed out. Retry to load votes again.')), requestTimeoutMs)
+        cancel = () => finish(new Error('The poll vote request was superseded.'))
+        cancelPendingRead = cancel
+      })
+      const page = validatePage(await Promise.race([
+        Promise.resolve(response),
+        timeout
+      ]), cursor, POLL_VOTES_PAGE_SIZE)
       return current(mine) ? page : null
     } catch (error) {
       if (current(mine)) state.error = error?.message || String(error)
       return null
+    } finally {
+      clearTimeout(timer)
+      if (cancelPendingRead === cancel) cancelPendingRead = null
     }
   }
 
@@ -93,6 +120,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
     async refresh() {
       if (disposed) return
       const mine = ++generation
+      cancelPendingRead?.()
       reading = true
       readingGeneration = mine
       const hadVotes = state.votes.length > 0
@@ -147,6 +175,7 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
     dispose() {
       disposed = true
       generation += 1
+      cancelPendingRead?.()
       reading = false
       readingGeneration = null
     }

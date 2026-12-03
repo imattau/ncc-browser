@@ -64,6 +64,28 @@ test('retries a failed initial page and a failed next page', async () => {
   assert.equal(pager.snapshot().phase, 'ready')
 })
 
+test('times out a stalled voter page and ignores its late response after retry', async () => {
+  let resolveStalled
+  let calls = 0
+  const pager = createMobilePollVotesPager({
+    requestTimeoutMs: 5,
+    read: () => {
+      calls++
+      if (calls === 1) return new Promise(resolve => { resolveStalled = resolve })
+      return Promise.resolve({ votes: [{ voter: 'current', voted_at: 2, option_ids: ['b'] }], has_more_after: false })
+    }
+  })
+
+  await pager.refresh()
+  assert.equal(pager.snapshot().phase, 'failed')
+  assert.match(pager.snapshot().error, /timed out/)
+  await pager.retry()
+  resolveStalled({ votes: [{ voter: 'stale', voted_at: 1, option_ids: ['a'] }], has_more_after: false })
+  await tick()
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['current'])
+  assert.equal(pager.snapshot().phase, 'ready')
+})
+
 test('turns malformed Rust pages into retryable errors without discarding loaded votes', async () => {
   let calls = 0
   const pager = createMobilePollVotesPager({ read: async cursor => {
