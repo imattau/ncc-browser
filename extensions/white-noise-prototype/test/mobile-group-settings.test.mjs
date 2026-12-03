@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { mountMobileGroupSettingsForm, selectMobileGroupRetention } from '../mobile-group-settings.js'
+import { mountMobileGroupSettingsForm, selectMobileGroupRetention, setMobileGroupRelayEditorAvailable } from '../mobile-group-settings.js'
 import { renderMobileGroupDetails } from '../mobile-group-details.js'
 
 class Parent {
@@ -22,6 +22,14 @@ test('group relay and retention controls belong to the shared visible mobile for
   assert.match(template.markup, /<div id="groupRelayEditor">/)
   assert.match(template.markup, /<label for="editGroupRetention">Disappearing messages<\/label>/)
   assert.doesNotMatch(template.markup, /id="groupRelayEditor" class="hidden"/)
+})
+
+test('group relay editor can be hidden when shared routing mutation is unavailable', () => {
+  const calls = []
+  const editor = { classList: { toggle(...args) { calls.push(args) } } }
+  setMobileGroupRelayEditorAvailable(editor, false)
+  setMobileGroupRelayEditorAvailable(editor, true)
+  assert.deepEqual(calls, [['hidden', true], ['hidden', false]])
 })
 
 test('group retention selection preserves known values and labels Rust-only durations', () => {

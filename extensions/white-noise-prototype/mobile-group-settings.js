@@ -49,6 +49,11 @@ export function groupRetentionLabel(value) {
   return groupRetentionLabels.get(seconds) || `${seconds} seconds`
 }
 
+/** Group routing mutation is unavailable in MarmotApp's current public API. */
+export function setMobileGroupRelayEditorAvailable(editor, available) {
+  editor.classList.toggle('hidden', !available)
+}
+
 /** Select the Rust-projected retention duration, adding a readable legacy value if needed. */
 export function selectMobileGroupRetention(select, value, documentRef = globalThis.document) {
   const seconds = Number(value ?? 0)

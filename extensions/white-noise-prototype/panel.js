@@ -32,7 +32,7 @@ import { renderMobilePollCard } from './mobile-poll-card.js'
 import { createMobilePollVotesPager, renderMobilePollVotesContent } from './mobile-poll-votes.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
-import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor, selectMobileGroupRetention } from './mobile-group-settings.js'
+import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor, selectMobileGroupRetention, setMobileGroupRelayEditorAvailable } from './mobile-group-settings.js'
 import { createMobileSharedMediaCard, handleMobileSharedMediaTabKeydown, mountMobileSharedMediaView, renderMobileSharedMediaFailure, renderMobileSharedMediaItems, renderMobileSharedMediaLoading, renderMobileSharedMediaPagination, selectMobileSharedMediaTab } from './mobile-shared-media.js'
 import { hideMobileInviteReview, mountMobileInviteReview, projectMobileInviteReview, renderMobileInviteReview, showMobileInviteReview } from './mobile-invite-review.js'
 import { mountMobilePollCreateView, mountMobilePollCreateForm } from './mobile-poll-create.js'
@@ -3120,6 +3120,7 @@ async function renderGroupSettings(group) {
   if (connection !== session) return
   if (!details.self_is_admin) throw new Error('Only a group admin can edit group details.')
   $('groupSettingsForm').dataset.originalRelays = JSON.stringify(details.relays || [])
+  setMobileGroupRelayEditorAvailable($('groupRelayEditor'), !isMarmotAppGroup(group))
   $('editGroupRelays').value = (details.relays || []).join('\n')
   $('editGroupName').value = details.name || group.name
   $('editGroupDescription').value = details.description || ''

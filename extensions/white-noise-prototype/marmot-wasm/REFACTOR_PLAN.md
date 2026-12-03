@@ -5306,3 +5306,11 @@ surface inventory. The run was stopped without claiming a live screenshot
 check. A later browser-automation attempt was explicitly denied; do not retry
 or seek alternate access. The Dev visual review remains open and needs an
 authorized session.
+
+**Hide unsupported Rust group-relay editing (2026-12-03):** the live two-account
+relay update exposed that MarmotApp's generic `update_app_component` rejects the
+protocol-owned Nostr routing component. Until MarmotApp provides a supported
+routing mutation, Rust-backed group settings now hide that editor so a failed
+relay write cannot block supported profile, photo, or retention updates. The
+legacy compatibility editor remains available. Focused group-settings tests
+pass; a Rust-backed live save and the broader Dev UI review remain open.
