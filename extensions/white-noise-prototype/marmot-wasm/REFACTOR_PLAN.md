@@ -7085,9 +7085,10 @@ SingleDevice Passed, discovery NoneFound and complete, and no acknowledgement
 timestamp. This verifies the safe no-other-device path after the earlier
 unreachable lookup without confirming Continue anyway. It does not repeat the
 paired Android/NCC identity, device-link, and selected-history check already
-passed in section 8. Patch release remains gated on Welcome receipt/retry,
-relay outage and convergence, media previews/boundaries, live multi-voter
-pagination, and broader populated-chat visual review.
+passed in section 8. Basic Welcome receipt/acceptance is verified in the
+reconciliation below; failed-send retry, relay outage and convergence, media
+previews/boundaries, live multi-voter pagination, and broader populated-chat
+visual review remain follow-up checks.
 
 **Release-check reconciliation after PR #60 (2026-12-04):** the separate live
 two-account Dev run recorded above verified that the invitee saw and accepted
@@ -7101,4 +7102,6 @@ after a failed page, plus relay subscription recovery after repeated closures
 with 1 s then 2 s backoff. The full companion suite passes with these tests.
 They do not close the remaining live Dev checks: outage/recovery and per-relay
 publication convergence, media preview/boundary coverage, multi-page voter UI,
-and populated-chat visual review. Patch release is still gated on those checks.
+and populated-chat visual review remain open. Per the user's release direction,
+cut patch 0.48.8 after the current PR head passes CI and is merged; track the
+open checks as follow-up work and keep the companion labeled experimental.

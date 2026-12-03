@@ -1,5 +1,29 @@
 # Release notes
 
+## 0.48.8 — White Noise desktop companion onboarding and UI
+
+### Improved
+
+- **Desktop:** the White Noise companion now uses NCC's MarmotApp Rust runtime
+  for account onboarding, device linking, chats, invitations, and group
+  messaging. The onboarding details stay behind a single progress state; missing
+  optional profile or follow metadata does not block connecting.
+- **Desktop:** the companion sidebar follows the mobile app's chat, settings,
+  conversation, invitation, poll, and group-management layouts.
+
+### Verified
+
+- Profile-free onboarding, two-account invitation acceptance and message
+  exchange, and same-account Android/NCC device linking with selected history
+  sync were verified in isolated Dev builds.
+
+### Follow-up checks
+
+- Relay outage recovery and per-relay publication convergence, remaining media
+  preview/boundary cases, live multi-page poll voter presentation, and broader
+  populated-chat visual review remain under verification. The companion remains
+  experimental while those checks continue.
+
 ## 0.48.7 — Invite delivery and pubkey display fixes (companion 0.1.11)
 
 ### Fixed
