@@ -5344,6 +5344,16 @@ connection failure and completed-session labels remain visible. Focused status
 tests, the full companion suite, and companion build pass. Live Dev presentation
 review remains open.
 
+**Clean Dev chat-home visual check (2026-12-03):** after the browser granted
+`browser://development` access, opened the source-installed companion in the
+fresh 380×932 sidebar. The screenshot shows the profile/search strip,
+Chats/Archived/Groups tabs, flat empty state, and floating compose action; the
+renderer console is empty. This verifies only the disconnected chat-home state.
+Account connection is not yet verified: the clean browser profile first lacked
+a local signer, then a disposable identity was created, and a subsequent
+automation call is waiting on the separate `about:blank` Agent control request.
+Settings and populated-chat visual checks remain open.
+
 **Single-announcement onboarding progress (2026-12-03):** the Account screen
 still exposes one generic progress message while MarmotApp performs its
 multi-step work. Marked that live region atomic and disabled announcements on
