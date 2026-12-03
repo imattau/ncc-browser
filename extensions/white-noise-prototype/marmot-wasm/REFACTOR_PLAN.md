@@ -6447,3 +6447,13 @@ the packaged-module verifier. A live Dev runtime check could not be started in
 this session: CUA reported zero windows, and no NCC Browser or Electron Dev
 process was running. This build evidence does not close relay recovery or the
 remaining connected-account release gates.
+
+**Clean Dev runtime retry after integrated build (2026-12-03):** relaunched
+`npm run dev` with `NCC_AUTOMATION=1`, the registered disposable automation
+identity in `/tmp/ncc-browser-refactor-dev-profile`, parallel-profile mode,
+and the X11 platform override. Companion, WASM codec, sidecar, and Electron
+main/preload builds completed and Electron started. The host CUA inventory
+still returned zero windows; the process logged a Mesa DRI permission error
+and exposed no UI surface to inspect. I stopped only this launch. The registered
+automation identity alone does not prove the Dev page is accessible, so live
+relay recovery and other Dev gates remain open.
