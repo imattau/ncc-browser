@@ -5177,3 +5177,12 @@ the group still reports its original EU/US relay set. Do not map routing data
 to an app-owned ID: that would not update the protocol routing component.
 Live relay outage/reconnect and publication-convergence verification remains
 open until a supported MarmotApp routing-update API is available.
+
+**Mobile icon parity pass (2026-12-03):** the Settings hub's text-glyph
+substitutes have been replaced with consistent stroke-based SVG icons for the
+profile row, settings categories, chevrons, and back action. The floating
+compose control and its new-chat menu use the same outline treatment. This
+keeps the mobile screenshot's list hierarchy and flat chat-home surfaces while
+removing a visible source of visual drift. Focused Settings/chat-home tests and
+the full companion `npm test` suite pass. The mobile-derived destination
+coverage listed above remains open.

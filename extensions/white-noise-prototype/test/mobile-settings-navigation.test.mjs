@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { closeMobileSubview, openMobileSubview } from '../mobile-view-navigation.js'
 import { captureSettingsOrigin, restoreSettingsOrigin, showChatHomeView, showSettingsView } from '../mobile-settings-navigation.js'
+import { mountMobileSettingsView } from '../mobile-settings-view.js'
 
 function createView(hidden = false) {
   const classes = new Set(hidden ? ['hidden'] : [])
@@ -159,4 +160,21 @@ test('top-level settings and chat-home transitions update the mobile view stack'
   assert.equal(settingsView.classes.has('hidden'), true)
   assert.equal(mainView.classes.has('hidden'), false)
   assert.equal(conversationView.classes.has('hidden'), true)
+})
+
+test('settings hub uses consistent outline icons for every mobile menu row', () => {
+  const template = { content: {}, innerHTML: '' }
+  const parent = { replaceChildren(...children) { this.children = children } }
+  mountMobileSettingsView(parent, {
+    createElement(tag) {
+      assert.equal(tag, 'template')
+      return template
+    }
+  })
+
+  const rows = template.innerHTML.match(/class="settings-list-icon"><svg class="mobile-line-icon"/g) || []
+  assert.equal(rows.length, 10)
+  assert.match(template.innerHTML, /settings-profile-qr[^>]*><svg class="mobile-line-icon"/)
+  assert.doesNotMatch(template.innerHTML, /<span class="settings-list-icon"[^>]*>[^<]*[◎♧◐文▱✧ⓘ]/)
+  assert.deepEqual(parent.children, [template.content])
 })

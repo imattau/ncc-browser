@@ -1503,3 +1503,10 @@ textarea:focus {
 .visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 .mobile-chat-tab.selected{background:var(--wn-surface-bright)}
 .mobile-compose-button{background:var(--wn-surface-bright)}
+.mobile-line-icon{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.settings-list-icon .mobile-line-icon{width:22px;height:22px}
+.settings-heading .icon-button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.settings-profile-qr .mobile-line-icon{width:21px;height:21px}
+.settings-chevron .mobile-line-icon{width:20px;height:20px}
+.menu-item>svg{width:21px;height:21px;flex:0 0 21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--wn-on-surface-variant)}
+.mobile-compose-button>svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
