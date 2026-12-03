@@ -5840,14 +5840,18 @@ reconciliation gap, and normal/stale retry behavior still needs live Dev proof.
 
 **Clean Dev automation recheck (2026-12-03):** launched the current source
 extension in a physical clean profile at `/tmp/ncc-browser-refactor-dev-profile`
-with `NCC_AUTOMATION=1`. The Dev build completed, including companion/WASM
-packaging and optimized MarmotApp sidecar compilation. The temporary profile
-was provisioned with only the previously authorized Codex automation identity;
-its local MCP endpoint responds and identifies that same npub. The first
-extension-panel read is waiting on the browser's per-session
-`browser://development` approval (`approvals_status` reports it pending and
-`allowedForSession` empty). The CUA window provider currently reports no
-windows, so that host prompt cannot be accepted by automation. Keep the Dev
-process alive and resume live release checks after the user accepts the
-browser's prompt. This confirms Dev build and MCP identity setup only; it does
-not verify the extension UI, account flow, or any live release gate.
+extension in a physical clean profile with `NCC_AUTOMATION=1`. The Dev build
+completed, including companion/WASM packaging and optimized MarmotApp sidecar
+compilation. The temporary profile was provisioned with only the previously
+authorized Codex automation identity; its local MCP endpoint responds and
+identifies that same npub. The host's inherited Wayland selection failed, so
+the live renderer was relaunched with `XDG_SESSION_TYPE=x11`,
+`ELECTRON_OZONE_PLATFORM_HINT=x11`, and Electron's `--disable-gpu` and
+`--ozone-platform=x11` arguments. This removed the Wayland initialization error
+and the browser's MCP endpoint is live. A fresh extension-panel read is waiting
+on the browser's per-session `browser://development` approval
+(`approvals_status` reports it pending and `allowedForSession` empty); the CUA
+window provider still reports no windows. Keep the Dev process alive and resume
+live release checks after the user accepts the browser's prompt. This confirms
+Dev build and MCP identity setup only; it does not verify extension UI, account
+flow, or any live release gate.
