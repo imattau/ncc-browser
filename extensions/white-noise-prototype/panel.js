@@ -352,10 +352,19 @@ function setStatus(text, connected = false) {
   $('statusDot').classList.toggle('connected', connected)
 }
 
+let messageTimeout = null
+
 function message(text, error = false, warning = false) {
+  if (messageTimeout) clearTimeout(messageTimeout)
   $('message').textContent = text
   $('message').classList.toggle('error', error)
   $('message').classList.toggle('warning', warning)
+  messageTimeout = text && !error && !warning
+    ? setTimeout(() => {
+      $('message').textContent = ''
+      messageTimeout = null
+    }, 5000)
+    : null
 }
 
 function cancelInboxRelayDeclarationRetry() {

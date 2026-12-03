@@ -6636,3 +6636,17 @@ creation/opening and Welcome acceptance gates for this two-account desktop
 case. Android identity parity, relay outage/recovery and
 per-relay publication convergence, multi-voter pagination, broader populated
 chat visual review, and other listed cases remain open.
+
+**Populated chat visual review follow-up (2026-12-04):** inspected the
+populated sidebar chat list and conversation at the panel's narrow viewport.
+The flat chat rows, dark canvas, rounded message bubbles, and floating compose
+control follow the mobile layout direction and avoid bounded white cards. The
+conversation did retain a green account-connected success message beneath the
+message list, unlike the mobile reference, and the banner consumed persistent
+space. Informational success messages now clear after five seconds; errors and
+warnings remain until replaced. `node --check panel.js` and `git diff --check`
+pass. A fresh Dev visual check of the transient behavior remains open. A later
+Dev restart also logged Marmot `RuntimeBusy` and the sidecar exited; its cause
+and recovery behavior must be understood before release. Android identity
+parity, relay outage/recovery and per-relay publication convergence, and
+multi-voter pagination remain open release gates.
