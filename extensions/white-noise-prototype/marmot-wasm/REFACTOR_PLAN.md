@@ -6884,3 +6884,18 @@ extension, this is inconclusive for real file-picker rejection. No rejection
 notice was visible before the subsequent small-file selection, so this run
 also cannot verify clearing a stale notice. Keep over-limit picker rejection
 and notice clearing open; exact-limit acceptance at 380 px is confirmed.
+
+**Populated two-account sidebar visual and message check (2026-12-04):** two
+isolated Dev profiles completed npub-only onboarding (each required one retry
+after a generic Connect failure, with no profile metadata required). The sender
+started an encrypted direct chat, the recipient accepted its invitation and
+replied, and the sender's conversation updated live. At 380 × 410 px, the
+Chats tab rendered a flat dark conversation row with avatar, timestamp, and
+preview; Settings showed the dark mobile-derived hierarchy with flat grouped
+rows and no bounded white cards. In the conversation, the received message had
+`alignSelf: flex-start` on a 380 px transcript. Both renderer logs had zero
+errors. This closes the populated direct-chat and narrow sidebar visual check
+for this case; broad Phase 8 parity is still open. Welcome redelivery after
+failure, relay outage/recovery and truthful per-relay convergence, media
+rejection/preview edge cases, and live multi-voter pagination remain release
+gates, so the patch-release gate is not yet met.
