@@ -6352,3 +6352,13 @@ fallback/discovery, Welcome inbox and retry projections, media transfer
 boundaries, timeline and poll-voter paging/rendering, and MarmotApp session
 operations. This is source-level regression evidence only; connected Dev
 Welcome receipt/retry and the other live release gates remain open.
+
+**Explain media preview decode failures (2026-12-03):** when decrypted media
+downloaded successfully but the browser could not decode it, image/video/audio
+controls gave no explanation even though the original save link remained
+usable. The shared mobile attachment renderer now shows an accessible inline
+“Preview unavailable” status on decode errors while preserving each download
+link. Focused image, video, and audio failure regressions pass, as does the full
+companion suite; `npm run build` produces the White Noise 0.1.25 package. This
+closes the local preview-failure feedback gap. Live size-boundary and
+preview-edge behavior still needs Dev review.

@@ -5,9 +5,14 @@ import { appendMobileAttachmentPreview, renderMobileMessageAttachments } from '.
 
 class Stub {
   constructor(tag = '') { this.tag = tag; this.children = []; this.listeners = {}; this.attributes = {}; this.textContent = '' }
-  append(...children) { this.children.push(...children) }
+  append(...children) { for (const child of children) child.parent = this; this.children.push(...children) }
   addEventListener(name, callback) { this.listeners[name] = callback }
   setAttribute(name, value) { this.attributes[name] = value }
+  replaceWith(replacement) {
+    const index = this.parent.children.indexOf(this)
+    replacement.parent = this.parent
+    this.parent.children[index] = replacement
+  }
 }
 
 const documentRef = { createElement: tag => new Stub(tag) }
@@ -50,7 +55,11 @@ test('mobile attachment previews use accessible native media elements', () => {
   }, documentRef)
   assert.equal(root.children[0].tag, 'audio')
   assert.equal(root.children[0].attributes['aria-label'], 'voice.ogg')
-  assert.equal(root.children[1].download, 'voice.ogg')
+  assert.equal(root.children[2].download, 'voice.ogg')
+  root.children[0].listeners.error()
+  assert.equal(root.children[1].hidden, false)
+  assert.equal(root.children[1].attributes.role, 'status')
+  assert.equal(root.children[1].textContent, 'Preview unavailable · voice.ogg')
 })
 
 test('mobile attachment previews render video controls and a downloadable file link', () => {
@@ -63,7 +72,10 @@ test('mobile attachment previews render video controls and a downloadable file l
   assert.equal(root.children[0].preload, 'metadata')
   assert.equal(root.children[0].attributes['aria-label'], 'clip.webm')
   assert.equal(root.children[1].textContent, 'clip.webm')
-  assert.equal(root.children[2].download, 'clip.webm')
+  assert.equal(root.children[3].download, 'clip.webm')
+  root.children[0].listeners.error()
+  assert.equal(root.children[2].hidden, false)
+  assert.equal(root.children[2].textContent, 'Preview unavailable · clip.webm')
 })
 
 test('mobile attachment previews render images and generic files as save links', () => {
@@ -82,4 +94,8 @@ test('mobile attachment previews render images and generic files as save links',
   assert.equal(fileLink.href, 'blob:file')
   assert.equal(fileLink.download, 'notes.txt')
   assert.equal(fileLink.textContent, 'notes.txt · text/plain · click to save')
+  imageLink.children[0].listeners.error()
+  assert.equal(imageLink.children[0].tag, 'span')
+  assert.equal(imageLink.children[0].textContent, 'Preview unavailable · photo.png')
+  assert.equal(imageLink.download, 'photo.png')
 })

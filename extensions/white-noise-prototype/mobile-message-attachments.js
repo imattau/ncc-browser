@@ -51,12 +51,14 @@ function appendPreview(row, entry, documentRef) {
     audio.preload = 'metadata'
     audio.setAttribute('aria-label', attachment.filename)
     audio.className = 'attachment-audio'
+    const previewError = createPreviewError(attachment, documentRef)
+    audio.addEventListener('error', () => { previewError.hidden = false })
     const save = documentRef.createElement('a')
     save.href = url
     save.download = attachment.filename
     save.className = 'attachment-file'
     save.textContent = `Save ${attachment.filename}`
-    row.append(audio, save)
+    row.append(audio, previewError, save)
     return
   }
   if (attachment.mediaType.startsWith('video/')) {
@@ -66,6 +68,8 @@ function appendPreview(row, entry, documentRef) {
     video.preload = 'metadata'
     video.setAttribute('aria-label', attachment.filename)
     video.className = 'attachment-video'
+    const previewError = createPreviewError(attachment, documentRef)
+    video.addEventListener('error', () => { previewError.hidden = false })
     const caption = documentRef.createElement('span')
     caption.className = 'attachment-file'
     caption.textContent = attachment.filename
@@ -74,7 +78,7 @@ function appendPreview(row, entry, documentRef) {
     save.download = attachment.filename
     save.className = 'attachment-file'
     save.textContent = 'Save video'
-    row.append(video, caption, save)
+    row.append(video, caption, previewError, save)
     return
   }
   const link = documentRef.createElement('a')
@@ -86,7 +90,21 @@ function appendPreview(row, entry, documentRef) {
     img.src = url
     img.alt = attachment.filename
     img.loading = 'lazy'
+    img.addEventListener('error', () => {
+      const previewError = createPreviewError(attachment, documentRef)
+      previewError.hidden = false
+      img.replaceWith(previewError)
+    })
     link.append(img)
   } else link.textContent = `${attachment.filename} · ${attachment.mediaType} · click to save`
   row.append(link)
+}
+
+function createPreviewError(attachment, documentRef) {
+  const message = documentRef.createElement('span')
+  message.className = 'attachment-preview-error'
+  message.setAttribute('role', 'status')
+  message.textContent = `Preview unavailable · ${attachment.filename}`
+  message.hidden = true
+  return message
 }
