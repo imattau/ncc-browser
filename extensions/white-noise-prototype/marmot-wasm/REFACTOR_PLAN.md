@@ -5200,8 +5200,9 @@ the default Chats view. Opening it on both sides showed both
 `Codex reverse fanout check 2026-12-03`, in the same order and with matching
 timestamps. The sender's earlier apparent missing reply was a view-selection
 observation, not a delivery failure. Bidirectional text fanout is verified for
-this separate-profile group. This closes that test's message-fanout gap; the
-Android/NCC same-account identity check remains a separate release gate.
+this separate-profile group. This closes that test's message-fanout gap. The
+Android/NCC same-account identity and selected-history gate had already passed
+in §8; it remains distinct from this two-account fanout test.
 The persisted MarmotApp onboarding snapshots in both profiles also report
 Profile and Follows as Skipped, Relays, InboxRelays, SingleDevice, and
 KeyPackage as Passed, and `ready: true`; both browser panels report the account
