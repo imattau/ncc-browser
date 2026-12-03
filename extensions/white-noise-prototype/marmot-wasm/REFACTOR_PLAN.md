@@ -30,9 +30,10 @@ The verified case covers one invitee account linked across two devices. The
 newer two-distinct-account batch-invite attempt initially returned
 `missing inbox route` before the directory lookup relay fix recorded below.
 The independent-profile invite, Welcome acceptance, matching group roster,
-and bidirectional message fanout have since passed as recorded in §6. Profile-
-less onboarding, relay recovery, and the other listed release gates remain
-open. Everything
+and bidirectional message fanout have since passed as recorded in §6.
+Profile-free onboarding now completes without a kind-0 or kind-3 event;
+optional profile/follow discovery, relay recovery, and the other listed release
+gates remain open. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
@@ -1400,9 +1401,11 @@ device checks.
 and Phase 8 parity work in scope, while closing release-risk gates in this
 order:
 
-1. Clean Dev install at 380 px, current package execution without renderer
-   errors, and a completed account connection with profile and follow-list
-   discovery or explicit reviewed-input recovery.
+1. Clean Dev install at 380 px and current package execution without renderer
+   errors. Account connection must complete when kind-0/kind-3 data is absent;
+   use profile/follow data when available, skip missing optional metadata, and
+   leave retry available after connection. Manual profile/follow entry is not a
+   login prerequisite or a required release gate.
 2. Real distinct-account invitations, recipient Welcome acceptance, and a
    subsequent message exchange; then verify relay outage/recovery and truthful
    per-relay publication convergence.
