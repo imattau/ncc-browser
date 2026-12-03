@@ -6169,18 +6169,17 @@ pass (11 tests); the rebuilt 0.1.25 extension package and five WASM codec checks
 pass. A 380×932 Dev capture confirms the disconnected Connect state has no
 spinner or bounded card, and the renderer console is empty.
 
-**Early publication outcome boundary audit (2026-12-03):** `publishToRelays`
-returns a mutable per-relay outcome map after the first kind-445/kind-1059
-acceptance and grace period; its unit test confirms late replies mutate that
-same in-process object. This proves the helper's local behavior only. The
-current test does not verify that consumers crossing an extension/runtime or
-UI message boundary receive those later mutations, since structured-clone
-boundaries snapshot objects. Verify the actual send-result path and, if late
-per-relay convergence must reach the UI, add an explicit update channel or a
-bounded final-state read before claiming that behavior. The early first-relay
-acceptance remains valid for deciding that Marmot has accepted a message;
-user-visible convergence reporting remains part of the open relay convergence
-gate.
+**Relay publication outcome API audit (2026-12-03):** the mutable
+`publishToRelays` result map and its early-settlement behavior belong to the
+compatibility publisher; its unit test verifies only in-process mutation after
+the first kind-445/kind-1059 acceptance. Active sidebar text sends instead call
+the Rust `send_text` binding. At the pinned MarmotApp revision, `SendSummary`
+contains a published count, message IDs, and aggregate accept/maintenance
+dispositions, but no per-relay outcomes. Therefore the compatibility helper
+does not prove truthful per-relay convergence for the Rust-backed UI. Keep that
+release gate open until the Rust/MarmotApp boundary can expose relay outcomes
+or an existing Rust-owned diagnostic supplies equivalent evidence; do not add
+a parallel JS publish path beside MarmotApp to fill the gap.
 
 **Fresh full-build Dev sidebar recheck (2026-12-03):** `npm run build` passed
 from the current branch, including the White Noise 0.1.25 package, five
