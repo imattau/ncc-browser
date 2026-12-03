@@ -6457,3 +6457,13 @@ still returned zero windows; the process logged a Mesa DRI permission error
 and exposed no UI surface to inspect. I stopped only this launch. The registered
 automation identity alone does not prove the Dev page is accessible, so live
 relay recovery and other Dev gates remain open.
+
+**Fence Inbox health reads to the current account facade (2026-12-03):** the
+Settings Inbox check previously fenced asynchronous completion to the session
+and account reference, while also reading persisted Inbox relays through the
+replaceable account operations facade. It now captures that facade and checks
+its identity after the initial parallel reads, after the relay query, and
+before applying error or status results. A stale check can no longer overwrite
+the current account's relay health or invite projection. The focused relay
+regressions, full companion `npm test`, companion production build, and root
+integrated desktop build pass. Live relay outage/recovery remains open.

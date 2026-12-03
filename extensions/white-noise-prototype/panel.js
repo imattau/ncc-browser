@@ -3527,19 +3527,28 @@ $('desktopNotifications').addEventListener('change', async event => {
 })
 $('checkInboxRelaysButton').addEventListener('click', async () => {
   const accountRef = marmotAccountRef
+  const operations = marmotAccountOperations
   const session = connection
   const button = $('checkInboxRelaysButton')
   const status = $('inboxRelayHealth')
-  if (!accountRef || !session || button.disabled) return
+  const isCurrentOperation = () => isCurrentInboxRelayOperation({
+    accountRef,
+    operations,
+    session,
+    currentAccountRef: marmotAccountRef,
+    currentOperations: marmotAccountOperations,
+    currentSession: connection
+  })
+  if (!accountRef || !operations || !session || button.disabled) return
   button.disabled = true
   status.textContent = 'Checking this account’s invitation inbox relays…'
   try {
     const [health, overview, persistedInboxRelays] = await Promise.all([
       session.operations.checkAccountRelays(),
       session.operations.accountOverview(),
-      marmotAccountOperations?.accountInboxRelays?.() ?? Promise.resolve(null)
+      operations.accountInboxRelays?.() ?? Promise.resolve(null)
     ])
-    if (connection !== session || marmotAccountRef !== accountRef) return
+    if (!isCurrentOperation()) return
     marmotDeviceState = overview
     pendingMarmotInvites = (overview.chats || []).filter(chat => chat.row?.pending_confirmation)
     renderInvites()
@@ -3562,6 +3571,7 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
           session.pubkey,
           Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60
         )
+        if (!isCurrentOperation()) return
         const unansweredRelays = result.relayReport?.unansweredRelays?.map(relayName) || []
         const relayFailures = result.relayReport?.failures || []
         if (reconnectButton) reconnectButton.classList.toggle('hidden', !shouldOfferInboxRelayReconnect({ rows: inboxRows, relayReport: result.relayReport }))
@@ -3601,7 +3611,7 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
         giftWrapSummary = ' Encrypted-message lookup failed; relay responses are unavailable.'
       }
     }
-    if (connection !== session || marmotAccountRef !== accountRef) return
+    if (!isCurrentOperation()) return
     const declaredInboxRelays = Array.isArray(persistedInboxRelays) ? persistedInboxRelays : null
     const declaredRelayDrift = declaredInboxRelays && JSON.stringify([...declaredInboxRelays].sort()) !== JSON.stringify(inboxRows.map(row => row.url).filter(Boolean).sort())
       ? ` Rust account record declares ${declaredInboxRelays.map(relayName).join(', ') || 'no Inbox relays'}, which differs from the relay-health report.`
@@ -3613,7 +3623,7 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
       ? `${inboxMessage} ${pendingMarmotInvites.length} pending invitation${pendingMarmotInvites.length === 1 ? '' : 's'} found.`
       : `${inboxMessage} No pending invitation is currently recorded by MarmotApp. Checking again refreshes account state; it cannot recover a Welcome the runtime has not received.`
   } catch (error) {
-    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
   } finally {
     button.disabled = !canCheckInboxRelays({
       accountRef: marmotAccountRef,
