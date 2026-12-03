@@ -5057,3 +5057,18 @@ account runtime does not expose it as an invitation. Receipt, decryption,
 MarmotApp ingestion, acceptance, and chat fanout remain unverified. Continue
 from the new event through the host-unseal and `ingest_unsealed` path; do not
 infer receipt or joining from the relay query/count or sender delivery status.
+
+**Compatibility Welcome decode fix and remaining Rust receive gate
+(2026-12-03):** the recipient worker was confirmed running. Using the recipient's
+own account signer, the fresh kind-1059 event decrypted to a valid kind-13 seal
+and kind-444 rumor with two `e` tags and three `relays` tags; the encrypted
+Welcome payload was not inspected. Despite this, MarmotApp still exposed no
+pending invitation. Separately, review found two undefined references in the
+legacy WASM compatibility Welcome decoder (`recoveryBytes` and `relayTags`).
+They are fixed by a small tested decoder helper that uses the already validated
+rumor relay metadata. This repairs only the legacy compatibility path; it does
+not fix the active MarmotApp/Rust account receive path or close the live
+two-account gate. The focused regression and full companion suite pass, and
+the root `npm run build` passed with the packaged extension, WASM codec checks,
+MarmotApp sidecar, typechecks, and desktop bundle. Continue tracing the Rust
+account inbox receive/ingestion path before claiming invitation receipt.
