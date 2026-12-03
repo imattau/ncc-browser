@@ -6947,18 +6947,17 @@ module verification. This does not close the live Welcome retry, relay
 outage/recovery and per-relay convergence, media rejection/preview, or live
 multi-voter pagination release gates; the patch release is not yet ready.
 
-**Align attachment selection with encrypted upload limits (2026-12-04):** the
-25 MiB Blossom/Rust transport ceiling applies to ciphertext, but both the
-composer and account send preflight previously allowed a 25 MiB plaintext
-file. Encryption adds a 16-byte authentication tag, so that file was accepted
-into the composer and then rejected at send time. The shared attachment
-boundary now subtracts the tag overhead from the per-file plaintext limit;
-the compatibility uploader imports the same encrypted ceiling and overhead
-instead of duplicating those numbers. Boundary tests confirm the largest
-accepted plaintext plus tag equals the transport limit and a plaintext file at
-the full ciphertext limit is rejected before upload. A session-level regression
-confirms this rejection happens before reading file bytes or invoking account
-media upload. The focused attachment/session suites, full companion `npm test`,
-and integrated desktop build pass. A live send
-at the corrected maximum still needs a Dev run; keep media boundary and preview
-verification open until that run.
+**Keep Rust and compatibility media limits aligned to their own contracts
+(2026-12-04):** a follow-up source audit corrected an earlier conflation of the
+legacy/WASM upload limit with the Rust account path. `ncc-marmot` bounds the
+base64 IPC media request to 25 MiB of plaintext, while the pinned MarmotApp
+runtime also exposes a separate file-backed transfer API. The compatibility
+WASM uploader's 25 MiB bound applies to ciphertext, so its composer allowance
+must subtract the 16-byte authentication tag. The picker and send preflight
+now choose the corresponding limit by backend: Rust account chats retain the
+full 25 MiB plaintext allowance, and compatibility chats reject files whose
+encrypted payload would exceed 25 MiB. Tests cover both backend boundaries and
+verify an over-limit compatibility file is rejected before it is read or sent.
+The focused attachment/session suites, full companion `npm test`, and
+integrated desktop build pass. Live sends at the limits and media previews
+remain open release checks.

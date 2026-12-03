@@ -17,7 +17,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { isWithinMessageRetention, nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { hasOptimisticPendingSend, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
-import { attachmentSelectionNotice, isAttachmentSelectionNotice } from './attachment-limits.js'
+import { attachmentSelectionNotice, isAttachmentSelectionNotice, MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES } from './attachment-limits.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
 import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
 import { createMobileChatRow } from './mobile-chat-row.js'
@@ -72,7 +72,6 @@ import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDe
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
-import { selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapSummary } from './inbox-welcome-diagnostic.js'
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
@@ -3307,7 +3306,8 @@ function renderPendingAttachments() {
 }
 
 function addAttachments(files) {
-  const selection = selectAttachmentsWithinBudget(pendingAttachments, [...files])
+  const maxAttachmentBytes = connection?.backend === 'marmot-app' ? MAX_ATTACHMENT_BYTES : MAX_COMPATIBILITY_ATTACHMENT_BYTES
+  const selection = selectAttachmentsWithinBudget(pendingAttachments, [...files], maxAttachmentBytes)
   pendingAttachments = selection.accepted
   renderPendingAttachments()
   const notice = attachmentSelectionNotice(selection)

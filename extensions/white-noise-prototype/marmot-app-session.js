@@ -1,7 +1,7 @@
 import { summarizeMarmotReactions } from './marmot-reactions.js'
 import { projectMarmotTimelineRow } from './marmot-timeline-projection.js'
 import { getMediaAttachmentOutcomes } from './media-attachments.js'
-import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
+import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
 import { currentInviteRecipientIds } from './invite-selection.js'
 import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
 import { decodeBoundedBase64 } from './bounded-media.js'
@@ -1310,7 +1310,8 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       return marmot.uploadMedia(session.accountRef, group.idStr, attachments, text, tags)
     },
     async sendMessage(group, text, reply, attachments = [], onPrepared = () => {}, onQueued = () => {}) {
-      const attachmentError = attachmentLimitError(attachments)
+      const maxAttachmentBytes = group?.marmotApp ? MAX_ATTACHMENT_BYTES : MAX_COMPATIBILITY_ATTACHMENT_BYTES
+      const attachmentError = attachmentLimitError(attachments, maxAttachmentBytes)
       if (attachmentError) throw new Error(attachmentError)
       return forGroup(group,
         async () => {

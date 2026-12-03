@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyMarmotAppRelayChange, connectCompatibilitySession, connectMarmotAppAccount, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount, refreshOptionalAccountMetadata } from '../marmot-app-session.js'
-import { MAX_ENCRYPTED_ATTACHMENT_BYTES } from '../attachment-limits.js'
+import { MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES } from '../attachment-limits.js'
 
 const validImageTag = [
   'imeta', 'v encrypted-media-v2', 'locator blossom-v1 https://blossom.example/image',
@@ -1676,26 +1676,26 @@ test('Rust media send rejects an invalid file name before reading file bytes', a
   assert.equal(uploads, 0)
 })
 
-test('Rust media send rejects plaintext that would exceed the encrypted transport limit before reading it', async () => {
+test('Rust media keeps the full plaintext allowance and compatibility send rejects ciphertext overflow', async () => {
   let reads = 0
   let uploads = 0
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const operations = createMarmotUiOperations(session, {
-    marmot: {
-      uploadMedia: async () => { uploads += 1; throw new Error('must not upload an over-limit file') }
-    },
-    compatibility: {}
+    encodeBase64: bytes => Buffer.from(bytes).toString('base64'),
+    marmot: { uploadMedia: async () => { uploads += 1; return { sent: {} } } },
+    compatibility: { sendMedia: async () => { uploads += 1; return { id: 'unexpected' } } }
   })
-  const file = {
-    name: 'ciphertext-over-limit.bin',
-    type: 'application/octet-stream',
-    size: MAX_ENCRYPTED_ATTACHMENT_BYTES,
+  const rustFile = { name: 'rust-limit.bin', type: 'application/octet-stream', size: MAX_ATTACHMENT_BYTES, arrayBuffer: async () => new Uint8Array([1]).buffer }
+  await operations.sendMessage({ marmotApp: true, idStr: 'rust-group' }, '', null, [rustFile])
+  assert.equal(uploads, 1)
+
+  const compatibilityFile = {
+    name: 'ciphertext-over-limit.bin', type: 'application/octet-stream', size: MAX_COMPATIBILITY_ATTACHMENT_BYTES + 1,
     arrayBuffer: async () => { reads += 1; throw new Error('must not read an over-limit file') }
   }
-
-  await assert.rejects(operations.sendMessage({ marmotApp: true, idStr: 'rust-group' }, '', null, [file]), /25 MB or smaller/)
+  await assert.rejects(operations.sendMessage({ id: new Uint8Array([1]) }, '', null, [compatibilityFile]), /25 MB or smaller/)
   assert.equal(reads, 0)
-  assert.equal(uploads, 0)
+  assert.equal(uploads, 1)
 })
 
 test('group settings save supported Rust components or compatibility metadata APIs', async () => {
