@@ -3,7 +3,7 @@ import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { resolveAccountOnboardingRelays } from './account-onboarding-relays.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
-import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
+import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations, refreshOptionalAccountMetadata } from './marmot-app-session.js'
 import { localDayKey } from './timeline-presentation.js'
 import { parseInviteAddresses } from './invite-input.js'
 import { inviteDeliveryStateLabel, projectMemberInviteOutcomes, summarizeCompatibilityInvites, summarizeMemberInvites } from './invite-outcome.js'
@@ -45,7 +45,7 @@ import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } fro
 import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
-import { renderMobileOnboardingStatus } from './mobile-onboarding-status.js'
+import { renderMobileOnboardingStatus, shouldOfferOptionalMetadataRefresh } from './mobile-onboarding-status.js'
 import { renderMobileContactCard } from './mobile-contact-card.js'
 import { renderMobileMessageAttachments, appendMobileAttachmentPreview } from './mobile-message-attachments.js'
 import { mountMobileChatGestureSettings, normalizeChatSwipeActions, renderMobileChatGestureSettings, wrapMobileChatRow } from './mobile-chat-swipe.js'
@@ -1583,6 +1583,7 @@ function renderMarmotDeviceStatus() {
   renderMobileOnboardingStatus(steps, actionsTarget, marmotOnboardingSnapshot, {
     hasSetup
   })
+  $('refreshAccountMetadataButton').classList.toggle('hidden', !shouldOfferOptionalMetadataRefresh(marmotOnboardingSnapshot))
   renderLinkedDevices()
   const cancelSetup = $('cancelMarmotSetup')
   cancelSetup.classList.add('hidden')
@@ -4265,6 +4266,46 @@ $('marmotOnboardingActions').addEventListener('click', async event => {
   } finally {
     connectionAttempt = false
     button.disabled = false
+    renderMarmotDeviceStatus()
+  }
+})
+$('refreshAccountMetadataButton').addEventListener('click', async event => {
+  if (!marmotAccountRef || !marmotAccountOperations || connectionAttempt) return
+  const accountRef = marmotAccountRef
+  const accountOperations = marmotAccountOperations
+  const isCurrent = () => marmotAccountRef === accountRef && marmotAccountOperations === accountOperations
+  const button = event.currentTarget
+  button.disabled = true
+  connectionAttempt = true
+  marmotOnboardingPending = true
+  marmotAccountError = null
+  renderMarmotDeviceStatus()
+  try {
+    marmotOnboardingSnapshot = await refreshOptionalAccountMetadata({
+      accountOperations,
+      accountRef,
+      snapshot: marmotOnboardingSnapshot,
+      isCurrent,
+      onSnapshot: snapshot => {
+        if (isCurrent()) marmotOnboardingSnapshot = snapshot
+      }
+    })
+    if (!isCurrent()) return
+    marmotOnboardingPending = !marmotOnboardingSnapshot.ready
+    message('Profile and follow information refreshed.')
+  } catch (error) {
+    if (!isCurrent()) return
+    marmotAccountError = error?.message || String(error)
+    try {
+      const snapshot = await accountOperations.onboardingSnapshot()
+      if (!isCurrent()) return
+      marmotOnboardingSnapshot = snapshot
+    } catch {}
+    marmotOnboardingPending = Boolean(marmotOnboardingSnapshot && !marmotOnboardingSnapshot.ready)
+    message(marmotAccountError, true)
+  } finally {
+    connectionAttempt = false
+    if (button.isConnected) button.disabled = false
     renderMarmotDeviceStatus()
   }
 })

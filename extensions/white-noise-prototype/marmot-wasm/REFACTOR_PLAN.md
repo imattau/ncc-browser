@@ -5198,6 +5198,15 @@ requested onboarding behavior. The current Dev evidence verifies the no-record
 case; a fresh account with valid kind-0 and kind-3 records still needs live
 verification to prove both records pass through MarmotApp.
 
+**Optional metadata retry after sign-in (2026-12-03):** MarmotApp retains a
+revision-checked Retry action on skipped optional Profile/Follows steps, but the
+sidebar hid all setup actions once `ready` became true. Added one
+`Refresh profile and follow info` action under Account settings. It retries
+only skipped optional records; if they remain absent or unusable it continues
+without them and returns to ready, keeping setup complexity out of sign-in.
+Focused session and progress tests cover both discovery and re-skip paths; live
+Dev verification remains open.
+
 **Settings hub density follow-up (2026-12-03):** moved the extension-only
 `Chat swipe actions` and `Chat recovery` destinations from beneath the Settings
 hub into the Chats settings destination. The hub now contains only the mobile

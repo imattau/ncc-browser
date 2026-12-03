@@ -21,3 +21,12 @@ export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
   row.textContent = 'Setting up your secure account…'
   steps.append(row)
 }
+
+/** Offer a quiet retry from Account settings when optional metadata was skipped. */
+export function shouldOfferOptionalMetadataRefresh(snapshot) {
+  if (!snapshot?.ready) return false
+  return ['Profile', 'Follows'].some(step => {
+    const state = (snapshot.steps || []).find(item => item.step === step)
+    return state?.status === 'Skipped' && state.actions?.includes('Retry')
+  })
+}

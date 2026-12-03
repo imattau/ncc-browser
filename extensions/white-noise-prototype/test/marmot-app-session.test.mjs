@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyMarmotAppRelayChange, connectCompatibilitySession, connectMarmotAppAccount, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount } from '../marmot-app-session.js'
+import { applyMarmotAppRelayChange, connectCompatibilitySession, connectMarmotAppAccount, createMarmotAccountOperations, createMarmotAppSession, createMarmotUiOperations, ensureMarmotAppAccount, refreshOptionalAccountMetadata } from '../marmot-app-session.js'
 
 const validImageTag = [
   'imeta', 'v encrypted-media-v2', 'locator blossom-v1 https://blossom.example/image',
@@ -27,6 +27,82 @@ test('Marmot account onboarding operations stay bound to the selected account', 
     ['onboardingAction', 'active-account', 'EditProfile', 'Profile', 5, 2, { name: 'Agent' }]
   ])
   assert.throws(() => createMarmotAccountOperations(marmot, ''), /runtime is unavailable/)
+})
+
+test('optional account metadata refresh retries only skipped steps without changing sign-in readiness', async () => {
+  const accountRef = 'a'.repeat(64)
+  const calls = []
+  const ready = (revision, profileStatus, followsStatus) => ({
+    account_id_hex: accountRef,
+    revision,
+    recovery_epoch: 3,
+    ready: true,
+    steps: [
+      { step: 'Profile', status: profileStatus, actions: profileStatus === 'Skipped' ? ['Retry'] : ['Retry'] },
+      { step: 'Follows', status: followsStatus, actions: followsStatus === 'Skipped' ? ['Retry'] : ['Retry'] }
+    ]
+  })
+  const operations = {
+    async onboardingSnapshot() { return ready(1, 'Skipped', 'Skipped') },
+    async onboardingAction(action, step, revision, epoch) {
+      calls.push([action, step, revision, epoch])
+      return step === 'Profile'
+        ? ready(revision + 1, 'Passed', 'Skipped')
+        : ready(revision + 1, 'Passed', 'Passed')
+    },
+    async runOnboarding() { throw new Error('No continuation is needed for available records.') }
+  }
+  const updates = []
+  const result = await refreshOptionalAccountMetadata({
+    accountOperations: operations,
+    accountRef,
+    snapshot: ready(1, 'Skipped', 'Skipped'),
+    onSnapshot: value => updates.push(value)
+  })
+  assert.deepEqual(calls, [
+    ['Retry', 'Profile', 1, 3],
+    ['Retry', 'Follows', 2, 3]
+  ])
+  assert.equal(result.ready, true)
+  assert.equal(result.steps.find(step => step.step === 'Profile').status, 'Passed')
+  assert.equal(result.steps.find(step => step.step === 'Follows').status, 'Passed')
+  assert.equal(updates.length, 2)
+})
+
+test('optional metadata refresh re-skips records that remain unavailable', async () => {
+  const accountRef = 'b'.repeat(64)
+  const calls = []
+  const operations = {
+    async onboardingAction(action, step, revision, epoch) {
+      calls.push([action, step, revision, epoch])
+      if (action === 'Retry') return {
+        account_id_hex: accountRef, revision: 2, recovery_epoch: 4, ready: false,
+        steps: [{ step: 'Profile', status: 'NeedsInput', actions: ['Retry', 'ContinueWithout'] }]
+      }
+      return {
+        account_id_hex: accountRef, revision: 3, recovery_epoch: 4, ready: true,
+        steps: [{ step: 'Profile', status: 'Skipped', actions: ['Retry'] }]
+      }
+    },
+    async runOnboarding() { throw new Error('ContinueWithout completed onboarding.') }
+  }
+  const result = await refreshOptionalAccountMetadata({
+    accountOperations: operations,
+    accountRef,
+    snapshot: {
+      account_id_hex: accountRef, revision: 1, recovery_epoch: 4, ready: true,
+      steps: [
+        { step: 'Profile', status: 'Skipped', actions: ['Retry'] },
+        { step: 'Follows', status: 'Passed', actions: ['Retry'] }
+      ]
+    }
+  })
+  assert.deepEqual(calls, [
+    ['Retry', 'Profile', 1, 4],
+    ['ContinueWithout', 'Profile', 2, 4]
+  ])
+  assert.equal(result.ready, true)
+  assert.equal(result.steps[0].status, 'Skipped')
 })
 
 test('optional account overview stays behind the session backend boundary', async () => {

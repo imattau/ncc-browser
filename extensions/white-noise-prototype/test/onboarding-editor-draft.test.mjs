@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -46,6 +46,15 @@ function makeEditor(fields = []) {
 function makeField(key, identity, value) {
   return { dataset: { [key]: identity }, value }
 }
+
+test('Account settings offers optional metadata refresh without exposing onboarding steps', () => {
+  const template = { content: {}, innerHTML: '' }
+  const parent = { replaceChildren(...children) { this.children = [...children] } }
+  mountMobileAccountSettings(parent, { createElement: () => template })
+  assert.match(template.innerHTML, /id="refreshAccountMetadataButton"[^>]*hidden[^>]*>Refresh profile and follow info/)
+  assert.match(template.innerHTML, /id="marmotOnboardingSteps"[^>]*hidden/)
+  assert.deepEqual(parent.children, [template.content])
+})
 
 test('onboarding editor detects changed profile, follow, and relay drafts', () => {
   const fields = [

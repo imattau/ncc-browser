@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { renderMobileOnboardingStatus } from '../mobile-onboarding-status.js'
+import { renderMobileOnboardingStatus, shouldOfferOptionalMetadataRefresh } from '../mobile-onboarding-status.js'
 
 class Stub {
   constructor(tagName) {
@@ -49,4 +49,25 @@ test('completed or absent onboarding hides the progress indication', () => {
     assert.deepEqual(steps.children, [])
     assert.deepEqual(actions.children, [])
   }
+})
+
+test('completed onboarding offers a retry only for skipped optional metadata', () => {
+  assert.equal(shouldOfferOptionalMetadataRefresh({
+    ready: true,
+    steps: [
+      { step: 'Profile', status: 'Skipped', actions: ['Retry'] },
+      { step: 'Follows', status: 'Passed', actions: ['Retry'] }
+    ]
+  }), true)
+  assert.equal(shouldOfferOptionalMetadataRefresh({
+    ready: true,
+    steps: [
+      { step: 'Profile', status: 'Passed', actions: ['Retry'] },
+      { step: 'Follows', status: 'Passed', actions: ['Retry'] }
+    ]
+  }), false)
+  assert.equal(shouldOfferOptionalMetadataRefresh({
+    ready: false,
+    steps: [{ step: 'Profile', status: 'Skipped', actions: ['Retry'] }]
+  }), false)
 })

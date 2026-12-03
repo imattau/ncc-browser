@@ -7,6 +7,7 @@ export function mountMobileAccountSettings(parent, documentRef = globalThis.docu
         <div class="settings-row"><span class="settings-icon" aria-hidden="true">◉</span><div class="settings-copy"><strong>Browser account</strong><small>Use the active NCC profile to sign messages and invitations.</small></div></div>
         <button id="connectButtonSettings" class="secondary settings-action">Connect account</button>
         <p id="marmotDeviceStatus" class="field-hint" role="status" aria-live="polite">Connect your account to sync encrypted chats and invitations.</p>
+        <button id="refreshAccountMetadataButton" type="button" class="secondary settings-action hidden">Refresh profile and follow info</button>
         <div id="marmotOnboardingSteps" class="onboarding-steps hidden" role="status" aria-live="polite"></div>
         <div id="marmotOnboardingProposal" class="device-link-state hidden"></div>
         <form id="marmotOnboardingEditor" class="onboarding-editor hidden"><div id="marmotOnboardingEditorFields"></div><div class="invite-actions"><button id="cancelMarmotOnboardingEdit" type="button" class="secondary">Cancel edit</button><button id="marmotOnboardingEditorSubmit" type="submit" class="secondary">Preview changes</button></div></form>

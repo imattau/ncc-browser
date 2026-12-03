@@ -299,6 +299,57 @@ export function createMarmotAccountOperations(marmot, accountRef) {
   })
 }
 
+/** Recheck skipped optional metadata without making it a sign-in requirement. */
+export async function refreshOptionalAccountMetadata({
+  accountOperations,
+  accountRef,
+  snapshot,
+  isCurrent = () => true,
+  onSnapshot = () => {}
+}) {
+  if (!accountOperations || typeof accountRef !== 'string' || !accountRef.trim()) {
+    throw new Error('The MarmotApp account runtime is unavailable.')
+  }
+  const assertCurrent = () => {
+    if (!isCurrent()) throw new Error('The active account changed during profile discovery. Reconnect and try again.')
+  }
+  const assertSnapshot = value => {
+    if (typeof value?.account_id_hex !== 'string' || value.account_id_hex.toLowerCase() !== accountRef.toLowerCase()) {
+      throw new Error('MarmotApp returned setup information for a different account. Reconnect and try again.')
+    }
+  }
+  let current = snapshot || await accountOperations.onboardingSnapshot()
+  assertCurrent()
+  assertSnapshot(current)
+  for (const step of ['Profile', 'Follows']) {
+    const state = (current.steps || []).find(item => item.step === step)
+    if (state?.status !== 'Skipped' || !state.actions?.includes('Retry')) continue
+    current = await accountOperations.onboardingAction(
+      'Retry', step, current.revision, current.recovery_epoch
+    )
+    assertCurrent()
+    assertSnapshot(current)
+    onSnapshot(current)
+
+    const refreshedStep = (current.steps || []).find(item => item.step === step)
+    if (!current.ready && refreshedStep?.actions?.includes('ContinueWithout')) {
+      current = await accountOperations.onboardingAction(
+        'ContinueWithout', step, current.revision, current.recovery_epoch
+      )
+      assertCurrent()
+      assertSnapshot(current)
+      onSnapshot(current)
+    }
+    if (!current.ready) {
+      current = await accountOperations.runOnboarding()
+      assertCurrent()
+      assertSnapshot(current)
+      onSnapshot(current)
+    }
+  }
+  return current
+}
+
 /** Configure, onboard, and restore the Rust account before the sidebar builds its UI session. */
 export async function connectMarmotAppAccount({
   marmot,
