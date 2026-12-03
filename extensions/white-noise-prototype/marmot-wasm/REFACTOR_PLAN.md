@@ -6961,3 +6961,26 @@ verify an over-limit compatibility file is rejected before it is read or sent.
 The focused attachment/session suites, full companion `npm test`, and
 integrated desktop build pass. Live sends at the limits and media previews
 remain open release checks.
+
+**CI and release verification toolchain (2026-12-04):** the root
+`test/extension-registry.test.ts` packages the White Noise companion, which
+builds the Rust WASM package and requires `wasm-pack`, the `wasm32-unknown-unknown`
+target, clang, and binaryen. The dedicated WASM packaging CI job installed
+these tools, but the main test job and the release `verify` job did not; both
+failed at the packaging test with `wasm-pack: ENOENT`. Added the same toolchain
+setup to both jobs. The focused registry suite passes (21/21), the full root
+suite passes with local network/listener permissions (1,154 passed, 6 skipped),
+and typecheck and lint pass. This repairs CI/release verification setup; it
+does not close the live relay-recovery, Welcome retry, media-preview, or poll
+pagination gates above.
+
+**Relay timeout evidence scoped to its runner (2026-12-02):** the later
+mainline investigation for PR #60 traced one automation-only
+`ETIMEDOUT`/`ENETUNREACH` result to a Codex process with network access
+disabled; the same White Noise relays connected from a network-enabled runner,
+and the separate two-account Dev flow completed Welcome acceptance and a
+message exchange. Do not treat that specific automation timeout as evidence
+of a relay-client defect. The earlier Electron-host timeout recorded above is
+not automatically closed by this result: verify relay failure and recovery in
+a network-enabled NCC Browser Dev process, with truthful per-relay publication
+outcomes, before closing that release gate.

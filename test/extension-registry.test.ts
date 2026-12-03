@@ -281,7 +281,7 @@ describe('the White Noise package included with the app', () => {
     version = JSON.parse(
       readFileSync(join(process.cwd(), 'extensions/white-noise-prototype/manifest.json'), 'utf8')
     ).version
-  })
+  }, 300_000)
   afterAll(() => rmSync(workDir, { recursive: true, force: true }))
 
   /** Install the shipped files as a downloaded `.nccx`, optionally altered first. */
