@@ -6,7 +6,7 @@ import {
   onboardingEditorDraftChanged,
   snapshotOnboardingEditorDraft,
 } from '../onboarding-editor-draft.js'
-import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
+import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mobileAccountSetupFailureMessage, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from '../mobile-account-settings.js'
 
 class ElementStub {
   constructor(tagName) {
@@ -264,6 +264,14 @@ test('pending onboarding exposes one progress indicator instead of duplicate acc
   assert.equal(target.classes.has('hidden'), false)
   assert.equal(target.classes.has('account-setup-progress'), true)
   assert.match(target.textContent, /Setting up your secure account/)
+})
+
+test('account onboarding failures give a retry step without exposing MarmotApp internals', () => {
+  const internal = new Error('MarmotApp onboarding step InboxRelays failed: RelayQuorumUnavailable')
+  assert.equal(mobileAccountSetupFailureMessage(internal, true),
+    'Check your connection and choose Connect account to retry.')
+  assert.equal(mobileAccountSetupFailureMessage(new Error('Browser signer is unavailable.'), false),
+    'Browser signer is unavailable.')
 })
 
 test('scoped linked-device refresh merges only a valid roster and retains prior account state on failure', () => {

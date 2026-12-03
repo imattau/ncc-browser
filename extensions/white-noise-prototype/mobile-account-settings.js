@@ -264,6 +264,12 @@ export function mergeMobileLinkedDeviceRoster(deviceState, linkedDevices) {
   return { ...(deviceState || {}), devices: linkedDevices.devices }
 }
 
+/** Keep Rust onboarding details out of user-facing failure copy. */
+export function mobileAccountSetupFailureMessage(error, accountSelected = false) {
+  if (accountSelected) return 'Check your connection and choose Connect account to retry.'
+  return error?.message || String(error || 'The account could not be connected.')
+}
+
 /** Build the mobile account editor's fields; the shell owns drafts and submit behavior. */
 export function renderMobileOnboardingEditorFields(fields, action, step, proposal, documentRef = globalThis.document) {
   fields.replaceChildren()

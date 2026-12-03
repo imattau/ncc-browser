@@ -42,7 +42,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
+import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mobileAccountSetupFailureMessage, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { renderMobileOnboardingStatus, shouldOfferOptionalMetadataRefresh } from './mobile-onboarding-status.js'
@@ -1525,14 +1525,17 @@ async function connect() {
     }
     if (!marmotOnboardingPending) onboardingProfileContext = null
     const setupContinuing = Boolean(marmotAccountRef && marmotOnboardingPending)
+    const onboardingFailure = Boolean(requestedPubkey)
+    const userError = mobileAccountSetupFailureMessage(error, onboardingFailure)
+    if (onboardingFailure) console.warn('[white-noise] account onboarding failed:', error?.message || error)
     setStatus(setupContinuing ? 'Setting up your secure account…' : 'Connection failed')
-    marmotAccountError = setupContinuing ? null : error?.message || String(error)
+    marmotAccountError = setupContinuing ? null : userError
     if (setupContinuing && requestedPubkey) {
       await chrome.storage.local.set({ onboardingSignerPubkey: requestedPubkey })
     } else {
       await chrome.storage.local.remove('onboardingSignerPubkey')
     }
-    if (!setupContinuing) message(error?.message || String(error), true)
+    if (!setupContinuing) message(userError, true)
   } finally {
     connectionAttempt = false
     await load()

@@ -5232,6 +5232,14 @@ the generic connection spinner before the first setup snapshot arrives. Focused
 Account component coverage and the full companion suite pass; visual review in
 the isolated Dev build remains open.
 
+**Retryable onboarding failure copy (2026-12-03):** when the account signer is
+available but MarmotApp setup fails, the sidebar now gives a generic retry step
+instead of showing internal Rust onboarding stage/error names. The diagnostic
+detail remains in the local console log for debugging. A component-level
+regression checks generic onboarding copy and preserves signer-connection
+errors. Focused account tests, the full companion suite, and companion package
+build pass; live Dev failure-state review remains open.
+
 **Settings hub density follow-up (2026-12-03):** moved the extension-only
 `Chat swipe actions` and `Chat recovery` destinations from beneath the Settings
 hub into the Chats settings destination. The hub now contains only the mobile
