@@ -116,12 +116,11 @@ export function createMobileChatEmptyState({
   if (progress) {
     empty.setAttribute('role', 'status')
     empty.setAttribute('aria-live', 'polite')
-    const spinner = createElement(documentRef, 'span', 'progress-spinner', '◌')
+    const spinner = createElement(documentRef, 'span', 'progress-spinner')
     spinner.setAttribute('aria-hidden', 'true')
     empty.append(spinner, createElement(documentRef, 'strong', '', title))
   } else {
     empty.append(
-      createElement(documentRef, 'div', 'empty-icon', '◌'),
       createElement(documentRef, 'strong', '', title),
       createElement(documentRef, 'p', '', description)
     )

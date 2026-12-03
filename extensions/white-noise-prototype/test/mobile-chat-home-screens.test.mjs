@@ -37,10 +37,22 @@ test('chat list uses mobile empty-state copy and injected action', () => {
     documentRef,
   })
   const [empty] = list.children
-  assert.equal(empty.children[1].textContent, 'No chats yet')
-  assert.equal(empty.children[2].textContent, 'Connect an account.')
-  empty.children[3].listeners.click()
+  assert.equal(empty.children[0].textContent, 'No chats yet')
+  assert.equal(empty.children[1].textContent, 'Connect an account.')
+  assert.equal(empty.children.some(child => child.className === 'progress-spinner'), false)
+  empty.children[2].listeners.click()
   assert.equal(action, 1)
+})
+
+test('idle empty state has no loading indicator', () => {
+  const list = new ElementStub('list')
+  renderMobileChatList(list, [], {
+    emptyState: { title: 'Connect to get started', description: 'Connect your account.' },
+    documentRef
+  })
+  const [empty] = list.children
+  assert.equal(empty.children[0].textContent, 'Connect to get started')
+  assert.equal(empty.children.some(child => child.className === 'progress-spinner'), false)
 })
 
 test('chat home keeps folder choices behind the icon menu', () => {

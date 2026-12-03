@@ -6159,3 +6159,12 @@ baseline. Android `master` has since moved to a newer canary pin; it is outside
 the plan's selected UI revision. The shared emulator was not connected during
 this audit, so no claim is made about parity with a newer installed Android
 build.
+
+**Reserve the loading indicator for active onboarding (2026-12-03):** the
+disconnected chat-home empty state used the same dotted-circle glyph as the
+animated onboarding spinner, making an idle screen look like it was loading.
+Removed the decorative glyph from idle empty states and kept the spinner only
+on the active setup state. The focused chat-row, chat-home, and theme checks
+pass (11 tests); the rebuilt 0.1.25 extension package and five WASM codec checks
+pass. A 380×932 Dev capture confirms the disconnected Connect state has no
+spinner or bounded card, and the renderer console is empty.

@@ -40,6 +40,8 @@ test('account setup empty state shows only a live progress indication', () => {
 
   assert.equal(state.attributes.get('role'), 'status')
   assert.equal(state.attributes.get('aria-live'), 'polite')
-  assert.deepEqual(state.children.map(child => child.textContent), ['◌', 'Setting up your secure account…'])
+  assert.deepEqual(state.children.map(child => child.textContent || ''), ['', 'Setting up your secure account…'])
+  assert.equal(state.children[0].className, 'progress-spinner')
+  assert.equal(state.children[0].attributes.get('aria-hidden'), 'true')
   assert.equal(state.children[1].tagName, 'strong')
 })
