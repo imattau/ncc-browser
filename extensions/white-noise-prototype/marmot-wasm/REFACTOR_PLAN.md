@@ -6569,3 +6569,14 @@ passed, 6 skipped. An initial default-sandbox run could not bind local
 tests; rerunning with the approved network permissions passed. Passing builds
 and tests do not close the remaining live Welcome, relay-recovery/convergence,
 multi-voter, and populated-chat visual gates.
+
+**Cross-device identity gate inventory (2026-12-04):** checked the shared
+project-local Android toolchain and `~/Android` for a running emulator and an
+already-built White Noise APK. The AVD is configured, but `adb devices` reports
+no attached/running emulator, and no White Noise APK is present in the workspace
+or Android SDK directory. No Android source or build was changed on this
+desktop-only branch. The requested same-account Nostr/Marmot identity check
+between White Noise on Android and the NCC Browser sidebar remains open until
+the emulator is running with an installable White Noise build. The temporary
+Dev browser and its test identity were stopped and removed after the separate
+desktop onboarding verification.
