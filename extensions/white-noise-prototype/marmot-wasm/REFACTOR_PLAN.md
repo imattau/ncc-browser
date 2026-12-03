@@ -6268,3 +6268,14 @@ including six cursor assertions; `rustfmt --check` passes for `main.rs`. The
 upstream storage ordering regression is still not executable in this
 environment, and live Rust-backed multi-voter pagination/rendering remains an
 open Dev release gate.
+
+**Validate member keys on native group mutations (2026-12-03):** Rust host
+methods for removing a group member or changing its admin role previously
+passed caller-provided member strings directly to MarmotApp. They now require
+64-character hex that parses as a real secp256k1 x-only public key and
+normalize it before invoking the runtime. Tests cover valid lower/uppercase
+keys, wrong length, non-hex input, and a 32-byte value outside the curve. All
+22 `ncc-marmot` library and 15 dispatcher tests pass. `rustfmt --check` reports
+only pre-existing formatting differences elsewhere in `lib.rs`; the new code
+is formatted. This hardens the Rust boundary without replacing MarmotApp's
+group authorization checks.

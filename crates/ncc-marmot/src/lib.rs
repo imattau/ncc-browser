@@ -174,9 +174,30 @@ fn normalize_invite_public_keys(
     Ok((members, admins))
 }
 
+fn normalize_member_public_key(value: &str) -> Result<String, AppError> {
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "member_id_hex must be a 64-character hexadecimal public key",
+        )
+        .into());
+    }
+    PublicKey::parse(value)
+        .ok()
+        .filter(|public_key| public_key.xonly().is_ok())
+        .map(|public_key| public_key.to_hex())
+        .ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "member_id_hex is not a valid public key",
+            )
+            .into()
+        })
+}
+
 #[cfg(test)]
 mod invite_input_tests {
-    use super::normalize_invite_public_keys;
+    use super::{normalize_invite_public_keys, normalize_member_public_key};
     use nostr::prelude::Keys;
 
     fn key() -> String {
@@ -225,6 +246,19 @@ mod invite_input_tests {
     #[test]
     fn rejects_an_empty_recipient_list() {
         assert!(normalize_invite_public_keys(&key(), &[], &[]).is_err());
+    }
+
+    #[test]
+    fn member_mutation_keys_are_normalized_and_validated() {
+        let member = key();
+        assert_eq!(normalize_member_public_key(&member).unwrap(), member);
+        assert_eq!(
+            normalize_member_public_key(&member.to_ascii_uppercase()).unwrap(),
+            member
+        );
+        assert!(normalize_member_public_key("short").is_err());
+        assert!(normalize_member_public_key(&"g".repeat(64)).is_err());
+        assert!(normalize_member_public_key(&"00".repeat(32)).is_err());
     }
 }
 
@@ -1299,6 +1333,7 @@ impl MarmotHost {
         member_id_hex: String,
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let member_id_hex = normalize_member_public_key(&member_id_hex)?;
         self.runtime
             .remove_members(account_ref, &group_id, &[member_id_hex])
             .await
@@ -1312,13 +1347,14 @@ impl MarmotHost {
         is_admin: bool,
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let member_id_hex = normalize_member_public_key(member_id_hex)?;
         if is_admin {
             self.runtime
-                .promote_admin(account_ref, &group_id, member_id_hex)
+                .promote_admin(account_ref, &group_id, &member_id_hex)
                 .await
         } else {
             self.runtime
-                .demote_admin(account_ref, &group_id, member_id_hex)
+                .demote_admin(account_ref, &group_id, &member_id_hex)
                 .await
         }
     }
