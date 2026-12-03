@@ -369,12 +369,9 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .download_media(&account_ref, &group_id_hex, tag, source_epoch)
                 .await
                 .map_err(display)?;
-            if result.plaintext.len() > MAX_COMPANION_MEDIA_BYTES {
-                return Err("downloaded attachment exceeds the 25 MB limit".into());
-            }
             let mut plaintext = result.plaintext;
-            let plaintext_base64 = STANDARD.encode(&plaintext);
-            plaintext.fill(0);
+            let plaintext_base64 =
+                encode_bounded_media_download(&mut plaintext, MAX_COMPANION_MEDIA_BYTES)?;
             Ok(json!({
                 "plaintext_base64": plaintext_base64,
                 "file_name": result.file_name,
@@ -950,6 +947,16 @@ fn media_upload_attachments(
     Ok(attachments)
 }
 
+fn encode_bounded_media_download(plaintext: &mut [u8], max_bytes: usize) -> Result<String, String> {
+    if plaintext.len() > max_bytes {
+        plaintext.fill(0);
+        return Err("downloaded attachment exceeds the 25 MB limit".into());
+    }
+    let encoded = STANDARD.encode(&*plaintext);
+    plaintext.fill(0);
+    Ok(encoded)
+}
+
 fn string_param(params: &Value, name: &str) -> Result<String, String> {
     params
         .get(name)
@@ -1072,9 +1079,10 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        bool_param, bounded_limit_param, media_upload_attachments, optional_bool_param,
-        optional_string_array_param, optional_string_matrix_param, optional_string_param,
-        optional_u64_param, run_with_timeout, string_array_param, string_param,
+        bool_param, bounded_limit_param, encode_bounded_media_download, media_upload_attachments,
+        optional_bool_param, optional_string_array_param, optional_string_matrix_param,
+        optional_string_param, optional_u64_param, run_with_timeout, string_array_param,
+        string_param,
     };
     use serde_json::json;
     use std::time::Duration;
@@ -1277,5 +1285,22 @@ mod tests {
                 .unwrap_err()
                 .contains("dim must be a string")
         );
+    }
+
+    #[test]
+    fn media_download_zeroizes_plaintext_after_encoding_or_size_rejection() {
+        let mut plaintext = [1, 2, 3];
+        assert_eq!(
+            encode_bounded_media_download(&mut plaintext, 3).unwrap(),
+            "AQID"
+        );
+        assert_eq!(plaintext, [0, 0, 0]);
+
+        let mut oversized = [4, 5, 6];
+        assert_eq!(
+            encode_bounded_media_download(&mut oversized, 2).unwrap_err(),
+            "downloaded attachment exceeds the 25 MB limit"
+        );
+        assert_eq!(oversized, [0, 0, 0]);
     }
 }

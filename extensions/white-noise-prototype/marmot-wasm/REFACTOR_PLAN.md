@@ -5474,3 +5474,11 @@ pagination retains its separate 200 maximum. All 20 `ncc-marmot` library tests
 and 7 dispatcher tests pass, the edited dispatcher passes `rustfmt --check`,
 and the optimized Linux MarmotApp sidecar builds and stages successfully. This
 closes the IPC/storage limit mismatch; live multi-voter pagination remains open.
+
+**Zeroize rejected media downloads (2026-12-03):** the native `download_media`
+IPC path already zeroized plaintext after base64 encoding, but returned early
+for an oversized download before clearing its buffer. It now clears bytes on
+both the encoded and over-limit paths. A regression observes the source buffer
+after each result. All 20 `ncc-marmot` library tests and 10 dispatcher tests
+pass; the edited dispatcher passes `rustfmt --check`, and the optimized Linux
+sidecar builds and stages. Live attachment transfers remain open.
