@@ -40,7 +40,17 @@ export function renderMobileInviteDeliveryStatus(target, {
     row.textContent = `${formatAddress(delivery.recipient_hex)} · ${stateLabel(delivery.state, delivery)}`
     target.append(row)
   }
+  const retryableWelcomeIds = new Set(deliveries.flatMap(delivery =>
+    (Array.isArray(delivery.devices) ? delivery.devices : [])
+      .filter(device => {
+        const state = typeof device.state === 'string'
+          ? device.state
+          : Object.keys(device.state || {})[0]
+        return state === 'sending' || state === 'waiting'
+      })
+      .map(device => device.delivery_id_hex)))
   for (const item of queuedWelcomes) {
+    if (!retryableWelcomeIds.has(item.message_id_hex)) continue
     const row = documentRef.createElement('p')
     row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is still queued for delivery.`
     const button = documentRef.createElement('button')

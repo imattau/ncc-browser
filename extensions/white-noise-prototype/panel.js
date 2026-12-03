@@ -361,7 +361,8 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
   const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
-  const retryable = (Array.isArray(pending) ? pending : []).filter(item => item.group_id_hex === group.idStr)
+  const retryable = (Array.isArray(pending) ? pending : []).filter(item =>
+    item.group_id_hex === group.idStr)
   renderMobileInviteDeliveryStatus(target, {
     groupId: group.idStr,
     deliveries: groupDeliveries,

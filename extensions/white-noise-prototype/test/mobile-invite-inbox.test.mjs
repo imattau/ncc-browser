@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { renderMobileInviteInbox } from '../mobile-invite-inbox.js'
+import { mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from '../mobile-invite-delivery.js'
 import { hideMobileInviteReview, projectMobileInviteReview, showMobileInviteReview } from '../mobile-invite-review.js'
 
 class Element {
@@ -9,6 +10,7 @@ class Element {
     this.tagName = tagName
     this.children = []
     this.listeners = new Map()
+    this.dataset = {}
     this.classes = new Set()
     this.classList = {
       add: name => this.classes.add(name),
@@ -20,13 +22,38 @@ class Element {
   set className(value) { this.classes = new Set(String(value).split(/\s+/).filter(Boolean)) }
   get className() { return [...this.classes].join(' ') }
   append(...nodes) { this.children.push(...nodes) }
+  setAttribute() {}
   replaceChildren(...nodes) { this.children = [...nodes] }
   addEventListener(name, listener) { this.listeners.set(name, listener) }
   click() { this.listeners.get('click')?.({ target: this }) }
   focus() { this.focused = true }
 }
 
-const documentRef = { createElement: tag => new Element(tag) }
+const documentRef = {
+  createElement: tag => new Element(tag),
+  createTextNode: textContent => ({ textContent })
+}
+
+test('mobile invitation delivery renders retry controls only for explicitly queued Welcome records', () => {
+  const section = mountMobileInviteDeliveryStatus(new Element('div'), documentRef)
+  renderMobileInviteDeliveryStatus(section, {
+    groupId: 'group',
+    documentRef,
+    queuedWelcomes: [
+      { recipient_hex: 'retryable', message_id_hex: 'welcome-retry' },
+      { recipient_hex: 'stale', message_id_hex: 'welcome-stale' }
+    ],
+    deliveries: [{ devices: [
+      { delivery_id_hex: 'welcome-retry', state: { sending: { last_problem: 'relays_unreachable' } } },
+      { delivery_id_hex: 'welcome-accepted', state: 'relay_accepted' },
+      { delivery_id_hex: 'welcome-expired', state: { undeliverable: { cause: 'deadline' } } }
+    ] }]
+  })
+
+  const retryButtons = section.children.flatMap(node => node.children || [])
+    .filter(node => node.dataset?.retryWelcomeId)
+  assert.deepEqual(retryButtons.map(button => button.dataset.retryWelcomeId), ['welcome-retry'])
+})
 
 test('mobile invitation inbox renders shared cards and delegates dismiss and review actions', () => {
   const section = new Element('section')

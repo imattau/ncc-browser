@@ -5755,3 +5755,16 @@ closes the first-run publication gap; invitation delivery and sender Retry
 Welcome recovery remain open. The live 380 px Settings and chat-home screens
 use the mobile grouped-row surfaces, flat chat rows, tabs, and compose action;
 the connected account's missing profile image falls back to a placeholder.
+
+**Hide stale Welcome retry handles (2026-12-03):** the pinned Rust binding's
+`invite_deliveries` response carries each Welcome ID and its current delivery
+state. The sidebar now intersects the retry queue with those authoritative
+device records, exposing Retry Welcome only for `Sending` and `Waiting`; stale
+rows and settled (`RelayAccepted`, `Undeliverable`, or `Cancelled`) deliveries
+no longer produce a retry action. A component regression verifies that only
+the matching pending Welcome renders a button. This guards the
+`stored message is not an outbound sent record` symptom in the UI while the
+underlying stale index origin still needs a live reproduction and Rust-side
+reconciliation follow-up. The focused invite-status tests pass (2 files); the
+full companion suite passes; and `npm run build` packages successfully. The
+sender Retry Welcome live path still needs verification on Dev.
