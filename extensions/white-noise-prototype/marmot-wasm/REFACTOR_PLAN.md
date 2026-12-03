@@ -6042,6 +6042,20 @@ now replaced with a ready confirmation. The complete companion suite, panel
 syntax check, and production companion build pass. This keeps the visible
 recovery state aligned with the confirmed publication result.
 
+**Advance MarmotApp to the merged outbound retry reliability change
+(2026-12-03):** the native sidecar had been pinned before upstream MDK PR
+[#3886](https://github.com/marmot-protocol/mdk/pull/3886), which bounds
+post-quorum secondary relay retries at 24 hours and routes maintenance Welcome
+retries through the shared outbound-fanout path. The desktop sidecar and the
+WASM crate's native MarmotApp test dependencies now use merge commit
+`fe6af0de1dfd907494d43b33c4ad2430275253fb`; the browser WASM compatibility
+engine remains on its separate established pin. `cargo check -p ncc-marmot
+--locked`, native WASM crate test compilation, and the full root production
+build pass, including sidecar compilation and five WASM codec checks. This
+advances the Rust-backed relay lifecycle but does not resolve the observed
+stale outbound Welcome record or prove live relay recovery and recipient
+receipt; those release gates remain open.
+
 **Report Inbox relay reconnect outcomes truthfully (2026-12-03):** the
 Account Settings reconnect summary previously counted only rejected requests
 as failures. A fulfilled Rust response that still reported `Offline` could
