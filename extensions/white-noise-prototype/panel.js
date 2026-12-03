@@ -1434,6 +1434,7 @@ async function connect() {
       relayReadRelays: accountRelays.readRelays,
       relayWriteRelays: accountRelays.writeRelays,
       inboxRelays,
+      inboxKnown: accountRelays.inboxKnown,
       getCurrentPublicKey: () => ncc.nostr.getPublicKey(),
       resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
       onStatus: setStatus,

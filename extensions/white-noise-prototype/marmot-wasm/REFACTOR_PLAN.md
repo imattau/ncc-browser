@@ -5435,10 +5435,11 @@ screens and populated direct-chat presentation have not completed live review.
 In a new clean account run, the recipient's Inbox check returned no matching
 gift wraps and the invitation remained queued until the default Inbox relay
 declaration was manually republished; then the invitation appeared. The
+follow-up below fixes first-run publication for npub-only accounts. The
 sender's Retry Welcome action also failed with
-`stored message is not an outbound sent record`. The initial declaration's
-publication/discovery and this retry result need follow-up before treating the
-default Inbox Welcome path as reliable. The live media test used small
+`stored message is not an outbound sent record`, and live invitation delivery
+still needs verification before treating the default Inbox Welcome path as
+reliable. The live media test used small
 representative fixtures; size limits and every media preview edge still rely
 on the separate automated coverage.
 The earlier automation denial was later reauthorized by the user. A fresh
@@ -5728,8 +5729,29 @@ isolated profile's `/tmp` download directory; all three were byte-for-byte
 identical to their source fixtures. A second batch after recipient restart
 appeared alongside the earlier batch in the restored conversation. This closes
 the basic live send/download gate for image, video, audio, and generic-file
-types. The Welcome needed a manual republish of the recipient's default Inbox
-relay declaration before its invitation appeared; the sender's Retry Welcome
-control then failed with `stored message is not an outbound sent record`, as
-captured in the release-gate reconciliation above. Large-file boundary and
+types. In the pre-fix run, the Welcome needed a manual republish of the
+recipient's default Inbox relay declaration before its invitation appeared;
+the first-run publication fix and its live verification are recorded below.
+The sender's Retry Welcome control still failed with
+`stored message is not an outbound sent record`, as captured in the release-gate
+reconciliation above. Large-file boundary and
 preview failure paths remain covered only by automated checks.
+
+**Automatic Inbox declaration for npub-only onboarding (2026-12-03):** a fresh
+380 px Dev profile connected without kind-0 or kind-3 events. Before the fix,
+onboarding completed on the White Noise Inbox fallback but no public kind-10050
+declaration appeared. The session adapter now asks the existing Rust-backed
+`republish_account_inbox_relays` operation to publish the selected Inbox list
+once after first-time onboarding only when no Inbox declaration was discovered.
+Restored accounts and accounts with a known Inbox list do not get rewritten.
+Added session regressions for first publication and non-blocking retry after a
+relay failure; the account-session suite passes 84 tests and the relay-discovery
+suite passes 12. Rebuilt the companion and
+verified a second clean Dev npub-only account showed only
+“Setting up your secure account…” during setup, connected without profile or
+follow metadata, and published a valid kind-10050 declaration for
+`relay.eu.whitenoise.chat`, visible on both default White Noise relays. This
+closes the first-run publication gap; invitation delivery and sender Retry
+Welcome recovery remain open. The live 380 px Settings and chat-home screens
+use the mobile grouped-row surfaces, flat chat rows, tabs, and compose action;
+the connected account's missing profile image falls back to a placeholder.

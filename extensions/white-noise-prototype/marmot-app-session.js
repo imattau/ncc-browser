@@ -85,6 +85,7 @@ export async function ensureMarmotAppAccount({
   relayReadRelays = relays,
   relayWriteRelays = relays,
   inboxRelays = relays,
+  inboxKnown = true,
   resolveDiscoveryRelays,
   getCurrentPublicKey,
   onStatus = () => {},
@@ -276,6 +277,28 @@ export async function ensureMarmotAppAccount({
   if (snapshot && !snapshot.ready) {
     throw new Error('Secure account setup did not finish. Try connecting again.')
   }
+  // MarmotApp can finish local InboxRelays setup without the public kind-10050
+  // declaration when optional Profile/Follows discovery was skipped. Ensure
+  // its persisted Inbox list is announced when discovery found no declaration;
+  // this also retries a prior publish failure on a later connect. Known lists
+  // and their existing relay choices are left alone.
+  if (!inboxKnown) {
+    onStatus('Setting up secure messaging…')
+    await assertActiveSigner()
+    if (typeof marmot.republishAccountInboxRelays !== 'function') {
+      console.warn('[white-noise] MarmotApp cannot publish the Inbox relay declaration; it can be retried from Account settings.')
+    } else {
+      try {
+        await marmot.republishAccountInboxRelays(accountRef)
+      } catch (error) {
+        // Relay trouble must not turn profile-free sign-in into a requirement.
+        // The next connect retries while no declaration is discoverable, and
+        // Account settings also keeps a manual retry action available.
+        console.warn('[white-noise] Inbox relay declaration publish failed; it can be retried.', error?.message || error)
+      }
+    }
+    await assertActiveSigner()
+  }
   return { accountRef, snapshot }
 }
 
@@ -353,6 +376,7 @@ export async function connectMarmotAppAccount({
   relayReadRelays = relays,
   relayWriteRelays = relays,
   inboxRelays = relays,
+  inboxKnown = true,
   resolveDiscoveryRelays,
   getCurrentPublicKey,
   onStatus = () => {},
@@ -382,6 +406,7 @@ export async function connectMarmotAppAccount({
     relayReadRelays,
     relayWriteRelays,
     inboxRelays,
+    inboxKnown,
     resolveDiscoveryRelays,
     getCurrentPublicKey,
     onStatus,

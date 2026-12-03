@@ -222,6 +222,54 @@ test('account setup restores the matching signer and resumes onboarding through 
   assert.equal(observed[1][1], ready)
 })
 
+test('new npub-only accounts publish the selected default Inbox relay declaration after onboarding', async () => {
+  const publicKey = 'B'.repeat(64)
+  const calls = []
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return ready },
+    republishAccountInboxRelays: async (...args) => { calls.push(['publish-inbox', ...args]); return {} }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+    inboxRelays: ['wss://relay.eu.whitenoise.chat'],
+    inboxKnown: false,
+    resolveDiscoveryRelays: async () => [],
+    onStatus: value => calls.push(['status', value])
+  })
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls.map(call => call[0]), ['status', 'begin', 'status', 'publish-inbox'])
+  assert.deepEqual(calls.at(-1), ['publish-inbox', publicKey])
+})
+
+test('restored accounts retry a missing Inbox declaration without blocking sign-in on relay failure', async () => {
+  const publicKey = 'C'.repeat(64)
+  const calls = []
+  const ready = { account_id_hex: publicKey, ready: true, steps: [] }
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async (...args) => calls.push(['attach', ...args]),
+    onboardingSnapshot: async (...args) => { calls.push(['snapshot', ...args]); return ready },
+    republishAccountInboxRelays: async (...args) => { calls.push(['publish-inbox', ...args]); throw new Error('relay unavailable') }
+  }
+  const originalWarn = console.warn
+  console.warn = () => {}
+  let result
+  try {
+    result = await ensureMarmotAppAccount({ marmot, publicKey, relays: ['wss://relay.eu.whitenoise.chat'], inboxKnown: false })
+  } finally {
+    console.warn = originalWarn
+  }
+
+  assert.equal(result.snapshot, ready)
+  assert.deepEqual(calls.map(call => call[0]), ['attach', 'snapshot', 'publish-inbox'])
+})
+
 test('inconclusive relay repair retries through the verified discovery source set', async () => {
   const publicKey = 'A'.repeat(64)
   const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
