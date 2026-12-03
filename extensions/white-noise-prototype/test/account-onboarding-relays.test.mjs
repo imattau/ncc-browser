@@ -180,3 +180,30 @@ test('combined messaging relays retain the full role lists and missing-role defa
   assert.deepEqual(result.writeRelays, defaults)
   assert.deepEqual(result.relays, [...readRelays, ...defaults])
 })
+
+test('unknown NIP-65 role markers are ignored and trigger White Noise fallback', async () => {
+  const secretKey = generateSecretKey()
+  const pubkey = getPublicKey(secretKey)
+  const messaging = finalizeEvent({
+    kind: 10002,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [
+      ['r', 'wss://unknown-role.example', 'both'],
+      ['r', 'wss://empty-role.example', '']
+    ],
+    content: ''
+  }, secretKey)
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport(_relays, filter) {
+      return { events: filter.kinds[0] === 10002 ? [messaging] : [], answered: 1, asked: 1, unanswered: [] }
+    }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, pubkey, defaults, defaults, verifyEvent)
+
+  assert.deepEqual(result.relays, defaults)
+  assert.deepEqual(result.readRelays, defaults)
+  assert.deepEqual(result.writeRelays, defaults)
+  assert.equal(result.messagingKnown, false)
+})

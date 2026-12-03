@@ -5005,10 +5005,12 @@ fanout gate remains open as recorded above.
 **One-sided NIP-65 relay roles (2026-12-03):** onboarding now preserves an
 account's explicit read-only or write-only messaging relay selection. If the
 kind-10002 event omits one role, only that role uses the White Noise defaults;
-the declared relays are not incorrectly promoted into the missing role. The
+unknown role markers are ignored and do not count as a known account relay
+preference. Declared relays are not incorrectly promoted into a missing role. The
 shared runtime relay set retains up to eight relays for each role, including
 fallback relays. Focused relay-resolution tests cover both one-sided cases and
-the combined role limit. Live Dev relay verification remains open.
+unknown markers and the combined role limit. Live Dev relay verification
+remains open.
 
 **Inconclusive relay recovery on resume (2026-12-03):** the isolated Dev profile
 reproduced an existing recipient checkpoint with an inconclusive kind-10002

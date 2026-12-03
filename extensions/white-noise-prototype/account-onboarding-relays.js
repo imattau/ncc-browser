@@ -32,12 +32,12 @@ function relaysFromEvent(event, tagName) {
 }
 
 function messagingRelaysFromEvent(event, fallback) {
-  if (!event) return { relays: fallback, readRelays: fallback, writeRelays: fallback }
+  if (!event) return { relays: fallback, readRelays: fallback, writeRelays: fallback, known: false }
   const readRelays = uniqueRelays((event.tags || [])
-    .filter(tag => tag?.[0] === 'r' && tag?.[1] && tag?.[2] !== 'write')
+    .filter(tag => tag?.[0] === 'r' && tag?.[1] && (tag[2] === undefined || tag[2] === 'read'))
     .map(tag => tag[1]))
   const writeRelays = uniqueRelays((event.tags || [])
-    .filter(tag => tag?.[0] === 'r' && tag?.[1] && tag?.[2] !== 'read')
+    .filter(tag => tag?.[0] === 'r' && tag?.[1] && (tag[2] === undefined || tag[2] === 'write'))
     .map(tag => tag[1]))
   // Preserve explicit NIP-65 role tags. A relay marked read-only must not
   // become a write target just because the account omitted write relays (and
@@ -49,7 +49,8 @@ function messagingRelaysFromEvent(event, fallback) {
     // individually bounded above, so allow up to their combined maximum here.
     relays: uniqueRelays([...selectedReadRelays, ...selectedWriteRelays], MAX_RELAY_COUNT * 2),
     readRelays: selectedReadRelays,
-    writeRelays: selectedWriteRelays
+    writeRelays: selectedWriteRelays,
+    known: readRelays.length > 0 || writeRelays.length > 0
   }
 }
 
@@ -88,11 +89,13 @@ export async function resolveAccountOnboardingRelays(nostr, pubkey, fallbackRela
   const messaging = messagingRelaysFromEvent(messagingEvent, fallback)
   const inbox = relaysFromEvent(inboxEvent, 'relay')
   return {
-    ...messaging,
+    relays: messaging.relays,
+    readRelays: messaging.readRelays,
+    writeRelays: messaging.writeRelays,
     // The messaging list is not an inbox declaration. If kind 10050 is absent
     // or unusable, keep inbox setup on the White Noise fallback.
     inboxRelays: inbox.length ? inbox : fallback,
-    messagingKnown: Boolean(messagingEvent),
+    messagingKnown: messaging.known,
     inboxKnown: Boolean(inboxEvent && inbox.length)
   }
 }
