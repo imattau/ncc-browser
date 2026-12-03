@@ -3563,6 +3563,9 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
         )
         const unansweredRelays = result.relayReport?.unansweredRelays?.map(relayName) || []
         const relayFailures = result.relayReport?.failures || []
+        if (reconnectButton && result.relayReport?.unansweredRelays?.length) {
+          reconnectButton.classList.remove('hidden')
+        }
         const failureReason = reason => ({
           timeout: 'timed out',
           pin_mismatch: 'TLS pin mismatch',
@@ -3643,7 +3646,10 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
     const outcomes = await Promise.allSettled(unavailable.map(row => operations.reconnectAccountRelay(row.url)))
     if (connection !== session || marmotAccountRef !== accountRef) return
     status.textContent = summarizeInboxRelayReconnect(outcomes, unavailable.length)
-    button.classList.add('hidden')
+    const failedOrUnavailable = outcomes.some(outcome =>
+      outcome.status === 'rejected' || (outcome.status === 'fulfilled' && outcome.value?.status !== 'Connected')
+    )
+    button.classList.toggle('hidden', !failedOrUnavailable)
   } catch (error) {
     if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
   } finally {

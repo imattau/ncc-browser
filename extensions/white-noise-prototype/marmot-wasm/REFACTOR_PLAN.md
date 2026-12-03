@@ -6227,3 +6227,14 @@ gap was view selection, not reverse delivery failure; bidirectional text
 fanout passes for this group. This does not close relay recovery or
 per-relay-convergence gates: Rust `SendSummary` reports aggregate published,
 acceptance, and maintenance results, not per-relay receipts.
+
+**Keep Inbox relay retry available after an unsuccessful reconnect (2026-12-03):**
+the Settings reconnect handler previously hid its Retry action after every
+attempt, including rejected requests and fulfilled results that remained
+offline. It now keeps the action visible for those outcomes, and a later Inbox
+check can expose it when the host-side per-relay query reports unanswered
+relays even if MarmotApp's separate liveness view did not mark them Offline.
+Connected results remain hidden until a new check discovers another outage.
+Focused relay reconnect and Inbox query tests pass, `panel.js` syntax and diff
+checks pass. This improves recovery affordance; live outage/reconnect and
+per-relay publication convergence remain open release gates.
