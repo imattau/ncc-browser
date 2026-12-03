@@ -73,6 +73,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: llvm-tools-preview
       - name: Install wasm-pack and wasm toolchain
         run: |
           sudo apt-get update
@@ -226,6 +227,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: llvm-tools-preview
       - name: Install wasm-pack and wasm toolchain
         run: |
           brew install llvm binaryen
@@ -291,6 +293,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+          components: llvm-tools-preview
       - name: Install wasm-pack and wasm toolchain
         shell: bash
         run: cargo install wasm-pack --locked
@@ -342,6 +345,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ env.RUST_TARGET }}
+          components: llvm-tools-preview
       - name: Install pinned Odin compiler
         run: |
           archive="$RUNNER_TEMP/odin.tar.gz"
