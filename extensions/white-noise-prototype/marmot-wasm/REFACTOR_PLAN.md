@@ -6686,3 +6686,21 @@ with packaged-module validation. A live Dev rerun of timeout/retry recovery is
 still required; relay recovery and convergence, Welcome receipt/retry, media
 boundaries and previews, multi-voter pagination, and broader populated-chat
 visual gates also remain open.
+
+**Successful single-owner onboarding and transient-message Dev check
+(2026-12-04):** reran the current build in a new isolated desktop profile with
+one Dev owner, a disposable browser signer, and a disposable automation agent.
+At the 380 px panel width, connecting completed without kind-0 or kind-3
+metadata and without exposing onboarding steps. The panel moved from its one
+generic “Setting up your secure account…” line to the connected empty-chat
+state and briefly showed the account-connected confirmation. A follow-up read
+after six seconds confirmed that confirmation had cleared; the connected state
+remained. Extension renderer logs and main browser logs were empty, and this
+single-owner connection did not reproduce `RuntimeBusy`. This closes fresh
+npub-only onboarding and the transient success-message behavior for this
+desktop Dev run. It does not exercise a stalled RPC or retry after timeout.
+The paired Android/NCC same-account identity/device-link gate is already
+verified in §8; the remaining next-minor live gates are relay
+outage/recovery and publication convergence, Welcome receipt/retry, media
+boundaries and previews, multi-voter pagination, and populated-chat visual
+review.
