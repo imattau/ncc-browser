@@ -6956,7 +6956,9 @@ boundary now subtracts the tag overhead from the per-file plaintext limit;
 the compatibility uploader imports the same encrypted ceiling and overhead
 instead of duplicating those numbers. Boundary tests confirm the largest
 accepted plaintext plus tag equals the transport limit and a plaintext file at
-the full ciphertext limit is rejected before upload. The focused attachment
-suite, full companion `npm test`, and integrated desktop build pass. A live send
+the full ciphertext limit is rejected before upload. A session-level regression
+confirms this rejection happens before reading file bytes or invoking account
+media upload. The focused attachment/session suites, full companion `npm test`,
+and integrated desktop build pass. A live send
 at the corrected maximum still needs a Dev run; keep media boundary and preview
 verification open until that run.
