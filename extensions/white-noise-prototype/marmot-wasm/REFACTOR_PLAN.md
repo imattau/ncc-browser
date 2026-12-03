@@ -1385,9 +1385,11 @@ remaining MarmotTS protocol logic. The compatibility engine's remaining
 equivalent migration and regression evidence.
 
 **Open cutover gates:** relay outage/recovery and publication convergence;
-multiple distinct invitee accounts; relay-side inbox-query reliability;
-remaining attachment and voter-list cases; and the Phase 8 sidebar screen and
-flow parity audit. The paired Android/NCC identity, device-link, group-history,
+relay-side inbox-query reliability; remaining attachment and voter-list cases;
+and the Phase 8 sidebar screen and flow parity audit. Two independent invitee
+accounts accepted a batch invitation and received a message in the live run
+recorded in §6, so distinct-account batch invitation is no longer an open gate.
+The paired Android/NCC identity, device-link, group-history,
 and one-account/two-device invitation gates are already recorded in §6/§8 and
 must not be repeated as outstanding prerequisites. Linked-device group sync
 remains upstream MarmotApp behavior, separately verified by those paired
