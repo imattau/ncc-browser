@@ -5864,8 +5864,23 @@ described as terminal and non-retryable; unknown or missing states retain the
 cautious unavailable-copy wording. No Retry button is offered in either case.
 The focused mobile invitation suite passes all 9 tests and the full companion
 suite passes. This clarifies the terminal user-facing state but does not
-reconcile the persisted stale queue row in MarmotApp; that and live Dev retry
-verification remain open.
+force an immediate expiry pass in MarmotApp; live Dev retry verification
+remains open.
+
+**Pinned MarmotApp pending-index lifecycle audit (2026-12-03):** inspected the
+exact `fe6af0de` `AppClient::pending_welcome_deliveries` implementation. Each
+status refresh reconciles the account retry index against the engine's
+authoritative Welcome records: once expiry/withdrawal changes a tracked
+Welcome out of the outstanding set, Rust clears its pending handle. Until
+maintenance or an explicit retry records expiry, an elapsed-deadline Welcome
+can remain in the index, but `invite_deliveries` reports its terminal state
+and both sidebar and façade suppress Retry. The existing extension refresh
+after a rejected retry invokes both reads. This corrects the earlier wording
+that implied the stale row could not be reconciled by the binding. The focused
+upstream expiry regression could not be linked in this host: bundled SQLCipher
+`sqlite3.o` triggers an x86_64 TLS relocation overflow under both lld and GNU
+ld, including with dynamic TLS C flags. Full companion and facade checks pass;
+clean Dev expiry/retry verification remains open.
 
 **Next-minor gate summary reconciliation (2026-12-03):** updated the current
 release checklist to include later evidence: the separate-profile two-account
