@@ -1554,7 +1554,7 @@ impl MarmotHost {
             group_id_hex,
             poll_event_id,
             after,
-            limit.clamp(1, 200),
+            limit.clamp(1, 100),
         )
     }
 

@@ -5444,3 +5444,13 @@ available. The 79-test account-session suite, full companion suite, and
 companion production/WASM package build pass. This preserves the relay-update
 API gap as an explicit release gate instead of surfacing a predictable runtime
 component-ID error.
+
+**Poll voter page-size contract (2026-12-03):** the pinned MarmotApp storage
+implementation accepts poll-voter pages only from 1 through 100, matching the
+sidebar's requested page size. The NCC dispatcher had accepted up to 200 and
+could pass an invalid size to storage for direct callers. Its poll-specific
+bound and the Rust host's defensive clamp now both use 100; other timeline
+pagination retains its separate 200 maximum. All 20 `ncc-marmot` library tests
+and 7 dispatcher tests pass, the edited dispatcher passes `rustfmt --check`,
+and the optimized Linux MarmotApp sidecar builds and stages successfully. This
+closes the IPC/storage limit mismatch; live multi-voter pagination remains open.

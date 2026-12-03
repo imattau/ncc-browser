@@ -281,7 +281,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "timeline_messages" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
-            let limit = bounded_limit_param(&params, "limit", 100)?;
+            let limit = bounded_limit_param(&params, "limit", 100, 200)?;
             let before = optional_u64_param(&params, "before")?;
             let before_message_id = optional_string_param(&params, "before_message_id")?;
             let attachment_type = optional_string_param(&params, "attachment_type")?;
@@ -615,7 +615,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                     );
                 }
             };
-            let limit = bounded_limit_param(&params, "limit", 200)?;
+            let limit = bounded_limit_param(&params, "limit", 100, 100)?;
             serde_json::to_value(
                 host.poll_votes(&account_ref, &group_id_hex, &poll_event_id, after, limit)
                     .map_err(display)?,
@@ -982,10 +982,15 @@ fn optional_string_param(params: &Value, name: &str) -> Result<Option<String>, S
     }
 }
 
-fn bounded_limit_param(params: &Value, name: &str, default: u64) -> Result<usize, String> {
+fn bounded_limit_param(
+    params: &Value,
+    name: &str,
+    default: u64,
+    maximum: u64,
+) -> Result<usize, String> {
     Ok(optional_u64_param(params, name)?
         .unwrap_or(default)
-        .clamp(1, 200) as usize)
+        .clamp(1, maximum) as usize)
 }
 
 fn string_array_param(params: &Value, name: &str) -> Result<Vec<String>, String> {
@@ -1149,12 +1154,16 @@ mod tests {
             optional_string_param(&json!({ "recovery_epoch": false }), "recovery_epoch").is_err()
         );
         assert!(optional_string_param(&json!({ "cursor": 42 }), "cursor").is_err());
-        assert_eq!(bounded_limit_param(&json!({}), "limit", 100), Ok(100));
+        assert_eq!(bounded_limit_param(&json!({}), "limit", 100, 200), Ok(100));
         assert_eq!(
-            bounded_limit_param(&json!({ "limit": 999 }), "limit", 100),
+            bounded_limit_param(&json!({ "limit": 999 }), "limit", 100, 200),
             Ok(200)
         );
-        assert!(bounded_limit_param(&json!({ "limit": "10" }), "limit", 100).is_err());
+        assert_eq!(
+            bounded_limit_param(&json!({ "limit": 999 }), "limit", 100, 100),
+            Ok(100)
+        );
+        assert!(bounded_limit_param(&json!({ "limit": "10" }), "limit", 100, 200).is_err());
     }
 
     #[test]
