@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { renderMobileOnboardingStatus, shouldOfferOptionalMetadataRefresh } from '../mobile-onboarding-status.js'
+import { mobileConnectionStatusLabel, renderMobileOnboardingStatus, shouldOfferOptionalMetadataRefresh } from '../mobile-onboarding-status.js'
 
 class Stub {
   constructor(tagName) {
@@ -16,6 +16,24 @@ class Stub {
 }
 
 const documentRef = { createElement: tagName => new Stub(tagName) }
+
+test('connection hides relay and MarmotApp onboarding stages behind one progress label', () => {
+  for (const stage of [
+    'Reading browser account…',
+    'Finding account relays…',
+    'Starting MarmotApp onboarding…',
+    'Restoring MarmotApp account…',
+    'Resuming MarmotApp onboarding…',
+    'Configuring MarmotApp relays…',
+    'Setting up secure messaging…',
+    'Setting up your secure account…',
+    'Loading your chats…'
+  ]) {
+    assert.equal(mobileConnectionStatusLabel(stage, { connecting: true }), 'Connecting…')
+  }
+  assert.equal(mobileConnectionStatusLabel('Connection failed', { connecting: true }), 'Connection failed')
+  assert.equal(mobileConnectionStatusLabel('Relay session active', { connected: true }), 'Relay session active')
+})
 
 test('onboarding exposes one live progress indication without step details or actions', () => {
   const steps = new Stub('ol')

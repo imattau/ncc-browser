@@ -5327,3 +5327,10 @@ all per-relay kind-10002/kind-10050 requests timing out after relay discovery
 sources are available. Onboarding still receives White Noise messaging and
 Inbox defaults and records both account declarations as unknown. All ten
 focused relay-resolution tests pass; live relay onboarding remains open.
+
+**Progress-only connection status regression (2026-12-03):** moved the
+onboarding-stage label collapse into a tested UI helper. Every current browser,
+relay, MarmotApp, and chat-loading stage renders as `Connecting…`; explicit
+connection failure and completed-session labels remain visible. Focused status
+tests, the full companion suite, and companion build pass. Live Dev presentation
+review remains open.

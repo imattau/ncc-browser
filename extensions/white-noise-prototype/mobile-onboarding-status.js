@@ -1,4 +1,21 @@
 /** Render onboarding progress and offered actions; snapshot authority and action handling stay in the sidebar. */
+const ONBOARDING_STATUS_STAGES = new Set([
+  'Reading browser account…',
+  'Finding account relays…',
+  'Starting MarmotApp onboarding…',
+  'Restoring MarmotApp account…',
+  'Resuming MarmotApp onboarding…',
+  'Configuring MarmotApp relays…',
+  'Setting up secure messaging…',
+  'Setting up your secure account…',
+  'Loading your chats…'
+])
+
+/** Hide implementation stages while connecting; show the final connection state. */
+export function mobileConnectionStatusLabel(text, { connecting = false, connected = false } = {}) {
+  return connecting && !connected && ONBOARDING_STATUS_STAGES.has(text) ? 'Connecting…' : text
+}
+
 export function renderMobileOnboardingStatus(steps, actionsTarget, snapshot, {
   hasSetup = false,
   documentRef = globalThis.document
