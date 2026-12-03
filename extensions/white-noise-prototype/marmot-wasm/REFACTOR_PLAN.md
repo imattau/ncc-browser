@@ -5265,8 +5265,9 @@ sidebar hid all setup actions once `ready` became true. Added one
 `Refresh profile and follow info` action under Account settings. It retries
 only skipped optional records; if they remain absent or unusable it continues
 without them and returns to ready, keeping setup complexity out of sign-in.
-Focused session and progress tests cover both discovery and re-skip paths; live
-Dev verification remains open.
+Focused session and progress tests cover populated metadata, missing records,
+retryable discovery failure, and re-skip paths; a fresh Dev visual check remains
+open.
 
 **Progress-only onboarding and flat settings surfaces (2026-12-03):** the
 sidebar status now collapses internal account, relay, and chat-loading stages
@@ -5855,10 +5856,11 @@ identifies that same npub. The host's inherited Wayland selection failed, so
 the live renderer was relaunched with `XDG_SESSION_TYPE=x11`,
 `ELECTRON_OZONE_PLATFORM_HINT=x11`, and Electron's `--disable-gpu` and
 `--ozone-platform=x11` arguments. This removed the Wayland initialization error
-and the browser's MCP endpoint is live. A fresh extension-panel read is waiting
-on the browser's per-session `browser://development` approval
-(`approvals_status` reports it pending and `allowedForSession` empty); the CUA
-window provider still reports no windows. Keep the Dev process alive and resume
-live release checks after the user accepts the browser's prompt. This confirms
+and the browser's MCP endpoint is live. On the next clean launch the Dev build
+completed and registered one automation agent; the CUA window provider still
+reports no windows. A read-only `approvals_status` call reports no existing
+session grant, and the first extension-panel text request is waiting on the
+browser's `browser://development` approval prompt. Keep the Dev process alive
+and resume live release checks after the user accepts the prompt. This confirms
 Dev build and MCP identity setup only; it does not verify extension UI, account
 flow, or any live release gate.
