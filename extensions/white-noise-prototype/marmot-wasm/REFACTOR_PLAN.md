@@ -5321,3 +5321,9 @@ whose relay URL contains credentials. The unusable declaration is ignored and
 Inbox setup uses the White Noise defaults, even when extension-specific relays
 are configured. All nine focused account-onboarding relay tests pass; live relay
 onboarding verification remains open.
+
+**Offline account-relay lookup fallback (2026-12-03):** added a regression for
+all per-relay kind-10002/kind-10050 requests timing out after relay discovery
+sources are available. Onboarding still receives White Noise messaging and
+Inbox defaults and records both account declarations as unknown. All ten
+focused relay-resolution tests pass; live relay onboarding remains open.

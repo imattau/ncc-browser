@@ -54,6 +54,22 @@ test('relay discovery failure still falls back to White Noise defaults', async (
   assert.equal(result.inboxKnown, false)
 })
 
+test('failed account relay lookups do not block onboarding on White Noise defaults', async () => {
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport() { throw new Error('relay request timed out') }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, 'a'.repeat(64), ['wss://personal.example'], defaults)
+
+  assert.deepEqual(result.relays, defaults)
+  assert.deepEqual(result.readRelays, defaults)
+  assert.deepEqual(result.writeRelays, defaults)
+  assert.deepEqual(result.inboxRelays, defaults)
+  assert.equal(result.messagingKnown, false)
+  assert.equal(result.inboxKnown, false)
+})
+
 test('account onboarding preserves verified NIP-65 roles and inbox relays', async () => {
   const secretKey = generateSecretKey()
   const pubkey = getPublicKey(secretKey)
