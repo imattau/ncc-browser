@@ -6667,3 +6667,22 @@ evidence of a stale lock and must not be deleted. Reproduce with a completed
 connection before changing runtime lock handling. Relay outage/recovery and
 per-relay convergence, multi-voter pagination, and Android-to-desktop identity
 parity remain release gates.
+
+**Bound Marmot RPC waits and restore onboarding retry (2026-12-04):** the
+isolated Dev check stayed on the generic setup progress after its first
+connection attempt. Inspection showed two linked failure modes: native
+MarmotApp RPC requests had no response deadline, and `connect()` suppressed
+errors whenever an incomplete account snapshot already existed, leaving the
+progress state active and hiding both Connect actions. Native requests now
+time out after two minutes; a stalled request shuts down its sidecar before
+the next attempt so retry cannot overlap a possibly mutating runtime. Startup
+timeout now terminates the unready child, including a forced-kill fallback.
+When account setup fails with a pending snapshot, the sidebar preserves the
+account reference for resume, returns to a generic connection error, and
+restores the Connect action; Rust error details remain hidden. Focused timeout
+and relay tests pass (9 tests), as do the full root suite (1,165 passed, 6
+skipped), TypeScript checks, panel syntax check, and integrated release build
+with packaged-module validation. A live Dev rerun of timeout/retry recovery is
+still required; relay recovery and convergence, Welcome receipt/retry, media
+boundaries and previews, multi-voter pagination, and broader populated-chat
+visual gates also remain open.

@@ -1580,19 +1580,20 @@ async function connect() {
         }
       } catch {}
     }
+    const retryablePendingSetup = Boolean(marmotAccountRef && marmotOnboardingPending)
+    if (retryablePendingSetup) marmotOnboardingPending = false
     if (!marmotOnboardingPending) onboardingProfileContext = null
-    const setupContinuing = Boolean(marmotAccountRef && marmotOnboardingPending)
     const onboardingFailure = Boolean(requestedPubkey)
     const userError = mobileAccountSetupFailureMessage(error, onboardingFailure)
     if (onboardingFailure) console.warn('[white-noise] account onboarding failed:', error?.message || error)
-    setStatus(setupContinuing ? 'Setting up your secure account…' : 'Connection failed')
-    marmotAccountError = setupContinuing ? null : userError
-    if (setupContinuing && requestedPubkey) {
+    setStatus('Connection failed')
+    marmotAccountError = userError
+    if (retryablePendingSetup && requestedPubkey) {
       await chrome.storage.local.set({ onboardingSignerPubkey: requestedPubkey })
     } else {
       await chrome.storage.local.remove('onboardingSignerPubkey')
     }
-    if (!setupContinuing) message(userError, true)
+    message(userError, true)
   } finally {
     connectionAttempt = false
     await load()

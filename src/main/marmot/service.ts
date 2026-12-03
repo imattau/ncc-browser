@@ -7,8 +7,10 @@ import type { EventTemplate } from 'nostr-tools'
 import type { Nip07Service } from '../signer/service'
 import type { ExtensionManifest, ExtensionSender } from '@shared/extensions'
 import { normalizeMarmotRelays } from './relay-config'
+import { withMarmotRequestTimeout } from './rpc-timeout'
 
 type RpcResponse = { type: 'response'; id: string; result?: unknown; error?: string }
+type PendingRequest = { resolve(value: unknown): void; reject(error: Error): void }
 type SignerRequest = {
   type: 'signer_request'
   id: number
@@ -24,12 +26,13 @@ type Incoming = RpcResponse | SignerRequest | { type: 'ready' }
 
 /** Owns the MarmotApp sidecar and routes its external-signer callbacks to NCC. */
 export class MarmotNativeService {
+  private static readonly REQUEST_TIMEOUT_MS = 120_000
   private child: ChildProcessWithoutNullStreams | null = null
   private ready: Promise<void> | null = null
   private extensionId = ''
   private extensionName = 'White Noise Companion'
   private relayOverride: string[] | null = null
-  private readonly pending = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>()
+  private readonly pending = new Map<string, PendingRequest>()
 
   constructor(
     private readonly root: string,
@@ -93,7 +96,12 @@ export class MarmotNativeService {
     child.stderr.on('data', (data: Buffer) => console.warn('[marmot-app]', data.toString().slice(0, 2000)))
     const lines = createInterface({ input: child.stdout })
     this.ready = new Promise<void>((resolve, reject) => {
-      const startupTimer = setTimeout(() => reject(new Error('Marmot runtime startup timed out')), 30_000)
+      const startupTimer = setTimeout(() => {
+        reject(new Error('Marmot runtime startup timed out'))
+        const forceKillTimer = setTimeout(() => child.kill('SIGKILL'), 2_000)
+        child.once('exit', () => clearTimeout(forceKillTimer))
+        child.kill()
+      }, 30_000)
       child.once('error', (error) => { clearTimeout(startupTimer); reject(error) })
       child.once('exit', (code) => {
         const error = new Error(`Marmot runtime exited (${code ?? 'signal'})`)
@@ -128,13 +136,19 @@ export class MarmotNativeService {
     const child = this.child
     if (!child || child.killed) return Promise.reject(new Error('Marmot runtime is unavailable'))
     const id = randomUUID()
-    return new Promise((resolve, reject) => {
+    const response = new Promise<unknown>((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
       child.stdin.write(`${JSON.stringify({ type: 'request', id, method, params })}\n`, (error) => {
         if (!error) return
         this.pending.delete(id)
         reject(error)
       })
+    })
+    return withMarmotRequestTimeout(response, MarmotNativeService.REQUEST_TIMEOUT_MS, method, () => {
+      this.pending.delete(id)
+      // A sidecar that stopped responding cannot safely accept a retry while it
+      // may still be mutating the account. Shut it down before reconnect retries.
+      void this.close()
     })
   }
 
