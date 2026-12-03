@@ -6935,3 +6935,14 @@ for this case; broad Phase 8 parity is still open. Welcome redelivery after
 failure, relay outage/recovery and truthful per-relay convergence, media
 rejection/preview edge cases, and live multi-voter pagination remain release
 gates, so the patch-release gate is not yet met.
+
+**Keep account-backed chat language runtime-neutral (2026-12-04):** replaced
+MarmotApp-specific composer placeholder and delivery feedback with the same
+plain `Message` composer and outcome-focused copy used elsewhere. Delivery
+states still distinguish pending, unknown, sent-but-not-saved, and confirmed
+outcomes without naming the backend. `npm test` passes for the companion suite,
+and the integrated desktop `npm run build` passes, including WASM codec tests,
+MarmotApp sidecar staging, TypeScript checks, Electron bundles, and packaged
+module verification. This does not close the live Welcome retry, relay
+outage/recovery and per-relay convergence, media rejection/preview, or live
+multi-voter pagination release gates; the patch release is not yet ready.

@@ -330,12 +330,11 @@ function leaveComposer() {
 function updateComposerAvailability() {
   const status = activeGroup?.instance?.status || 'active'
   const enabled = Boolean(connection && activeGroup && status === 'active')
-  const appGroup = isMarmotAppGroup(activeGroup)
   $('composer').disabled = !enabled
   $('sendButton').disabled = !enabled
   $('plusButton').disabled = !enabled
   $('groupActions').disabled = !enabled
-  $('composer').placeholder = appGroup ? 'Message with MarmotApp' : enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
+  $('composer').placeholder = enabled ? 'Message' : status === 'active' ? 'Connect to send messages' : `Chat is ${status}`
 }
 
 function forgetDrafts() {
