@@ -5916,3 +5916,14 @@ poll-voter component tests pass, the full companion suite passes, and the
 production companion package builds with all five WASM codec tests passing.
 This closes the deterministic fallback mismatch; live multi-voter Rust-backed
 pagination and rendering in Dev remain an open release gate.
+
+**Preserve visible media URLs during cache pruning (2026-12-03):** the
+48 MiB attachment-preview cache previously revoked its least-recent URL
+without checking whether a rendered image, audio player, video, or shared-media
+preview still used it. Cache pruning now skips URLs referenced by rendered
+media elements and evicts the oldest dormant URLs first. If visible previews
+alone exceed the soft cache limit, they stay usable until their view is
+removed; a later cache insertion can prune them after they become dormant.
+Focused lifecycle regressions cover LRU eviction, visible-preview retention,
+and the soft-limit case. All 11 lifecycle tests and the full companion suite
+pass. Live media-size and preview-edge review remains open.

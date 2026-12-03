@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, releasePhotoTarget, replacePhotoCacheEntry } from '../media-download-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from '../media-download-lifecycle.js'
 
 test('consumes current media results and clears every plaintext buffer', async () => {
   const first = new Uint8Array([1, 2])
@@ -59,6 +59,32 @@ test('replacing a cached photo revokes the previous object URL', () => {
   replacePhotoCacheEntry(cache, 'account:group', { hash: 'new-hash', url: 'blob:new' }, url => revoked.push(url))
   assert.deepEqual(revoked, ['blob:old'])
   assert.deepEqual(cache.get('account:group'), { hash: 'new-hash', url: 'blob:new' })
+})
+
+test('media cache pruning preserves visible previews and evicts dormant URLs in LRU order', () => {
+  const cache = new Map([
+    ['visible', { url: 'blob:visible', size: 6 }],
+    ['dormant', { url: 'blob:dormant', size: 5 }],
+    ['also-visible', { url: 'blob:also-visible', size: 4 }]
+  ])
+  const revoked = []
+  const bytes = pruneMediaUrlCache(cache, 10,
+    url => url === 'blob:visible' || url === 'blob:also-visible',
+    url => revoked.push(url))
+
+  assert.equal(bytes, 10)
+  assert.deepEqual([...cache.keys()], ['visible', 'also-visible'])
+  assert.deepEqual(revoked, ['blob:dormant'])
+})
+
+test('media cache keeps visible previews when they alone exceed the soft byte limit', () => {
+  const cache = new Map([['visible', { url: 'blob:visible', size: 12 }]])
+  const revoked = []
+  const bytes = pruneMediaUrlCache(cache, 10, () => true, url => revoked.push(url))
+
+  assert.equal(bytes, 12)
+  assert.equal(cache.has('visible'), true)
+  assert.deepEqual(revoked, [])
 })
 
 test('clearing a cached photo revokes and deletes its cache entry', () => {

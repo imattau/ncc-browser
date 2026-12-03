@@ -73,3 +73,20 @@ export function releasePhotoTarget(target, revoke = URL.revokeObjectURL, isOwned
   if ('src' in target) target.removeAttribute?.('src')
   return previous
 }
+
+/** Evict least-recently-used URLs only when no rendered media element still references them. */
+export function pruneMediaUrlCache(cache, maxBytes, isUrlInUse, revoke = URL.revokeObjectURL) {
+  if (!(cache instanceof Map) || !Number.isSafeInteger(maxBytes) || maxBytes < 0 ||
+    typeof isUrlInUse !== 'function' || typeof revoke !== 'function') {
+    throw new TypeError('Media cache pruning requires a Map, byte limit, usage check, and revoke callback.')
+  }
+  let bytes = [...cache.values()].reduce((sum, entry) => sum + (Number.isSafeInteger(entry?.size) && entry.size > 0 ? entry.size : 0), 0)
+  for (const [key, entry] of cache) {
+    if (bytes <= maxBytes) break
+    if (isUrlInUse(entry.url)) continue
+    cache.delete(key)
+    bytes -= entry.size
+    revoke(entry.url)
+  }
+  return bytes
+}
