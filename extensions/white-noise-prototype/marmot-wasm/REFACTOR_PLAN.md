@@ -5994,6 +5994,8 @@ and optimized MarmotApp sidecar, then opened the companion in the isolated
 mobile profile/search strip, Chats/Archived/Groups tabs, folder action, and
 floating New chat button. The Settings hub rendered the profile header and
 grouped mobile-style rows; the unsupported mobile-only destinations remained
-disabled. The renderer console was empty. This run verified disconnected UI
-only: the account remains disconnected, and no signer request was made. It
-does not close connected onboarding, Welcome, or populated-chat gates.
+disabled. Captured and visually reviewed both screens; the disconnected chat
+home uses a plain empty state rather than a bounded content card. The renderer
+console was empty. This run verified disconnected UI only: the account remains
+disconnected, and no signer request was made. It does not close connected
+onboarding, Welcome, or populated-chat gates.
