@@ -6129,3 +6129,12 @@ unverified in this run. Current source regressions pass for this behavior:
 retry, 12 relay-selection tests cover known-account selection and White Noise
 messaging/Inbox fallback, and 4 onboarding-status tests confirm one progress
 indicator with no step list or input actions.
+
+**Verify Rust onboarding skips unavailable discovery without default relay
+replacement (2026-12-03):** ran the focused upstream MarmotApp regression
+`failed_discovery_never_authorizes_default_replacement` against the pinned MDK
+merge with Clang/BFD; it passed (1 test, 2,640 filtered). The test confirms that
+failed Profile/Follows discovery can be skipped without authorizing replacement
+of the account's relays. This supplements extension-level tests for retryable
+optional metadata and White Noise relay fallback; it does not replace the
+pending live connected-account onboarding and multi-device identity checks.
