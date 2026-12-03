@@ -379,6 +379,57 @@ test('fresh onboarding skips absent profile and follows without requiring metada
   ])
 })
 
+test('account onboarding preserves MarmotApp-discovered profile and follows without asking the user', async () => {
+  const publicKey = 'C'.repeat(64)
+  const ready = {
+    account_id_hex: publicKey,
+    ready: true,
+    revision: 7,
+    steps: [
+      { step: 'Profile', status: 'Passed', findings: [], actions: ['Retry'] },
+      { step: 'Follows', status: 'Passed', findings: [], actions: ['Retry'] }
+    ]
+  }
+  const calls = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async (_key, options) => {
+      calls.push(['begin', options])
+      return ready
+    },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args])
+      throw new Error('Discovered metadata should be accepted without an edit.')
+    },
+    runOnboarding: async () => {
+      throw new Error('A ready metadata import should not restart onboarding.')
+    }
+  }
+  const observed = []
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat'],
+    inboxRelays: ['wss://relay.us.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://directory.example'],
+    onSnapshot: (_account, snapshot) => observed.push(snapshot)
+  })
+
+  assert.equal(result.snapshot.ready, true)
+  assert.deepEqual(result.snapshot.steps.slice(0, 2).map(step => [step.step, step.status]), [
+    ['Profile', 'Passed'],
+    ['Follows', 'Passed']
+  ])
+  assert.deepEqual(calls, [['begin', {
+    default_relays: ['wss://relay.eu.whitenoise.chat'],
+    inbox_relays: ['wss://relay.us.whitenoise.chat'],
+    discovery_relays: ['wss://directory.example'],
+    create_missing_inbox_list: true,
+    pass_device_notice_when_none_found: true
+  }]])
+  assert.deepEqual(observed, [ready])
+})
+
 test('account setup rejects an onboarding-action snapshot for another signer before exposing it', async () => {
   const publicKey = 'A'.repeat(64)
   const pending = {

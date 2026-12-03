@@ -4815,6 +4815,15 @@ the runtime. Five focused Rust tests and all 23 `ncc-marmot` library/dispatcher
 tests pass. Independent two-account Welcome receipt and fanout remain separate
 live release gates.
 
+**Populated metadata adapter path (2026-12-03):** added a positive-path test for
+the sidebar-to-MarmotApp onboarding contract. It asserts messaging, Inbox, and
+discovery relay sets are passed separately, and that Rust's ready
+`Profile: Passed` / `Follows: Passed` result is retained without opening an
+editor or retry action. The focused session test, full companion suite, and
+companion package build pass. This verifies the NCC adapter's handling of a
+successful import result; it does not verify MarmotApp's live kind-0/kind-3
+relay discovery or cached values, which remains open for the Dev release gate.
+
 1. **Do not require profile metadata for first-run login.** Verified on
    2026-12-03 in the original isolated Dev profile: the fresh account started
    at Profile `NeedsInput` with Follows pending and no kind-0/kind-3 events,
