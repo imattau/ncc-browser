@@ -210,6 +210,31 @@ fn normalize_other_member_public_key(value: &str, account_ref: &str) -> Result<S
     Ok(member)
 }
 
+fn parse_group_id_hex(value: &str) -> Result<GroupId, AppError> {
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "group_id_hex must be a 64-character hexadecimal group id",
+        )
+        .into());
+    }
+    Ok(GroupId::new(hex::decode(value)?))
+}
+
+#[cfg(test)]
+mod group_id_validation_tests {
+    use super::parse_group_id_hex;
+
+    #[test]
+    fn group_ids_require_exactly_32_hex_bytes() {
+        assert!(parse_group_id_hex(&"ab".repeat(32)).is_ok());
+        assert!(parse_group_id_hex(&"AB".repeat(32)).is_ok());
+        assert!(parse_group_id_hex("").is_err());
+        assert!(parse_group_id_hex(&"ab".repeat(31)).is_err());
+        assert!(parse_group_id_hex(&"g".repeat(32)).is_err());
+    }
+}
+
 #[cfg(test)]
 mod invite_input_tests {
     use super::{
@@ -1111,7 +1136,7 @@ impl MarmotHost {
         account_ref: &str,
         group_id_hex: &str,
     ) -> Result<serde_json::Value, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let snapshot = self
             .runtime
             .group_conversation_snapshot(account_ref, &group_id)
@@ -1189,7 +1214,7 @@ impl MarmotHost {
         account_ref: &str,
         group_id_hex: &str,
     ) -> Result<bool, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .retry_hydrate_quarantined_group(account_ref, &group_id)
             .await
@@ -1246,7 +1271,7 @@ impl MarmotHost {
         group_id_hex: &str,
         relays: Vec<String>,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let roster = self.runtime.group_roster(account_ref, &group_id).await?;
         if !roster
             .members
@@ -1279,7 +1304,7 @@ impl MarmotHost {
         group_id_hex: &str,
         servers: Vec<String>,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let roster = self.runtime.group_roster(account_ref, &group_id).await?;
         if !roster
             .members
@@ -1317,7 +1342,7 @@ impl MarmotHost {
         plaintext: Vec<u8>,
         media_type: String,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .update_group_image(account_ref, &group_id, plaintext, media_type)
             .await
@@ -1328,7 +1353,7 @@ impl MarmotHost {
         account_ref: &str,
         group_id_hex: &str,
     ) -> Result<Vec<u8>, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .download_group_blossom_image(account_ref, &group_id)
             .await
@@ -1341,7 +1366,7 @@ impl MarmotHost {
         name: String,
         description: String,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .update_group_profile(account_ref, &group_id, Some(name), Some(description))
             .await
@@ -1353,7 +1378,7 @@ impl MarmotHost {
         group_id_hex: &str,
         disappearing_message_secs: u64,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .update_message_retention(account_ref, &group_id, disappearing_message_secs)
             .await
@@ -1365,7 +1390,7 @@ impl MarmotHost {
         group_id_hex: &str,
         member_id_hex: String,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let member_id_hex = normalize_other_member_public_key(&member_id_hex, account_ref)?;
         self.runtime
             .remove_members(account_ref, &group_id, &[member_id_hex])
@@ -1379,7 +1404,7 @@ impl MarmotHost {
         member_id_hex: &str,
         is_admin: bool,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let member_id_hex = normalize_other_member_public_key(member_id_hex, account_ref)?;
         if is_admin {
             self.runtime
@@ -1399,7 +1424,7 @@ impl MarmotHost {
         member_ids_hex: Vec<String>,
         initial_admin_ids_hex: Vec<String>,
     ) -> Result<serde_json::Value, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let (member_ids_hex, initial_admin_ids_hex) =
             normalize_invite_public_keys(account_ref, &member_ids_hex, &initial_admin_ids_hex)?;
         let result = self
@@ -1423,7 +1448,7 @@ impl MarmotHost {
         account_ref: &str,
         group_id_hex: &str,
     ) -> Result<serde_json::Value, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let deliveries = self
             .runtime
             .invite_deliveries(account_ref, Some(&group_id))
@@ -1478,11 +1503,7 @@ impl MarmotHost {
         tags: Vec<Vec<String>>,
         reply_to_message_id: Option<String>,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let bytes = hex::decode(group_id_hex)?;
-        if bytes.is_empty() {
-            return Err(AppError::UnknownGroup(group_id_hex.to_owned()));
-        }
-        let group_id = GroupId::new(bytes);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         if let Some(parent) = reply_to_message_id {
             self.runtime
                 .reply_to_message(account_ref, &group_id, &parent, &content)
@@ -1502,7 +1523,7 @@ impl MarmotHost {
         caption: Option<String>,
         message_tags: Vec<Vec<String>>,
     ) -> Result<marmot_app::MediaUploadResult, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .upload_media(
                 account_ref,
@@ -1525,7 +1546,7 @@ impl MarmotHost {
         tag: Vec<String>,
         source_epoch: u64,
     ) -> Result<MediaDownloadResult, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let reference =
             marmot_app::media_attachment_from_imeta_tag(&tag, Some(source_epoch), false)?;
         self.runtime
@@ -1585,7 +1606,7 @@ impl MarmotHost {
         options: Vec<String>,
         poll_type: cgka_traits::PollType,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let summary = self
             .runtime
             .create_poll(account_ref, &group_id, question, options, poll_type, None)
@@ -1600,7 +1621,7 @@ impl MarmotHost {
         poll_event_id: String,
         option_ids: Vec<String>,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let summary = self
             .runtime
             .cast_poll_vote(account_ref, &group_id, poll_event_id, option_ids)
@@ -1614,7 +1635,7 @@ impl MarmotHost {
         group_id_hex: &str,
         target_message_id: &str,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .delete_message(account_ref, &group_id, target_message_id)
             .await
@@ -1626,7 +1647,7 @@ impl MarmotHost {
         group_id_hex: &str,
         message_id_hex: &str,
     ) -> Result<serde_json::Value, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         let result = self
             .runtime
             .discard_failed_send(account_ref, &group_id, message_id_hex)
@@ -1650,7 +1671,7 @@ impl MarmotHost {
         target_message_id: &str,
         emoji: &str,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .react_to_message(account_ref, &group_id, target_message_id, emoji)
             .await
@@ -1663,7 +1684,7 @@ impl MarmotHost {
         target_message_id: &str,
         emoji: &str,
     ) -> Result<marmot_app::SendSummary, AppError> {
-        let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let group_id = parse_group_id_hex(group_id_hex)?;
         self.runtime
             .unreact_from_message_matching(account_ref, &group_id, target_message_id, Some(emoji))
             .await
@@ -1737,26 +1758,26 @@ impl MarmotHost {
                 self.runtime.chat_list_row(account_ref, group_id_hex)?
             }
             "accept_invite" => {
-                let group_id = GroupId::new(hex::decode(group_id_hex)?);
+                let group_id = parse_group_id_hex(group_id_hex)?;
                 self.runtime
                     .accept_group_invite(account_ref, &group_id)
                     .await?;
                 return Ok(serde_json::json!({ "ok": true }));
             }
             "decline_invite" => {
-                let group_id = GroupId::new(hex::decode(group_id_hex)?);
+                let group_id = parse_group_id_hex(group_id_hex)?;
                 self.runtime
                     .decline_group_invite(account_ref, &group_id)
                     .await?;
                 return Ok(serde_json::json!({ "ok": true }));
             }
             "leave" => {
-                let group_id = GroupId::new(hex::decode(group_id_hex)?);
+                let group_id = parse_group_id_hex(group_id_hex)?;
                 let summary = self.runtime.leave_group(account_ref, &group_id).await?;
                 return Ok(serde_json::to_value(summary)?);
             }
             "delete_local" => {
-                let group_id = GroupId::new(hex::decode(group_id_hex)?);
+                let group_id = parse_group_id_hex(group_id_hex)?;
                 let deleted = self
                     .runtime
                     .delete_group_local(account_ref, &group_id)

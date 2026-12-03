@@ -6296,3 +6296,13 @@ Invite recipient and initial-admin parsing now requires `xonly()` validation
 before passing keys to MarmotApp. A 32-byte all-zero regression case fails as
 expected; all 23 sidecar library and 15 dispatcher tests pass. This closes the
 native-IPC invalid-public-key gap for invitation creation.
+
+**Validate Marmot group IDs at every native host method (2026-12-03):** 25
+MarmotHost call sites previously hex-decoded caller-provided group IDs and
+constructed `GroupId` values without enforcing the protocol's 32-byte event
+identifier length. They now share a parser that requires exactly 64
+hexadecimal characters before constructing the ID, covering messages,
+membership, timeline, media, invites, polls, and chat actions. Tests cover
+valid mixed-case IDs and empty, short, and malformed values. The complete
+`ncc-marmot` suite passes (24 library and 15 dispatcher tests); rustfmt check
+shows only the existing unrelated formatting differences in `lib.rs`.
