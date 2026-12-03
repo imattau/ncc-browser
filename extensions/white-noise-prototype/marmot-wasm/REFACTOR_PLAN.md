@@ -5445,6 +5445,17 @@ companion production/WASM package build pass. This preserves the relay-update
 API gap as an explicit release gate instead of surfacing a predictable runtime
 component-ID error.
 
+**Rust media-upload IPC validation (2026-12-03):** extracted the native
+sidecar's media attachment parser from request dispatch and added direct
+coverage for image, video, audio, and generic-file metadata, optional dimension
+and thumbhash fields, malformed/missing strings, invalid base64, 1–10 item
+bounds, and encoded/plaintext aggregate limits. The implementation retains the
+25 MB companion policy before handing attachment bytes to MarmotApp. All 20
+`ncc-marmot` library and 9 dispatcher tests pass; `rustfmt --check` passes for
+the edited dispatcher, and the optimized Linux sidecar builds and stages.
+This verifies IPC input handling, not live Blossom send/download for each
+media type; those Dev conversation flows remain open.
+
 **Poll voter page contract validation (2026-12-03):** the sidebar now checks
 the pinned Rust page invariants before accepting voter rows: no response may
 exceed the requested 100-item limit, claim another page after an empty page,

@@ -12,6 +12,7 @@ use tokio::{
 
 const MAX_COMPANION_MEDIA_BYTES: usize = 25 * 1024 * 1024;
 const MAX_COMPANION_MEDIA_BASE64_BYTES: usize = 36 * 1024 * 1024;
+const MAX_MEDIA_UPLOAD_ATTACHMENTS: usize = 10;
 const MAX_GROUP_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_GROUP_IMAGE_BASE64_BYTES: usize = 7 * 1024 * 1024;
 const ONBOARDING_RUN_TIMEOUT: Duration = Duration::from_secs(60);
@@ -326,42 +327,11 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .get("attachments")
                 .and_then(Value::as_array)
                 .ok_or_else(|| "attachments must be an array".to_owned())?;
-            if items.is_empty() || items.len() > 10 {
-                return Err("media upload requires 1 to 10 attachments".into());
-            }
-            let mut encoded_total = 0usize;
-            let mut plaintext_total = 0usize;
-            let mut attachments = Vec::with_capacity(items.len());
-            for item in items {
-                let file_name = item
-                    .get("file_name")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| "attachment file_name is required".to_owned())?;
-                let media_type = item
-                    .get("media_type")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| "attachment media_type is required".to_owned())?;
-                let encoded = item
-                    .get("plaintext_base64")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| "attachment plaintext_base64 is required".to_owned())?;
-                encoded_total = encoded_total.saturating_add(encoded.len());
-                if encoded_total > MAX_COMPANION_MEDIA_BASE64_BYTES {
-                    return Err("media upload exceeds the 25 MB aggregate limit".into());
-                }
-                let plaintext = STANDARD.decode(encoded).map_err(display)?;
-                plaintext_total = plaintext_total.saturating_add(plaintext.len());
-                if plaintext_total > MAX_COMPANION_MEDIA_BYTES {
-                    return Err("media upload exceeds the 25 MB aggregate limit".into());
-                }
-                attachments.push(marmot_app::MediaUploadAttachmentRequest {
-                    file_name: file_name.to_owned(),
-                    media_type: media_type.to_owned(),
-                    plaintext,
-                    dim: optional_string_param(item, "dim")?,
-                    thumbhash: optional_string_param(item, "thumbhash")?,
-                });
-            }
+            let attachments = media_upload_attachments(
+                items,
+                MAX_COMPANION_MEDIA_BYTES,
+                MAX_COMPANION_MEDIA_BASE64_BYTES,
+            )?;
             let caption = optional_string_param(&params, "caption")?;
             let tags = optional_string_matrix_param(&params, "tags")?;
             let result = host
@@ -936,6 +906,50 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
     }
 }
 
+fn media_upload_attachments(
+    items: &[Value],
+    max_plaintext_bytes: usize,
+    max_encoded_bytes: usize,
+) -> Result<Vec<marmot_app::MediaUploadAttachmentRequest>, String> {
+    if items.is_empty() || items.len() > MAX_MEDIA_UPLOAD_ATTACHMENTS {
+        return Err("media upload requires 1 to 10 attachments".into());
+    }
+    let mut encoded_total = 0usize;
+    let mut plaintext_total = 0usize;
+    let mut attachments = Vec::with_capacity(items.len());
+    for item in items {
+        let file_name = item
+            .get("file_name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "attachment file_name is required".to_owned())?;
+        let media_type = item
+            .get("media_type")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "attachment media_type is required".to_owned())?;
+        let encoded = item
+            .get("plaintext_base64")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "attachment plaintext_base64 is required".to_owned())?;
+        encoded_total = encoded_total.saturating_add(encoded.len());
+        if encoded_total > max_encoded_bytes {
+            return Err("media upload exceeds the 25 MB aggregate limit".into());
+        }
+        let plaintext = STANDARD.decode(encoded).map_err(display)?;
+        plaintext_total = plaintext_total.saturating_add(plaintext.len());
+        if plaintext_total > max_plaintext_bytes {
+            return Err("media upload exceeds the 25 MB aggregate limit".into());
+        }
+        attachments.push(marmot_app::MediaUploadAttachmentRequest {
+            file_name: file_name.to_owned(),
+            media_type: media_type.to_owned(),
+            plaintext,
+            dim: optional_string_param(item, "dim")?,
+            thumbhash: optional_string_param(item, "thumbhash")?,
+        });
+    }
+    Ok(attachments)
+}
+
 fn string_param(params: &Value, name: &str) -> Result<String, String> {
     params
         .get(name)
@@ -1058,9 +1072,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        bool_param, bounded_limit_param, optional_bool_param, optional_string_array_param,
-        optional_string_matrix_param, optional_string_param, optional_u64_param, run_with_timeout,
-        string_array_param, string_param,
+        bool_param, bounded_limit_param, media_upload_attachments, optional_bool_param,
+        optional_string_array_param, optional_string_matrix_param, optional_string_param,
+        optional_u64_param, run_with_timeout, string_array_param, string_param,
     };
     use serde_json::json;
     use std::time::Duration;
@@ -1200,5 +1214,68 @@ mod tests {
         );
         assert!(string_param(&json!({}), "media_type").is_err());
         assert!(string_param(&json!({ "media_type": false }), "media_type").is_err());
+    }
+
+    #[test]
+    fn media_upload_parser_preserves_image_video_audio_and_file_metadata() {
+        let items = json!([
+            { "file_name": "image.png", "media_type": "image/png", "plaintext_base64": "AQI=", "dim": "2x1" },
+            { "file_name": "clip.webm", "media_type": "video/webm", "plaintext_base64": "AwQ=", "thumbhash": "hash" },
+            { "file_name": "voice.ogg", "media_type": "audio/ogg", "plaintext_base64": "BQY=" },
+            { "file_name": "archive.bin", "media_type": "application/octet-stream", "plaintext_base64": "Bwg=" }
+        ]);
+        let attachments = media_upload_attachments(items.as_array().unwrap(), 16, 64).unwrap();
+        assert_eq!(attachments.len(), 4);
+        assert_eq!(attachments[0].file_name, "image.png");
+        assert_eq!(attachments[0].media_type, "image/png");
+        assert_eq!(attachments[0].plaintext, [1, 2]);
+        assert_eq!(attachments[0].dim.as_deref(), Some("2x1"));
+        assert_eq!(attachments[1].media_type, "video/webm");
+        assert_eq!(attachments[1].thumbhash.as_deref(), Some("hash"));
+        assert_eq!(attachments[2].media_type, "audio/ogg");
+        assert_eq!(attachments[3].media_type, "application/octet-stream");
+    }
+
+    #[test]
+    fn media_upload_parser_rejects_bad_counts_fields_base64_and_budgets() {
+        assert_eq!(
+            media_upload_attachments(&[], 16, 64).unwrap_err(),
+            "media upload requires 1 to 10 attachments"
+        );
+        let too_many = vec![json!(null); 11];
+        assert_eq!(
+            media_upload_attachments(&too_many, 16, 64).unwrap_err(),
+            "media upload requires 1 to 10 attachments"
+        );
+        let valid = json!({ "file_name": "a.bin", "media_type": "application/octet-stream", "plaintext_base64": "AQID" });
+        assert!(
+            media_upload_attachments(&[json!(null)], 16, 64)
+                .unwrap_err()
+                .contains("file_name")
+        );
+        let missing_media = json!({ "file_name": "a.bin", "plaintext_base64": "AQID" });
+        assert!(
+            media_upload_attachments(&[missing_media], 16, 64)
+                .unwrap_err()
+                .contains("media_type")
+        );
+        let malformed_base64 = json!({ "file_name": "a.bin", "media_type": "application/octet-stream", "plaintext_base64": "!" });
+        assert!(media_upload_attachments(&[malformed_base64], 16, 64).is_err());
+        assert!(
+            media_upload_attachments(&[valid.clone()], 2, 64)
+                .unwrap_err()
+                .contains("25 MB aggregate limit")
+        );
+        assert!(
+            media_upload_attachments(&[valid], 16, 3)
+                .unwrap_err()
+                .contains("25 MB aggregate limit")
+        );
+        let wrong_optional = json!({ "file_name": "a.bin", "media_type": "application/octet-stream", "plaintext_base64": "AQ==", "dim": false });
+        assert!(
+            media_upload_attachments(&[wrong_optional], 16, 64)
+                .unwrap_err()
+                .contains("dim must be a string")
+        );
     }
 }
