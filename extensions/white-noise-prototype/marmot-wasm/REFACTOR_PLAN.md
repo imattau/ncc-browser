@@ -5927,3 +5927,15 @@ removed; a later cache insertion can prune them after they become dormant.
 Focused lifecycle regressions cover LRU eviction, visible-preview retention,
 and the soft-limit case. All 11 lifecycle tests and the full companion suite
 pass. Live media-size and preview-edge review remains open.
+
+**Dev browser relaunched; panel read awaits approval (2026-12-03):** restarted
+`npm run dev` with `NCC_AUTOMATION=1`, the existing isolated profile at
+`/tmp/ncc-browser-refactor-dev-profile`, and the X11 workaround. The complete
+Dev build succeeded, including the companion/WASM codec checks and optimized
+MarmotApp sidecar; the browser automation endpoint registered the existing
+throwaway Codex agent identity. A read-only request to inspect the extension
+panel is now waiting on the browser's `browser://development` permission prompt;
+`approvals_status` reports that site pending and no sites allowed for this
+session. No signer request or auto-approval was issued. This confirms the live
+build and endpoint, but not the sidebar or any account flow. Continue live
+checks after the user accepts the prompt.
