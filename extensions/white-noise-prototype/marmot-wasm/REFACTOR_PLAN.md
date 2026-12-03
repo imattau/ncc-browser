@@ -5390,3 +5390,9 @@ include responsive account relays alongside responsive configured read relays,
 and added direct coverage for an unconfigured account relay. The discovery test
 is now part of the companion `npm test` pretest chain. Six discovery-relay,
 ten account-onboarding-relay, and 79 Marmot account-session tests pass.
+
+**Account profile presentation relay regression (2026-12-03):** after
+connection, the shared profile cache fetches the account's kind-0 metadata from
+the relays selected during onboarding and passes the result to the sidebar
+profile renderer. Added focused coverage for that relay and render handoff; all
+12 profile-cache tests pass.

@@ -97,6 +97,27 @@ test('profile retry can query through pending onboarding relays before a chat se
   assert.deepEqual(requests, [['account', onboardingProfileContext]])
 })
 
+test('connected account profile lookup uses its selected relays for the sidebar profile', async () => {
+  const accountRelays = ['wss://account-profile.example']
+  const connection = { pubkey: 'account', relays: accountRelays }
+  const requests = []
+  const rendered = []
+  const cache = createProfileLookupCache({
+    getConnection: () => connection,
+    async requestProfile(pubkey, current) {
+      requests.push({ pubkey, relays: current.relays })
+      return { name: 'Alice', pictureDataUrl: 'data:image/png;base64,AA==' }
+    },
+    onProfile: (pubkey, profile) => rendered.push({ pubkey, profile })
+  })
+
+  const profile = await cache.get(connection.pubkey)
+
+  assert.deepEqual(requests, [{ pubkey: 'account', relays: accountRelays }])
+  assert.deepEqual(profile, { name: 'Alice', pictureDataUrl: 'data:image/png;base64,AA==' })
+  assert.deepEqual(rendered, [{ pubkey: 'account', profile }])
+})
+
 test('a missing kind-0 profile can appear before retry and be imported on the fresh lookup', async () => {
   let published = false
   let requestCount = 0
