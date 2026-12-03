@@ -6797,3 +6797,10 @@ The repeat live UI check could not reach composer state: the fresh Dev instance
 reported relay connection failures during account onboarding. Keep this live
 notice-clearing check and the media preview edges open; this change does not
 close the media release gate.
+
+**Companion regression suite after attachment-notice fix (2026-12-04):** the
+full `extensions/white-noise-prototype` `npm test` suite passes after the
+notice-clearing change, including its onboarding pretests and all companion
+operation, UI projection, media, and retry suites. This updates automated
+regression evidence only; the live attachment-selection check and the other
+listed live release gates remain open.
