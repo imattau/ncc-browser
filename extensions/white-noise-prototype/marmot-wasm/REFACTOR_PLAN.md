@@ -6784,3 +6784,16 @@ stall or prove recovery from a real Rust timeout. Welcome redelivery after a
 failed send, relay outage/recovery and per-relay publication convergence,
 media boundary/preview edges, live multi-voter pagination, and populated-chat
 visual review remain open release gates.
+
+**Clear stale attachment-selection notices after a valid selection (2026-12-04):**
+a live Dev attempt selected a 25 MiB + 1 byte text file and confirmed the
+expected size-limit notice. Selecting a valid 25 MiB file added its composer
+chip but left that previous notice visible. `addAttachments` now clears only
+the two attachment-selection notices when a later selection is accepted, while
+preserving unrelated composer errors; a focused regression covers rejected,
+boundary-valid, and unrelated-error states. The focused attachment test,
+panel syntax check, `git diff --check`, and integrated `npm run build` pass.
+The repeat live UI check could not reach composer state: the fresh Dev instance
+reported relay connection failures during account onboarding. Keep this live
+notice-clearing check and the media preview edges open; this change does not
+close the media release gate.

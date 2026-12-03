@@ -17,6 +17,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { isWithinMessageRetention, nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { hasOptimisticPendingSend, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
+import { attachmentSelectionNotice, isAttachmentSelectionNotice } from './attachment-limits.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
 import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
 import { createMobileChatRow } from './mobile-chat-row.js'
@@ -3309,13 +3310,10 @@ function renderPendingAttachments() {
 function addAttachments(files) {
   const selection = selectAttachmentsWithinBudget(pendingAttachments, [...files])
   pendingAttachments = selection.accepted
-  const rejected = selection.rejected
   renderPendingAttachments()
-  if (rejected.length) {
-    message(selection.invalidNames.length
-      ? 'One attachment has an invalid file name.'
-      : 'Choose up to 10 non-empty files, 25 MB each and 25 MB total per message.', true)
-  }
+  const notice = attachmentSelectionNotice(selection)
+  if (notice) message(notice, true)
+  else if (isAttachmentSelectionNotice($('message').textContent)) message('')
 }
 
 function formatBytes(size) {

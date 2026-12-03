@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentLimitError, isValidAttachmentFileName, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, selectAttachmentsWithinBudget } from '../attachment-limits.js'
+import { attachmentLimitError, attachmentSelectionNotice, isAttachmentSelectionNotice, isValidAttachmentFileName, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, selectAttachmentsWithinBudget } from '../attachment-limits.js'
 
 const file = (name, size) => ({ name, size })
 
@@ -18,6 +18,16 @@ test('attachment picker enforces the shared count, per-file, and 25 MB message b
   assert.match(attachmentLimitError([file('large', MAX_ATTACHMENT_BYTES + 1)]), /25 MB or smaller/)
   assert.match(attachmentLimitError([file('empty', 0)]), /Empty attachments/)
   assert.match(attachmentLimitError([file('one', 13 * 1024 * 1024), file('two', 13 * 1024 * 1024)]), /25 MB or less per message/)
+})
+
+test('attachment selection notices clear for a valid boundary file and do not claim other errors', () => {
+  const rejected = selectAttachmentsWithinBudget([], [file('over limit.txt', MAX_ATTACHMENT_BYTES + 1)])
+  const accepted = selectAttachmentsWithinBudget([], [file('at limit.txt', MAX_ATTACHMENT_BYTES)])
+  const notice = attachmentSelectionNotice(rejected)
+  assert.ok(notice)
+  assert.equal(isAttachmentSelectionNotice(notice), true)
+  assert.equal(attachmentSelectionNotice(accepted), null)
+  assert.equal(isAttachmentSelectionNotice('The relay is unavailable.'), false)
 })
 
 test('attachment names match the Rust UTF-8 filename contract', () => {

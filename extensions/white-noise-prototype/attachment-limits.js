@@ -1,6 +1,17 @@
 export const MAX_MESSAGE_ATTACHMENTS = 10
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 export const MAX_MESSAGE_ATTACHMENT_BYTES = 25 * 1024 * 1024
+export const INVALID_ATTACHMENT_NAME_NOTICE = 'One attachment has an invalid file name.'
+export const ATTACHMENT_LIMIT_NOTICE = 'Choose up to 10 non-empty files, 25 MB each and 25 MB total per message.'
+
+export function attachmentSelectionNotice(selection) {
+  if (!selection?.rejected?.length) return null
+  return selection.invalidNames?.length ? INVALID_ATTACHMENT_NAME_NOTICE : ATTACHMENT_LIMIT_NOTICE
+}
+
+export function isAttachmentSelectionNotice(value) {
+  return value === INVALID_ATTACHMENT_NAME_NOTICE || value === ATTACHMENT_LIMIT_NOTICE
+}
 
 export function isValidAttachmentFileName(name) {
   if (typeof name !== 'string' || !name.length || name.includes('\0')) return false
