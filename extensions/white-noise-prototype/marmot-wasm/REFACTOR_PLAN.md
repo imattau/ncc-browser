@@ -6344,3 +6344,11 @@ Welcome receipt/retry, relay outage recovery and per-relay convergence, media
 transfer cases, populated multi-voter rendering, and remaining Phase 8 parity
 still require their listed Dev/runtime evidence; a green integrated build does
 not close those release gates.
+
+**Companion regression suite after IPC boundary change (2026-12-03):**
+`npm test` in `extensions/white-noise-prototype` passed its onboarding
+pretests and the complete companion regression chain, including account relay
+fallback/discovery, Welcome inbox and retry projections, media transfer
+boundaries, timeline and poll-voter paging/rendering, and MarmotApp session
+operations. This is source-level regression evidence only; connected Dev
+Welcome receipt/retry and the other live release gates remain open.
