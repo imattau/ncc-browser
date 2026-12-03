@@ -5423,18 +5423,24 @@ separate from the NCC adapter test and the earlier live Dev onboarding checks.
 **Next-minor gate reconciliation (2026-12-03):** the release checklist above
 predates evidence recorded later in this plan. First-run npub-only onboarding
 and restart passed in the isolated desktop Dev profile; the pinned Rust test
-now asserts populated kind-0 and kind-3 discovery as Passed; and two independent
+now asserts populated kind-0 and kind-3 discovery as Passed; two independent
 desktop profiles completed Welcome acceptance, matching membership, and
-bidirectional text fanout. Treat those onboarding and distinct-account gates
-as passed. The next-minor release is still not ready: live relay outage,
-reconnect, and per-relay publication convergence lack a supported MarmotApp
-protocol-routing update API; multi-recipient Welcome acceptance remains
-unverified; and live Rust-backed video, audio, generic-file send/download, and
-multi-voter poll pagination have not been exercised. The remaining
-mobile-derived sidebar screens and populated direct-chat presentation also
-have not completed their live review. Existing single-recipient acceptance,
-bidirectional text fanout, one image attachment, and one poll vote do not close
-these broader checks.
+bidirectional text fanout; and one recipient downloaded all four supported
+attachment types intact. Treat those onboarding, distinct-account, and basic
+media-transfer gates as passed. The next-minor release is still not ready:
+live relay outage, reconnect, and per-relay publication convergence lack a
+supported MarmotApp protocol-routing update API; live multi-voter poll
+pagination has not been exercised; and the remaining mobile-derived sidebar
+screens and populated direct-chat presentation have not completed live review.
+In a new clean account run, the recipient's Inbox check returned no matching
+gift wraps and the invitation remained queued until the default Inbox relay
+declaration was manually republished; then the invitation appeared. The
+sender's Retry Welcome action also failed with
+`stored message is not an outbound sent record`. The initial declaration's
+publication/discovery and this retry result need follow-up before treating the
+default Inbox Welcome path as reliable. The live media test used small
+representative fixtures; size limits and every media preview edge still rely
+on the separate automated coverage.
 The earlier automation denial was later reauthorized by the user. A fresh
 isolated Dev launch was attempted with that authorization, but the available
 CUA service could not access a display and the temporary profile had no
@@ -5711,3 +5717,19 @@ timeline. This verifies batch Welcome invitation, explicit acceptance on two
 devices, common membership, and message delivery across the two clean desktop
 profiles. It does not verify a linked second device for one identity, nor
 relay-outage recovery, multi-voter pagination, or populated-chat visual parity.
+
+**Live Rust-backed media transfer (2026-12-03):** in clean sender/recipient
+Dev profiles, the sender selected a PNG image, H.264 MP4 video, WAV audio, and
+generic text file together and sent them as one MarmotApp attachment batch.
+The sender reported one relay accepted the attachment, and the recipient's
+encrypted group timeline rendered the image preview, video/audio players, and
+file entry. The recipient saved the video, audio, and text file to the
+isolated profile's `/tmp` download directory; all three were byte-for-byte
+identical to their source fixtures. A second batch after recipient restart
+appeared alongside the earlier batch in the restored conversation. This closes
+the basic live send/download gate for image, video, audio, and generic-file
+types. The Welcome needed a manual republish of the recipient's default Inbox
+relay declaration before its invitation appeared; the sender's Retry Welcome
+control then failed with `stored message is not an outbound sent record`, as
+captured in the release-gate reconciliation above. Large-file boundary and
+preview failure paths remain covered only by automated checks.
