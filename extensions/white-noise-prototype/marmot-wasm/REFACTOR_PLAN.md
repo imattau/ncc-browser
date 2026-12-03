@@ -6761,3 +6761,26 @@ reported no additional error detail; the Dev processes were stopped and the
 disposable profiles removed. Keep Welcome retry/receipt open and diagnose the
 environment or Rust onboarding timeout before spending another live run on
 the invitation flow.
+
+**Bound relay onboarding retries and repeat two-profile Dev flow (2026-12-04):**
+one Connect attempt now makes at most two Rust `run_onboarding` calls when a
+relay retry is needed, with a single automatic Rust `Retry` between them. If
+the second call still fails, the saved onboarding account returns to the
+existing generic Connect retry path instead of continuing another blind retry
+cycle. A regression verifies two Rust runs and one retry action; all 90
+MarmotApp-session tests pass. The integrated desktop build passes, including
+White Noise Companion 0.1.25, five WASM codec checks, the optimized MarmotApp
+sidecar, both TypeScript projects, Electron bundles, and packaged-module
+verification. The latest full root suite also passes (125 files, 5 skipped;
+1,165 tests, 6 skipped).
+
+In two isolated `/tmp` NCC Browser Dev profiles, both new local identities
+completed npub-only onboarding without profile/follow input. The sender opened
+a direct chat, the receiver got and accepted the invitation, and the receiver
+displayed the sender's encrypted test message. Both extension renderer logs
+had no errors. This closes live fresh-account onboarding and the two-profile
+Welcome acceptance/direct-chat smoke case; it does not reproduce the earlier
+stall or prove recovery from a real Rust timeout. Welcome redelivery after a
+failed send, relay outage/recovery and per-relay publication convergence,
+media boundary/preview edges, live multi-voter pagination, and populated-chat
+visual review remain open release gates.

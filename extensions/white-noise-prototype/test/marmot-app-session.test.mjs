@@ -395,6 +395,37 @@ test('a thrown relay setup call refreshes and follows the Rust retry action', as
   ])
 })
 
+test('a repeated relay retry failure stops after one automatic Rust retry', async () => {
+  const publicKey = 'C'.repeat(64)
+  const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const calls = []
+  const retryable = {
+    account_id_hex: publicKey, ready: false, revision: 2, recovery_epoch: 1,
+    proposal: null,
+    steps: [{ step: 'Relays', status: 'RetryableFailure', actions: ['Retry', 'CancelOnboarding'] }]
+  }
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => { calls.push(['snapshot']); return retryable },
+    runOnboarding: async () => {
+      calls.push(['run'])
+      throw new Error('relay setup stalled')
+    },
+    onboardingAction: async (...args) => {
+      calls.push(['action', ...args.slice(1)])
+      return { ...retryable, revision: retryable.revision + 1 }
+    }
+  }
+
+  await assert.rejects(ensureMarmotAppAccount({
+    marmot, publicKey, relays,
+    resolveDiscoveryRelays: async () => relays
+  }), /relay setup stalled/)
+  assert.equal(calls.filter(([kind]) => kind === 'run').length, 2)
+  assert.equal(calls.filter(([kind]) => kind === 'action').length, 1)
+})
+
 test('confirmed missing relay lists are repaired with selected White Noise defaults', async () => {
   const publicKey = 'A'.repeat(64)
   const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']

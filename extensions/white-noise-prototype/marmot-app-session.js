@@ -106,8 +106,9 @@ export async function ensureMarmotAppAccount({
     }
   }
   const assertSnapshotAccount = value => assertAccountReference(value?.account_id_hex)
+  const maxAutomaticOnboardingRuns = 2
   const runOnboarding = async () => {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < maxAutomaticOnboardingRuns; attempt += 1) {
       try {
         await assertActiveSigner()
         const result = await marmot.runOnboarding(accountRef)
@@ -129,7 +130,7 @@ export async function ensureMarmotAppAccount({
         if (relayStep?.actions?.includes('EditRelays') || relayStep?.actions?.includes('UseRecommendedRelays')) {
           return refreshed
         }
-        if (!retryableRelays || attempt === 2) throw error
+        if (!retryableRelays || attempt === maxAutomaticOnboardingRuns - 1) throw error
         const retried = await marmot.onboardingAction(
           accountRef,
           'Retry',
