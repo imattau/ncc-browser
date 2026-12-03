@@ -5396,3 +5396,14 @@ connection, the shared profile cache fetches the account's kind-0 metadata from
 the relays selected during onboarding and passes the result to the sidebar
 profile renderer. Added focused coverage for that relay and render handoff; all
 12 profile-cache tests pass.
+
+**Pinned MarmotApp populated-metadata verification (2026-12-03):** against the
+exact `marmot-app` revision pinned by `ncc-marmot`
+(`1b5dbc47111a046752daa1cfa20da724768af63b`), reran its full onboarding
+regression that seeds signed kind-0, kind-3, kind-10002, and kind-10050 events.
+In a temporary source clone, added
+assertions that Profile and Follows are both `Passed` immediately after
+onboarding discovery; the test then completed relay repair and reached ready.
+The targeted test passed with clang, reduced debug info, and a 32 MiB thread
+stack. This directly verifies populated metadata discovery in the Rust library,
+separate from the NCC adapter test and the earlier live Dev onboarding checks.
