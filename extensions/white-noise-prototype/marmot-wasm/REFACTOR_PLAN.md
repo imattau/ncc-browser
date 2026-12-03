@@ -5351,8 +5351,9 @@ Chats/Archived/Groups tabs, flat empty state, and floating compose action; the
 renderer console is empty. This verifies only the disconnected chat-home state.
 Account connection is not yet verified: the clean browser profile first lacked
 a local signer, then a disposable identity was created, and a subsequent
-automation call is waiting on the separate `about:blank` Agent control request.
-Settings and populated-chat visual checks remain open.
+connect attempt returned `The user denied the NIP-07 request`. Do not retry the
+signer request automatically; continue after a fresh signer approval. Settings
+and populated-chat visual checks remain open.
 
 **Single-announcement onboarding progress (2026-12-03):** the Account screen
 still exposes one generic progress message while MarmotApp performs its
@@ -5373,8 +5374,8 @@ setup exercise first attempted Connect without a configured signer, then
 generated a local test identity and retried. The previous signer error remained
 visible next to the new setup progress until connection finished. A retry now
 clears the prior message as it starts, so an old failure cannot contradict the
-current progress. The live retry check remains open while the `about:blank`
-browser approval is pending.
+current progress. The Dev package build and companion suite pass; live retry
+confirmation remains open because the subsequent NIP-07 request was denied.
 
 **Stale chat-list refresh fencing (2026-12-03):** account switching during a
 Rust-backed `loadGroups()` refresh could let a late account overview overwrite
