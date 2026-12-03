@@ -5964,3 +5964,14 @@ empty before navigation; after this inspection the Dev process ended before a
 second console read. This is current-source visual/interaction evidence for the
 disconnected home and Settings hierarchy only; it does not verify onboarding,
 populated chats, or connected Settings destinations.
+
+**Dev rebuild after Settings capture (2026-12-03):** relaunched the source
+build in the same isolated profile with `NCC_AUTOMATION=1`. Build, WASM codec
+checks, and the optimized MarmotApp sidecar completed; the extension panel opened
+at 380×932 and its renderer console log was empty. The browser-development
+session permission had to be accepted again after restarting the Dev process and
+is now active. The panel is still disconnected; the prior NIP-07 signer request
+was denied and has not been retried. This confirms current source execution and
+an error-free disconnected panel after restart, not account onboarding or
+connected chat flow. Obtain a new user authorization before retrying NIP-07 and
+continue the live gates that require an account.
