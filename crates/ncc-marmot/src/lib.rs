@@ -939,6 +939,20 @@ impl MarmotHost {
         }))
     }
 
+    pub async fn reconnect_account_relay(
+        &self,
+        account_ref: &str,
+        url: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let relay = self.runtime.reconnect_relay(account_ref, url).await?;
+        Ok(serde_json::json!({
+            "url": relay.url,
+            "status": format!("{:?}", relay.status),
+            "last_attempt_unix": relay.last_attempt_unix,
+            "last_error": relay.last_error
+        }))
+    }
+
     pub async fn timeline_messages(
         &self,
         account_ref: &str,

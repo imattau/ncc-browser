@@ -5492,3 +5492,16 @@ library tests and 11 dispatcher tests pass, the dispatcher passes
 pinned MarmotApp image APIs consume ordinary `Vec<u8>` values without a
 zeroization contract, so cleanup after ownership crosses into MarmotApp remains
 an upstream API limitation; live group-image transfers remain open.
+
+**Retry configured Inbox relay connections (2026-12-03):** exposed the pinned
+MarmotApp `reconnect_relay` API through the native sidecar and account session.
+The account settings screen offers a retry only after a health check reports an
+Inbox relay `Offline`; the retry rechecks current state, targets only those
+configured Inbox URLs (the Rust API rejects arbitrary relay targets), reports
+connection outcomes, and asks for a fresh health check. The facade regression
+confirms account binding and rejects an empty relay. All 20 `ncc-marmot`
+library tests and 11 dispatcher tests pass; all 80 MarmotApp session tests
+pass; `rustfmt --check` passes for the dispatcher; the optimized sidecar and
+full NCC Browser build pass. The full Vitest suite passes 1,156 tests across
+122 files (6 tests and 5 files skipped). Live outage/recovery and publication
+convergence still require the unavailable Dev automation review.

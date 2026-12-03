@@ -526,6 +526,11 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.checkAccountRelays(session.accountRef)
     },
+    reconnectAccountRelay(url) {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      if (typeof url !== 'string' || !url.trim()) throw new TypeError('Choose a configured relay to reconnect.')
+      return marmot.reconnectAccountRelay(session.accountRef, url)
+    },
     updateRuntimeRelays(previousRelays, nextRelays) {
       if (!session.accountRef || !session.pubkey || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return applyMarmotAppRelayChange({

@@ -279,6 +279,13 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .await
                 .map_err(display)
         }
+        "reconnect_account_relay" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let url = string_param(&params, "url")?;
+            host.reconnect_account_relay(&account_ref, &url)
+                .await
+                .map_err(display)
+        }
         "timeline_messages" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;

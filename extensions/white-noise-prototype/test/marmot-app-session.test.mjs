@@ -121,6 +121,18 @@ test('optional account overview stays behind the session backend boundary', asyn
   assert.deepEqual(calls, ['account-ref'])
 })
 
+test('configured relay reconnect stays bound to the active MarmotApp account', async () => {
+  const calls = []
+  const relay = { url: 'wss://inbox.example', status: 'Connected' }
+  const marmot = { reconnectAccountRelay: async (...args) => { calls.push(args); return relay } }
+  const operations = createMarmotUiOperations(createMarmotAppSession('pubkey', 'account-ref'), {
+    marmot, compatibility: {}
+  })
+  assert.equal(await operations.reconnectAccountRelay('wss://inbox.example'), relay)
+  assert.deepEqual(calls, [['account-ref', 'wss://inbox.example']])
+  assert.throws(() => operations.reconnectAccountRelay(''), /Choose a configured relay/)
+})
+
 test('participant roster page reads stay bound to the MarmotApp account', async () => {
   const calls = []
   const marmot = { groupMemberIdsPage: async (...args) => { calls.push(args); return [{ group_id_hex: 'aa', member_ids_hex: ['bb'] }] } }

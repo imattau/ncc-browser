@@ -3485,6 +3485,8 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
     pendingMarmotInvites = (overview.chats || []).filter(chat => chat.row?.pending_confirmation)
     renderInvites()
     const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
+    const reconnectButton = $('reconnectInboxRelaysButton')
+    if (reconnectButton) reconnectButton.classList.toggle('hidden', !inboxRows.some(row => row.liveness === 'Offline'))
     const relayName = value => {
       try { return new URL(value).hostname || String(value) }
       catch { return String(value || 'Unknown relay') }
@@ -3558,6 +3560,39 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
       session: connection,
       connectionAttempt
     })
+  }
+})
+$('reconnectInboxRelaysButton').addEventListener('click', async () => {
+  const accountRef = marmotAccountRef
+  const operations = marmotAccountOperations
+  const session = connection
+  const button = $('reconnectInboxRelaysButton')
+  const status = $('inboxRelayHealth')
+  if (!accountRef || !operations || !session || button.disabled) return
+  button.disabled = true
+  status.textContent = 'Reconnecting unavailable invitation inbox relays…'
+  try {
+    const health = await operations.checkAccountRelays()
+    if (connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+    const unavailable = (health.rows || []).filter(row =>
+      (row.roles || []).includes('Inbox') && row.liveness === 'Offline' && typeof row.url === 'string'
+    )
+    if (!unavailable.length) {
+      status.textContent = 'All configured invitation inbox relays are connected. Check again to refresh relay status.'
+      button.classList.add('hidden')
+      return
+    }
+    const outcomes = await Promise.allSettled(unavailable.map(row => operations.reconnectAccountRelay(row.url)))
+    if (connection !== session || marmotAccountRef !== accountRef) return
+    const reconnected = outcomes.filter(outcome => outcome.status === 'fulfilled' && outcome.value?.status === 'Connected').length
+    const attempted = outcomes.filter(outcome => outcome.status === 'fulfilled').length
+    const failed = outcomes.length - attempted
+    status.textContent = `${reconnected} of ${unavailable.length} unavailable inbox relays connected after retry; ${failed} reconnect request${failed === 1 ? '' : 's'} failed. Check invitation inbox relays again for a fresh status.`
+    button.classList.add('hidden')
+  } catch (error) {
+    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+  } finally {
+    button.disabled = false
   }
 })
 $('republishInboxRelaysButton').addEventListener('click', async () => {
