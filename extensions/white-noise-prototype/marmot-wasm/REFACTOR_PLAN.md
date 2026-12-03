@@ -6362,3 +6362,12 @@ link. Focused image, video, and audio failure regressions pass, as does the full
 companion suite; `npm run build` produces the White Noise 0.1.25 package. This
 closes the local preview-failure feedback gap. Live size-boundary and
 preview-edge behavior still needs Dev review.
+
+**Integrated release build with media preview fallback (2026-12-03):** reran
+the root `npm run build` after the renderer change. NCC Search and Site
+Publisher compiled, the White Noise 0.1.25 package and all five WASM codec
+checks passed, the optimized MarmotApp sidecar staged, both TypeScript projects
+typechecked, Electron main/preload/renderer bundles completed, and the
+packaged-module verifier passed. This confirms the preview fallback in the
+actual desktop package; the live Dev preview boundary and remaining connected
+account release gates are still open.
