@@ -6580,3 +6580,17 @@ between White Noise on Android and the NCC Browser sidebar remains open until
 the emulator is running with an installable White Noise build. The temporary
 Dev browser and its test identity were stopped and removed after the separate
 desktop onboarding verification.
+
+**Two-profile Welcome receipt and direct-chat smoke check (2026-12-04):**
+started two isolated NCC Browser Dev profiles using disposable accounts. Both
+accounts completed npub-only onboarding with the single secure-account progress
+indicator. From the sender, entering the receiver npub and choosing Start chat
+created an encrypted-chat attempt; the receiver then displayed a new group
+invitation, confirming that the default Inbox relays delivered it. The receiver
+invitation remains pending confirmation. The sender subsequently showed
+`group_id_hex must be a 64-character hexadecimal group id` while opening the
+new chat, so this does not verify a usable populated direct-chat UI and exposes
+a direct-chat creation/opening regression that must be fixed before release.
+Profiles were isolated in `/tmp`; Android identity parity, Welcome retry,
+relay outage/recovery and per-relay publication convergence, multi-voter
+pagination, and populated-chat UI review remain open.
