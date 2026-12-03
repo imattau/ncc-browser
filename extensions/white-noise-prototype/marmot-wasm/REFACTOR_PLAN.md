@@ -5770,6 +5770,15 @@ reconciliation follow-up. The focused invite-status tests pass (2 files); the
 full companion suite passes; and `npm run build` packages successfully. The
 sender Retry Welcome live path still needs verification on Dev.
 
+**Account-wide Welcome status bridge check (2026-12-03):** added a preload
+shim regression that executes the injected extension bridge and confirms
+`allInviteDeliveries(accountRef)` forwards to
+`marmot.all_invite_deliveries` with the active account reference. This closes
+the renderer-to-main IPC wiring check for the stale-queue reconciliation; the
+companion façade tests verify account binding, and the root TypeScript check
+passes. The release behavior still needs live Dev verification with a stale
+pending Welcome row and with a normal retryable Welcome.
+
 **Reconcile queued Welcome UI against all-account Rust status (2026-12-03):**
 the prior UI guard removed Retry Welcome for stale IDs but queried status only
 for the selected group, while the Rust pending list is account-wide. Added an
