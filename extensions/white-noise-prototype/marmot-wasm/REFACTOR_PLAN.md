@@ -6415,3 +6415,13 @@ download filename remain attached to each save link after preview failure. The
 focused renderer test and complete companion `npm test` suite pass. This closes
 that deterministic fallback interaction; browser-specific size, decoding, and
 preview behavior still needs Dev review.
+
+**Separate poll-vote announcements from the voter list (2026-12-03):** the
+poll dialog used `role="status"` and `aria-live="polite"` on a container that
+holds every voter row and the Load more button. Re-rendering a later page could
+therefore make assistive technology announce the whole list again. The rows
+now live in a labelled region, while a separate visually hidden status node
+announces concise loading, count, empty, and retry states. Focused poll and
+dialog tests, the full companion `npm test` suite, and the production companion
+build pass. Live multi-voter Rust-backed pagination and screen-reader review in
+Dev remain open.

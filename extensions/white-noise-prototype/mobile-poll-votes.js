@@ -30,12 +30,17 @@ export function mountMobilePollVotesDialog(parent, documentRef = globalThis.docu
   const content = documentRef.createElement('div')
   content.id = 'pollVotesContent'
   content.className = 'poll-votes-content'
-  content.setAttribute('role', 'status')
-  content.setAttribute('aria-live', 'polite')
-  dialog.append(heading, notice, content)
+  content.setAttribute('role', 'region')
+  content.setAttribute('aria-label', 'Poll vote results')
+  const status = documentRef.createElement('p')
+  status.id = 'pollVotesStatus'
+  status.className = 'visually-hidden'
+  status.setAttribute('role', 'status')
+  status.setAttribute('aria-live', 'polite')
+  dialog.append(heading, notice, content, status)
   backdrop.append(dialog)
   parent.append(backdrop)
-  return { backdrop, dialog, content, close }
+  return { backdrop, dialog, content, status, close }
 }
 
 /** Page the native per-voter projection without rebuilding ballots from relay history. */
@@ -197,8 +202,10 @@ export function renderMobilePollVotesContent(parent, state, options, {
   onRetry = () => {},
   onLoadMore = () => {},
   isBlocked = () => false,
+  statusElement = null,
   documentRef = globalThis.document
 } = {}) {
+  if (statusElement) statusElement.textContent = pollVotesAnnouncement(state)
   parent.replaceChildren()
   if (state.phase === 'loading' && !state.votes.length) {
     appendStatus(parent, 'Loading votes…', 'poll-votes-loading', documentRef)
@@ -282,4 +289,15 @@ function appendFailure(parent, onRetry, documentRef, text = 'Couldn’t load vot
   retry.addEventListener('click', onRetry)
   failure.append(description, retry)
   parent.append(failure)
+}
+
+function pollVotesAnnouncement(state) {
+  const count = state.votes.length
+  if (state.phase === 'loading' && !count) return 'Loading poll votes.'
+  if (state.phase === 'failed' && !count) return 'Couldn’t load poll votes. Retry is available.'
+  if (!count) return 'No votes yet.'
+  if (state.phase === 'loading_more') return `Loading more poll votes. ${count} loaded.`
+  if (state.phase === 'refresh_failed') return `Couldn’t refresh poll votes. ${count} loaded. Retry is available.`
+  if (state.phase === 'more_failed') return `Couldn’t load more poll votes. ${count} loaded. Retry is available.`
+  return `${count} poll vote${count === 1 ? '' : 's'} loaded${state.hasMore ? '. More votes are available.' : '.'}`
 }

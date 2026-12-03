@@ -47,7 +47,10 @@ test('mounts shared confirmation, reaction, and message-info dialogs with access
   assert.equal(findById(root, 'selectedMessageInfoExpiryRow').className, 'field-hint hidden')
   assert.equal(findById(root, 'confirmSidebarAction').type, 'button')
   assert.equal(findById(root, 'discardEditorChanges').className, 'danger-action')
-  assert.equal(findById(root, 'pollVotesContent').attributes['aria-live'], 'polite')
+  assert.equal(findById(root, 'pollVotesContent').attributes.role, 'region')
+  assert.equal(findById(root, 'pollVotesContent').attributes['aria-live'], undefined)
+  assert.equal(findById(root, 'pollVotesStatus').attributes.role, 'status')
+  assert.equal(findById(root, 'pollVotesStatus').attributes['aria-live'], 'polite')
   assert.equal(root.children.length, 5)
 })
 

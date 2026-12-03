@@ -21,8 +21,31 @@ test('mounts an accessible poll-votes dialog separate from timeline cards', () =
   assert.equal(mounted.backdrop.id, 'pollVotesDialog')
   assert.equal(mounted.dialog.attributes.role, 'dialog')
   assert.equal(mounted.dialog.attributes['aria-modal'], 'true')
-  assert.equal(mounted.content.attributes['aria-live'], 'polite')
+  assert.equal(mounted.content.attributes.role, 'region')
+  assert.equal(mounted.content.attributes['aria-label'], 'Poll vote results')
+  assert.equal(mounted.content.attributes['aria-live'], undefined)
+  assert.equal(mounted.status.attributes.role, 'status')
+  assert.equal(mounted.status.attributes['aria-live'], 'polite')
   assert.equal(mounted.close.id, 'closePollVotes')
+})
+
+test('announces poll paging state without making the voter list a live region', () => {
+  const root = new Element('root')
+  const status = new Element('p')
+  renderMobilePollVotesContent(root, {
+    phase: 'loading_more', hasMore: true,
+    votes: [{ voter: 'alice', voted_at: 1, option_ids: ['tea'] }]
+  }, [{ id: 'tea', label: 'Tea' }], { documentRef, statusElement: status })
+  assert.equal(status.textContent, 'Loading more poll votes. 1 loaded.')
+  assert.equal(root.children[0].dataset.voter, 'alice')
+  assert.equal(root.children.at(-1).textContent, 'Loading more votes…')
+
+  renderMobilePollVotesContent(root, {
+    phase: 'ready', hasMore: false,
+    votes: [{ voter: 'alice', voted_at: 1, option_ids: ['tea'] }, { voter: 'bob', voted_at: 2, option_ids: ['tea'] }]
+  }, [{ id: 'tea', label: 'Tea' }], { documentRef, statusElement: status })
+  assert.equal(status.textContent, '2 poll votes loaded.')
+  assert.equal(root.children.length, 2)
 })
 
 test('poll vote cursors use deterministic code-point order for equal timestamps', () => {

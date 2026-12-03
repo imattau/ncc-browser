@@ -2678,6 +2678,7 @@ function openPollVotes(group, poll, view) {
         formatPubkey,
         profileFor,
         setAvatar,
+        statusElement: $('pollVotesStatus'),
         onRetry: () => state.pager.retry(),
         onLoadMore: () => state.pager.loadMore(),
         documentRef: document
