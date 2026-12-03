@@ -1,10 +1,14 @@
 export function summarizeMemberInvites(outcome, formatPubkey = value => String(value || '')) {
   const memberOutcomes = Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []
-  const selected = memberOutcomes.filter(item => item.status === 'selected')
-  const skipped = memberOutcomes.filter(item => item.status !== 'selected')
-  const selectedDevices = selected.reduce((total, item) => total + Math.max(0, Number(item.selected_device_count) || 0), 0)
+  const selected = memberOutcomes.filter(item => item.status === 'selected' && hasSelectedDevices(item))
+  const selectedSet = new Set(selected)
+  const skipped = memberOutcomes.filter(item => !selectedSet.has(item))
+  const selectedDevices = selected.reduce((total, item) => total + item.selected_device_count, 0)
   const skippedSummary = skipped.map(item => {
     const account = formatPubkey(item.account_id_hex)
+    if (item.status === 'selected') {
+      return account ? `${account}: no confirmed devices were selected` : 'no confirmed devices were selected'
+    }
     const status = String(item.status || 'not selected').replaceAll('_', ' ')
     return account ? `${account}: ${status}` : status
   }).join('; ')
@@ -35,9 +39,13 @@ export function summarizeMemberInvites(outcome, formatPubkey = value => String(v
 export function projectMemberInviteOutcomes(outcome, formatPubkey = value => String(value || '')) {
   const rows = (Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []).map(item => ({
     account: formatPubkey(item.account_id_hex),
-    status: String(item.status || 'unknown').replaceAll('_', ' '),
-    detail: item.status === 'selected'
-      ? `${Math.max(0, Number(item.selected_device_count) || 0)} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`
+    status: item.status === 'selected' && !hasSelectedDevices(item)
+      ? 'invalid selection'
+      : String(item.status || 'unknown').replaceAll('_', ' '),
+    detail: item.status === 'selected' && !hasSelectedDevices(item)
+      ? 'MarmotApp returned a selected recipient without a confirmed device count. Check invitation delivery before retrying.'
+      : item.status === 'selected'
+        ? `${item.selected_device_count} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`
       : memberInviteFailureDetail(item.status)
   }))
   for (const item of outcome?.outcomes || []) {
@@ -53,6 +61,10 @@ export function projectMemberInviteOutcomes(outcome, formatPubkey = value => Str
     })
   }
   return rows
+}
+
+function hasSelectedDevices(item) {
+  return Number.isSafeInteger(item?.selected_device_count) && item.selected_device_count > 0
 }
 
 function memberInviteFailureDetail(status) {

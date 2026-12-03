@@ -93,6 +93,34 @@ test('does not report a submitted invitation when no recipient selection is conf
   })
 })
 
+test('does not claim a selected recipient was invited without a positive integer device count', () => {
+  const malformed = [
+    { account_id_hex: 'd'.repeat(64), status: 'selected', selected_device_count: 0 },
+    { account_id_hex: 'e'.repeat(64), status: 'selected', selected_device_count: '2' }
+  ]
+
+  assert.deepEqual(summarizeMemberInvites({ operation: 'committed', member_outcomes: malformed }, format), {
+    text: 'dddd: no confirmed devices were selected; eeee: no confirmed devices were selected',
+    error: true,
+    warning: false,
+    selectedMembers: 0,
+    selectedDevices: 0,
+    skippedMembers: 2
+  })
+  assert.deepEqual(projectMemberInviteOutcomes({ member_outcomes: malformed }, format), [
+    {
+      account: 'dddd',
+      status: 'invalid selection',
+      detail: 'MarmotApp returned a selected recipient without a confirmed device count. Check invitation delivery before retrying.'
+    },
+    {
+      account: 'eeee',
+      status: 'invalid selection',
+      detail: 'MarmotApp returned a selected recipient without a confirmed device count. Check invitation delivery before retrying.'
+    }
+  ])
+})
+
 test('distinguishes relay acceptance from recipient receipt or joining', () => {
   assert.equal(inviteDeliveryStateLabel('relay_accepted', {
     accepted_device_count: 1,

@@ -4812,6 +4812,13 @@ Marmot session suite and the complete companion `npm test` suite pass. This
 local invariant does not replace live two-account Welcome acceptance or
 message-fanout verification; that live gate is now verified separately below.
 
+**Fail-closed selected invite counts (2026-12-03):** a MarmotApp member result
+now counts as selected only when it reports a positive integer device count.
+Zero or malformed counts produce an explicit delivery-check error and an
+invalid-selection row instead of a submitted-invitation claim. Focused invite
+outcome coverage passes; live Welcome acceptance and message fanout remain
+separate release gates.
+
 **Rust invite-boundary validation (2026-12-03):** the native IPC host now
 revalidates invitation recipients before calling MarmotApp: nonempty valid
 hex public keys, no duplicate or self recipients, and unique initial admins
