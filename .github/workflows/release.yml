@@ -79,6 +79,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang binaryen
           cargo install wasm-pack --locked
 
+      - name: Install pinned Odin compiler
+        run: |
+          archive="$RUNNER_TEMP/odin.tar.gz"
+          curl --fail --location https://github.com/odin-lang/Odin/releases/download/dev-2026-10/odin-linux-amd64-dev-2026-10.tar.gz --output "$archive"
+          echo "c3c8b095621fd0c75f7f73e3a0829f1b4d45324225f20ba11ed8dc4da310a8ab  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/odin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/odin"
+          odin_bin=$(find "$RUNNER_TEMP/odin" -type f -name odin -perm -u+x | head -1)
+          test -n "$odin_bin"
+          echo "ODIN=$odin_bin" >> "$GITHUB_ENV"
+
       - uses: actions/cache@v6
         with:
           path: resources/tor
@@ -217,8 +228,20 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Install wasm-pack and wasm toolchain
         run: |
-          brew install binaryen
+          brew install llvm binaryen
+          echo "CC_wasm32_unknown_unknown=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV"
           cargo install wasm-pack --locked
+
+      - name: Install pinned Odin compiler
+        run: |
+          archive="$RUNNER_TEMP/odin.tar.gz"
+          curl --fail --location https://github.com/odin-lang/Odin/releases/download/dev-2026-10/odin-macos-arm64-dev-2026-10.tar.gz --output "$archive"
+          echo "b276c6ac87c3eea17446a6ca9080089b6e9f492057fb773591775ee49d92a1cf  $archive" | shasum --check
+          mkdir -p "$RUNNER_TEMP/odin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/odin"
+          odin_bin=$(find "$RUNNER_TEMP/odin" -type f -name odin -perm -u+x | head -1)
+          test -n "$odin_bin"
+          echo "ODIN=$odin_bin" >> "$GITHUB_ENV"
 
       - uses: actions/cache@v6
         with:
@@ -272,6 +295,19 @@ jobs:
         shell: bash
         run: cargo install wasm-pack --locked
 
+      - name: Install pinned Odin compiler
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "odin.zip"
+          Invoke-WebRequest -Uri "https://github.com/odin-lang/Odin/releases/download/dev-2026-10/odin-windows-amd64-dev-2026-10.zip" -OutFile $archive
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($actual -ne "b6b2e426a8b6f147b74ec7e18bef8df27cf40fe16193159df7ca09a0cc0c2011") { throw "Odin archive SHA-256 mismatch: $actual" }
+          $destination = Join-Path $env:RUNNER_TEMP "odin"
+          Expand-Archive -Path $archive -DestinationPath $destination
+          $odin = Get-ChildItem -Path $destination -Filter odin.exe -Recurse | Select-Object -First 1
+          if (-not $odin) { throw "odin.exe not found in archive" }
+          "ODIN=$($odin.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - uses: actions/cache@v6
         with:
           path: resources/tor
@@ -306,6 +342,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ env.RUST_TARGET }}
+      - name: Install pinned Odin compiler
+        run: |
+          archive="$RUNNER_TEMP/odin.tar.gz"
+          curl --fail --location https://github.com/odin-lang/Odin/releases/download/dev-2026-10/odin-linux-amd64-dev-2026-10.tar.gz --output "$archive"
+          echo "c3c8b095621fd0c75f7f73e3a0829f1b4d45324225f20ba11ed8dc4da310a8ab  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/odin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/odin"
+          odin_bin=$(find "$RUNNER_TEMP/odin" -type f -name odin -perm -u+x | head -1)
+          test -n "$odin_bin"
+          echo "ODIN=$odin_bin" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           key: android-${{ env.RUST_TARGET }}
