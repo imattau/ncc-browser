@@ -6544,3 +6544,16 @@ unaffected. The full companion `npm test` suite, focused account-session and
 invitation tests, syntax check, and production companion package build pass.
 This does not repair MarmotApp's stale durable row or prove normal retry and
 recipient receipt in Dev; those live Welcome gates remain open.
+
+**Live Dev verification of both default Inbox relays (2026-12-04):** launched a
+new isolated profile at `/tmp/ncc-browser-release-dev-20261204b`, registered
+the authorized disposable automation identity, and connected a fresh browser
+identity that had no profile or follow metadata. Onboarding displayed one
+“Setting up your secure account…” progress message, then completed at “No chats
+yet” without profile/follow inputs. The Account Inbox check reported both
+`relay.eu.whitenoise.chat` and `relay.us.whitenoise.chat` Healthy, with 2 of 2
+Inbox relays answering and no account-declaration mismatch warning. The
+renderer console was empty. This verifies the previously unverified full
+default relay declaration in the live Dev onboarding path. It does not close
+Welcome receipt/retry, relay outage recovery or per-relay publish convergence,
+multi-voter paging, or populated-chat UI review.
