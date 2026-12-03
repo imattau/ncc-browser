@@ -5856,6 +5856,17 @@ companion façade tests verify account binding, and the root TypeScript check
 passes. The release behavior still needs live Dev verification with a stale
 pending Welcome row and with a normal retryable Welcome.
 
+**Explain terminal expired Welcome retries (2026-12-03):** when retrying an
+older queued Welcome returns MDK's `stored message is not an outbound sent
+record` response, the sidebar now reads the matching MarmotApp delivery state
+before presenting the result. `Undeliverable` and `Cancelled` records are
+described as terminal and non-retryable; unknown or missing states retain the
+cautious unavailable-copy wording. No Retry button is offered in either case.
+The focused mobile invitation suite passes all 9 tests and the full companion
+suite passes. This clarifies the terminal user-facing state but does not
+reconcile the persisted stale queue row in MarmotApp; that and live Dev retry
+verification remain open.
+
 **Next-minor gate summary reconciliation (2026-12-03):** updated the current
 release checklist to include later evidence: the separate-profile two-account
 text flow, one two-recipient batch invitation with acceptance and message

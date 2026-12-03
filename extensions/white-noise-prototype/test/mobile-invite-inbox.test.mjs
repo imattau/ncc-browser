@@ -90,6 +90,23 @@ test('a Welcome with a missing outbound copy is explained and stays out of the r
   assert.ok(allNodes.some(node => /sent copy is unavailable for retry/.test(node.textContent)))
 })
 
+test('an expired Welcome with a missing outbound copy is described as terminal', () => {
+  const section = mountMobileInviteDeliveryStatus(new Element('div'), documentRef)
+  renderMobileInviteDeliveryStatus(section, {
+    groupId: 'group',
+    documentRef,
+    deliveries: [{ devices: [{
+      delivery_id_hex: 'welcome-expired',
+      state: { undeliverable: { cause: 'deadline' } }
+    }] }],
+    unavailableWelcomes: [{ recipient_hex: 'recipient', message_id_hex: 'welcome-expired' }]
+  })
+
+  const allNodes = section.children.flatMap(node => [node, ...(node.children || [])])
+  assert.equal(allNodes.some(node => node.dataset?.retryWelcomeId), false)
+  assert.ok(allNodes.some(node => /undeliverable and cannot be retried/.test(node.textContent)))
+})
+
 test('mobile invitation inbox renders shared cards and delegates dismiss and review actions', () => {
   const section = new Element('section')
   const reviewed = []

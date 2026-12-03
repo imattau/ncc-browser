@@ -50,13 +50,21 @@ export function renderMobileInviteDeliveryStatus(target, {
     row.textContent = `${formatAddress(delivery.recipient_hex)} · ${stateLabel(delivery.state, delivery)}`
     target.append(row)
   }
-  for (const item of unavailableWelcomes) {
-    const row = documentRef.createElement('p')
-    row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is listed as pending, but its sent copy is unavailable for retry. Check with the recipient before inviting them again.`
-    target.append(row)
-  }
   const deliveryByWelcomeId = new Map(deliveries.flatMap(delivery =>
     (Array.isArray(delivery.devices) ? delivery.devices : []).map(device => [device.delivery_id_hex, device])))
+  for (const item of unavailableWelcomes) {
+    const row = documentRef.createElement('p')
+    const status = deliveryByWelcomeId.get(item.message_id_hex)
+    const state = typeof status?.state === 'string'
+      ? status.state
+      : Object.keys(status?.state || {})[0]
+    if (state === 'undeliverable' || state === 'cancelled') {
+      row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is ${state === 'undeliverable' ? 'undeliverable' : 'cancelled'} and cannot be retried. Check with the recipient before inviting them again.`
+    } else {
+      row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is listed as pending, but its sent copy is unavailable for retry. Check with the recipient before inviting them again.`
+    }
+    target.append(row)
+  }
   for (const item of queuedWelcomes) {
     if (!deliveryStatusAvailable) {
       const row = documentRef.createElement('p')
