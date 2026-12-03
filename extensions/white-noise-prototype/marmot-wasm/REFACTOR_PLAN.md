@@ -4855,8 +4855,11 @@ relay discovery or cached values, which remains open for the Dev release gate.
    after restarting that profile. The sidebar showed only the generic secure
    account progress line while setup ran. Automated coverage now asserts
    `ContinueWithout` for both missing optional steps without profile/follow
-   publication. Profile discovery when available is covered separately; a
-   populated existing follow-list import remains to verify.
+   publication. The pinned MarmotApp regression seeds kind-0 and kind-3 events
+   and verifies Profile/Follows pass; the NCC adapter regression preserves that
+   ready result without opening a repair editor. Together these cover both
+   missing-metadata login and populated-metadata discovery at the Rust and
+   adapter boundaries.
 2. **Two distinct accounts work end to end on desktop Dev builds.** Verified
    on 2026-12-03 in separate NCC Browser Dev profiles: one account invited the
    other, the recipient accepted the Welcome, both sides projected the same
@@ -4880,12 +4883,14 @@ relay discovery or cached values, which remains open for the Dev release gate.
    Defer broad compatibility/WASM feature parity that is not needed by the
    desktop release path.
 
-Do not call the next minor release ready until item 1 passes in the isolated
-desktop Dev builds, the relay recovery and release-critical regressions in
-item 3 are covered, and the remaining required UI checks in item 4 are
-verified. Item 2 has passed for distinct desktop accounts. The Android/NCC
-same-account identity and selected history gate is already recorded as passed
-above; Android implementation work is not part of this desktop release focus.
+Do not call the next minor release ready until the remaining relay
+outage/reconnect and publication-convergence, multi-recipient Welcome,
+Rust-backed media, multi-voter poll, and mobile-derived UI gates recorded in
+the Next-minor gate reconciliation below are verified. Items 1 and 2 have
+passed for first-run/populated-metadata onboarding and distinct desktop
+accounts. The Android/NCC same-account identity and selected history gate is
+already recorded as passed above; Android implementation work is not part of
+this desktop release focus.
 
 **Settings and chat-home UI correction (2026-12-03):** comparison with the
 user-provided Android screenshots showed that the existing browser translation
