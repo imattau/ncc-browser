@@ -833,10 +833,14 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         pending_member_ids: currentInviteRecipientIds(deliveries)
       }
     },
-    updateGroupRelays(group, relays) {
-      return forGroup(group,
-        () => marmot.updateGroupRelays(session.accountRef, group.idStr, relays),
-        () => compatibility.updateGroupRelays(session.client, group.id, relays))
+    async updateGroupRelays(group, relays) {
+      if (group?.marmotApp) {
+        throw new Error('Shared group relay changes are not supported by the MarmotApp runtime yet.')
+      }
+      if (!group?.id || !session.client || !compatibility) {
+        throw new Error('The compatibility group runtime is unavailable.')
+      }
+      return compatibility.updateGroupRelays(session.client, group.id, relays)
     },
     enableGroupMedia(group, servers) {
       return forGroup(group,
@@ -1030,6 +1034,9 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       return marmot.updateMessageRetention(session.accountRef, group.idStr, seconds)
     },
     async saveGroupSettings(group, { name, description, retentionSeconds, relays, photo, clearPhoto, blossomReady, blossomServers }) {
+      if (group?.marmotApp && relays !== undefined && relays !== null) {
+        throw new Error('Shared group relay changes are not supported by the MarmotApp runtime yet.')
+      }
       return forGroup(group,
         async () => {
           const summaries = []

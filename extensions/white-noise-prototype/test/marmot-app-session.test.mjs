@@ -1397,21 +1397,20 @@ test('Rust media send preserves image, video, audio, and generic file metadata',
   assert.ok(sourceBuffers.every(bytes => bytes.every(byte => byte === 0)))
 })
 
-test('group settings save through Rust components or compatibility metadata APIs', async () => {
+test('group settings save supported Rust components or compatibility metadata APIs', async () => {
   const calls = []
   const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const rustOperations = createMarmotUiOperations(rust, {
-    marmot: Object.fromEntries(['updateGroupRelays', 'updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
+    marmot: Object.fromEntries(['updateGroupImage', 'updateGroupProfile', 'updateMessageRetention']
       .map(method => [method, async (...args) => { calls.push([method, ...args]); return { accept_disposition: 'accepted_pending' } }])),
     compatibility: {}
   })
   const rustGroup = { marmotApp: true, idStr: 'rust-group' }
   assert.deepEqual(await rustOperations.saveGroupSettings(rustGroup, {
     name: 'New name', description: 'New description', retentionSeconds: 3600,
-    relays: ['wss://relay.example'], photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
+    photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
   }), { acceptDisposition: 'accepted_pending' })
   assert.deepEqual(calls, [
-    ['updateGroupRelays', 'account-ref', 'rust-group', ['wss://relay.example']],
     ['updateGroupImage', 'account-ref', 'rust-group', 'AQID', 'image/png'],
     ['updateGroupProfile', 'account-ref', 'rust-group', 'New name', 'New description'],
     ['updateMessageRetention', 'account-ref', 'rust-group', 3600]
@@ -1501,22 +1500,35 @@ test('group photo clearing is staged with the shared settings save operation', a
   ])
 })
 
-test('group settings report earlier submitted changes when a later Rust mutation fails', async () => {
+test('Rust group relay edits fail before any supported settings mutation', async () => {
   const calls = []
+  let rejectProfile = false
   const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')
   const operations = createMarmotUiOperations(rust, {
     marmot: {
-      async updateGroupRelays(...args) { calls.push('relays'); return { accept_disposition: 'accepted_pending' } },
-      async updateGroupProfile(...args) { calls.push('profile'); throw new Error('profile update rejected') },
-      async updateMessageRetention() { calls.push('retention'); return { accept_disposition: 'complete' } }
+      async updateGroupImage(...args) { calls.push('photo'); return { accept_disposition: 'accepted_pending' } },
+      async updateGroupProfile(...args) {
+        calls.push('profile')
+        if (rejectProfile) throw new Error('profile update rejected')
+      },
+      async updateMessageRetention(...args) { calls.push('retention') },
+      async updateGroupRelays(...args) { calls.push('relays') }
     },
     compatibility: {}
   })
 
   await assert.rejects(operations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
-    name: 'Group', description: '', retentionSeconds: 0, relays: ['wss://relay.example']
+    name: 'Group', description: '', retentionSeconds: 0,
+    relays: ['wss://relay.example'], photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
+  }), /Shared group relay changes are not supported by the MarmotApp runtime yet\./)
+  assert.deepEqual(calls, [])
+
+  rejectProfile = true
+  await assert.rejects(operations.saveGroupSettings({ marmotApp: true, idStr: 'rust-group' }, {
+    name: 'Group', description: '', retentionSeconds: 0,
+    photo: { plaintext_base64: 'AQID', media_type: 'image/png' }
   }), /Some group changes may already have been submitted\. The update stopped at group profile: profile update rejected\. Review the group before retrying\./)
-  assert.deepEqual(calls, ['relays', 'profile'])
+  assert.deepEqual(calls, ['photo', 'profile'])
 })
 
 test('compatibility group settings report earlier submissions when a later step fails', async () => {
@@ -1618,7 +1630,7 @@ test('shared group rename preserves the Rust group description and delegates com
   ])
 })
 
-test('shared group relay updates dispatch through Rust or compatibility operations', async () => {
+test('shared group relay updates reject unsupported Rust calls and retain compatibility support', async () => {
   const calls = []
   const relays = ['wss://relay.example', 'wss://relay2.example']
   const rustSession = createMarmotAppSession('nostr-pubkey', 'account-ref')
@@ -1630,7 +1642,8 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
     compatibility: {}
   })
   const rustGroup = { marmotApp: true, idStr: 'rust-group' }
-  assert.equal(await rustOperations.updateGroupRelays(rustGroup, relays), 'rust-result')
+  await assert.rejects(rustOperations.updateGroupRelays(rustGroup, relays),
+    /Shared group relay changes are not supported by the MarmotApp runtime yet\./)
   assert.deepEqual(await rustOperations.enableGroupMedia(rustGroup, ['https://blossom.example']), { accept_disposition: 'published' })
 
   const client = { backend: 'marmot-wasm' }
@@ -1645,7 +1658,6 @@ test('shared group relay updates dispatch through Rust or compatibility operatio
   assert.equal(await compatibilityOperations.updateGroupRelays(legacyGroup, relays), 'compat-result')
   assert.equal(await compatibilityOperations.enableGroupMedia(legacyGroup, ['https://blossom.example']), 'compat-media-result')
   assert.deepEqual(calls, [
-    ['rust', 'account-ref', 'rust-group', relays],
     ['rust-media', 'account-ref', 'rust-group', ['https://blossom.example']],
     ['compatibility', client, legacyGroup.id, relays],
     ['compatibility-media', client, legacyGroup.id, ['https://blossom.example']]

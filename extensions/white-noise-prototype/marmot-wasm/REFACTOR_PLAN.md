@@ -5429,3 +5429,13 @@ The previously denied Dev automation route remains unavailable; do not retry
 or seek another route. Resume those live checks only after browser-development
 access is explicitly re-enabled. Root build, packaged companion, and full
 companion tests are green on the current branch.
+
+**Fail closed on unsupported Rust group-relay edits (2026-12-03):** the
+session facade now rejects Rust-backed shared relay changes before invoking
+MarmotApp. A settings save containing such a relay edit fails before photo,
+profile, or retention writes begin, avoiding partial settings updates from a
+stale or direct caller. The compatibility group relay operation remains
+available. The 79-test account-session suite, full companion suite, and
+companion production/WASM package build pass. This preserves the relay-update
+API gap as an explicit release gate instead of surfacing a predictable runtime
+component-ID error.
