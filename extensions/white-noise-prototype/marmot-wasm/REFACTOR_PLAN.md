@@ -6279,3 +6279,12 @@ keys, wrong length, non-hex input, and a 32-byte value outside the curve. All
 only pre-existing formatting differences elsewhere in `lib.rs`; the new code
 is formatted. This hardens the Rust boundary without replacing MarmotApp's
 group authorization checks.
+
+**Reject self-targeted member mutations at the Rust host boundary (2026-12-03):**
+the member-list UI omits Remove and admin-toggle controls for the active
+account, but direct IPC callers could still target that key and bypass the
+dedicated leave or admin-handoff flow. The host now rejects self-targeted
+remove/promote/demote operations after normalizing the key. Focused member
+boundary tests and the full sidecar suite pass (23 library and 15 dispatcher
+tests). This complements runtime authorization; it does not replace the live
+two-device leave/handoff checks already recorded above.
