@@ -1228,6 +1228,29 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.pendingWelcomeDeliveries(session.accountRef)
     },
+    async unavailableWelcomeRetryIds(pendingWelcomes = []) {
+      if (!session.accountRef || !storage) throw new Error('The MarmotApp account storage is unavailable.')
+      const key = `marmot:unavailable-welcome-retries:${session.accountRef}`
+      const saved = await storage.get(key)
+      const storedIds = Array.isArray(saved?.[key]) ? saved[key].filter(id => typeof id === 'string') : []
+      const pendingIds = new Set((Array.isArray(pendingWelcomes) ? pendingWelcomes : [])
+        .map(item => item?.message_id_hex)
+        .filter(id => typeof id === 'string'))
+      const retained = [...new Set(storedIds.filter(id => pendingIds.has(id)))].slice(-256)
+      if (retained.length !== storedIds.length || retained.some((id, index) => id !== storedIds[index])) {
+        await storage.set({ [key]: retained })
+      }
+      return retained
+    },
+    async markWelcomeRetryUnavailable(messageIdHex) {
+      if (!session.accountRef || !storage || typeof messageIdHex !== 'string' || !messageIdHex) {
+        throw new Error('The MarmotApp account storage is unavailable.')
+      }
+      const key = `marmot:unavailable-welcome-retries:${session.accountRef}`
+      const saved = await storage.get(key)
+      const storedIds = Array.isArray(saved?.[key]) ? saved[key].filter(id => typeof id === 'string') : []
+      await storage.set({ [key]: [...new Set([...storedIds, messageIdHex])].slice(-256) })
+    },
     redeliverWelcome(messageIdHex) {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return Promise.resolve(marmot.allInviteDeliveries(session.accountRef)).then(deliveries => {

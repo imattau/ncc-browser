@@ -1790,6 +1790,29 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   ])
 })
 
+test('unavailable Welcome retries persist per account and clear when Rust drops the stale row', async () => {
+  const data = {}
+  const storage = {
+    async get(key) { return { [key]: data[key] } },
+    async set(values) { Object.assign(data, values) }
+  }
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, { marmot: {}, compatibility: {}, storage })
+  const pending = [{ message_id_hex: 'welcome-live' }, { message_id_hex: 'welcome-stale' }]
+
+  await operations.markWelcomeRetryUnavailable('welcome-live')
+  await operations.markWelcomeRetryUnavailable('welcome-stale')
+  assert.deepEqual(await operations.unavailableWelcomeRetryIds(pending), ['welcome-live', 'welcome-stale'])
+  assert.deepEqual(data['marmot:unavailable-welcome-retries:account-ref'], ['welcome-live', 'welcome-stale'])
+  assert.deepEqual(await operations.unavailableWelcomeRetryIds([{ message_id_hex: 'welcome-live' }]), ['welcome-live'])
+  assert.deepEqual(data['marmot:unavailable-welcome-retries:account-ref'], ['welcome-live'])
+
+  const anotherAccount = createMarmotUiOperations(createMarmotAppSession('other-pubkey', 'other-account'), {
+    marmot: {}, compatibility: {}, storage
+  })
+  assert.deepEqual(await anotherAccount.unavailableWelcomeRetryIds(pending), [])
+})
+
 test('Welcome redelivery fails closed when current delivery status cannot be loaded', async () => {
   const calls = []
   const session = createMarmotAppSession('nostr-pubkey', 'account-ref')

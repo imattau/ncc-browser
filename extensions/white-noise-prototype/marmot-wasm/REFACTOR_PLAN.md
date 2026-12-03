@@ -6531,3 +6531,16 @@ Rust sidecar build, TypeScript typecheck, and integrated desktop production
 build including packaged-module verification. The isolated Dev endpoint stopped
 responding before the updated two-relay path could be verified live, so that
 check and the remaining release gates are still open.
+
+**Persist unavailable Welcome retry markers across restarts (2026-12-04):**
+when Rust rejects a queued Welcome because its outbound copy is missing, the
+sidebar already explains the condition and suppresses Retry for the current
+session. That suppression used to disappear on disconnect, allowing the same
+durable stale row to raise the same failure after restart. It now stores exact
+unavailable Welcome IDs under the active account's extension-storage key,
+restores them when rendering invitation status, and prunes each marker once
+Rust no longer returns that pending row. Other accounts and Welcome IDs remain
+unaffected. The full companion `npm test` suite, focused account-session and
+invitation tests, syntax check, and production companion package build pass.
+This does not repair MarmotApp's stale durable row or prove normal retry and
+recipient receipt in Dev; those live Welcome gates remain open.

@@ -195,15 +195,6 @@ const settingsSearch = createMobileSettingsSearch({
 })
 let connection = null
 let connectionAttempt = false
-const unavailableWelcomeRetryIds = new WeakMap()
-function unavailableWelcomeRetryIdsFor(session) {
-  let ids = unavailableWelcomeRetryIds.get(session)
-  if (!ids) {
-    ids = new Set()
-    unavailableWelcomeRetryIds.set(session, ids)
-  }
-  return ids
-}
 const pendingGroupMemberUpdates = new Set()
 let marmotAccountRef = null
 let marmotAccountOperations = null
@@ -393,7 +384,14 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
     (usesActiveStatusTarget && activeGroup !== group)) return
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
-  const unavailableIds = unavailableWelcomeRetryIdsFor(session)
+  let unavailableIds = new Set()
+  if (pendingResult.status === 'fulfilled' && typeof operations.unavailableWelcomeRetryIds === 'function') {
+    try {
+      unavailableIds = new Set(await operations.unavailableWelcomeRetryIds(pending))
+    } catch (error) {
+      console.warn('[white-noise] Could not restore unavailable Welcome retry states', error?.message || error)
+    }
+  }
   const status = projectMobileInviteDeliveryStatus({
     groupId: group.idStr,
     deliveries,
@@ -426,7 +424,7 @@ document.addEventListener('click', async event => {
   } catch (error) {
     if (connection === session && activeGroup === group) {
       if (isWelcomeRetryUnavailableError(error)) {
-        unavailableWelcomeRetryIdsFor(session).add(button.dataset.retryWelcomeId)
+        await session.operations.markWelcomeRetryUnavailable(button.dataset.retryWelcomeId)
         await refreshInviteDeliveryStatus(group)
         if (connection !== session || activeGroup !== group) return
         message('This Welcome cannot be retried from this device. Check with the recipient before inviting them again.', false, true)
