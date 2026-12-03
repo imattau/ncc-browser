@@ -7088,3 +7088,17 @@ paired Android/NCC identity, device-link, and selected-history check already
 passed in section 8. Patch release remains gated on Welcome receipt/retry,
 relay outage and convergence, media previews/boundaries, live multi-voter
 pagination, and broader populated-chat visual review.
+
+**Release-check reconciliation after PR #60 (2026-12-04):** the separate live
+two-account Dev run recorded above verified that the invitee saw and accepted
+the pending Welcome, joined the group, and exchanged a message over the real
+White Noise relays. Treat basic Welcome receipt/acceptance as closed; the
+broader 3+ member, outage-during-invite and administration-race cases remain
+outside that verification. The earlier relay connection timeout attributed
+to restricted sandbox networking is also not an NCC relay defect. New
+automated coverage verifies cursor-paginated poll voter accumulation and retry
+after a failed page, plus relay subscription recovery after repeated closures
+with 1 s then 2 s backoff. The full companion suite passes with these tests.
+They do not close the remaining live Dev checks: outage/recovery and per-relay
+publication convergence, media preview/boundary coverage, multi-page voter UI,
+and populated-chat visual review. Patch release is still gated on those checks.

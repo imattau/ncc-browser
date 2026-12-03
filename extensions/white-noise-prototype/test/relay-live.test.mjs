@@ -172,6 +172,41 @@ test('detects a half-open relay, backs off, and resumes its subscription', () =>
   }
 })
 
+test('backs off a second outage before recovering the relay subscription', () => {
+  const timers = fakeTimers()
+  try {
+    const sockets = []
+    const errors = []
+    const live = createLiveRelays({
+      createSocket: () => {
+        const socket = new FakeSocket()
+        sockets.push(socket)
+        return socket
+      }
+    })
+    const unsubscribe = live.subscribe(['wss://relay.example'], [{ kinds: [445] }], {
+      error: error => errors.push(error.message)
+    })
+
+    sockets[0].remoteClose()
+    assert.equal(errors.length, 1)
+    timers.advance(1000)
+    assert.equal(sockets.length, 2)
+    sockets[1].remoteClose()
+    assert.equal(errors.length, 2)
+    timers.advance(1999)
+    assert.equal(sockets.length, 2)
+    timers.advance(1)
+    assert.equal(sockets.length, 3)
+    sockets[2].open()
+    assert.ok(sockets[2].sent.find(frame => frame[0] === 'REQ'))
+    unsubscribe()
+    assert.equal(live.connections, 0)
+  } finally {
+    timers.restore()
+  }
+})
+
 test('bounds cross-relay event deduplication for long-lived subscriptions', () => {
   const sockets = []
   const events = []
