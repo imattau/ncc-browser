@@ -56,7 +56,15 @@ export function createMobileChatRow(group, {
     }
   }
   copy.append(heading, preview)
-  openButton.setAttribute('aria-label', `${group.name || 'Untitled group'}${group.unread ? ', unread' : ''}`)
+  const accessibleName = [
+    group.name || 'Untitled group',
+    preview.textContent,
+    time.textContent,
+    group.pinned && 'Pinned',
+    group.muted && 'Muted',
+    group.unread && 'Unread'
+  ].filter(Boolean).join(', ')
+  openButton.setAttribute('aria-label', accessibleName)
   openButton.append(avatar, copy)
   if (group.unread) {
     const unreadIndicator = createElement(documentRef, 'span', 'unread-indicator')

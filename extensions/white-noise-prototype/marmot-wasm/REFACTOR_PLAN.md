@@ -6498,3 +6498,11 @@ the timeout remains a required-read failure, while stalled optional reads still
 return partial relay status. The focused and full companion suites, companion
 production build, and integrated desktop build pass. Live relay outage/recovery
 is still unverified.
+
+**Expose chat-row state in its accessible name (2026-12-04):** the mobile-style
+chat row's button had an explicit accessible name containing only the chat title
+and unread state, masking its visible message preview, timestamp, pinned state,
+and muted state from assistive technology. The accessible name now includes
+those visible row details. A focused regression covers all five fields; the
+full companion suite, companion production build, and integrated root build
+pass. Populated direct-chat visual review remains a separate live gate.

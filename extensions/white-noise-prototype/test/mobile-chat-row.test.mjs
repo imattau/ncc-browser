@@ -15,6 +15,22 @@ class ElementStub {
 
 const documentRef = { createElement: tagName => new ElementStub(tagName) }
 
+test('chat row accessible name includes visible preview, time, and row states', () => {
+  const row = createMobileChatRow({
+    name: 'Max',
+    unread: true,
+    pinned: true,
+    muted: true,
+    last: { content: 'You are a lost cause after all…', created_at: 1_764_000_000 },
+    status: 'active'
+  }, {
+    documentRef,
+    formatTimestamp: () => 'Mon'
+  })
+
+  assert.equal(row.children[0].attributes.get('aria-label'), 'Max, You are a lost cause after all…, Mon, Pinned, Muted, Unread')
+})
+
 test('a quarantined Rust conversation opens recovery details without chat actions', () => {
   const calls = []
   const group = { idStr: 'a'.repeat(64), name: 'Conversation needs recovery', marmotApp: true, recoveryRequired: true, status: 'recovery required' }
