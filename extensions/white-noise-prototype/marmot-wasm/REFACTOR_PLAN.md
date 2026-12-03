@@ -5423,8 +5423,13 @@ desktop profiles completed Welcome acceptance, matching membership, and
 bidirectional text fanout. Treat those onboarding and distinct-account gates
 as passed. The next-minor release is still not ready: live relay outage,
 reconnect, and per-relay publication convergence lack a supported MarmotApp
-protocol-routing update API, and the remaining mobile-derived sidebar screens
-and populated direct-chat presentation have not completed their live review.
+protocol-routing update API; multi-recipient Welcome acceptance remains
+unverified; and live Rust-backed video, audio, generic-file send/download, and
+multi-voter poll pagination have not been exercised. The remaining
+mobile-derived sidebar screens and populated direct-chat presentation also
+have not completed their live review. Existing single-recipient acceptance,
+bidirectional text fanout, one image attachment, and one poll vote do not close
+these broader checks.
 The previously denied Dev automation route remains unavailable; do not retry
 or seek another route. Resume those live checks only after browser-development
 access is explicitly re-enabled. Root build, packaged companion, and full
