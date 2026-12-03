@@ -6596,13 +6596,16 @@ relay outage/recovery and per-relay publication convergence, multi-voter
 pagination, and populated-chat UI review remain open.
 
 **Fix compatibility direct-chat group-ID extraction (2026-12-04):** traced the
-live `group_id_hex` validation error to the UI adapter reading
-`created.snapshot.id`. The compatibility group handle's canonical ID is the
-32-byte `created.id`; its snapshot is an object, so spreading the latter as
-bytes produced an invalid IPC value. The adapter now reads only `created.id`,
-converts it with the shared byte-to-hex helper, and checks for exactly 32 bytes
-before invoking the host. The regression fixture uses the real handle shape
-and a deliberately non-byte snapshot. The focused session regression and full
+**Guard compatibility direct-chat group-ID extraction (2026-12-04):** the
+compatibility group handle's canonical ID is its 32-byte `created.id`; its
+snapshot is an object. The adapter now reads only `created.id`, converts it
+with the shared byte-to-hex helper, and validates exactly 32 bytes before
+invoking the host. A regression fixture uses the real handle shape and a
+deliberately non-byte snapshot. The focused session regression and full
 companion suite pass, as do the companion package build and generated-WASM
-codec checks. A fresh live two-profile rerun remains necessary to verify both
-opening the direct chat and the recipient accepting its invitation.
+codec checks. This is a compatibility-path guard, not a confirmed fix for the
+live error: the recorded two-profile run received an invitation after starting
+the chat, then showed the same validation error on the sender's Rust-backed
+`start_direct_conversation` path while opening the conversation. The malformed
+Rust-backed value has not been localized; a live rerun with IPC call attribution
+is required before this direct-chat release gate can close.
