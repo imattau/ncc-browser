@@ -415,11 +415,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
         "update_group_image" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
-            let media_type = params
-                .get("media_type")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
+            let media_type = string_param(&params, "media_type")?;
             let encoded = params
                 .get("plaintext_base64")
                 .and_then(Value::as_str)
@@ -472,11 +468,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                     if plaintext.is_empty() || plaintext.len() > MAX_GROUP_IMAGE_BYTES {
                         return Err("group image must be between 1 byte and 5 MB".into());
                     }
-                    let media_type = image
-                        .get("media_type")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned();
+                    let media_type = string_param(image, "media_type")?;
                     if !matches!(
                         media_type.as_str(),
                         "image/jpeg" | "image/png" | "image/webp"
@@ -1069,7 +1061,7 @@ mod tests {
     use super::{
         bool_param, bounded_limit_param, optional_bool_param, optional_string_array_param,
         optional_string_matrix_param, optional_string_param, optional_u64_param, run_with_timeout,
-        string_array_param,
+        string_array_param, string_param,
     };
     use serde_json::json;
     use std::time::Duration;
@@ -1184,5 +1176,19 @@ mod tests {
         );
         assert!(optional_string_matrix_param(&json!({ "tags": ["p"] }), "tags").is_err());
         assert!(optional_string_matrix_param(&json!({ "tags": [["p", 42]] }), "tags").is_err());
+    }
+
+    #[test]
+    fn group_image_media_type_requires_a_string_but_allows_explicit_clear() {
+        assert_eq!(
+            string_param(&json!({ "media_type": "image/png" }), "media_type"),
+            Ok("image/png".to_owned())
+        );
+        assert_eq!(
+            string_param(&json!({ "media_type": "" }), "media_type"),
+            Ok(String::new())
+        );
+        assert!(string_param(&json!({}), "media_type").is_err());
+        assert!(string_param(&json!({ "media_type": false }), "media_type").is_err());
     }
 }

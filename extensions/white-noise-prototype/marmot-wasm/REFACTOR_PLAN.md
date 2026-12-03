@@ -5370,3 +5370,10 @@ also reject wrong types rather than silently broadening or altering the action.
 Optional group description, retention, and image metadata preserve defaults only
 when absent or null. All 20 library tests and 6 dispatcher tests pass; rustfmt
 is clean. The desktop package rebuild follows.
+
+**Explicit group-image media type IPC (2026-12-03):** missing or non-string
+`media_type` values no longer collapse to an empty string, which is reserved for
+the explicit photo-clear action. Both group creation with an image and image
+updates now require a string; the clear sentinel remains supported. A native
+regression covers valid, empty, missing, and wrong-type values. All 20 library
+and 7 dispatcher tests pass, and rustfmt is clean. Desktop rebuild follows.
