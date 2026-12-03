@@ -6182,6 +6182,20 @@ release gate open until the Rust/MarmotApp boundary can expose relay outcomes
 or an existing Rust-owned diagnostic supplies equivalent evidence; do not add
 a parallel JS publish path beside MarmotApp to fill the gap.
 
+**Pinned relay-fanout projection boundary (2026-12-04):** the exact locked
+`marmot-session` source does persist per-endpoint fanout rows with
+`Unattempted`, `Accepted`, `AttemptedFailed`, and `PolicyProhibited` states,
+attempt counts, timestamps, and normalized failure codes. Its `Session`
+exposes readers for those records. The account-backed sidebar, however, owns
+only `MarmotAppRuntime`; the pinned `marmot-app` public runtime and client
+surfaces have no corresponding fanout reader. The extension cannot obtain
+those per-relay results through the shipped account binding, and querying or
+publishing from a separate compatibility session would report a different
+owner's transport state. A unified app-level Rust projection is needed before
+the UI can make per-relay convergence claims. Keep the live convergence gate
+open; do not synthesize receipts from aggregate `SendSummary` or relay
+liveness.
+
 **Fresh full-build Dev sidebar recheck (2026-12-03):** `npm run build` passed
 from the current branch, including the White Noise 0.1.25 package, five
 generated-WASM codec checks, MarmotApp sidecar, typecheck, and Electron
