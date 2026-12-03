@@ -907,11 +907,11 @@ test('direct conversations dispatch through the account runtime or compatibility
     compatibility: {
       createDirectChat: async (...args) => {
         calls.push(['compatibility', ...args])
-        return { snapshot: { id: new Uint8Array([0, 171, 255]) } }
+        return { id: new Uint8Array(32).fill(0xab), snapshot: { id: { malformed: 'snapshot object' } } }
       }
     }
   })
-  assert.deepEqual(await legacyOps.startDirectConversation('peer', 'Peer', ['wss://relay.example']), { group_id_hex: '00abff' })
+  assert.deepEqual(await legacyOps.startDirectConversation('peer', 'Peer', ['wss://relay.example']), { group_id_hex: 'ab'.repeat(32) })
   assert.deepEqual(calls, [
     ['rust', 'account-ref', 'peer'],
     ['compatibility', client, ['wss://relay.example'], 'peer', 'Peer']

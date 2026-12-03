@@ -6594,3 +6594,15 @@ a direct-chat creation/opening regression that must be fixed before release.
 Profiles were isolated in `/tmp`; Android identity parity, Welcome retry,
 relay outage/recovery and per-relay publication convergence, multi-voter
 pagination, and populated-chat UI review remain open.
+
+**Fix compatibility direct-chat group-ID extraction (2026-12-04):** traced the
+live `group_id_hex` validation error to the UI adapter reading
+`created.snapshot.id`. The compatibility group handle's canonical ID is the
+32-byte `created.id`; its snapshot is an object, so spreading the latter as
+bytes produced an invalid IPC value. The adapter now reads only `created.id`,
+converts it with the shared byte-to-hex helper, and checks for exactly 32 bytes
+before invoking the host. The regression fixture uses the real handle shape
+and a deliberately non-byte snapshot. The focused session regression and full
+companion suite pass, as do the companion package build and generated-WASM
+codec checks. A fresh live two-profile rerun remains necessary to verify both
+opening the direct chat and the recipient accepting its invitation.

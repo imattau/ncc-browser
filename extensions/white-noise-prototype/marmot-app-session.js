@@ -1129,11 +1129,14 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         () => marmot.startDirectConversation(session.accountRef, pubkey),
         async () => {
           const created = await compatibility.createDirectChat(session.client, relays, pubkey, name)
-          const groupId = created?.snapshot?.id
+          // Compatibility group handles expose their byte id at `id`; the
+          // snapshot itself is not an ID and must never be converted to bytes.
+          const groupId = created?.id
           if (!groupId) throw new Error('The compatibility runtime did not return the new conversation id.')
           const groupIdHex = typeof groupId === 'string'
             ? groupId
-            : [...groupId].map(byte => Number(byte).toString(16).padStart(2, '0')).join('')
+            : bytesToHex(groupId)
+          if (!/^(?:[0-9a-f]{2}){32}$/i.test(groupIdHex)) throw new Error('The compatibility runtime returned an invalid conversation id.')
           return { group_id_hex: groupIdHex }
         })
     },
