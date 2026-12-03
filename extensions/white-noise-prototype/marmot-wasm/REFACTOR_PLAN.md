@@ -27,10 +27,12 @@ message exchange passed for an earlier one-account case in §6. A follow-up
 invite selected both devices on the recipient account, was accepted on its
 desktop device, and appeared as group membership on the linked Android device.
 The verified case covers one invitee account linked across two devices. The
-newer two-distinct-account batch-invite attempt returned `missing inbox route`
-for both recipients before the directory lookup relay fix recorded below;
-retrying after that fix, then verifying Welcome acceptance and message fanout,
-remains a release gate. Everything
+newer two-distinct-account batch-invite attempt initially returned
+`missing inbox route` before the directory lookup relay fix recorded below.
+The independent-profile invite, Welcome acceptance, matching group roster,
+and bidirectional message fanout have since passed as recorded in §6. Profile-
+less onboarding, relay recovery, and the other listed release gates remain
+open. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
 
@@ -4802,24 +4804,26 @@ runtime. This preserves the existing contract that same-account additional
 devices must use device linking rather than group invitations. The 72-test
 Marmot session suite and the complete companion `npm test` suite pass. This
 local invariant does not replace live two-account Welcome acceptance or
-message-fanout verification.
+message-fanout verification; that live gate is now verified separately below.
 
-1. **Complete fresh-account onboarding in the actual Dev build.** The fresh
-   throwaway account reaches a retryable Profile discovery state without a
-   kind-0 event, and the live sidebar offers retry, reviewed edit, or skip.
-   The pinned Android flow and MDK onboarding contract make Profile and Follows
-   optional; neither is a login prerequisite. A previous smoke run published
-   a reviewed generic kind-0 profile unnecessarily, so do not treat profile
-   publication as the release criterion. Continue the current Dev run through
-   required relay, inbox relay, device, and KeyPackage setup, then verify the
-   account connects with Profile and Follows skipped and survives a clean
-   restart. Separately verify that an existing profile is discovered when its
-   discovery relay answers.
-2. **Prove two distinct accounts work end to end on desktop Dev builds.** From
-   one account, batch-invite the second account; accept its Welcome; confirm
-   group membership and subsequent message fanout on both accounts. The earlier
-   `missing inbox route` regression has a directory-relay fix, but this exact
-   two-account gate still needs a live pass.
+1. **Complete fresh-account onboarding in the actual Dev build without
+   requiring profile metadata.** The fresh throwaway account reaches a
+   retryable Profile discovery state without a kind-0 event, and the live
+   sidebar offers retry, reviewed edit, or skip. The pinned Android flow and
+   MDK onboarding contract make Profile and Follows optional; neither is a
+   login prerequisite. A previous smoke run published a reviewed generic
+   kind-0 profile unnecessarily, so do not treat profile publication as the
+   release criterion. Continue the current Dev run through required relay,
+   inbox relay, device, and KeyPackage setup, then verify the account connects
+   with Profile and Follows skipped and survives a clean restart. Separately
+   verify that an existing profile is discovered when its discovery relay
+   answers.
+2. **Two distinct accounts work end to end on desktop Dev builds.** Verified
+   on 2026-12-03 in separate NCC Browser Dev profiles: one account invited the
+   other, the recipient accepted the Welcome, both sides projected the same
+   two-member group, and both test messages appeared in both timelines. The
+   exact events and correction of the earlier Chats-versus-Groups view
+   confusion are recorded at the end of §6.
 3. **Keep the shipped Rust account route fail-closed and restart-safe.** Retain
    coverage for invite outcomes, Rust send/mutation dispositions, account and
    operation fencing, populated-profile restart, and relay recovery. Existing
@@ -4837,11 +4841,12 @@ message-fanout verification.
    Defer broad compatibility/WASM feature parity that is not needed by the
    desktop release path.
 
-Do not call the next minor release ready until items 1 and 2 pass in the
-isolated desktop Dev builds and the release-critical regressions in item 3 are
-covered. The Android/NCC same-account identity and selected history gate is
-already recorded as passed above; Android implementation work is not part of
-this desktop release focus.
+Do not call the next minor release ready until item 1 passes in the isolated
+desktop Dev builds, the relay recovery and release-critical regressions in
+item 3 are covered, and the remaining required UI checks in item 4 are
+verified. Item 2 has passed for distinct desktop accounts. The Android/NCC
+same-account identity and selected history gate is already recorded as passed
+above; Android implementation work is not part of this desktop release focus.
 
 **Settings and chat-home UI correction (2026-12-03):** comparison with the
 user-provided Android screenshots showed that the existing browser translation
