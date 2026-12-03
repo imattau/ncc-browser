@@ -78,7 +78,7 @@ export function createMobilePollVotesPager({
         throw new Error('The poll vote page contained an invalid voter entry. Retry to load votes again.')
       }
       const key = { voted_at: vote.voted_at, voter: vote.voter }
-      if ((previous && compareVoteCursor(key, previous) <= 0) || voters.has(vote.voter.toLowerCase())) {
+      if ((previous && comparePollVoteCursor(key, previous) <= 0) || voters.has(vote.voter.toLowerCase())) {
         throw new Error('The poll vote page did not advance in cursor order. Retry to load votes again.')
       }
       voters.add(vote.voter.toLowerCase())
@@ -183,7 +183,7 @@ export function createMobilePollVotesPager({
   return pager
 }
 
-function compareVoteCursor(left, right) {
+export function comparePollVoteCursor(left, right) {
   if (left.voted_at !== right.voted_at) return left.voted_at < right.voted_at ? -1 : 1
   return left.voter < right.voter ? -1 : left.voter > right.voter ? 1 : 0
 }

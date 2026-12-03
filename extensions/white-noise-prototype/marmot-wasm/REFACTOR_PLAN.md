@@ -5905,3 +5905,14 @@ successful empty Inbox. Regressions cover report-capable and legacy host APIs;
 the focused diagnostic tests and full companion suite pass. This improves
 failure reporting but does not prove live Inbox query reliability or relay
 recovery/convergence, which remain release gates.
+
+**Deterministic poll cursor ordering (2026-12-03):** the compatibility poll
+pager sorted equal-time voter keys with locale collation, while cursor filtering
+and the Rust-backed pager contract compare voter strings by code point. That
+could make fallback pagination disagree about which voter follows a cursor.
+Sorting, filtering, and page validation now share the same comparator, with
+regression coverage for equal timestamps and case-sensitive ordering. All 13
+poll-voter component tests pass, the full companion suite passes, and the
+production companion package builds with all five WASM codec tests passing.
+This closes the deterministic fallback mismatch; live multi-voter Rust-backed
+pagination and rendering in Dev remain an open release gate.

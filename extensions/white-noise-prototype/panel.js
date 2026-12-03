@@ -29,7 +29,7 @@ import { mountMobileComposerField } from './mobile-composer-field.js'
 import { renderMobileReplyPreview } from './mobile-reply-preview.js'
 import { renderMobileReactionControls, renderMobileReactionDetails } from './mobile-reaction-controls.js'
 import { renderMobilePollCard } from './mobile-poll-card.js'
-import { createMobilePollVotesPager, renderMobilePollVotesContent } from './mobile-poll-votes.js'
+import { comparePollVoteCursor, createMobilePollVotesPager, renderMobilePollVotesContent } from './mobile-poll-votes.js'
 import { renderMobileGroupMember } from './mobile-group-member.js'
 import { mountMobileGroupDetailsView, mountMobileGroupMemberList, renderMobileGroupDetails } from './mobile-group-details.js'
 import { mountMobileGroupSettingsView, mountMobileGroupSettingsForm, resetMobileGroupPhotoEditor, bindMobileGroupPhotoEditor, selectMobileGroupRetention, setMobileGroupRelayEditorAvailable } from './mobile-group-settings.js'
@@ -2678,9 +2678,9 @@ async function readPollVotes(session, group, poll, view, cursor, limit) {
     voter,
     voted_at: entry.vote?.created_at || 0,
     option_ids: entry.responses || []
-  })).sort((left, right) => left.voted_at - right.voted_at || left.voter.localeCompare(right.voter))
+  })).sort(comparePollVoteCursor)
   const after = cursor
-    ? all.filter(vote => vote.voted_at > cursor.voted_at || (vote.voted_at === cursor.voted_at && vote.voter > cursor.voter))
+    ? all.filter(vote => comparePollVoteCursor(vote, cursor) > 0)
     : all
   return { votes: after.slice(0, limit), has_more_after: after.length > limit }
 }

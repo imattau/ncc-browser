@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createMobilePollVotesPager, mountMobilePollVotesDialog, renderMobilePollVotesContent } from '../mobile-poll-votes.js'
+import { comparePollVoteCursor, createMobilePollVotesPager, mountMobilePollVotesDialog, renderMobilePollVotesContent } from '../mobile-poll-votes.js'
 
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.dataset = {}; this.attributes = {}; this.isConnected = true }
@@ -23,6 +23,13 @@ test('mounts an accessible poll-votes dialog separate from timeline cards', () =
   assert.equal(mounted.dialog.attributes['aria-modal'], 'true')
   assert.equal(mounted.content.attributes['aria-live'], 'polite')
   assert.equal(mounted.close.id, 'closePollVotes')
+})
+
+test('poll vote cursors use deterministic code-point order for equal timestamps', () => {
+  const sameTime = { voted_at: 10 }
+  assert.equal(comparePollVoteCursor({ ...sameTime, voter: 'a' }, { ...sameTime, voter: 'B' }), 1)
+  assert.equal(comparePollVoteCursor({ voted_at: 9, voter: 'z' }, { ...sameTime, voter: 'a' }), -1)
+  assert.equal(comparePollVoteCursor({ ...sameTime, voter: 'a' }, { ...sameTime, voter: 'a' }), 0)
 })
 
 test('pages Rust voter rows by the last cursor and replaces repeated voters', async () => {
