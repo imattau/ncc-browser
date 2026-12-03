@@ -1438,8 +1438,7 @@ textarea:focus {
 .settings-list-row:hover:not(:disabled){background:color-mix(in srgb,var(--wn-on-surface) 5%,transparent)}
 .settings-list-row:disabled{cursor:default;opacity:.58}
 .settings-list-icon{display:grid;width:24px;flex:0 0 24px;place-items:center;color:var(--wn-on-surface-variant);font-size:20px}
-.settings-advanced{margin-top:24px;padding-top:12px;border-top:1px solid var(--wn-outline-variant)}
-#settingsView.settings-subview-open>.settings-heading,#settingsView.settings-subview-open>.settings-profile-card,#settingsView.settings-subview-open>.settings-list,#settingsView.settings-subview-open>.settings-advanced{display:none!important}
+#settingsView.settings-subview-open>.settings-heading,#settingsView.settings-subview-open>.settings-profile-card,#settingsView.settings-subview-open>.settings-list{display:none!important}
 .chat-home-header{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 16px 12px}
 .chat-home-header .account{min-width:0;padding:0}
 .chat-home-profile-button{display:flex;align-items:center;gap:10px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left}

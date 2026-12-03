@@ -5186,3 +5186,27 @@ keeps the mobile screenshot's list hierarchy and flat chat-home surfaces while
 removing a visible source of visual drift. Focused Settings/chat-home tests and
 the full companion `npm test` suite pass. The mobile-derived destination
 coverage listed above remains open.
+
+**Optional metadata onboarding behavior (2026-12-03):** inspection of the
+pinned MarmotApp onboarding implementation confirms that it queries the
+account's kind-0 profile and kind-3 follow list on configured discovery
+relays, validates available events, and allows absent optional records to be
+skipped. The sidebar displays only its generic setup progress and automatically
+chooses `ContinueWithout` when either optional step has no usable record. It
+does not ask the user to enter profile details to sign in. This matches the
+requested onboarding behavior. The current Dev evidence verifies the no-record
+case; a fresh account with valid kind-0 and kind-3 records still needs live
+verification to prove both records pass through MarmotApp.
+
+**Settings hub density follow-up (2026-12-03):** moved the extension-only
+`Chat swipe actions` and `Chat recovery` destinations from beneath the Settings
+hub into the Chats settings destination. The hub now contains only the mobile
+profile and category rows visible in the supplied screenshot, without the
+experimental engine card or extra bounded controls. Focused component tests
+cover the new location and confirm those extension-specific controls are not
+rendered on the hub. The companion suite and Dev package build pass. A fresh
+Dev launch with `NCC_AUTOMATION=1` created a local MCP endpoint but registered
+zero Agent Control agents, and no NCC Browser window appeared in the desktop
+surface inventory. The run was stopped without claiming a live screenshot
+check; register a disposable automation agent in the isolated profile before
+repeating visual review.

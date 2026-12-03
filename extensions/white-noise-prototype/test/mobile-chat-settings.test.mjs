@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { renderMobileMutedChats } from '../mobile-chat-settings.js'
+import { mountMobileChatSettings, renderMobileMutedChats } from '../mobile-chat-settings.js'
 
 class Stub {
   constructor() { this.children = []; this.listeners = {}; this.textContent = '' }
@@ -11,6 +11,15 @@ class Stub {
 }
 
 const documentRef = { createElement: () => new Stub() }
+
+test('chat settings keeps extension-specific options inside the Chats destination', () => {
+  const template = { content: {}, innerHTML: '' }
+  const parent = { replaceChildren(...children) { this.children = [...children] } }
+  mountMobileChatSettings(parent, { createElement: () => template })
+  assert.match(template.innerHTML, /id="openGestureSettings"[^>]*class="settings-list-row"/)
+  assert.match(template.innerHTML, /id="openRecoverySettings"[^>]*class="settings-list-row"/)
+  assert.match(template.innerHTML, /Chat behavior/)
+})
 
 test('muted chat component renders sorted rows and delegates unmute', () => {
   const list = new Stub()

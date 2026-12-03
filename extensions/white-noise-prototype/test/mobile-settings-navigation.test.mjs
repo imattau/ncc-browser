@@ -174,6 +174,7 @@ test('settings hub uses consistent outline icons for every mobile menu row', () 
 
   const rows = template.innerHTML.match(/class="settings-list-icon"><svg class="mobile-line-icon"/g) || []
   assert.equal(rows.length, 10)
+  assert.doesNotMatch(template.innerHTML, /settings-advanced|openGestureSettings|openRecoverySettings|Experimental/)
   assert.match(template.innerHTML, /settings-profile-qr[^>]*><svg class="mobile-line-icon"/)
   assert.doesNotMatch(template.innerHTML, /<span class="settings-list-icon"[^>]*>[^<]*[◎♧◐文▱✧ⓘ]/)
   assert.deepEqual(parent.children, [template.content])

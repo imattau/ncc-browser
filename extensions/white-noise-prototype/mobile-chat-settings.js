@@ -12,7 +12,14 @@ export function mountMobileChatSettings(parent, documentRef = globalThis.documen
         <div class="field-hint">Use Legacy only when inviting someone on an older White Noise version.</div>
       </div>
     </section>
-    <button id="saveButton" class="primary full settings-save">Save chat settings</button>`
+    <button id="saveButton" class="primary full settings-save">Save chat settings</button>
+    <section class="settings-group" aria-labelledby="chatBehaviorTitle"><h2 id="chatBehaviorTitle">Chat behavior</h2>
+      <div class="settings-list">
+        <button id="openGestureSettings" type="button" class="settings-list-row"><span>Chat swipe actions</span><span class="settings-chevron" aria-hidden="true"><svg class="mobile-line-icon" viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6"/></svg></span></button>
+        <button id="openRecoverySettings" type="button" class="settings-list-row"><span>Chat recovery</span><span class="settings-chevron" aria-hidden="true"><svg class="mobile-line-icon" viewBox="0 0 24 24" focusable="false"><path d="M20 7v5h-5"/><path d="M19 12a7 7 0 1 1-2-5l3 5"/></svg></span></button>
+      </div>
+      <p class="field-hint">Media uploads try each saved server. Downloads move to the next server if one fails.</p>
+    </section>`
   parent.replaceChildren(template.content)
   return parent
 }
