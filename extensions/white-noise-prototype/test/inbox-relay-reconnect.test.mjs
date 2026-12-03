@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canReconnectInboxRelays, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, isCurrentInboxRelayOperation, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
+
+test('relay mutation result is fenced to the exact account session and operations facade', () => {
+  const accountRef = { id: 'account' }
+  const operations = { reconnectAccountRelay() {} }
+  const session = { id: 'session' }
+  const current = {
+    accountRef,
+    operations,
+    session,
+    currentAccountRef: accountRef,
+    currentOperations: operations,
+    currentSession: session
+  }
+
+  assert.equal(isCurrentInboxRelayOperation(current), true)
+  assert.equal(isCurrentInboxRelayOperation({ ...current, currentOperations: {} }), false)
+  assert.equal(isCurrentInboxRelayOperation({ ...current, currentAccountRef: {} }), false)
+  assert.equal(isCurrentInboxRelayOperation({ ...current, currentSession: {} }), false)
+  assert.equal(isCurrentInboxRelayOperation({ ...current, session: null }), false)
+})
 
 test('relay reconnect availability follows the current connected account state', () => {
   const ready = { accountRef: 'account', operations: {}, session: {}, connectionAttempt: false }

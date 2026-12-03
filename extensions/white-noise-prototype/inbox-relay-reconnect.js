@@ -2,6 +2,19 @@ export function canReconnectInboxRelays({ accountRef, operations, session, conne
   return Boolean(accountRef && operations && session && !connectionAttempt)
 }
 
+/** Fence async Inbox relay operations to the exact account session and facade that started them. */
+export function isCurrentInboxRelayOperation({
+  accountRef,
+  operations,
+  session,
+  currentAccountRef,
+  currentOperations,
+  currentSession
+}) {
+  return Boolean(accountRef && operations && session &&
+    currentAccountRef === accountRef && currentOperations === operations && currentSession === session)
+}
+
 /** Offer reconnect when either relay health or a host-side request sees an outage. */
 export function shouldOfferInboxRelayReconnect({ rows, relayReport }) {
   return selectUnavailableInboxRelays(rows, relayReport).length > 0

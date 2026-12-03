@@ -6428,3 +6428,12 @@ Dev remain open. A further `NCC_AUTOMATION=1` Dev launch completed companion,
 WASM, sidecar, and Electron main/preload builds, but the process exited after
 starting Electron without a visible window or automation endpoint, so no live
 poll or populated-chat checks could run in this session.
+
+**Fence asynchronous Inbox relay mutations to their originating account facade
+(2026-12-03):** reconnect and Inbox-declaration republish now recheck the exact
+account reference, session, and MarmotApp operations facade before applying
+post-await success or error results. This prevents an in-flight operation from
+an obsolete facade updating the active account's relay status after a facade
+replacement. The focused relay test, complete companion `npm test` suite, and
+production companion build pass. Live relay outage/recovery and per-relay
+publication convergence remain open release gates.

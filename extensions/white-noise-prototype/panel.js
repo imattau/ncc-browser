@@ -79,7 +79,7 @@ import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
-import { canReconnectInboxRelays, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, isCurrentInboxRelayOperation, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
@@ -3628,12 +3628,20 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
   const session = connection
   const button = $('reconnectInboxRelaysButton')
   const status = $('inboxRelayHealth')
+  const isCurrentOperation = () => isCurrentInboxRelayOperation({
+    accountRef,
+    operations,
+    session,
+    currentAccountRef: marmotAccountRef,
+    currentOperations: marmotAccountOperations,
+    currentSession: connection
+  })
   if (!canReconnectInboxRelays({ accountRef, operations, session, connectionAttempt }) || button.disabled) return
   button.disabled = true
   status.textContent = 'Reconnecting unavailable invitation inbox relays…'
   try {
     const health = await operations.checkAccountRelays()
-    if (connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+    if (!isCurrentOperation()) return
     const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
     const hostReport = await queryInboxGiftWrapSummary(
       ncc.nostr,
@@ -3641,7 +3649,7 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
       session.pubkey,
       Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60
     )
-    if (connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+    if (!isCurrentOperation()) return
     const unavailable = selectUnavailableInboxRelays(inboxRows, hostReport.relayReport)
     if (!unavailable.length) {
       status.textContent = 'All configured invitation inbox relays are connected. Check again to refresh relay status.'
@@ -3649,14 +3657,14 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
       return
     }
     const outcomes = await Promise.allSettled(unavailable.map(row => operations.reconnectAccountRelay(row.url)))
-    if (connection !== session || marmotAccountRef !== accountRef) return
+    if (!isCurrentOperation()) return
     status.textContent = summarizeInboxRelayReconnect(outcomes, unavailable.length)
     const failedOrUnavailable = outcomes.some(outcome =>
       outcome.status === 'rejected' || (outcome.status === 'fulfilled' && outcome.value?.status !== 'Connected')
     )
     button.classList.toggle('hidden', !failedOrUnavailable)
   } catch (error) {
-    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
   } finally {
     button.disabled = !canReconnectInboxRelays({
       accountRef: marmotAccountRef,
@@ -3672,14 +3680,22 @@ $('republishInboxRelaysButton').addEventListener('click', async () => {
   const session = connection
   const button = $('republishInboxRelaysButton')
   const status = $('inboxRelayHealth')
+  const isCurrentOperation = () => isCurrentInboxRelayOperation({
+    accountRef,
+    operations,
+    session,
+    currentAccountRef: marmotAccountRef,
+    currentOperations: marmotAccountOperations,
+    currentSession: connection
+  })
   if (!accountRef || !operations || !session || button.disabled) return
   let relays
   try { relays = await operations.accountInboxRelays() }
   catch (error) {
-    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
     return
   }
-  if (connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+  if (!isCurrentOperation()) return
   if (!Array.isArray(relays) || relays.length === 0) {
     status.textContent = 'No Inbox relays are configured for this account. Complete Inbox relay setup first.'
     return
@@ -3689,19 +3705,19 @@ $('republishInboxRelaysButton').addEventListener('click', async () => {
     message: `MarmotApp will sign and republish this account’s Inbox relay declaration to ${relays.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. This can help other devices and group senders discover where to deliver invitations.`,
     confirmLabel: 'Republish declaration'
   })
-  if (!approved || connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+  if (!approved || !isCurrentOperation()) return
   button.disabled = true
   status.textContent = 'Republishing the Inbox relay declaration through MarmotApp…'
   try {
     const result = await publishAccountInboxRelaysOnce(accountRef, operations)
-    if (connection !== session || marmotAccountRef !== accountRef) return
+    if (!isCurrentOperation()) return
     inboxRelayDeclarationReady = true
     cancelInboxRelayDeclarationRetry()
     if ($('message').textContent === INBOX_RETRY_EXHAUSTED_MESSAGE) message('Invitation inbox is ready.')
     const relaysInResult = result?.inbox?.relays || relays
     status.textContent = `MarmotApp republished the Inbox relay declaration to ${relaysInResult.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. Check invitation inbox relays to confirm the relay can be reached.`
   } catch (error) {
-    if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
+    if (isCurrentOperation()) status.textContent = error?.message || String(error)
   } finally {
     button.disabled = !marmotAccountRef || !marmotAccountOperations || !connection || connectionAttempt
   }
