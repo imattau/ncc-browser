@@ -5885,8 +5885,12 @@ that implied the stale row could not be reconciled by the binding. The pinned
 passes on this host after compiling bundled SQLCipher with Clang 23 and linking
 with GNU ld; it confirms a late retry does not republish and maintenance keeps
 the Welcome expired after the test clock moves backward. Earlier GCC builds
-hit an x86_64 SQLCipher TLS relocation overflow. This is Rust regression
-evidence, not live Dev expiry/retry evidence; that remains open.
+hit an x86_64 SQLCipher TLS relocation overflow. The same target also passes
+`undelivered_welcome_keeps_attempt_count_and_hourly_backoff_past_24h` and
+`maintenance_welcome_retry_detaches_when_detached_welcome_waves_enabled`,
+covering bounded secondary catch-up and the maintenance fanout path from
+upstream PR #3886. These are Rust regression results, not live Dev
+expiry/retry evidence; that remains open.
 
 **Next-minor gate summary reconciliation (2026-12-03):** updated the current
 release checklist to include later evidence: the separate-profile two-account
