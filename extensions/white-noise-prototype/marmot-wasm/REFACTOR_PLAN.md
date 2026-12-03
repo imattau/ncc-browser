@@ -7022,3 +7022,18 @@ it does not close the live Welcome retry/receipt, relay outage/recovery and
 per-relay convergence, media boundary/preview, or multi-voter pagination
 gates. Keep the patch-release gate open until those user-facing release checks
 are verified.
+
+**Fresh Dev account and default Inbox relay check (2026-12-04):** in the
+isolated `/tmp/ncc-browser-refactor-dev-20261204` profile, generated a
+disposable browser identity and connected it through the current 380 px
+sidebar. Setup remained on the single generic progress line during startup,
+then reached “No chats yet” after restarting the Dev process; the extension
+renderer console was empty. On the Account settings page, the Rust-backed
+Inbox check reported `relay.eu.whitenoise.chat: Healthy` and
+`relay.us.whitenoise.chat: Healthy`, with 2 of 2 relays answering. Republished
+the disposable account's Inbox declaration to both relays and repeated the
+check; both still reported Healthy. This verifies npub-only onboarding and
+the healthy default-relay read/republish path in Dev. The account had no chats
+or pending Welcome, and this run did not induce an outage; recovery, normal
+Welcome receipt/retry, and truthful per-relay publication receipts remain
+open release gates.
