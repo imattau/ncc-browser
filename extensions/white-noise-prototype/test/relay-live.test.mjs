@@ -127,6 +127,51 @@ test('reconnects a dropped relay subscription and resumes from its last live tim
   }
 })
 
+test('detects a half-open relay, backs off, and resumes its subscription', () => {
+  const timers = fakeTimers()
+  try {
+    let now = 1_700_000_000_000
+    const sockets = []
+    const errors = []
+    const live = createLiveRelays({
+      createSocket: () => {
+        const socket = new FakeSocket()
+        sockets.push(socket)
+        return socket
+      },
+      now: () => now
+    })
+    const unsubscribe = live.subscribe(['wss://relay.example'], [{ kinds: [445] }], {
+      error: error => errors.push(error.message)
+    })
+
+    sockets[0].open()
+    const firstRequest = sockets[0].sent.find(frame => frame[0] === 'REQ')
+    sockets[0].receive(['EOSE', firstRequest[1]])
+    now += 60_000
+    timers.advance(60_000)
+
+    assert.deepEqual(sockets[0].sent.at(-1), ['REQ', 'ncc-ping', { ids: ['0'.repeat(64)], limit: 1 }])
+    now += 10_000
+    timers.advance(10_000)
+    assert.equal(live.connections, 0)
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /Relay stopped responding/)
+
+    timers.advance(999)
+    assert.equal(sockets.length, 1, 'reconnect waits for the initial backoff')
+    timers.advance(1)
+    assert.equal(sockets.length, 2)
+    sockets[1].open()
+    assert.deepEqual(sockets[1].sent.find(frame => frame[0] === 'REQ').slice(2), [
+      { kinds: [445], since: 1_699_996_400 }
+    ])
+    unsubscribe()
+  } finally {
+    timers.restore()
+  }
+})
+
 test('bounds cross-relay event deduplication for long-lived subscriptions', () => {
   const sockets = []
   const events = []

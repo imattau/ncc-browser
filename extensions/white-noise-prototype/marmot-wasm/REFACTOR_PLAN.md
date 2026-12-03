@@ -4785,6 +4785,12 @@ gate.
 
 Prioritize release blockers over the remaining compatibility/WASM parity work:
 
+**Half-open relay recovery regression (2026-12-03):** the local relay-live test
+now drives a socket that stays open but stops responding through its heartbeat
+timeout, initial retry backoff, socket recreation, and resumed subscription.
+This covers the client recovery path deterministically; the live outage,
+reconnect, and per-relay publication-convergence gate remains open in Dev.
+
 **Release-path regression check (2026-12-03):** the complete prescribed
 companion suite (`npm test`, including onboarding-operation and latest-request
 fences) passes. Focused checks also passed for account/session fencing,
