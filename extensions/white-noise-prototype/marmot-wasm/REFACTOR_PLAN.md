@@ -6215,3 +6215,17 @@ session tests pass, the panel syntax check passes, and the production companion
 0.1.25 package builds with all five WASM codec checks. This closes the local
 truthful-status projection gap; live sender retry and recipient Welcome
 receipt remain open.
+
+**Independent-profile reverse-fanout follow-up (2026-12-03):** the latest
+two-profile run completed Welcome receipt, explicit acceptance, matching
+two-member roster projection, and sender-to-recipient text delivery. The
+recipient then sent a reply and saw `Message sent`, but the sender did not
+render it and no sender-side `message_received` event was observed before the
+profiles were restarted. The Rust-backed sidebar calls `MarmotAppRuntime`'s
+`send_text` directly; the pinned `SendSummary` reports published count,
+message IDs, and aggregate accept/maintenance dispositions, not per-relay
+receipts. The earlier run did not preserve either side's Rust timeline, so it
+cannot distinguish missing relay delivery from receive/ingest or projection
+delay. Repeat with both timelines and runtime events captured before restart,
+then correlate the reply's send disposition and ID through relay retrieval and
+sender ingestion. Reverse fanout and relay convergence remain release gates.
