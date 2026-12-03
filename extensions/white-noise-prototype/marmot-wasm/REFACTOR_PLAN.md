@@ -6117,4 +6117,8 @@ account exists. Extension renderer console is empty. Screenshot capture
 reported that the display surface is unavailable, so this is accessibility
 tree and page-text evidence rather than a saved visual capture. No Connect
 action or signer request was made; account onboarding and populated chat remain
-unverified in this run.
+unverified in this run. Current source regressions pass for this behavior:
+86 MarmotApp-session tests cover automatic Profile/Follows skip and optional
+retry, 12 relay-selection tests cover known-account selection and White Noise
+messaging/Inbox fallback, and 4 onboarding-status tests confirm one progress
+indicator with no step list or input actions.
