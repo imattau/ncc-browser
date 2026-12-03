@@ -5505,3 +5505,16 @@ pass; `rustfmt --check` passes for the dispatcher; the optimized sidecar and
 full NCC Browser build pass. The full Vitest suite passes 1,156 tests across
 122 files (6 tests and 5 files skipped). Live outage/recovery and publication
 convergence still require the unavailable Dev automation review.
+
+**Welcome inbox filter audit (2026-12-03):** traced the pinned transport
+adapter's `AccountInbox` subscription after the two-account Dev run found
+kind-1059 Welcomes on relays but no pending recipient chat. The adapter builds
+`Filter::new().kind(Kind::GiftWrap).pubkey(account_pubkey)`; the pinned Nostr
+`Filter::pubkey()` implementation adds the `#p` recipient tag, and the
+`account_inbox_subscription_plan_uses_giftwrap_p_tag` regression asserts the
+serialized filter contains `kinds: [1059]` and `#p: [recipient]`. This rules
+out an author-versus-recipient filter error in the pinned Rust adapter. It does
+not prove a relay delivered the event into the live account subscription or
+that MarmotApp accepted it; isolate subscription timing/cursor, relay response,
+and receive processing after Dev access is restored. No filter workaround was
+added, and Welcome acceptance remains an open release gate.
