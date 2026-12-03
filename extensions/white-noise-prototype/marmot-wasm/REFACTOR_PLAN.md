@@ -5445,6 +5445,15 @@ companion production/WASM package build pass. This preserves the relay-update
 API gap as an explicit release gate instead of surfacing a predictable runtime
 component-ID error.
 
+**Poll voter page contract validation (2026-12-03):** the sidebar now checks
+the pinned Rust page invariants before accepting voter rows: no response may
+exceed the requested 100-item limit, claim another page after an empty page,
+repeat a voter within one page, or move backward/repeat the exclusive
+`(voted_at, voter)` cursor. Contract violations use the existing retryable
+error path and preserve loaded rows. The focused poll-voter suite passes all
+11 tests, the full companion suite passes, and the companion production build
+passes. Live multi-voter pagination in the Rust-backed Dev UI remains open.
+
 **Poll voter page-size contract (2026-12-03):** the pinned MarmotApp storage
 implementation accepts poll-voter pages only from 1 through 100, matching the
 sidebar's requested page size. The NCC dispatcher had accepted up to 200 and

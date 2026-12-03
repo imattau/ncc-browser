@@ -54,22 +54,33 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
     readingGeneration = null
     return true
   }
-  const validatePage = page => {
+  const validatePage = (page, cursor, limit) => {
     if (!page || typeof page !== 'object' || !Array.isArray(page.votes) || typeof page.has_more_after !== 'boolean') {
       throw new Error('The poll vote page returned an invalid response. Retry to load votes again.')
     }
+    if (page.votes.length > limit || (page.has_more_after && !page.votes.length)) {
+      throw new Error('The poll vote page returned an invalid page boundary. Retry to load votes again.')
+    }
+    let previous = cursor
+    const voters = new Set()
     for (const vote of page.votes) {
       if (!vote || typeof vote.voter !== 'string' || !vote.voter ||
         !Number.isSafeInteger(vote.voted_at) || vote.voted_at < 0 ||
         !Array.isArray(vote.option_ids) || vote.option_ids.some(id => typeof id !== 'string')) {
         throw new Error('The poll vote page contained an invalid voter entry. Retry to load votes again.')
       }
+      const key = { voted_at: vote.voted_at, voter: vote.voter }
+      if ((previous && compareVoteCursor(key, previous) <= 0) || voters.has(vote.voter.toLowerCase())) {
+        throw new Error('The poll vote page did not advance in cursor order. Retry to load votes again.')
+      }
+      voters.add(vote.voter.toLowerCase())
+      previous = key
     }
     return page
   }
   const readPage = async (mine, cursor) => {
     try {
-      const page = validatePage(await read(cursor, POLL_VOTES_PAGE_SIZE))
+      const page = validatePage(await read(cursor, POLL_VOTES_PAGE_SIZE), cursor, POLL_VOTES_PAGE_SIZE)
       return current(mine) ? page : null
     } catch (error) {
       if (current(mine)) state.error = error?.message || String(error)
@@ -141,6 +152,11 @@ export function createMobilePollVotesPager({ read, isCurrent = () => true, onCha
     }
   }
   return pager
+}
+
+function compareVoteCursor(left, right) {
+  if (left.voted_at !== right.voted_at) return left.voted_at < right.voted_at ? -1 : 1
+  return left.voter < right.voter ? -1 : left.voter > right.voter ? 1 : 0
 }
 
 /** Render loading, failure, empty, and paged voter states with injected identity lookups. */

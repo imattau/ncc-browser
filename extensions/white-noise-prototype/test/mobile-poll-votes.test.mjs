@@ -88,6 +88,54 @@ test('turns malformed Rust pages into retryable errors without discarding loaded
   assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice', 'bob'])
 })
 
+test('rejects unordered, repeated, oversized, or non-advancing voter pages', async () => {
+  let calls = 0
+  const pager = createMobilePollVotesPager({ read: async cursor => {
+    calls++
+    if (calls === 1) return {
+      votes: [{ voter: 'bob', voted_at: 1, option_ids: [] }, { voter: 'alice', voted_at: 1, option_ids: [] }],
+      has_more_after: false
+    }
+    if (calls === 2) return {
+      votes: Array.from({ length: 101 }, (_, index) => ({
+        voter: `voter-${index}`,
+        voted_at: index,
+        option_ids: []
+      })),
+      has_more_after: true
+    }
+    if (!cursor) return {
+      votes: [{ voter: 'alice', voted_at: 1, option_ids: [] }],
+      has_more_after: true
+    }
+    return {
+      votes: [{ voter: 'alice', voted_at: 1, option_ids: [] }],
+      has_more_after: false
+    }
+  } })
+
+  await pager.refresh()
+  assert.equal(pager.snapshot().phase, 'failed')
+  assert.match(pager.snapshot().error, /cursor order/)
+
+  await pager.retry()
+  assert.equal(pager.snapshot().phase, 'failed')
+  assert.match(pager.snapshot().error, /page boundary/)
+
+  await pager.retry()
+  await pager.loadMore()
+  assert.equal(pager.snapshot().phase, 'more_failed')
+  assert.match(pager.snapshot().error, /cursor order/)
+  assert.deepEqual(pager.snapshot().votes.map(vote => vote.voter), ['alice'])
+})
+
+test('rejects an empty page that claims another page follows', async () => {
+  const pager = createMobilePollVotesPager({ read: async () => ({ votes: [], has_more_after: true }) })
+  await pager.refresh()
+  assert.equal(pager.snapshot().phase, 'failed')
+  assert.match(pager.snapshot().error, /page boundary/)
+})
+
 test('retains loaded voters and exposes retry when a later refresh fails', async () => {
   let calls = 0
   const pager = createMobilePollVotesPager({ read: async () => {
