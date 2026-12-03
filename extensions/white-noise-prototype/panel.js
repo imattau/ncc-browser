@@ -3578,8 +3578,8 @@ $('checkInboxRelaysButton').addEventListener('click', async () => {
         giftWrapSummary = result.count
           ? ` Inbox relays returned ${result.count} recent encrypted message${result.count === 1 ? '' : 's'} addressed to this account${result.latestCreatedAt ? `; newest at ${new Date(result.latestCreatedAt * 1000).toLocaleString()}` : ''}. The message contents were not inspected.${relayStatus}`
           : `${emptyResult}${relayStatus}`
-      } catch (error) {
-        giftWrapSummary = ` Encrypted-message lookup failed: ${error?.message || String(error)}.`
+      } catch {
+        giftWrapSummary = ' Encrypted-message lookup failed; relay responses are unavailable.'
       }
     }
     if (connection !== session || marmotAccountRef !== accountRef) return

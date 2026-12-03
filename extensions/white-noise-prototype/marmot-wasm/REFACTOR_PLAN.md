@@ -5893,3 +5893,15 @@ user to check with the recipient before inviting again. This prevents repeated
 opaque Rust errors and duplicate invitations. Focused invitation UI tests pass;
 the change does not repair MarmotApp's durable pending row or establish live
 retry recovery, which remain open Rust and Dev verification items.
+
+**Inbox query total-failure reporting (2026-12-03):** the account Inbox
+health action previously surfaced a raw transport exception when every relay
+query failed, and the legacy query path could not distinguish that failure from
+an empty result. The diagnostic now preserves partial per-relay answers and
+represents total failure as zero answered relays with relay URLs and normalized
+failure codes; the legacy path uses the same explicit unanswered shape. The UI
+keeps socket details private, so a failed query cannot be mistaken for a
+successful empty Inbox. Regressions cover report-capable and legacy host APIs;
+the focused diagnostic tests and full companion suite pass. This improves
+failure reporting but does not prove live Inbox query reliability or relay
+recovery/convergence, which remain release gates.
