@@ -167,3 +167,15 @@ test('preserves per-recipient compatibility failures and uses an error when none
     warning: false
   })
 })
+
+test('reports an empty compatibility invite response as an error', () => {
+  const expected = {
+    text: 'The messaging runtime returned no invitation outcomes. Check invitation delivery before retrying.',
+    accepted: 0,
+    failed: 0,
+    error: true,
+    warning: false
+  }
+  assert.deepEqual(summarizeCompatibilityInvites([]), expected)
+  assert.deepEqual(summarizeCompatibilityInvites(null), expected)
+})

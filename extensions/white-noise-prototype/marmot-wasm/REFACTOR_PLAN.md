@@ -4818,8 +4818,9 @@ Zero or malformed counts produce an explicit delivery-check error and an
 invalid-selection row instead of a submitted-invitation claim. Welcome relay
 acceptance labels also suppress malformed device totals while retaining the
 fact that relay acknowledgement is not recipient receipt. Focused invite
-outcome coverage passes; live Welcome acceptance and message fanout remain
-separate release gates.
+outcome coverage also treats empty compatibility results as a delivery-check
+error. Live Welcome acceptance and message fanout remain separate release
+gates.
 
 **Rust invite-boundary validation (2026-12-03):** the native IPC host now
 revalidates invitation recipients before calling MarmotApp: nonempty valid

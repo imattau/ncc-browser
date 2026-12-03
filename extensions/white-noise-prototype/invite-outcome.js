@@ -101,6 +101,15 @@ export function inviteDeliveryStateLabel(state, delivery) {
 }
 
 export function summarizeCompatibilityInvites(outcomes, formatPubkey = value => String(value || '')) {
+  if (!Array.isArray(outcomes) || outcomes.length === 0) {
+    return {
+      text: 'The messaging runtime returned no invitation outcomes. Check invitation delivery before retrying.',
+      accepted: 0,
+      failed: 0,
+      error: true,
+      warning: false
+    }
+  }
   const lines = []
   let accepted = 0
   let failed = 0
