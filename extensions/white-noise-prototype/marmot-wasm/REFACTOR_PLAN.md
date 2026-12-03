@@ -6437,3 +6437,13 @@ an obsolete facade updating the active account's relay status after a facade
 replacement. The focused relay test, complete companion `npm test` suite, and
 production companion build pass. Live relay outage/recovery and per-relay
 publication convergence remain open release gates.
+
+**Integrated desktop build after Inbox relay operation fencing (2026-12-03):**
+the root `npm run build` passes with the relay-result identity fence in the
+packaged White Noise Companion 0.1.25. The build completed all five generated
+WASM codec checks, staged the optimized MarmotApp sidecar, typechecked both
+TypeScript projects, built Electron main/preload/renderer bundles, and passed
+the packaged-module verifier. A live Dev runtime check could not be started in
+this session: CUA reported zero windows, and no NCC Browser or Electron Dev
+process was running. This build evidence does not close relay recovery or the
+remaining connected-account release gates.
