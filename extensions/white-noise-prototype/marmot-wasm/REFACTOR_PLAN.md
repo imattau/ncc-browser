@@ -4996,8 +4996,9 @@ native identity settings so the user can select an existing browser identity;
 the sidebar's signer watcher reconnects when the panel regains focus. The host
 bridge accepts calls only from this extension's normal-window side panel. Focused
 tests cover the browser action and reject content-script, private-window, and
-non-side-panel callers. Verify the handoff in the isolated Dev UI before closing
-the remaining live visual gate.
+non-side-panel callers; a preload test confirms the extension shim forwards the
+action to the host bridge. The desktop build and companion suite pass. Verify
+the handoff in the isolated Dev UI before closing the remaining live visual gate.
 
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
