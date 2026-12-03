@@ -6870,3 +6870,17 @@ at a narrow viewport and explains this `RuntimeBusy` recurrence as two Dev
 owners sharing one profile. Received-message geometry, the planned 380 px
 layout, Welcome receipt/retry, relay outage/recovery and per-relay publication
 convergence, media edge cases, and live multi-voter pagination remain open.
+
+**Repeat live attachment limit check at 380 px (2026-12-04):** a fresh
+single-owner Dev profile first returned to the generic Connect retry state,
+then completed npub-only onboarding on the next attempt. In a self-only group,
+the exact 25 MiB file appeared in the composer as `25.0 MB`, and a small text
+file was accepted. The 25 MiB + 1 byte fixture was submitted twice through the
+Dev `extension_panel_upload_files` bridge (including an explicit
+`attachmentInput` target); the bridge reported loading it, but the composer
+showed neither a chip nor a rejection notice. Because that automation result
+does not prove the browser delivered the large file's change event to the
+extension, this is inconclusive for real file-picker rejection. No rejection
+notice was visible before the subsequent small-file selection, so this run
+also cannot verify clearing a stale notice. Keep over-limit picker rejection
+and notice clearing open; exact-limit acceptance at 380 px is confirmed.
