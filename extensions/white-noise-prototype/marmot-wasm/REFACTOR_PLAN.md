@@ -6826,3 +6826,17 @@ the sidebar showed neither a chip nor the expected rejection notice, so this
 run cannot distinguish a large-file automation limitation from the UI path.
 Keep over-limit rejection and post-rejection notice clearing open for a
 reliable live picker run; the exact-limit acceptance itself is verified.
+
+**Pinned Welcome retry source audit and integrated build (2026-12-04):** the
+exact locked MarmotApp revision was inspected at
+`fe6af0de1dfd907494d43b33c4ad2430275253fb`. Its retry path deliberately loads
+the exact engine-retained outbound Welcome; a missing/withdrawn sent record is
+refused and cannot be reconstructed or safely re-published by the sidebar.
+The existing panel suppresses repeated retries for that terminal response and
+asks the user to check with the recipient before sending a new invitation.
+There is no additional host-side repair operation to integrate for this state;
+live receipt and normal retry behavior remain release verification gates.
+After the media cache accounting fix, the integrated desktop `npm run build`
+passes, including companion 0.1.25 packaging, five generated-WASM codec tests,
+MarmotApp sidecar compilation, both TypeScript projects, Electron bundles, and
+packaged-module verification.
