@@ -5949,3 +5949,18 @@ using it beside MarmotApp would split ownership of the account-backed group
 state. No adapter workaround was added. Safe live group-relay migration and
 per-relay outage/convergence verification therefore still need an upstream
 MarmotApp API or an explicit unified Rust operation.
+
+**Live disconnected Settings hierarchy (2026-12-03):** after the user approved
+`browser://development`, opened White Noise Companion from the Dev browser
+chrome and inspected the source-installed sidebar at 380×932. The chat home
+showed the profile/search strip, Chats/Archived/Groups tabs, folder action, and
+floating New chat control; opening Account showed the mobile-style Settings
+hub with a profile header and grouped dark rows. Unsupported mobile-only
+Voice & language, Privacy & Security, Data & storage, AI Agents, and Help &
+support entries were disabled. The connected account header was absent because
+this isolated profile had no signer session; Connect was not clicked, as the
+previous NIP-07 request had been denied. The earlier panel console read was
+empty before navigation; after this inspection the Dev process ended before a
+second console read. This is current-source visual/interaction evidence for the
+disconnected home and Settings hierarchy only; it does not verify onboarding,
+populated chats, or connected Settings destinations.
