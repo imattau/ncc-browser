@@ -5549,3 +5549,12 @@ retain visible boundaries. The change is limited to `#settingsView`; focused
 settings search, navigation, and chat-settings tests pass, and `git diff
 --check` is clean. Confirm the result in the next authorized 380 px Dev visual
 pass; Dev automation remains unavailable.
+
+**Root build verification after settings subview styling (2026-12-03):** the
+workspace build passed through NCC Search, site publisher, companion packaging,
+WASM codec checks, MarmotApp sidecar staging, TypeScript checks, Electron
+bundles, and packaged-module validation. The default sandbox first denied the
+build script's vendored Git revision subprocess (`spawnSync git EPERM`); the
+same build passed with the already-authorized workspace permissions. Generated
+companion chunk hashes were restored after verification because this CSS-only
+change does not alter the shipped JavaScript bundle.
