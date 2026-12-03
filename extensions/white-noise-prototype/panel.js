@@ -3248,7 +3248,11 @@ function addAttachments(files) {
   pendingAttachments = selection.accepted
   const rejected = selection.rejected
   renderPendingAttachments()
-  if (rejected.length) message('Choose up to 10 non-empty files, 25 MB each and 25 MB total per message.', true)
+  if (rejected.length) {
+    message(selection.invalidNames.length
+      ? 'One attachment has an invalid file name.'
+      : 'Choose up to 10 non-empty files, 25 MB each and 25 MB total per message.', true)
+  }
 }
 
 function formatBytes(size) {

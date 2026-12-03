@@ -1409,6 +1409,30 @@ test('Rust media send preserves image, video, audio, and generic file metadata',
   assert.ok(sourceBuffers.every(bytes => bytes.every(byte => byte === 0)))
 })
 
+test('Rust media send rejects an invalid file name before reading file bytes', async () => {
+  let reads = 0
+  let uploads = 0
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    encodeBase64: () => { throw new Error('must not encode an invalid file') },
+    marmot: {
+      uploadMedia: async () => { uploads += 1; throw new Error('must not upload an invalid file') }
+    },
+    compatibility: {}
+  })
+  const group = { marmotApp: true, idStr: 'rust-group' }
+  const file = {
+    name: 'é'.repeat(128),
+    type: 'application/octet-stream',
+    size: 1,
+    arrayBuffer: async () => { reads += 1; return new Uint8Array([1]).buffer }
+  }
+
+  await assert.rejects(operations.sendMessage(group, '', null, [file]), /invalid file name/i)
+  assert.equal(reads, 0)
+  assert.equal(uploads, 0)
+})
+
 test('group settings save supported Rust components or compatibility metadata APIs', async () => {
   const calls = []
   const rust = createMarmotAppSession('nostr-pubkey', 'account-ref')

@@ -5632,3 +5632,15 @@ configured. No live screenshot or account flow was therefore observed. The
 app process and named scratch profile were stopped and removed; the earlier
 `.tmp/` workspace data was left untouched. Resume visual/account checks when a
 usable desktop display and configured Dev automation agent are available.
+
+**Reject invalid attachment names before reading file bytes (2026-12-03):**
+the sidebar now applies MarmotApp's pinned filename contract (valid Unicode,
+1–255 UTF-8 bytes, no NUL) during attachment selection and again before send.
+Invalid names are explained in the composer, and their bytes are never read or
+base64-encoded. The Rust-side check remains in place as the IPC boundary. New
+tests cover the byte boundary, NUL and malformed Unicode, picker rejection, and
+the no-read/no-upload send path. The focused attachment-limit and account
+session suites and the full companion `npm test` pass. The full root production
+build passes, including companion/WASM packaging, MarmotApp sidecar staging,
+typechecks, Electron bundles, and packaged-module validation. Live media
+send/download remains a Dev verification gate.

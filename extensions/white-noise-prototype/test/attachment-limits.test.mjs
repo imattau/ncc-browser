@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, selectAttachmentsWithinBudget } from '../attachment-limits.js'
+import { attachmentLimitError, isValidAttachmentFileName, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, selectAttachmentsWithinBudget } from '../attachment-limits.js'
 
 const file = (name, size) => ({ name, size })
 
@@ -18,4 +18,26 @@ test('attachment picker enforces the shared count, per-file, and 25 MB message b
   assert.match(attachmentLimitError([file('large', MAX_ATTACHMENT_BYTES + 1)]), /25 MB or smaller/)
   assert.match(attachmentLimitError([file('empty', 0)]), /Empty attachments/)
   assert.match(attachmentLimitError([file('one', 13 * 1024 * 1024), file('two', 13 * 1024 * 1024)]), /25 MB or less per message/)
+})
+
+test('attachment names match the Rust UTF-8 filename contract', () => {
+  assert.equal(isValidAttachmentFileName('a'), true)
+  assert.equal(isValidAttachmentFileName('a'.repeat(255)), true)
+  assert.equal(isValidAttachmentFileName('a'.repeat(256)), false)
+  assert.equal(isValidAttachmentFileName('é'.repeat(127) + 'a'), true)
+  assert.equal(isValidAttachmentFileName('é'.repeat(128)), false)
+  assert.equal(isValidAttachmentFileName('bad\0name.txt'), false)
+  assert.equal(isValidAttachmentFileName('\ud800'), false)
+  assert.equal(isValidAttachmentFileName(''), false)
+})
+
+test('attachment picker rejects invalid names before adding them to the composer', () => {
+  const valid = file('good.txt', 2)
+  const invalid = file('é'.repeat(128), 3)
+  const selection = selectAttachmentsWithinBudget([], [valid, invalid])
+  assert.deepEqual(selection.accepted, [valid])
+  assert.deepEqual(selection.rejected, [invalid])
+  assert.deepEqual(selection.invalidNames, [invalid])
+  assert.equal(selection.totalBytes, 2)
+  assert.match(attachmentLimitError([invalid]), /invalid file name/)
 })
