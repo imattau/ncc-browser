@@ -893,10 +893,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .get("revision")
                 .and_then(Value::as_u64)
                 .ok_or_else(|| "revision must be a nonnegative integer".to_owned())?;
-            let recovery_epoch = params
-                .get("recovery_epoch")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            let recovery_epoch = optional_string_param(&params, "recovery_epoch")?;
             serde_json::to_value(
                 host.acknowledge_onboarding_single_device(&account_ref, revision, recovery_epoch)
                     .await
@@ -912,10 +909,7 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .get("revision")
                 .and_then(Value::as_u64)
                 .ok_or_else(|| "revision must be a nonnegative integer".to_owned())?;
-            let recovery_epoch = params
-                .get("recovery_epoch")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            let recovery_epoch = optional_string_param(&params, "recovery_epoch")?;
             let edit = params.get("edit").cloned();
             serde_json::to_value(
                 host.onboarding_action(
@@ -1146,6 +1140,13 @@ mod tests {
         assert_eq!(
             optional_string_param(&json!({ "cursor": "abc" }), "cursor"),
             Ok(Some("abc".to_owned()))
+        );
+        assert_eq!(
+            optional_string_param(&json!({ "recovery_epoch": null }), "recovery_epoch"),
+            Ok(None)
+        );
+        assert!(
+            optional_string_param(&json!({ "recovery_epoch": false }), "recovery_epoch").is_err()
         );
         assert!(optional_string_param(&json!({ "cursor": 42 }), "cursor").is_err());
         assert_eq!(bounded_limit_param(&json!({}), "limit", 100), Ok(100));

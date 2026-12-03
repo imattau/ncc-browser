@@ -5377,3 +5377,8 @@ the explicit photo-clear action. Both group creation with an image and image
 updates now require a string; the clear sentinel remains supported. A native
 regression covers valid, empty, missing, and wrong-type values. All 20 library
 and 7 dispatcher tests pass, and rustfmt is clean. Desktop rebuild follows.
+
+**Strict onboarding recovery-epoch IPC (2026-12-03):** onboarding completion
+and action requests now reject a non-string `recovery_epoch` instead of silently
+treating it as absent. Missing and null values remain optional. The shared
+dispatcher regression covers absent, null, string, and wrong-type inputs.
