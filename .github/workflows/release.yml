@@ -29,6 +29,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack and wasm toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang binaryen
+          cargo install wasm-pack --locked
       - run: npm ci
       - run: npm ci --prefix extensions/white-noise-prototype
       - run: npm run typecheck
