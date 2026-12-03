@@ -353,22 +353,26 @@ test('inconclusive relay repair retries through the verified discovery source se
   assert.deepEqual(calls[3], ['run'])
 })
 
-test('retryable relay setup is retried automatically with the selected defaults', async () => {
+test('a thrown relay setup call refreshes and follows the Rust retry action', async () => {
   const publicKey = 'B'.repeat(64)
   const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
   const calls = []
   const retryable = {
     account_id_hex: publicKey, ready: false, revision: 2, recovery_epoch: 1,
     proposal: null,
-    steps: [{ step: 'Relays', status: 'RetryableFailure', actions: ['Retry', 'EditDiscoveryRelays', 'CancelOnboarding'] }]
+    steps: [{ step: 'Relays', status: 'NeedsInput', actions: ['Retry', 'EditDiscoveryRelays', 'CancelOnboarding'] }]
   }
   const ready = { account_id_hex: publicKey, ready: true, revision: 4, recovery_epoch: 1, steps: [] }
   let runCount = 0
   const marmot = {
     listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
     attachExternalSigner: async () => {},
-    onboardingSnapshot: async () => retryable,
-    runOnboarding: async () => { calls.push(['run']); return ++runCount === 1 ? retryable : ready },
+    onboardingSnapshot: async () => { calls.push(['snapshot']); return retryable },
+    runOnboarding: async () => {
+      calls.push(['run'])
+      if (++runCount === 1) throw new Error('Secure account setup did not finish.')
+      return ready
+    },
     onboardingAction: async (...args) => {
       calls.push(['action', ...args.slice(1)])
       if (args[1] === 'Retry') return { ...retryable, revision: 3, steps: [] }
@@ -383,8 +387,10 @@ test('retryable relay setup is retried automatically with the selected defaults'
 
   assert.equal(result.snapshot, ready)
   assert.deepEqual(calls, [
+    ['snapshot'],
     ['run'],
-    ['action', 'Retry', 'Relays', 2, 1, undefined],
+    ['snapshot'],
+    ['action', 'Retry', 'Relays', 2, 1],
     ['run']
   ])
 })
@@ -396,7 +402,7 @@ test('confirmed missing relay lists are repaired with selected White Noise defau
   const missing = {
     account_id_hex: publicKey, ready: false, revision: 7, recovery_epoch: null, proposal: null,
     steps: [{
-      step: 'Relays', status: 'NeedsInput', actions: ['EditDiscoveryRelays', 'EditRelays'],
+      step: 'Relays', status: 'NeedsInput', actions: ['Retry', 'EditDiscoveryRelays', 'UseRecommendedRelays', 'EditRelays'],
       findings: [{ context: 'RecordDiscovery', issue: 'Missing' }]
     }]
   }

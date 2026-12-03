@@ -106,6 +106,44 @@ export async function ensureMarmotAppAccount({
     }
   }
   const assertSnapshotAccount = value => assertAccountReference(value?.account_id_hex)
+  const runOnboarding = async () => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await assertActiveSigner()
+        const result = await marmot.runOnboarding(accountRef)
+        await assertActiveSigner()
+        assertSnapshotAccount(result)
+        return result
+      } catch (error) {
+        await assertActiveSigner()
+        let refreshed
+        try {
+          refreshed = await marmot.onboardingSnapshot(accountRef)
+          await assertActiveSigner()
+          assertSnapshotAccount(refreshed)
+        } catch {
+          throw error
+        }
+        const relayStep = (refreshed.steps || []).find(item => item.step === 'Relays')
+        const retryableRelays = relayStep?.actions?.includes('Retry')
+        if (relayStep?.actions?.includes('EditRelays') || relayStep?.actions?.includes('UseRecommendedRelays')) {
+          return refreshed
+        }
+        if (!retryableRelays || attempt === 2) throw error
+        const retried = await marmot.onboardingAction(
+          accountRef,
+          'Retry',
+          'Relays',
+          refreshed.revision,
+          refreshed.recovery_epoch
+        )
+        await assertActiveSigner()
+        assertSnapshotAccount(retried)
+        onSnapshot(accountRef, retried)
+      }
+    }
+    throw new Error('MarmotApp onboarding retry limit was reached.')
+  }
   await assertActiveSigner()
   const accounts = await marmot.listAccounts()
   await assertActiveSigner()
@@ -141,9 +179,7 @@ export async function ensureMarmotAppAccount({
   if (snapshot && !snapshot.ready) {
     onStatus('Resuming MarmotApp onboarding…')
     await assertActiveSigner()
-    snapshot = await marmot.runOnboarding(accountRef)
-    await assertActiveSigner()
-    assertSnapshotAccount(snapshot)
+    snapshot = await runOnboarding()
     if (!snapshot.ready) {
       discoveryRelays ||= await resolveDiscoveryRelays(publicKey, relays)
       const discoveryActionStep = (snapshot.steps || [])
@@ -188,9 +224,7 @@ export async function ensureMarmotAppAccount({
         await assertActiveSigner()
         assertSnapshotAccount(snapshot)
         onSnapshot(accountRef, snapshot)
-        snapshot = await marmot.runOnboarding(accountRef)
-        await assertActiveSigner()
-        assertSnapshotAccount(snapshot)
+        snapshot = await runOnboarding()
         onSnapshot(accountRef, snapshot)
         continue
       }
@@ -224,12 +258,12 @@ export async function ensureMarmotAppAccount({
       ? 'ContinueWithout'
       : step === 'SingleDevice' && actions.includes('ContinueAnyway')
         ? 'ContinueAnyway'
-        : step === 'Relays' && actions.includes('Retry')
-          ? 'Retry'
         : actions.includes('EditDiscoveryRelays') && hasIncompleteRecordDiscovery(actionable)
           ? 'EditDiscoveryRelays'
         : selectedRelayLists && actions.includes('EditRelays')
           ? 'EditRelays'
+        : step === 'Relays' && actions.includes('Retry')
+          ? 'Retry'
           : null
     if (!action) break
     onStatus('Setting up secure messaging…')
@@ -269,9 +303,7 @@ export async function ensureMarmotAppAccount({
       onSnapshot(accountRef, snapshot)
     }
     if (!snapshot.ready) {
-      snapshot = await marmot.runOnboarding(accountRef)
-      await assertActiveSigner()
-      assertSnapshotAccount(snapshot)
+      snapshot = await runOnboarding()
       onSnapshot(accountRef, snapshot)
     }
   }

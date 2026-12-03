@@ -6733,3 +6733,20 @@ not reopen the panel. Live completion after retry remains unverified. This
 fix does not close the separate Welcome, relay outage/convergence, media,
 multi-voter UI, or populated-chat visual gates, so it does not make the branch
 ready for a patch release.
+
+**Complete the relay retry path from a thrown Rust onboarding call (2026-12-04):**
+a second fresh Dev account reached `Relays / NeedsInput` with both `Retry` and
+relay-edit actions. The previous loop selected `Retry` repeatedly while a
+selected user/default relay list could be applied. On a thrown Rust
+`runOnboarding` call the host now refreshes the account-bound snapshot; when
+Rust offers relay edits it returns that state to the automatic relay-selection
+path, which applies the selected lists before considering a generic retry.
+Generic `Retry` remains bounded for steps that do not offer a relay edit. The
+MarmotApp-session suite passes (89 tests), and the integrated production build
+passes. On Dev, the same isolated account resumed from its pending state to
+“No chats yet” with only the generic secure-account progress line shown. Rust
+reported an incomplete Inbox discovery step, then continued device setup; it
+did not block connection. Temporary console tracing was removed. This verifies
+recovery to a connected chat list, but does not close per-relay Inbox health,
+outage/recovery, Welcome receipt/retry, media boundaries, live multi-voter
+pagination, or populated-chat visual gates.
