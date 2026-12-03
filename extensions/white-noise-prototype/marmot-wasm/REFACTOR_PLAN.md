@@ -6557,3 +6557,15 @@ renderer console was empty. This verifies the previously unverified full
 default relay declaration in the live Dev onboarding path. It does not close
 Welcome receipt/retry, relay outage recovery or per-relay publish convergence,
 multi-voter paging, or populated-chat UI review.
+
+**Integrated build and full root tests after default Inbox verification
+(2026-12-04):** the current branch passes `npm run build`, including the
+White Noise 0.1.25 package, all five generated-WASM codec tests, optimized
+MarmotApp sidecar, both TypeScript projects, Electron bundles, and the
+packaged-module verifier. The full root `npm test` suite also passes with
+loopback and outbound network access: 124 files passed, 5 skipped; 1,163 tests
+passed, 6 skipped. An initial default-sandbox run could not bind local
+`127.0.0.1` test servers (`listen EPERM`) and timed out network-dependent
+tests; rerunning with the approved network permissions passed. Passing builds
+and tests do not close the remaining live Welcome, relay-recovery/convergence,
+multi-voter, and populated-chat visual gates.
