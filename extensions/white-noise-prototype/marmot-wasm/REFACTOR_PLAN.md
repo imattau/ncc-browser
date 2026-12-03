@@ -6717,3 +6717,19 @@ test passes, and the sidebar's focused `mobile-poll-votes.test.mjs` suite passes
 all cases. This closes the pinned storage and local adapter/IPC contract checks;
 it does not exercise the live Rust runtime bridge or show multiple voters over
 multiple pages in the Dev UI. Keep the live poll pagination gate open.
+
+**Retry retryable relay setup during automatic onboarding (2026-12-04):** a
+fresh isolated Dev profile reached the generic retry state with a Rust
+`Relays / RetryableFailure` step and actions `Retry`, `EditDiscoveryRelays`,
+and `CancelOnboarding`. The extension's automatic onboarding handled relay
+edits but omitted the Rust `Retry` action, so it surfaced a recoverable
+transport failure instead of resuming setup. The session now invokes `Retry`
+for retryable relay setup and resumes the normal Rust onboarding loop; a
+regression models the failed relay step and successful retry. All 89
+MarmotApp-session tests pass, and `npm run build` passes including WASM codec
+checks and packaged-module verification. The follow-up Dev process restarted
+without an extension panel open; the available automation could inspect but
+not reopen the panel. Live completion after retry remains unverified. This
+fix does not close the separate Welcome, relay outage/convergence, media,
+multi-voter UI, or populated-chat visual gates, so it does not make the branch
+ready for a patch release.

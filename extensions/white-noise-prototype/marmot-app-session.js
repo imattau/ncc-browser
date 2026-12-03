@@ -224,6 +224,8 @@ export async function ensureMarmotAppAccount({
       ? 'ContinueWithout'
       : step === 'SingleDevice' && actions.includes('ContinueAnyway')
         ? 'ContinueAnyway'
+        : step === 'Relays' && actions.includes('Retry')
+          ? 'Retry'
         : actions.includes('EditDiscoveryRelays') && hasIncompleteRecordDiscovery(actionable)
           ? 'EditDiscoveryRelays'
         : selectedRelayLists && actions.includes('EditRelays')

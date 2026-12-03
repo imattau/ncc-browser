@@ -1586,6 +1586,17 @@ async function connect() {
     const onboardingFailure = Boolean(requestedPubkey)
     const userError = mobileAccountSetupFailureMessage(error, onboardingFailure)
     if (onboardingFailure) console.warn('[white-noise] account onboarding failed:', error?.message || error)
+    if (retryablePendingSetup) {
+      const pendingSteps = (marmotOnboardingSnapshot?.steps || [])
+        .filter(step => !['Passed', 'Skipped', 'Pending'].includes(step.status))
+        .slice(0, 12)
+        .map(({ step, status, actions }) => ({
+          step,
+          status,
+          actions: Array.isArray(actions) ? actions.slice(0, 8) : []
+        }))
+      console.warn('[white-noise] incomplete Marmot onboarding steps:', JSON.stringify(pendingSteps))
+    }
     setStatus('Connection failed')
     marmotAccountError = userError
     if (retryablePendingSetup && requestedPubkey) {
