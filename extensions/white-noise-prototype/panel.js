@@ -79,7 +79,7 @@ import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
-import { summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
@@ -3637,7 +3637,7 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
   const session = connection
   const button = $('reconnectInboxRelaysButton')
   const status = $('inboxRelayHealth')
-  if (!accountRef || !operations || !session || button.disabled) return
+  if (!canReconnectInboxRelays({ accountRef, operations, session, connectionAttempt }) || button.disabled) return
   button.disabled = true
   status.textContent = 'Reconnecting unavailable invitation inbox relays…'
   try {
@@ -3658,7 +3658,12 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
   } catch (error) {
     if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
   } finally {
-    button.disabled = false
+    button.disabled = !canReconnectInboxRelays({
+      accountRef: marmotAccountRef,
+      operations: marmotAccountOperations,
+      session: connection,
+      connectionAttempt
+    })
   }
 })
 $('republishInboxRelaysButton').addEventListener('click', async () => {

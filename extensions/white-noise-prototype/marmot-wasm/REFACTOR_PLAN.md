@@ -6050,3 +6050,9 @@ now separates confirmed connections, relays still unavailable, and request
 failures. Focused regressions, the complete companion suite, panel syntax
 check, and production companion build pass. Live relay outage/recovery remains
 unverified.
+
+The reconnect control also remains disabled when an in-flight relay operation
+finishes after disconnect or account replacement. Availability is now derived
+from the current account, operations, session, and connection state; focused
+state regressions and the full companion suite plus production companion
+build pass.

@@ -1,3 +1,7 @@
+export function canReconnectInboxRelays({ accountRef, operations, session, connectionAttempt }) {
+  return Boolean(accountRef && operations && session && !connectionAttempt)
+}
+
 /** Summarize per-relay reconnect outcomes without treating a non-connected response as success. */
 export function summarizeInboxRelayReconnect(outcomes, total = outcomes.length) {
   const settled = Array.isArray(outcomes) ? outcomes : []

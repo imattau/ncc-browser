@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
+
+test('relay reconnect availability follows the current connected account state', () => {
+  const ready = { accountRef: 'account', operations: {}, session: {}, connectionAttempt: false }
+  assert.equal(canReconnectInboxRelays(ready), true)
+  assert.equal(canReconnectInboxRelays({ ...ready, accountRef: null }), false)
+  assert.equal(canReconnectInboxRelays({ ...ready, operations: null }), false)
+  assert.equal(canReconnectInboxRelays({ ...ready, session: null }), false)
+  assert.equal(canReconnectInboxRelays({ ...ready, connectionAttempt: true }), false)
+})
 
 test('relay reconnect summary counts non-connected fulfilled responses as unavailable', () => {
   assert.equal(summarizeInboxRelayReconnect([
