@@ -82,6 +82,12 @@ function memberInviteFailureDetail(status) {
 export function inviteDeliveryStateLabel(state, delivery) {
   const stateName = typeof state === 'string' ? state : Object.keys(state || {})[0] || 'unknown'
   if (stateName === 'relay_accepted') {
+    const acceptedDevices = delivery?.accepted_device_count
+    const totalDevices = delivery?.device_count
+    if (!Number.isSafeInteger(acceptedDevices) || acceptedDevices < 1 ||
+        !Number.isSafeInteger(totalDevices) || totalDevices < acceptedDevices) {
+      return 'An inbox relay accepted a Welcome, but its device counts were unavailable. This does not confirm the recipient received or joined.'
+    }
     return `Inbox relay accepted a Welcome for ${delivery.accepted_device_count} of ${delivery.device_count} device${delivery.device_count === 1 ? '' : 's'}. This does not confirm the recipient received or joined.`
   }
   if (stateName === 'waiting') return 'The group update is waiting to confirm before the Welcome can be sent.'

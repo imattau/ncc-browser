@@ -4815,7 +4815,9 @@ message-fanout verification; that live gate is now verified separately below.
 **Fail-closed selected invite counts (2026-12-03):** a MarmotApp member result
 now counts as selected only when it reports a positive integer device count.
 Zero or malformed counts produce an explicit delivery-check error and an
-invalid-selection row instead of a submitted-invitation claim. Focused invite
+invalid-selection row instead of a submitted-invitation claim. Welcome relay
+acceptance labels also suppress malformed device totals while retaining the
+fact that relay acknowledgement is not recipient receipt. Focused invite
 outcome coverage passes; live Welcome acceptance and message fanout remain
 separate release gates.
 

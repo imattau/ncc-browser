@@ -128,6 +128,13 @@ test('distinguishes relay acceptance from recipient receipt or joining', () => {
   }), 'Inbox relay accepted a Welcome for 1 of 2 devices. This does not confirm the recipient received or joined.')
 })
 
+test('does not render malformed Welcome device counts as a relay acceptance total', () => {
+  const expected = 'An inbox relay accepted a Welcome, but its device counts were unavailable. This does not confirm the recipient received or joined.'
+  assert.equal(inviteDeliveryStateLabel('relay_accepted', {}), expected)
+  assert.equal(inviteDeliveryStateLabel('relay_accepted', { accepted_device_count: 3, device_count: 2 }), expected)
+  assert.equal(inviteDeliveryStateLabel('relay_accepted', { accepted_device_count: '1', device_count: 2 }), expected)
+})
+
 test('explains why a Welcome remains pending and preserves retry status', () => {
   assert.equal(inviteDeliveryStateLabel({ sending: { last_problem: 'relays_unreachable' } }, {}),
     'Welcome delivery is pending (relays unreachable).')
