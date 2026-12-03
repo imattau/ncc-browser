@@ -6149,3 +6149,13 @@ and grouped dark rows with back/search controls. The unsupported mobile-only
 settings remain disabled. The renderer console was empty. This provides fresh
 visual evidence for disconnected UI and the no-card empty-state treatment; it
 does not verify account onboarding, connected settings, or populated chats.
+
+**Cross-device MDK pin audit (2026-12-03):** the Android UI reference commit
+`9429e6ab658f7cb5fe0a8dbe11aed9fc9c811b30` pins MDK `1b5dbc47111a046752daa1cfa20da724768af63b`;
+the desktop MarmotApp sidecar pin `fe6af0de1dfd907494d43b33c4ad2430275253fb`
+is a descendant of that commit and includes the outbound Welcome retry fix.
+This confirms the desktop binding retains the selected Android source
+baseline. Android `master` has since moved to a newer canary pin; it is outside
+the plan's selected UI revision. The shared emulator was not connected during
+this audit, so no claim is made about parity with a newer installed Android
+build.
