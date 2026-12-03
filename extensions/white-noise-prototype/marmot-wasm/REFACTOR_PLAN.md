@@ -5582,3 +5582,11 @@ prescribed onboarding-operation, latest-request-fence, account-relay, and
 account-discovery pretests ran before the complete companion suite. This is
 local regression evidence only; supported Dev automation remains unavailable
 for live onboarding and relay convergence review.
+
+**Fail-closed invite outcome projection (2026-12-03):** member rows and the
+batch summary now require MarmotApp to return a group update operation before
+reporting any selected devices. A response with selected member statuses but
+`operation: null` is shown as not submitted, with zero selected members and
+devices. The 14-case invite outcome suite and full companion `npm test` pass;
+the full root build also passes through companion/WASM packaging, sidecar,
+typechecks, Electron bundles, and packaged-module validation.

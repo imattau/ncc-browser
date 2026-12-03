@@ -1,12 +1,14 @@
 export function summarizeMemberInvites(outcome, formatPubkey = value => String(value || '')) {
   const memberOutcomes = Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []
-  const selected = memberOutcomes.filter(item => item.status === 'selected' && hasSelectedDevices(item))
+  const operationSubmitted = Boolean(outcome?.operation)
+  const selected = memberOutcomes.filter(item => operationSubmitted && item.status === 'selected' && hasSelectedDevices(item))
   const selectedSet = new Set(selected)
   const skipped = memberOutcomes.filter(item => !selectedSet.has(item))
   const selectedDevices = selected.reduce((total, item) => total + item.selected_device_count, 0)
   const skippedSummary = skipped.map(item => {
     const account = formatPubkey(item.account_id_hex)
     if (item.status === 'selected') {
+      if (!operationSubmitted) return account ? `${account}: no invitation was submitted` : 'no invitation was submitted'
       return account ? `${account}: no confirmed devices were selected` : 'no confirmed devices were selected'
     }
     const status = String(item.status || 'not selected').replaceAll('_', ' ')
@@ -37,12 +39,17 @@ export function summarizeMemberInvites(outcome, formatPubkey = value => String(v
 }
 
 export function projectMemberInviteOutcomes(outcome, formatPubkey = value => String(value || '')) {
+  const operationSubmitted = Boolean(outcome?.operation)
   const rows = (Array.isArray(outcome?.member_outcomes) ? outcome.member_outcomes : []).map(item => ({
     account: formatPubkey(item.account_id_hex),
-    status: item.status === 'selected' && !hasSelectedDevices(item)
+    status: item.status === 'selected' && !operationSubmitted
+      ? 'not submitted'
+      : item.status === 'selected' && !hasSelectedDevices(item)
       ? 'invalid selection'
       : String(item.status || 'unknown').replaceAll('_', ' '),
-    detail: item.status === 'selected' && !hasSelectedDevices(item)
+    detail: item.status === 'selected' && !operationSubmitted
+      ? 'MarmotApp selected this recipient, but returned no group update operation. No invitation was submitted.'
+      : item.status === 'selected' && !hasSelectedDevices(item)
       ? 'MarmotApp returned a selected recipient without a confirmed device count. Check invitation delivery before retrying.'
       : item.status === 'selected'
         ? `${item.selected_device_count} device(s) selected. Welcome delivery and recipient joining are not confirmed here.`

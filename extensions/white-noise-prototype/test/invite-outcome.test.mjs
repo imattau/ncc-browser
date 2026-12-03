@@ -21,7 +21,7 @@ test('summarizes partial invite success with member and device counts kept disti
 })
 
 test('projects Rust and compatibility outcomes without implying recipient acceptance', () => {
-  assert.deepEqual(projectMemberInviteOutcomes({ member_outcomes: outcomes }, format), [
+  assert.deepEqual(projectMemberInviteOutcomes({ operation: 'committed', member_outcomes: outcomes }, format), [
     { account: 'aaaa', status: 'selected', detail: '2 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' },
     { account: 'bbbb', status: 'missing key package', detail: 'No invitation was submitted. This account has no current published KeyPackage. Ask the contact to check White Noise account setup, then retry.' },
     { account: 'cccc', status: 'selected', detail: '1 device(s) selected. Welcome delivery and recipient joining are not confirmed here.' }
@@ -67,6 +67,27 @@ test('reports each unresolved member when MarmotApp could not create an invite o
   })
 })
 
+test('does not report selected recipients when MarmotApp returned no invite operation', () => {
+  const outcome = {
+    operation: null,
+    member_outcomes: [{ account_id_hex: 'a'.repeat(64), status: 'selected', selected_device_count: 2 }]
+  }
+
+  assert.deepEqual(summarizeMemberInvites(outcome, format), {
+    text: 'aaaa: no invitation was submitted',
+    error: true,
+    warning: false,
+    selectedMembers: 0,
+    selectedDevices: 0,
+    skippedMembers: 1
+  })
+  assert.deepEqual(projectMemberInviteOutcomes(outcome, format), [{
+    account: 'aaaa',
+    status: 'not submitted',
+    detail: 'MarmotApp selected this recipient, but returned no group update operation. No invitation was submitted.'
+  }])
+})
+
 test('uses a clear fallback if the runtime returns no per-member outcomes', () => {
   assert.deepEqual(summarizeMemberInvites({ operation: null }), {
     text: 'MarmotApp did not report invitation recipients. Check invitation delivery before retrying.',
@@ -107,7 +128,7 @@ test('does not claim a selected recipient was invited without a positive integer
     selectedDevices: 0,
     skippedMembers: 2
   })
-  assert.deepEqual(projectMemberInviteOutcomes({ member_outcomes: malformed }, format), [
+  assert.deepEqual(projectMemberInviteOutcomes({ operation: 'committed', member_outcomes: malformed }, format), [
     {
       account: 'dddd',
       status: 'invalid selection',
