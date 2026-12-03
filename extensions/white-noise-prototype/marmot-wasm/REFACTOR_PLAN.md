@@ -6041,3 +6041,12 @@ automatic retries were exhausted, the stale global “needs attention” notice 
 now replaced with a ready confirmation. The complete companion suite, panel
 syntax check, and production companion build pass. This keeps the visible
 recovery state aligned with the confirmed publication result.
+
+**Report Inbox relay reconnect outcomes truthfully (2026-12-03):** the
+Account Settings reconnect summary previously counted only rejected requests
+as failures. A fulfilled Rust response that still reported `Offline` could
+therefore appear as zero failures despite no relay reconnecting. The summary
+now separates confirmed connections, relays still unavailable, and request
+failures. Focused regressions, the complete companion suite, panel syntax
+check, and production companion build pass. Live relay outage/recovery remains
+unverified.

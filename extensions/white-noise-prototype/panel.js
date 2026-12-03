@@ -79,6 +79,7 @@ import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
+import { summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
@@ -3652,10 +3653,7 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
     }
     const outcomes = await Promise.allSettled(unavailable.map(row => operations.reconnectAccountRelay(row.url)))
     if (connection !== session || marmotAccountRef !== accountRef) return
-    const reconnected = outcomes.filter(outcome => outcome.status === 'fulfilled' && outcome.value?.status === 'Connected').length
-    const attempted = outcomes.filter(outcome => outcome.status === 'fulfilled').length
-    const failed = outcomes.length - attempted
-    status.textContent = `${reconnected} of ${unavailable.length} unavailable inbox relays connected after retry; ${failed} reconnect request${failed === 1 ? '' : 's'} failed. Check invitation inbox relays again for a fresh status.`
+    status.textContent = summarizeInboxRelayReconnect(outcomes, unavailable.length)
     button.classList.add('hidden')
   } catch (error) {
     if (connection === session && marmotAccountRef === accountRef) status.textContent = error?.message || String(error)
