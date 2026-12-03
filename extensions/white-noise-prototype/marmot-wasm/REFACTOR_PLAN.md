@@ -6999,3 +6999,16 @@ invitations”; it did not remain stuck in progress or expose step-by-step
 onboarding. This verifies eventual npub-only completion under this profile's
 slow relay startup, but does not prove a Welcome failure-and-retry cycle,
 outage/recovery, or truthful per-relay publication convergence.
+
+**Recheck upstream Welcome recovery contract (2026-12-04):** inspected
+`marmot-app/src/client/mod.rs` at the latest available upstream MDK commit
+`8c1f6d6dbb51f9a13447fd323ad433c8c5ee327d` (PR #3993). Its public
+`redeliver_welcome` still delegates to the runtime's stored-outbound-Welcome
+path and clears the pending handle only after relay acceptance. It does not
+reconstruct or sign a replacement Welcome if that sent record is missing.
+Therefore the extension's current behavior—hide Retry for terminal delivery
+states, fail closed on a missing retained copy, and tell the user to check with
+the recipient before sending a new invitation—matches the available Rust API;
+there is no safe extension-side resend workaround. Keep the failed-send retry
+gate open for a live normal retry/receipt case and an upstream API change for
+the terminal missing-copy case.
