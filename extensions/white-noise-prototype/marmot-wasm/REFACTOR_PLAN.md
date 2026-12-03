@@ -4989,6 +4989,16 @@ glyph on chat home and Settings with the same decorative stroke magnifier used
 by the mobile reference. Both controls keep their accessible button labels and
 unboxed surface treatment.
 
+**Settings profile switching (2026-12-03):** the mobile-derived Switch Profile
+row previously clicked the hidden Connect account action, which immediately
+returned for an active connection and did nothing. It now opens NCC Browser's
+native identity settings so the user can select an existing browser identity;
+the sidebar's signer watcher reconnects when the panel regains focus. The host
+bridge accepts calls only from this extension's normal-window side panel. Focused
+tests cover the browser action and reject content-script, private-window, and
+non-side-panel callers. Verify the handoff in the isolated Dev UI before closing
+the remaining live visual gate.
+
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
 `#262626` selection/compose surface. The sidebar's explicit Dark and

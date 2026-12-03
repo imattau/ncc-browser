@@ -367,6 +367,16 @@ export class ExtensionService {
         setTimeout(() => this.deps.host.closeExtensionPanel(extensionId), 0)
         return undefined
       }
+      case 'ncc.identity.open-settings': {
+        if (sender.from !== 'page') throw new Error('Only extension pages can open browser identity settings')
+        if (sender.incognito) throw new Error('Identity settings are unavailable in a private window')
+        const sidePanel = this.deps.registry.get(extensionId)?.manifest.ncc.side_panel
+        if (!sidePanel || sender.extensionPagePath !== `/${sidePanel.replace(/^\/+/, '')}`) {
+          throw new Error('Only the extension side panel can open browser identity settings')
+        }
+        this.deps.host.sendToChrome('ncc:open-settings', { section: 'identity' })
+        return undefined
+      }
       case 'runtime.sendMessage':
         return this.sendRuntimeMessage(record.id, args[0], sender)
       case 'storage.get': {

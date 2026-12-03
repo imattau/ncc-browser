@@ -3677,7 +3677,11 @@ $('closeMutedChats').addEventListener('click', closeSettingsSubview)
 $('openAccountSettings').addEventListener('click', () => openSettingsSubview('accountSettingsView', 'openAccountSettings'))
 $('settingsProfileCard').addEventListener('click', () => openSettingsSubview('accountSettingsView', 'settingsProfileCard'))
 $('chatHomeProfileButton').addEventListener('click', showSettings)
-$('switchProfileSettings').addEventListener('click', () => $('connectButtonSettings').click())
+$('switchProfileSettings').addEventListener('click', () => {
+  void ncc.runtime.openIdentitySettings().catch(error => {
+    message(error?.message || String(error), true)
+  })
+})
 $('closeAccountSettings').addEventListener('click', closeSettingsSubview)
 $('manageDevicesButton').addEventListener('click', () => openSettingsSubview('linkedDevicesView', 'manageDevicesButton', 'accountSettingsView'))
 $('closeLinkedDevices').addEventListener('click', closeSettingsSubview)

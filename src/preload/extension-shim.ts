@@ -51,6 +51,7 @@ export const EXTENSION_SHIM = String.raw`
     },
     closePanel: function () { return bridge.invoke('ncc.panel.close', []) },
     setPanelWidth: function (width) { return bridge.invoke('ncc.panel.resize', [width]) },
+    openIdentitySettings: function () { return bridge.invoke('ncc.identity.open-settings', []) },
     sendMessage: function (message, callback) {
       return finish(bridge.invoke('runtime.sendMessage', [message]), callback)
     },
@@ -442,7 +443,8 @@ export const EXTENSION_SHIM = String.raw`
     runtime: {
       getURL: runtime.getURL,
       closePanel: runtime.closePanel,
-      setPanelWidth: runtime.setPanelWidth
+      setPanelWidth: runtime.setPanelWidth,
+      openIdentitySettings: runtime.openIdentitySettings
     },
     storage: { private: storageArea('private') }
   }

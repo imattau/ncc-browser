@@ -295,6 +295,7 @@ export interface NccApi {
     getURL(path: string): string
     closePanel(): Promise<void>
     setPanelWidth(width: number): Promise<void>
+    openIdentitySettings(): Promise<void>
   }
   storage: { private: StorageArea }
 }
