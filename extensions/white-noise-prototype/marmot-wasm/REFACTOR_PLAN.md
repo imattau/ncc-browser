@@ -5529,3 +5529,14 @@ dispatcher tests pass; the dispatcher passes `rustfmt --check`, and the
 optimized Linux sidecar builds and stages. This covers adapter-owned rejects;
 live Rust-backed video, audio, and generic-file send/download still need Dev
 conversation verification.
+
+**Pinned poll-pagination source audit (2026-12-03):** the exact MarmotApp
+revision contains `storage-sqlite` test
+`poll_votes_page_by_vote_time_then_voter_with_an_exclusive_cursor`, which
+builds five voter rows and checks three ordered pages with a two-row limit;
+the same test checks rejection outside the 1–100 bound. Attempted to run that
+test from the pinned checkout, but both LLD and GNU `ld` fail linking the
+SQLite test binary because `sqlite3.c`'s `xoshiro_s` TLS relocations exceed
+`R_X86_64_DTPOFF32`. The test therefore has source coverage but no verified
+execution result in this environment. It does not prove the sidebar's live
+Rust-backed voter paging/rendering; that Dev gate remains open.
