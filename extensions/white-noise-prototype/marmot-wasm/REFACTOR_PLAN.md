@@ -5131,3 +5131,13 @@ publication and sender inbox ingestion before closing the multi-device/account
 release gate. This independent-process test supersedes earlier same-process
 claims about two-account delivery, but does not supersede the separate-device
 Android/NCC identity gate.
+
+**Separate-profile reverse fanout recheck (2026-12-03):** after restarting the
+same two isolated profiles, the group appeared in the Groups view rather than
+the default Chats view. Opening it on both sides showed both
+`Codex separate-profile fanout check 2026-12-03` and
+`Codex reverse fanout check 2026-12-03`, in the same order and with matching
+timestamps. The sender's earlier apparent missing reply was a view-selection
+observation, not a delivery failure. Bidirectional text fanout is verified for
+this separate-profile group. This closes that test's message-fanout gap; the
+Android/NCC same-account identity check remains a separate release gate.
