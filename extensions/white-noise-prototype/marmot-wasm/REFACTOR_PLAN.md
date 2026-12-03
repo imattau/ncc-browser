@@ -7012,3 +7012,13 @@ the recipient before sending a new invitation—matches the available Rust API;
 there is no safe extension-side resend workaround. Keep the failed-send retry
 gate open for a live normal retry/receipt case and an upstream API change for
 the terminal missing-copy case.
+
+**Re-run branch CI after the upstream API audit (2026-12-04):** CI run #840
+for commit `6fba185178ad5611629fdbceca16d575070ff1a2` completed successfully.
+Both the root job (typecheck, lint, full test suite, Electron build, packaged
+module verification) and the cold White Noise companion-package job passed.
+This confirms the pushed branch is build- and regression-clean at that commit;
+it does not close the live Welcome retry/receipt, relay outage/recovery and
+per-relay convergence, media boundary/preview, or multi-voter pagination
+gates. Keep the patch-release gate open until those user-facing release checks
+are verified.
