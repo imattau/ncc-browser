@@ -5162,3 +5162,17 @@ ready onboarding state and connected chat home again. The focused account
 session suite passes 76 tests, including a regression asserting automatic
 ContinueWithout for both absent optional steps. First-run without metadata is
 verified; populated follow-list import remains open.
+
+**Group relay update API gap (2026-12-03):** the two-account Dev group was
+opened as its admin and its shared relays were temporarily changed in the
+unsaved editor to prepare an outage/convergence check. Saving failed with
+`invalid app component: component id 0x8004 is protocol space; applications
+allocate at or above 0xf000`. The NCC sidecar's `update_group_relays` passes
+the protocol-owned `NOSTR_ROUTING_COMPONENT_ID` to MarmotApp's
+`update_app_component`, which intentionally accepts only application-owned
+component IDs. The pinned MDK and its current upstream tip expose no dedicated
+public MarmotApp protocol-routing mutation. The unsaved edit was discarded and
+the group still reports its original EU/US relay set. Do not map routing data
+to an app-owned ID: that would not update the protocol routing component.
+Live relay outage/reconnect and publication-convergence verification remains
+open until a supported MarmotApp routing-update API is available.
