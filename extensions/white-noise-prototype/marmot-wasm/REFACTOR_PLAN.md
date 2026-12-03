@@ -1401,23 +1401,35 @@ device checks.
 and Phase 8 parity work in scope, while closing release-risk gates in this
 order:
 
-1. Clean Dev install at 380 px and current package execution without renderer
-   errors. Account connection must complete when kind-0/kind-3 data is absent;
-   use profile/follow data when available, skip missing optional metadata, and
-   leave retry available after connection. Manual profile/follow entry is not a
-   login prerequisite or a required release gate.
-2. Real distinct-account invitations, recipient Welcome acceptance, and a
-   subsequent message exchange; then verify relay outage/recovery and truthful
-   per-relay publication convergence.
-3. Live core conversation flows for text, image/video/audio/file attachments,
-   reactions, and poll voting/voter presentation.
-4. Continue the broader mobile-to-sidebar screen and interaction parity audit,
-   including non-core settings and less common administration paths.
+1. **Passed:** clean Dev onboarding with and without kind-0/kind-3 data, the
+   generic progress treatment, and distinct-account Welcome acceptance and
+   message exchange. Profile/follow entry is not a login prerequisite.
+2. **Open:** verify sender-side Welcome redelivery after a failed attempt, then
+   interrupt and restore relay connectivity while measuring truthful
+   per-relay publication convergence and inbox-query recovery.
+3. **Partially passed:** text chat, reactions, polls, and basic text-file
+   transfer have live coverage. Still verify image/video/audio/file boundary
+   and preview behavior plus populated multi-voter pagination in the Rust
+   sidebar.
+4. **In progress:** the 380 px Settings, chat-home, populated chat-row, and
+   direct-chat presentation checks now pass. Continue the broader
+   mobile-to-sidebar screen and interaction parity audit, including remaining
+   destinations and less common administration paths.
 
 The paired Android/NCC identity and two-device account behavior already passed;
-the remaining work is to prove the listed release gates in the current Dev
-build, not to repeat that evidence. Automated builds and tests are green, but a
-release claim stays open until the live Dev gates above have current evidence.
+the remaining work is to prove the open release gates in the current Dev build,
+not to repeat that evidence. Automated builds and tests are green, but a release
+claim stays open until the live Dev gates above have current evidence.
+
+**Refresh of next-minor Dev evidence (2026-12-04):** two isolated Dev profiles
+completed profile-free onboarding, exchanged an encrypted direct-chat
+invitation and reply, and rendered the resulting populated chat at 380 px. The
+Chats row and Settings hierarchy matched the dark, flat mobile-derived
+presentation, and the received message was left-aligned; both renderer logs had
+zero errors. This closes the basic populated direct-chat visual check in the
+priority list. It does not close Welcome redelivery, relay outage/recovery or
+per-relay convergence, media preview/limit edges, live multi-voter pagination,
+or the broader Phase 8 parity audit.
 
 **Current clean Dev onboarding gate (2026-12-02):** in an isolated physical
 `/tmp` profile, the current source-installed sidebar opened at 380 px with no
