@@ -1559,6 +1559,7 @@ from a dismissed invitation can no longer close a newer invitation review or
 re-enable its controls. Desktop acceptance and linked-Android membership are
 verified in §6; live dismissal and broader multi-account invitation review
 remain open.
+
 Incoming compatibility and MarmotApp invitations now share a browser-native
 mobile card and section-header component; each backend supplies its own title,
 detail, and review callback, while compatibility inviter profile discovery can
@@ -6383,4 +6384,15 @@ updated native sidecar, including White Noise 0.1.25 packaging, all five WASM
 codec checks, optimized sidecar staging, both TypeScript projects, Electron
 bundles, and the packaged-module verifier. This closes the deterministic
 empty-upload boundary case; live large-file boundary and preview-edge review
+remain open.
+
+**Recover after malformed UTF-8 IPC frames (2026-12-03):** a bounded reader
+correctly reported invalid UTF-8 as `InvalidData`, but the sidecar's top-level
+`?` propagated that input error and terminated the process. It now reports an
+invalid-request response and continues after the frame boundary. A regression
+proves a malformed UTF-8 frame is rejected and the following valid request is
+still read. The full `ncc-marmot` suite passes (26 library and 20 sidecar
+tests), and the integrated root build passes with the rebuilt sidecar, WASM
+codec checks, typechecks, Electron bundles, and packaged-module verifier. This
+closes malformed-frame process recovery; live connected-account release gates
 remain open.

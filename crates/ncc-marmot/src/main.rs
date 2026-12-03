@@ -95,6 +95,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         });
                         continue;
                     }
+                    BoundedLine::InvalidUtf8 => {
+                        let _ = out_tx.send(Outgoing::Response {
+                            id: String::new(), result: Value::Null,
+                            error: Some("request is not valid UTF-8".into()),
+                        });
+                        continue;
+                    }
                 };
                 let incoming: Incoming = match serde_json::from_str(&line) {
                     Ok(value) => value,
@@ -152,6 +159,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 enum BoundedLine {
     Complete(String),
     TooLong,
+    InvalidUtf8,
 }
 
 /// Read one newline-framed IPC message without buffering more than `max_bytes`.
@@ -205,17 +213,18 @@ where
             if bytes.last() == Some(&b'\r') {
                 bytes.pop();
             }
-            return String::from_utf8(bytes)
-                .map(BoundedLine::Complete)
-                .map(Some)
-                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error));
+            return Ok(Some(decode_ipc_line(bytes)));
         }
     }
 
-    String::from_utf8(bytes)
-        .map(BoundedLine::Complete)
-        .map(Some)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+    Ok(Some(decode_ipc_line(bytes)))
+}
+
+fn decode_ipc_line(bytes: Vec<u8>) -> BoundedLine {
+    match String::from_utf8(bytes) {
+        Ok(line) => BoundedLine::Complete(line),
+        Err(_) => BoundedLine::InvalidUtf8,
+    }
 }
 
 #[cfg(test)]
@@ -254,6 +263,19 @@ mod ipc_line_tests {
             matches!(read_bounded_line(&mut reader, 4).await.unwrap(), Some(BoundedLine::Complete(line)) if line == "last")
         );
         assert!(read_bounded_line(&mut reader, 4).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn invalid_utf8_frame_is_rejected_without_losing_stream_alignment() {
+        let mut reader = BufReader::new(&b"\xff\nnext\n"[..]);
+        assert!(matches!(
+            read_bounded_line(&mut reader, 4).await.unwrap(),
+            Some(BoundedLine::InvalidUtf8)
+        ));
+        assert!(matches!(
+            read_bounded_line(&mut reader, 4).await.unwrap(),
+            Some(BoundedLine::Complete(line)) if line == "next"
+        ));
     }
 }
 
