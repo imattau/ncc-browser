@@ -4,6 +4,7 @@ import { getMediaAttachmentOutcomes } from './media-attachments.js'
 import { attachmentLimitError, MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS } from './attachment-limits.js'
 import { currentInviteRecipientIds } from './invite-selection.js'
 import { normalizeMarmotAcceptDisposition } from './marmot-accept-disposition.js'
+import { decodeBoundedBase64 } from './bounded-media.js'
 
 const bytesToHex = value => typeof value === 'string'
   ? value
@@ -483,7 +484,7 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       const tag = (rumor.tags || []).filter(row => row[0] === 'imeta')[attachmentIndex]
       if (!tag) throw new Error('The attachment tag is unavailable in this message.')
       const downloaded = await marmot.downloadMedia(session.accountRef, group.idStr, tag, rumor.source_epoch)
-      return decodeBase64(downloaded.plaintext_base64)
+      return decodeBoundedBase64(downloaded.plaintext_base64, MAX_ATTACHMENT_BYTES, decodeBase64)
     }
     if (!session.client || !compatibility) throw new Error('The compatibility group runtime is unavailable.')
     const outcomes = compatibility.mediaAttachmentOutcomes(rumor)

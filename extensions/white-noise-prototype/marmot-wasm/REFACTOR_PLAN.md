@@ -5601,3 +5601,12 @@ filename check runs first and previously decoded batch bytes are zeroized. All
 `rustfmt --check`, and the optimized MarmotApp sidecar builds and stages. The
 workspace-wide `cargo fmt --check` still reports pre-existing formatting
 changes in unrelated crates.
+
+**Bound renderer-side media download decoding (2026-12-03):** the Rust-backed
+attachment reader now checks the sidecar's base64 response length against the
+25 MiB plaintext limit before decoding it in the renderer. It also clears a
+decoded buffer if the decoder returns more plaintext than allowed. Focused
+bounded-decoder and account-session suites pass, the full companion test suite
+exits 0, and the full root build passes through package/WASM checks, sidecar,
+typechecks, Electron bundles, and packaged-module validation. Live Rust-backed
+video, audio, and generic-file transfers remain a separate Dev gate.
