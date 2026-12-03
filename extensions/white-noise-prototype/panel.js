@@ -1411,6 +1411,7 @@ async function dismissAllInvites(button) {
 async function connect() {
   if (connection || connectionAttempt) return
   connectionAttempt = true
+  message('')
   renderMarmotDeviceStatus()
   marmotAccountError = null
   let requestedPubkey = null

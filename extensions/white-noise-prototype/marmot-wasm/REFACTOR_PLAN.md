@@ -5358,6 +5358,14 @@ session status). The page now preserves one “Setting up your secure account…
 label until setup completes or fails. This keeps relay discovery and Rust
 onboarding stages out of the user-facing sign-in flow.
 
+**Clear stale failure copy on retry (2026-12-03):** the clean Dev identity
+setup exercise first attempted Connect without a configured signer, then
+generated a local test identity and retried. The previous signer error remained
+visible next to the new setup progress until connection finished. A retry now
+clears the prior message as it starts, so an old failure cannot contradict the
+current progress. The live retry check remains open while the `about:blank`
+browser approval is pending.
+
 **Stale chat-list refresh fencing (2026-12-03):** account switching during a
 Rust-backed `loadGroups()` refresh could let a late account overview overwrite
 the shared device state before the final session check discarded its chat rows.
