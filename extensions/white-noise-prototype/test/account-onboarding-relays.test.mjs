@@ -116,6 +116,26 @@ test('missing inbox declaration uses White Noise defaults instead of messaging r
   assert.equal(result.inboxKnown, false)
 })
 
+test('invalid signed Inbox relay declarations use White Noise defaults', async () => {
+  const secretKey = generateSecretKey()
+  const pubkey = getPublicKey(secretKey)
+  const inbox = finalizeEvent({
+    kind: 10050,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [['relay', 'wss://user:secret@private.example']],
+    content: ''
+  }, secretKey)
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport() { return { events: [inbox], answered: 1, asked: 1, unanswered: [] } }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, pubkey, ['wss://configured.example'], defaults, verifyEvent)
+
+  assert.deepEqual(result.inboxRelays, defaults)
+  assert.equal(result.inboxKnown, false)
+})
+
 test('one-sided NIP-65 roles retain the declared role and default only the missing role', async () => {
   const secretKey = generateSecretKey()
   const pubkey = getPublicKey(secretKey)

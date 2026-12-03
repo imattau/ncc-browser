@@ -5314,3 +5314,10 @@ routing mutation, Rust-backed group settings now hide that editor so a failed
 relay write cannot block supported profile, photo, or retention updates. The
 legacy compatibility editor remains available. Focused group-settings tests
 pass; a Rust-backed live save and the broader Dev UI review remain open.
+
+**Invalid Inbox declaration fallback coverage (2026-12-03):** account relay
+resolution now has a focused regression for a correctly signed kind-10050 event
+whose relay URL contains credentials. The unusable declaration is ignored and
+Inbox setup uses the White Noise defaults, even when extension-specific relays
+are configured. All nine focused account-onboarding relay tests pass; live relay
+onboarding verification remains open.
