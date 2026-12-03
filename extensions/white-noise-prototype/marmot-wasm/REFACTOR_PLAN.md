@@ -5826,3 +5826,14 @@ including Rust sidecar compilation and generated WASM. Direct Rust unit-test
 execution is blocked by missing Odin (`dev-2026-10`), and the local Dev MCP
 endpoint is currently unavailable, so the original live record cannot yet be
 reproduced or cleared in the user profile.
+
+**Fail-closed Welcome retry preflight (2026-12-03):** the account-bound
+`redeliverWelcome` operation now reloads all-account Rust delivery status and
+calls `redeliver_welcome` only when the exact Welcome ID remains `Sending` or
+`Waiting`. A settled, missing, or stale ID is rejected before the mutation; a
+failed status read also blocks retry instead of trusting the old button. The
+facade regressions cover current retryable status, settled status, and status
+read failure. The focused facade/invite tests, full companion suite, and
+companion production package build pass. This closes the stale-click race at
+the extension boundary; MarmotApp's persisted stale row remains a library-side
+reconciliation gap, and normal/stale retry behavior still needs live Dev proof.

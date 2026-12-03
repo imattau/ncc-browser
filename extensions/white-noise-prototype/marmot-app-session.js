@@ -1223,7 +1223,18 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
     },
     redeliverWelcome(messageIdHex) {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      return marmot.redeliverWelcome(session.accountRef, messageIdHex)
+      return Promise.resolve(marmot.allInviteDeliveries(session.accountRef)).then(deliveries => {
+        const retryable = (Array.isArray(deliveries) ? deliveries : []).some(delivery =>
+          (Array.isArray(delivery.devices) ? delivery.devices : []).some(device => {
+            if (device.delivery_id_hex !== messageIdHex) return false
+            const state = typeof device.state === 'string'
+              ? device.state
+              : Object.keys(device.state || {})[0]
+            return state === 'sending' || state === 'waiting'
+          }))
+        if (!retryable) throw new Error('This Welcome is no longer queued for retry. Refresh invitation status and try again.')
+        return marmot.redeliverWelcome(session.accountRef, messageIdHex)
+      })
     },
     uploadMedia(group, attachments, text, tags = []) {
       if (!group?.marmotApp) throw new Error('Media sending requires an account-backed group.')

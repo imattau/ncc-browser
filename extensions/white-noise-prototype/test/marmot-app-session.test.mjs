@@ -1672,7 +1672,13 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   const operations = createMarmotUiOperations(session, {
     marmot: {
       groupInviteDeliveries: async (...args) => { calls.push(['deliveries', ...args]); return [] },
-      allInviteDeliveries: async (...args) => { calls.push(['all-deliveries', ...args]); return [] },
+      allInviteDeliveries: async (...args) => {
+        calls.push(['all-deliveries', ...args])
+        return [{ devices: [
+          { delivery_id_hex: 'welcome-message-id', state: { sending: {} } },
+          { delivery_id_hex: 'stale-welcome-id', state: 'undeliverable' }
+        ] }]
+      },
       pendingWelcomeDeliveries: async (...args) => { calls.push(['pending', ...args]); return [] },
       redeliverWelcome: async (...args) => { calls.push(['retry', ...args]); return {} }
     },
@@ -1684,13 +1690,31 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   await operations.allInviteDeliveries()
   await operations.pendingWelcomeDeliveries()
   await operations.redeliverWelcome('welcome-message-id')
+  await assert.rejects(operations.redeliverWelcome('stale-welcome-id'), /no longer queued for retry/)
 
   assert.deepEqual(calls, [
     ['deliveries', 'account-ref', 'group-hex'],
     ['all-deliveries', 'account-ref'],
     ['pending', 'account-ref'],
-    ['retry', 'account-ref', 'welcome-message-id']
+    ['all-deliveries', 'account-ref'],
+    ['retry', 'account-ref', 'welcome-message-id'],
+    ['all-deliveries', 'account-ref']
   ])
+})
+
+test('Welcome redelivery fails closed when current delivery status cannot be loaded', async () => {
+  const calls = []
+  const session = createMarmotAppSession('nostr-pubkey', 'account-ref')
+  const operations = createMarmotUiOperations(session, {
+    marmot: {
+      allInviteDeliveries: async () => { calls.push('status'); throw new Error('status unavailable') },
+      redeliverWelcome: async () => { calls.push('retry'); return {} }
+    },
+    compatibility: {}
+  })
+
+  await assert.rejects(operations.redeliverWelcome('welcome-id'), /status unavailable/)
+  assert.deepEqual(calls, ['status'])
 })
 
 test('invitation decisions use the active Rust account or compatibility client behind one operation', async () => {
