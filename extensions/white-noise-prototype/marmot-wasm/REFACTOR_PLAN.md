@@ -5160,8 +5160,9 @@ sidebar displayed only “Setting up your secure account…” during setup, the
 showed the connected chat home. Restarting that exact Dev profile restored the
 ready onboarding state and connected chat home again. The focused account
 session suite passes 76 tests, including a regression asserting automatic
-ContinueWithout for both absent optional steps. First-run without metadata is
-verified; populated follow-list import remains open.
+ContinueWithout for both absent optional steps. The full companion `npm test`
+suite passes as well. First-run without metadata is verified; populated
+follow-list import remains open.
 
 **Group relay update API gap (2026-12-03):** the two-account Dev group was
 opened as its admin and its shared relays were temporarily changed in the
