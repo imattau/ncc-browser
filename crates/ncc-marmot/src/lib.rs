@@ -221,9 +221,20 @@ fn parse_group_id_hex(value: &str) -> Result<GroupId, AppError> {
     Ok(GroupId::new(hex::decode(value)?))
 }
 
+fn normalize_event_id_hex(value: &str, field: &str) -> Result<String, AppError> {
+    if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("{field} must be a 64-character hexadecimal event id"),
+        )
+        .into());
+    }
+    Ok(value.to_ascii_lowercase())
+}
+
 #[cfg(test)]
 mod group_id_validation_tests {
-    use super::parse_group_id_hex;
+    use super::{normalize_event_id_hex, parse_group_id_hex};
 
     #[test]
     fn group_ids_require_exactly_32_hex_bytes() {
@@ -232,6 +243,17 @@ mod group_id_validation_tests {
         assert!(parse_group_id_hex("").is_err());
         assert!(parse_group_id_hex(&"ab".repeat(31)).is_err());
         assert!(parse_group_id_hex(&"g".repeat(32)).is_err());
+    }
+
+    #[test]
+    fn event_ids_require_exactly_32_hex_bytes_and_are_normalized() {
+        assert_eq!(
+            normalize_event_id_hex(&"AB".repeat(32), "event_id_hex").unwrap(),
+            "ab".repeat(32)
+        );
+        assert!(normalize_event_id_hex("", "event_id_hex").is_err());
+        assert!(normalize_event_id_hex(&"ab".repeat(31), "event_id_hex").is_err());
+        assert!(normalize_event_id_hex(&"g".repeat(32), "event_id_hex").is_err());
     }
 }
 
@@ -1505,6 +1527,7 @@ impl MarmotHost {
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = parse_group_id_hex(group_id_hex)?;
         if let Some(parent) = reply_to_message_id {
+            let parent = normalize_event_id_hex(&parent, "reply_to_message_id")?;
             self.runtime
                 .reply_to_message(account_ref, &group_id, &parent, &content)
                 .await
@@ -1622,6 +1645,7 @@ impl MarmotHost {
         option_ids: Vec<String>,
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = parse_group_id_hex(group_id_hex)?;
+        let poll_event_id = normalize_event_id_hex(&poll_event_id, "poll_event_id")?;
         let summary = self
             .runtime
             .cast_poll_vote(account_ref, &group_id, poll_event_id, option_ids)
@@ -1636,8 +1660,9 @@ impl MarmotHost {
         target_message_id: &str,
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = parse_group_id_hex(group_id_hex)?;
+        let target_message_id = normalize_event_id_hex(target_message_id, "target_message_id")?;
         self.runtime
-            .delete_message(account_ref, &group_id, target_message_id)
+            .delete_message(account_ref, &group_id, &target_message_id)
             .await
     }
 
@@ -1648,9 +1673,10 @@ impl MarmotHost {
         message_id_hex: &str,
     ) -> Result<serde_json::Value, AppError> {
         let group_id = parse_group_id_hex(group_id_hex)?;
+        let message_id_hex = normalize_event_id_hex(message_id_hex, "message_id_hex")?;
         let result = self
             .runtime
-            .discard_failed_send(account_ref, &group_id, message_id_hex)
+            .discard_failed_send(account_ref, &group_id, &message_id_hex)
             .await?;
         let outcome = match result.outcome {
             marmot_app::DiscardFailedSendOutcome::Discarded => "discarded",
@@ -1672,8 +1698,9 @@ impl MarmotHost {
         emoji: &str,
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = parse_group_id_hex(group_id_hex)?;
+        let target_message_id = normalize_event_id_hex(target_message_id, "target_message_id")?;
         self.runtime
-            .react_to_message(account_ref, &group_id, target_message_id, emoji)
+            .react_to_message(account_ref, &group_id, &target_message_id, emoji)
             .await
     }
 
@@ -1685,8 +1712,9 @@ impl MarmotHost {
         emoji: &str,
     ) -> Result<marmot_app::SendSummary, AppError> {
         let group_id = parse_group_id_hex(group_id_hex)?;
+        let target_message_id = normalize_event_id_hex(target_message_id, "target_message_id")?;
         self.runtime
-            .unreact_from_message_matching(account_ref, &group_id, target_message_id, Some(emoji))
+            .unreact_from_message_matching(account_ref, &group_id, &target_message_id, Some(emoji))
             .await
     }
 
@@ -1698,10 +1726,12 @@ impl MarmotHost {
         after: Option<(u64, String)>,
         limit: usize,
     ) -> Result<marmot_app::PollVotePage, AppError> {
+        let group_id_hex = parse_group_id_hex(group_id_hex)?.to_string();
+        let poll_event_id = normalize_event_id_hex(poll_event_id, "poll_event_id")?;
         self.runtime.poll_votes(
             account_ref,
-            group_id_hex,
-            poll_event_id,
+            &group_id_hex,
+            &poll_event_id,
             after,
             limit.clamp(1, 100),
         )
@@ -1715,69 +1745,73 @@ impl MarmotHost {
         enabled: bool,
         message_id_hex: Option<String>,
     ) -> Result<serde_json::Value, AppError> {
+        let group_id_hex = parse_group_id_hex(group_id_hex)?.to_string();
+        let message_id_hex = message_id_hex
+            .map(|message_id| normalize_event_id_hex(&message_id, "message_id_hex"))
+            .transpose()?;
         let result = match action {
             "mark_read" => {
                 let row = if let Some(message_id) = message_id_hex {
                     self.runtime.mark_timeline_message_read(
                         account_ref,
-                        group_id_hex,
+                        &group_id_hex,
                         &message_id,
                     )?
                 } else {
                     self.runtime
-                        .initialize_chat_read_state(account_ref, group_id_hex)?
+                        .initialize_chat_read_state(account_ref, &group_id_hex)?
                 };
                 self.runtime
-                    .set_chat_manually_unread(account_ref, group_id_hex, false)?
+                    .set_chat_manually_unread(account_ref, &group_id_hex, false)?
                     .or(row)
             }
             "mark_unread" => {
                 self.runtime
-                    .set_chat_manually_unread(account_ref, group_id_hex, enabled)?
+                    .set_chat_manually_unread(account_ref, &group_id_hex, enabled)?
             }
             "pin" => {
                 return Ok(serde_json::to_value(self.runtime.set_chat_pinned(
                     account_ref,
-                    group_id_hex,
+                    &group_id_hex,
                     enabled,
                 )?)?);
             }
             "mute" => {
                 if enabled {
                     self.runtime
-                        .set_chat_muted(account_ref, group_id_hex, None)?;
+                        .set_chat_muted(account_ref, &group_id_hex, None)?;
                 } else {
-                    self.runtime.clear_chat_muted(account_ref, group_id_hex)?;
+                    self.runtime.clear_chat_muted(account_ref, &group_id_hex)?;
                 }
-                self.runtime.chat_list_row(account_ref, group_id_hex)?
+                self.runtime.chat_list_row(account_ref, &group_id_hex)?
             }
             "archive" => {
                 self.runtime
-                    .set_group_archived(account_ref, group_id_hex, enabled)
+                    .set_group_archived(account_ref, &group_id_hex, enabled)
                     .await?;
-                self.runtime.chat_list_row(account_ref, group_id_hex)?
+                self.runtime.chat_list_row(account_ref, &group_id_hex)?
             }
             "accept_invite" => {
-                let group_id = parse_group_id_hex(group_id_hex)?;
+                let group_id = parse_group_id_hex(&group_id_hex)?;
                 self.runtime
                     .accept_group_invite(account_ref, &group_id)
                     .await?;
                 return Ok(serde_json::json!({ "ok": true }));
             }
             "decline_invite" => {
-                let group_id = parse_group_id_hex(group_id_hex)?;
+                let group_id = parse_group_id_hex(&group_id_hex)?;
                 self.runtime
                     .decline_group_invite(account_ref, &group_id)
                     .await?;
                 return Ok(serde_json::json!({ "ok": true }));
             }
             "leave" => {
-                let group_id = parse_group_id_hex(group_id_hex)?;
+                let group_id = parse_group_id_hex(&group_id_hex)?;
                 let summary = self.runtime.leave_group(account_ref, &group_id).await?;
                 return Ok(serde_json::to_value(summary)?);
             }
             "delete_local" => {
-                let group_id = parse_group_id_hex(group_id_hex)?;
+                let group_id = parse_group_id_hex(&group_id_hex)?;
                 let deleted = self
                     .runtime
                     .delete_group_local(account_ref, &group_id)

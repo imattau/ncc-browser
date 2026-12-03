@@ -6306,3 +6306,12 @@ membership, timeline, media, invites, polls, and chat actions. Tests cover
 valid mixed-case IDs and empty, short, and malformed values. The complete
 `ncc-marmot` suite passes (24 library and 15 dispatcher tests); rustfmt check
 shows only the existing unrelated formatting differences in `lib.rs`.
+
+**Validate event IDs at native mutation boundaries (2026-12-03):** reply
+parents, poll IDs, delete targets, failed-send discard IDs, reaction targets,
+poll-vote reads, and message-specific chat read cursors now require exactly 32
+bytes of hex and normalize to lowercase before reaching MarmotApp. The
+`chat_action` path also validates and canonicalizes its group ID for every
+action branch, including the string-based read, pin, mute, and archive calls.
+The shared parser regression covers uppercase, empty, short, and malformed
+IDs; the full sidecar suite passes with 25 library and 15 dispatcher tests.
