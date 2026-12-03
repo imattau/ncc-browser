@@ -12,8 +12,8 @@ function normalizeRelay(value) {
   }
 }
 
-function uniqueRelays(values) {
-  return [...new Set((values || []).map(normalizeRelay).filter(Boolean))].slice(0, MAX_RELAY_COUNT)
+function uniqueRelays(values, limit = MAX_RELAY_COUNT) {
+  return [...new Set((values || []).map(normalizeRelay).filter(Boolean))].slice(0, limit)
 }
 
 function newestEvent(events, kind, pubkey, verify) {
@@ -45,7 +45,9 @@ function messagingRelaysFromEvent(event, fallback) {
   const selectedReadRelays = readRelays.length ? readRelays : fallback
   const selectedWriteRelays = writeRelays.length ? writeRelays : fallback
   return {
-    relays: uniqueRelays([...selectedReadRelays, ...selectedWriteRelays]),
+    // The shared runtime pool needs the union of both role lists. Each role is
+    // individually bounded above, so allow up to their combined maximum here.
+    relays: uniqueRelays([...selectedReadRelays, ...selectedWriteRelays], MAX_RELAY_COUNT * 2),
     readRelays: selectedReadRelays,
     writeRelays: selectedWriteRelays
   }

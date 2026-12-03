@@ -4991,8 +4991,9 @@ fanout gate remains open as recorded above.
 account's explicit read-only or write-only messaging relay selection. If the
 kind-10002 event omits one role, only that role uses the White Noise defaults;
 the declared relays are not incorrectly promoted into the missing role. The
-focused relay-resolution test covers both one-sided cases. Live Dev relay
-verification remains open.
+shared runtime relay set retains up to eight relays for each role, including
+fallback relays. Focused relay-resolution tests cover both one-sided cases and
+the combined role limit. Live Dev relay verification remains open.
 
 **Inconclusive relay recovery on resume (2026-12-03):** the isolated Dev profile
 reproduced an existing recipient checkpoint with an inconclusive kind-10002

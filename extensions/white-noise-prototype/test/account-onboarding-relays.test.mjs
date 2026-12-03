@@ -156,3 +156,27 @@ test('one-sided NIP-65 roles retain the declared role and default only the missi
     assert.deepEqual(result.inboxRelays, defaults)
   }
 })
+
+test('combined messaging relays retain the full role lists and missing-role defaults', async () => {
+  const secretKey = generateSecretKey()
+  const pubkey = getPublicKey(secretKey)
+  const readRelays = Array.from({ length: 8 }, (_, index) => `wss://read-${index}.example`)
+  const messaging = finalizeEvent({
+    kind: 10002,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: readRelays.map(relay => ['r', relay, 'read']),
+    content: ''
+  }, secretKey)
+  const nostr = {
+    async getRelays() { return {} },
+    async requestEventsReport(_relays, filter) {
+      return { events: filter.kinds[0] === 10002 ? [messaging] : [], answered: 1, asked: 1, unanswered: [] }
+    }
+  }
+
+  const result = await resolveAccountOnboardingRelays(nostr, pubkey, defaults, defaults, verifyEvent)
+
+  assert.deepEqual(result.readRelays, readRelays)
+  assert.deepEqual(result.writeRelays, defaults)
+  assert.deepEqual(result.relays, [...readRelays, ...defaults])
+})
