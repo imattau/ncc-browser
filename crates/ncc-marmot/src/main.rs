@@ -794,6 +794,16 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
             )
             .map_err(display)
         }
+        "set_account_inbox_relays" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            let relays = string_array_param(&params, "relays")?;
+            serde_json::to_value(
+                host.set_account_inbox_relays(&account_ref, relays)
+                    .await
+                    .map_err(display)?,
+            )
+            .map_err(display)
+        }
         "group_details" => {
             let account_ref = string_param(&params, "account_ref")?;
             let group_id_hex = string_param(&params, "group_id_hex")?;
@@ -1373,6 +1383,8 @@ mod tests {
             "member_ids_hex[1] must be a string"
         );
         assert!(string_array_param(&json!({}), "member_ids_hex").is_err());
+        assert!(string_array_param(&json!({ "relays": ["wss://relay.example", 1] }), "relays").is_err());
+        assert!(string_array_param(&json!({}), "relays").is_err());
         assert_eq!(
             optional_string_array_param(&json!({}), "initial_admin_ids_hex").unwrap(),
             Vec::<String>::new()

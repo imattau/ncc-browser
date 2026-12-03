@@ -48,4 +48,27 @@ describe('preload Marmot bridge', () => {
       [{ account_ref: 'account-ref' }]
     ]])
   })
+
+  it('forwards selected account Inbox relays through the permission bridge', async () => {
+    const calls: unknown[][] = []
+    const context = {
+      window: {
+        __nccExtensionBridge: {
+          id: 'white-noise',
+          manifest: {},
+          getURL: (path: string) => `chrome-extension://white-noise/${path}`,
+          invoke: async (...args: unknown[]) => { calls.push(args); return {} }
+        }
+      }
+    }
+    runInNewContext(EXTENSION_SHIM, context)
+
+    const relays = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+    await (context as any).ncc.marmot.setAccountInboxRelays('account-ref', relays)
+
+    expect(calls).toEqual([[
+      'marmot.set_account_inbox_relays',
+      [{ account_ref: 'account-ref', relays }]
+    ]])
+  })
 })

@@ -6515,3 +6515,19 @@ waits for asynchronous profile discovery and verifies the spoken name includes
 the participant. The focused and full companion suites, companion build, and
 integrated root build pass. Populated direct-chat visual review remains a
 separate live gate.
+
+**Publish all default Inbox relays for npub-only onboarding (2026-12-04):**
+the fresh Dev account completed onboarding without kind-0 profile or kind-3
+follow events, but its Inbox health showed only `relay.eu.whitenoise.chat`.
+The discovery fallback selected both White Noise defaults, while pinned
+MarmotApp's automatic Inbox creation persisted only its first recommended
+relay. Added an account-scoped Rust host operation, strict IPC allowlisting,
+preload bridge, and extension retry behavior that set and publish the selected
+full default list when discovery found no user declaration. Known user relay
+lists still use the existing republish operation; a failed publication remains
+retryable from Account settings and does not block sign-in. Session and bridge
+regressions pass, as does the targeted Rust parser test, wasm codec check,
+Rust sidecar build, TypeScript typecheck, and integrated desktop production
+build including packaged-module verification. The isolated Dev endpoint stopped
+responding before the updated two-relay path could be verified live, so that
+check and the remaining release gates are still open.

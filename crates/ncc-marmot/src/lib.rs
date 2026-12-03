@@ -1921,6 +1921,36 @@ impl MarmotHost {
             .await
     }
 
+    /// Set the account's Inbox relay declaration and publish it through MarmotApp.
+    pub async fn set_account_inbox_relays(
+        &self,
+        account_ref: &str,
+        relays: Vec<String>,
+    ) -> Result<marmot_app::AccountRelayListStatus, AppError> {
+        if relays.is_empty() {
+            return Err(AppError::Storage(
+                cgka_traits::storage::StorageError::Backend(
+                    "At least one Inbox relay is required".to_owned(),
+                ),
+            ));
+        }
+        let mut unique_relays = std::collections::HashSet::new();
+        if relays.iter().any(|relay| !unique_relays.insert(relay.as_str())) {
+            return Err(AppError::Storage(
+                cgka_traits::storage::StorageError::Backend(
+                    "Inbox relays must not contain duplicates".to_owned(),
+                ),
+            ));
+        }
+        let endpoints = relays
+            .into_iter()
+            .map(TransportEndpoint)
+            .collect::<Vec<_>>();
+        self.runtime
+            .set_account_inbox_relays(account_ref, endpoints.clone(), endpoints)
+            .await
+    }
+
     pub async fn run_onboarding(
         &self,
         account_ref: &str,

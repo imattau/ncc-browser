@@ -280,18 +280,19 @@ export async function ensureMarmotAppAccount({
   let inboxRelayDeclarationReady = inboxKnown
   // MarmotApp can finish local InboxRelays setup without the public kind-10050
   // declaration when optional Profile/Follows discovery was skipped. Ensure
-  // its persisted Inbox list is announced when discovery found no declaration;
-  // this also retries a prior publish failure on a later connect. Known lists
-  // and their existing relay choices are left alone.
+  // its selected Inbox relay list is announced when discovery found no
+  // declaration. MarmotApp's automatic missing-list path can choose only one
+  // recommended relay, so explicitly set the selected White Noise defaults
+  // here. Known user lists and their existing relay choices are left alone.
   if (!inboxKnown) {
     onStatus('Setting up secure messaging…')
     await assertActiveSigner()
-    if (typeof marmot.republishAccountInboxRelays !== 'function') {
+    if (typeof marmot.setAccountInboxRelays !== 'function' || !Array.isArray(inboxRelays) || !inboxRelays.length) {
       inboxRelayDeclarationReady = false
-      console.warn('[white-noise] MarmotApp cannot publish the Inbox relay declaration; it can be retried from Account settings.')
+      console.warn('[white-noise] MarmotApp cannot publish the selected Inbox relay declaration; it can be retried from Account settings.')
     } else {
       try {
-        await marmot.republishAccountInboxRelays(accountRef)
+        await marmot.setAccountInboxRelays(accountRef, inboxRelays)
         inboxRelayDeclarationReady = true
       } catch (error) {
         inboxRelayDeclarationReady = false
@@ -307,7 +308,7 @@ export async function ensureMarmotAppAccount({
 }
 
 /** Bind account lifecycle operations once so onboarding UI cannot mix account ids. */
-export function createMarmotAccountOperations(marmot, accountRef) {
+export function createMarmotAccountOperations(marmot, accountRef, { inboxRelays = [], inboxKnown = true } = {}) {
   if (!marmot || typeof accountRef !== 'string' || !accountRef.trim()) {
     throw new Error('The MarmotApp account runtime is unavailable.')
   }
@@ -320,7 +321,9 @@ export function createMarmotAccountOperations(marmot, accountRef) {
     deviceLinkSnapshot: () => accountCall('deviceLinkSnapshot'),
     onboardingSnapshot: () => accountCall('onboardingSnapshot'),
     accountInboxRelays: () => accountCall('accountInboxRelays'),
-    republishAccountInboxRelays: () => accountCall('republishAccountInboxRelays'),
+    republishAccountInboxRelays: () => inboxKnown
+      ? accountCall('republishAccountInboxRelays')
+      : accountCall('setAccountInboxRelays', inboxRelays),
     cancelOnboarding: () => accountCall('cancelOnboarding'),
     onboardingAction: (action, step, revision, recoveryEpoch, edit) =>
       accountCall('onboardingAction', action, step, revision, recoveryEpoch, edit)
@@ -417,14 +420,14 @@ export async function connectMarmotAppAccount({
     onSnapshot: (nextAccountRef, nextSnapshot) => {
       if (boundAccountRef !== nextAccountRef) {
         boundAccountRef = nextAccountRef
-        boundAccountOperations = createMarmotAccountOperations(marmot, nextAccountRef)
+        boundAccountOperations = createMarmotAccountOperations(marmot, nextAccountRef, { inboxRelays, inboxKnown })
       }
       onAccountOperations(boundAccountOperations)
       onSnapshot(nextAccountRef, nextSnapshot)
     }
   })
   await assertActiveSigner()
-  const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef)
+  const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef, { inboxRelays, inboxKnown })
   onAccountOperations(accountOperations)
   const accountState = await accountOperations.accountOverview()
   await assertActiveSigner()

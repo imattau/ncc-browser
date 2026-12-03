@@ -29,6 +29,30 @@ test('Marmot account onboarding operations stay bound to the selected account', 
   assert.throws(() => createMarmotAccountOperations(marmot, ''), /runtime is unavailable/)
 })
 
+test('Inbox retry uses selected defaults when no user declaration was discovered', async () => {
+  const calls = []
+  const marmot = {
+    republishAccountInboxRelays: async (...args) => { calls.push(['republish', ...args]) },
+    setAccountInboxRelays: async (...args) => { calls.push(['set', ...args]) }
+  }
+  const defaults = ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']
+  const fallbackOperations = createMarmotAccountOperations(marmot, 'account-ref', {
+    inboxRelays: defaults,
+    inboxKnown: false
+  })
+  await fallbackOperations.republishAccountInboxRelays()
+  const userListOperations = createMarmotAccountOperations(marmot, 'other-account', {
+    inboxRelays: ['wss://user-inbox.example'],
+    inboxKnown: true
+  })
+  await userListOperations.republishAccountInboxRelays()
+
+  assert.deepEqual(calls, [
+    ['set', 'account-ref', defaults],
+    ['republish', 'other-account']
+  ])
+})
+
 test('optional account metadata refresh retries only skipped steps without changing sign-in readiness', async () => {
   const accountRef = 'a'.repeat(64)
   const calls = []
@@ -222,21 +246,21 @@ test('account setup restores the matching signer and resumes onboarding through 
   assert.equal(observed[1][1], ready)
 })
 
-test('new npub-only accounts publish the selected default Inbox relay declaration after onboarding', async () => {
+test('new npub-only accounts set the complete White Noise Inbox defaults after onboarding', async () => {
   const publicKey = 'B'.repeat(64)
   const calls = []
   const ready = { account_id_hex: publicKey, ready: true, steps: [] }
   const marmot = {
     listAccounts: async () => [],
     beginExternalSignerOnboarding: async (...args) => { calls.push(['begin', ...args]); return ready },
-    republishAccountInboxRelays: async (...args) => { calls.push(['publish-inbox', ...args]); return {} }
+    setAccountInboxRelays: async (...args) => { calls.push(['set-inbox', ...args]); return {} }
   }
 
   const result = await ensureMarmotAppAccount({
     marmot,
     publicKey,
     relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
-    inboxRelays: ['wss://relay.eu.whitenoise.chat'],
+    inboxRelays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
     inboxKnown: false,
     resolveDiscoveryRelays: async () => [],
     onStatus: value => calls.push(['status', value])
@@ -244,8 +268,8 @@ test('new npub-only accounts publish the selected default Inbox relay declaratio
 
   assert.equal(result.snapshot, ready)
   assert.equal(result.inboxRelayDeclarationReady, true)
-  assert.deepEqual(calls.map(call => call[0]), ['status', 'begin', 'status', 'publish-inbox'])
-  assert.deepEqual(calls.at(-1), ['publish-inbox', publicKey])
+  assert.deepEqual(calls.map(call => call[0]), ['status', 'begin', 'status', 'set-inbox'])
+  assert.deepEqual(calls.at(-1), ['set-inbox', publicKey, ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat']])
 })
 
 test('restored accounts retry a missing Inbox declaration without blocking sign-in on relay failure', async () => {
@@ -256,20 +280,26 @@ test('restored accounts retry a missing Inbox declaration without blocking sign-
     listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
     attachExternalSigner: async (...args) => calls.push(['attach', ...args]),
     onboardingSnapshot: async (...args) => { calls.push(['snapshot', ...args]); return ready },
-    republishAccountInboxRelays: async (...args) => { calls.push(['publish-inbox', ...args]); throw new Error('relay unavailable') }
+    setAccountInboxRelays: async (...args) => { calls.push(['set-inbox', ...args]); throw new Error('relay unavailable') }
   }
   const originalWarn = console.warn
   console.warn = () => {}
   let result
   try {
-    result = await ensureMarmotAppAccount({ marmot, publicKey, relays: ['wss://relay.eu.whitenoise.chat'], inboxKnown: false })
+    result = await ensureMarmotAppAccount({
+      marmot,
+      publicKey,
+      relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+      inboxRelays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
+      inboxKnown: false
+    })
   } finally {
     console.warn = originalWarn
   }
 
   assert.equal(result.snapshot, ready)
   assert.equal(result.inboxRelayDeclarationReady, false)
-  assert.deepEqual(calls.map(call => call[0]), ['attach', 'snapshot', 'publish-inbox'])
+  assert.deepEqual(calls.map(call => call[0]), ['attach', 'snapshot', 'set-inbox'])
 })
 
 test('inconclusive relay repair retries through the verified discovery source set', async () => {
