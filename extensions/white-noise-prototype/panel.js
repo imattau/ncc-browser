@@ -349,10 +349,10 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   target.classList.add('hidden')
   const usesActiveStatusTarget = target === $('inviteDeliveryStatus')
   const session = connection
-  if (!session || !group?.marmotApp || !session.operations.inviteDeliveries) return
+  if (!session || !group?.marmotApp || !session.operations.allInviteDeliveries) return
   const operations = session.operations
   const [deliveriesResult, pendingResult] = await Promise.allSettled([
-    operations.inviteDeliveries(group),
+    operations.allInviteDeliveries(),
     operations.pendingWelcomeDeliveries()
   ])
   if (!inviteDeliveryStatusRequests.isCurrent(target, requestToken) ||
@@ -362,11 +362,12 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
   const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
   const retryable = (Array.isArray(pending) ? pending : []).filter(item =>
-    item.group_id_hex === group.idStr)
+    item.group_id_hex === group.idStr && hasRetryableWelcomeStatus(groupDeliveries, item.message_id_hex))
   renderMobileInviteDeliveryStatus(target, {
     groupId: group.idStr,
     deliveries: groupDeliveries,
     queuedWelcomes: retryable,
+    deliveryStatusAvailable: deliveriesResult.status === 'fulfilled',
     historyError: deliveriesResult.status === 'rejected' ? deliveriesResult.reason?.message || String(deliveriesResult.reason) : null,
     queueError: pendingResult.status === 'rejected' ? pendingResult.reason?.message || String(pendingResult.reason) : null,
     formatAddress: formatPubkey,
@@ -392,6 +393,16 @@ document.addEventListener('click', async event => {
     if (button.isConnected) button.disabled = false
   }
 })
+
+function hasRetryableWelcomeStatus(deliveries, welcomeId) {
+  return deliveries.some(delivery => (Array.isArray(delivery.devices) ? delivery.devices : []).some(device => {
+    if (device.delivery_id_hex !== welcomeId) return false
+    const state = typeof device.state === 'string'
+      ? device.state
+      : Object.keys(device.state || {})[0]
+    return state === 'sending' || state === 'waiting'
+  }))
+}
 
 function shortPubkey(pubkey) {
   return `${String(pubkey || '').slice(0, 10)}…${String(pubkey || '').slice(-6)}`

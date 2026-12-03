@@ -378,6 +378,9 @@ export const EXTENSION_SHIM = String.raw`
     groupInviteDeliveries: function (accountRef, groupIdHex) {
       return bridge.invoke('marmot.group_invite_deliveries', [{ account_ref: accountRef, group_id_hex: groupIdHex }])
     },
+    allInviteDeliveries: function (accountRef) {
+      return bridge.invoke('marmot.all_invite_deliveries', [{ account_ref: accountRef }])
+    },
     pendingWelcomeDeliveries: function (accountRef) {
       return bridge.invoke('marmot.pending_welcome_deliveries', [{ account_ref: accountRef }])
     },

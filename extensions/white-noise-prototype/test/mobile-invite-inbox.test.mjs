@@ -41,7 +41,8 @@ test('mobile invitation delivery renders retry controls only for explicitly queu
     documentRef,
     queuedWelcomes: [
       { recipient_hex: 'retryable', message_id_hex: 'welcome-retry' },
-      { recipient_hex: 'stale', message_id_hex: 'welcome-stale' }
+      { recipient_hex: 'stale', message_id_hex: 'welcome-stale' },
+      { recipient_hex: 'expired', message_id_hex: 'welcome-expired' }
     ],
     deliveries: [{ devices: [
       { delivery_id_hex: 'welcome-retry', state: { sending: { last_problem: 'relays_unreachable' } } },
@@ -53,6 +54,22 @@ test('mobile invitation delivery renders retry controls only for explicitly queu
   const retryButtons = section.children.flatMap(node => node.children || [])
     .filter(node => node.dataset?.retryWelcomeId)
   assert.deepEqual(retryButtons.map(button => button.dataset.retryWelcomeId), ['welcome-retry'])
+  assert.ok(section.children.some(node => /no longer awaiting delivery/.test(node.textContent)))
+  assert.ok(section.children.some(node => /no longer retryable \(undeliverable\)/.test(node.textContent)))
+})
+
+test('mobile invitation delivery avoids stale claims and retry controls when status is unavailable', () => {
+  const section = mountMobileInviteDeliveryStatus(new Element('div'), documentRef)
+  renderMobileInviteDeliveryStatus(section, {
+    documentRef,
+    deliveryStatusAvailable: false,
+    historyError: 'temporary failure',
+    queuedWelcomes: [{ recipient_hex: 'recipient', message_id_hex: 'welcome' }]
+  })
+  const allNodes = section.children.flatMap(node => [node, ...(node.children || [])])
+  assert.equal(allNodes.some(node => node.dataset?.retryWelcomeId), false)
+  assert.ok(allNodes.some(node => /retry status is unavailable/.test(node.textContent)))
+  assert.ok(allNodes.some(node => /could not be loaded/.test(node.textContent)))
 })
 
 test('mobile invitation inbox renders shared cards and delegates dismiss and review actions', () => {

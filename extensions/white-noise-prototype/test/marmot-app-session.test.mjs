@@ -1672,6 +1672,7 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   const operations = createMarmotUiOperations(session, {
     marmot: {
       groupInviteDeliveries: async (...args) => { calls.push(['deliveries', ...args]); return [] },
+      allInviteDeliveries: async (...args) => { calls.push(['all-deliveries', ...args]); return [] },
       pendingWelcomeDeliveries: async (...args) => { calls.push(['pending', ...args]); return [] },
       redeliverWelcome: async (...args) => { calls.push(['retry', ...args]); return {} }
     },
@@ -1680,11 +1681,13 @@ test('invitation delivery inspection and retry stay bound to the active MarmotAp
   const group = { marmotApp: true, idStr: 'group-hex' }
 
   await operations.inviteDeliveries(group)
+  await operations.allInviteDeliveries()
   await operations.pendingWelcomeDeliveries()
   await operations.redeliverWelcome('welcome-message-id')
 
   assert.deepEqual(calls, [
     ['deliveries', 'account-ref', 'group-hex'],
+    ['all-deliveries', 'account-ref'],
     ['pending', 'account-ref'],
     ['retry', 'account-ref', 'welcome-message-id']
   ])

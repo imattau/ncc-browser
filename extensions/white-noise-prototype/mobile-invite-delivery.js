@@ -15,6 +15,7 @@ export function renderMobileInviteDeliveryStatus(target, {
   queuedWelcomes = [],
   historyError = null,
   queueError = null,
+  deliveryStatusAvailable = true,
   formatAddress = value => value,
   stateLabel = value => String(value),
   documentRef = globalThis.document
@@ -40,6 +41,22 @@ export function renderMobileInviteDeliveryStatus(target, {
     row.textContent = `${formatAddress(delivery.recipient_hex)} · ${stateLabel(delivery.state, delivery)}`
     target.append(row)
   }
+  const deliveryByWelcomeId = new Map(deliveries.flatMap(delivery =>
+    (Array.isArray(delivery.devices) ? delivery.devices : []).map(device => [device.delivery_id_hex, device])))
+  for (const item of queuedWelcomes) {
+    if (!deliveryStatusAvailable) {
+      const row = documentRef.createElement('p')
+      row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is queued, but its retry status is unavailable.`
+      target.append(row)
+      continue
+    }
+    const row = documentRef.createElement('p')
+    const status = deliveryByWelcomeId.get(item.message_id_hex)
+    row.textContent = status
+      ? `A Welcome to ${formatAddress(item.recipient_hex)} is no longer retryable (${Object.keys(status.state || {})[0] || status.state || 'status unavailable'}).`
+      : `A Welcome to ${formatAddress(item.recipient_hex)} is no longer awaiting delivery.`
+    target.append(row)
+  }
   const retryableWelcomeIds = new Set(deliveries.flatMap(delivery =>
     (Array.isArray(delivery.devices) ? delivery.devices : [])
       .filter(device => {
@@ -50,6 +67,7 @@ export function renderMobileInviteDeliveryStatus(target, {
       })
       .map(device => device.delivery_id_hex)))
   for (const item of queuedWelcomes) {
+    if (!deliveryStatusAvailable) continue
     if (!retryableWelcomeIds.has(item.message_id_hex)) continue
     const row = documentRef.createElement('p')
     row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is still queued for delivery.`

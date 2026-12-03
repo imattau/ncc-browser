@@ -5768,3 +5768,18 @@ underlying stale index origin still needs a live reproduction and Rust-side
 reconciliation follow-up. The focused invite-status tests pass (2 files); the
 full companion suite passes; and `npm run build` packages successfully. The
 sender Retry Welcome live path still needs verification on Dev.
+
+**Reconcile queued Welcome UI against all-account Rust status (2026-12-03):**
+the prior UI guard removed Retry Welcome for stale IDs but queried status only
+for the selected group, while the Rust pending list is account-wide. Added an
+`all_invite_deliveries` host operation through the sidecar dispatcher, desktop
+bridge, preload shim, and session facade. Group details now compare each queued
+ID with every durable per-device delivery record; only explicit `Sending` or
+`Waiting` states show Retry. A queued ID with no status is described as no
+longer awaiting delivery, and a failed status read keeps an unavailable label
+without retry controls. Focused mobile-invite, delivery-copy, and account
+facade tests pass; full companion tests pass; root `npm run build` passes
+including Rust sidecar compilation and generated WASM. Direct Rust unit-test
+execution is blocked by missing Odin (`dev-2026-10`), and the local Dev MCP
+endpoint is currently unavailable, so the original live record cannot yet be
+reproduced or cleared in the user profile.

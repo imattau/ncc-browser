@@ -579,6 +579,7 @@ export class ExtensionService {
       case 'marmot.set_group_member_admin':
       case 'marmot.invite_group_members':
       case 'marmot.group_invite_deliveries':
+      case 'marmot.all_invite_deliveries':
       case 'marmot.pending_welcome_deliveries':
       case 'marmot.redeliver_welcome':
       case 'marmot.send_text':

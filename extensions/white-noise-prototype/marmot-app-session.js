@@ -1213,6 +1213,10 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.groupInviteDeliveries(session.accountRef, group.idStr)
     },
+    allInviteDeliveries() {
+      if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
+      return marmot.allInviteDeliveries(session.accountRef)
+    },
     pendingWelcomeDeliveries() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
       return marmot.pendingWelcomeDeliveries(session.accountRef)

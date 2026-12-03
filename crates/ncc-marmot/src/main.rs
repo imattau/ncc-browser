@@ -849,6 +849,12 @@ async fn dispatch(host: &MarmotHost, method: &str, params: Value) -> Result<Valu
                 .await
                 .map_err(display)
         }
+        "all_invite_deliveries" => {
+            let account_ref = string_param(&params, "account_ref")?;
+            host.all_invite_deliveries(&account_ref)
+                .await
+                .map_err(display)
+        }
         "pending_welcome_deliveries" => {
             let account_ref = string_param(&params, "account_ref")?;
             host.pending_welcome_deliveries(&account_ref)

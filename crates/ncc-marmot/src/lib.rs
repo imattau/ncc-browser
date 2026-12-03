@@ -650,6 +650,67 @@ pub struct MarmotHost {
     _signer_request_tx: mpsc::UnboundedSender<SignerRequest>,
 }
 
+fn invite_deliveries_json(deliveries: Vec<marmot_app::InviteDelivery>) -> serde_json::Value {
+    serde_json::Value::Array(
+        deliveries
+            .into_iter()
+            .map(|delivery| {
+                serde_json::json!({
+                    "group_id_hex": delivery.group_id_hex,
+                    "recipient_hex": delivery.recipient_hex,
+                    "invite_id_hex": delivery.invite_id_hex,
+                    "state": delivery.state,
+                    "device_count": delivery.device_count,
+                    "accepted_device_count": delivery.accepted_device_count,
+                    "devices": delivery.devices.into_iter().map(|device| serde_json::json!({
+                        "delivery_id_hex": device.delivery_id_hex,
+                        "state": device.state,
+                        "created_at": device.created_at,
+                        "deliver_until": device.deliver_until,
+                        "attempt_count": device.attempt_count,
+                        "last_attempt_at": device.last_attempt_at,
+                        "accepted_at": device.accepted_at,
+                        "relays": device.relays
+                    })).collect::<Vec<_>>()
+                })
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod invite_delivery_json_tests {
+    use super::invite_deliveries_json;
+
+    #[test]
+    fn projects_all_device_ids_and_states() {
+        let value = invite_deliveries_json(vec![marmot_app::InviteDelivery {
+            group_id_hex: "group".into(),
+            recipient_hex: "recipient".into(),
+            invite_id_hex: None,
+            state: marmot_app::WelcomeDeliveryState::Waiting,
+            device_count: 1,
+            accepted_device_count: 0,
+            devices: vec![marmot_app::InviteDeviceDelivery {
+                delivery_id_hex: "welcome".into(),
+                state: marmot_app::WelcomeDeliveryState::Waiting,
+                created_at: 10,
+                deliver_until: Some(20),
+                attempt_count: 2,
+                last_attempt_at: Some(15),
+                accepted_at: None,
+                relays: Default::default(),
+            }],
+        }]);
+        assert_eq!(value[0]["devices"][0]["delivery_id_hex"], "welcome");
+        assert_eq!(
+            value[0]["devices"][0]["state"],
+            serde_json::json!("waiting")
+        );
+        assert_eq!(value[0]["group_id_hex"], "group");
+    }
+}
+
 impl MarmotHost {
     pub fn open(root: impl AsRef<Path>, relays: Vec<String>) -> Result<Self, AppError> {
         let account_home = AccountHome::open(root.as_ref());
@@ -1298,31 +1359,15 @@ impl MarmotHost {
             .runtime
             .invite_deliveries(account_ref, Some(&group_id))
             .await?;
-        Ok(serde_json::Value::Array(
-            deliveries
-                .into_iter()
-                .map(|delivery| {
-                    serde_json::json!({
-                        "group_id_hex": delivery.group_id_hex,
-                        "recipient_hex": delivery.recipient_hex,
-                        "invite_id_hex": delivery.invite_id_hex,
-                        "state": delivery.state,
-                        "device_count": delivery.device_count,
-                        "accepted_device_count": delivery.accepted_device_count,
-                        "devices": delivery.devices.into_iter().map(|device| serde_json::json!({
-                            "delivery_id_hex": device.delivery_id_hex,
-                            "state": device.state,
-                            "created_at": device.created_at,
-                            "deliver_until": device.deliver_until,
-                            "attempt_count": device.attempt_count,
-                            "last_attempt_at": device.last_attempt_at,
-                            "accepted_at": device.accepted_at,
-                            "relays": device.relays
-                        })).collect::<Vec<_>>()
-                    })
-                })
-                .collect(),
-        ))
+        Ok(invite_deliveries_json(deliveries))
+    }
+
+    pub async fn all_invite_deliveries(
+        &self,
+        account_ref: &str,
+    ) -> Result<serde_json::Value, AppError> {
+        let deliveries = self.runtime.invite_deliveries(account_ref, None).await?;
+        Ok(invite_deliveries_json(deliveries))
     }
 
     pub async fn pending_welcome_deliveries(
