@@ -80,6 +80,17 @@ import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, re
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
+const ONBOARDING_STATUS_STAGES = new Set([
+  'Reading browser account…',
+  'Finding account relays…',
+  'Starting MarmotApp onboarding…',
+  'Restoring MarmotApp account…',
+  'Resuming MarmotApp onboarding…',
+  'Configuring MarmotApp relays…',
+  'Setting up secure messaging…',
+  'Setting up your secure account…',
+  'Loading your chats…'
+])
 const previousDefaults = [
   ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://nos.lol'],
   ['wss://relay.damus.io', 'wss://nos.lol'],
@@ -333,7 +344,9 @@ function forgetDrafts() {
 }
 
 function setStatus(text, connected = false) {
-  $('statusText').textContent = text
+  $('statusText').textContent = connectionAttempt && !connected && ONBOARDING_STATUS_STAGES.has(text)
+    ? 'Connecting…'
+    : text
   $('statusDot').classList.toggle('connected', connected)
 }
 

@@ -5207,6 +5207,14 @@ without them and returns to ready, keeping setup complexity out of sign-in.
 Focused session and progress tests cover both discovery and re-skip paths; live
 Dev verification remains open.
 
+**Progress-only onboarding and flat settings surfaces (2026-12-03):** the
+sidebar status now collapses internal account, relay, and chat-loading stages
+into one `Connecting…` progress label. Account NIP-65 messaging relays and
+NIP-17 inbox relays continue to be used when found; missing declarations fall
+back to White Noise defaults for both operations. Settings subpage controls now
+use the mobile dark theme's grouped flat surfaces rather than bordered cards.
+This is a local implementation update; live Dev visual review remains open.
+
 **Settings hub density follow-up (2026-12-03):** moved the extension-only
 `Chat swipe actions` and `Chat recovery` destinations from beneath the Settings
 hub into the Chats settings destination. The hub now contains only the mobile
