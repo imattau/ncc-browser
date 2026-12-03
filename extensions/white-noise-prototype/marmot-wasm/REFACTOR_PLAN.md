@@ -6650,3 +6650,20 @@ Dev restart also logged Marmot `RuntimeBusy` and the sidecar exited; its cause
 and recovery behavior must be understood before release. Android identity
 parity, relay outage/recovery and per-relay publication convergence, and
 multi-voter pagination remain open release gates.
+
+**Transient success-message live check (2026-12-04):** built and launched a
+separate NCC Browser Dev profile at 380 px with a disposable automation agent
+and a development-only signer. `extension_panel_read_page` confirmed the panel
+uses the narrow layout. Starting account connection displayed only
+“Setting up your secure account…” as intended; after about 30 seconds it was
+still in progress, so the connected state and five-second success-message
+expiry could not be checked. The extension renderer console and main browser
+console returned no entries. This run did not report `RuntimeBusy`, but the
+incomplete onboarding means it does not establish Marmot runtime health or
+resolve the earlier exit. Prior RuntimeBusy investigations in this plan found
+an orphaned `ncc-marmot` process holding the advisory lock; stopping the stale
+Dev owner cleared it. An empty `.marmot-runtime.lock` file alone is not
+evidence of a stale lock and must not be deleted. Reproduce with a completed
+connection before changing runtime lock handling. Relay outage/recovery and
+per-relay convergence, multi-voter pagination, and Android-to-desktop identity
+parity remain release gates.
