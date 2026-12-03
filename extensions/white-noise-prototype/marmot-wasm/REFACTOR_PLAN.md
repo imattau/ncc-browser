@@ -6096,3 +6096,15 @@ finishes after disconnect or account replacement. Availability is now derived
 from the current account, operations, session, and connection state; focused
 state regressions and the full companion suite plus production companion
 build pass.
+
+**Recheck Dev automation endpoint (2026-12-03):** rebuilt and relaunched the
+current source with `NCC_AUTOMATION=1`, the isolated physical profile, the
+authorized throwaway agent, and `NCC_DEV_ALLOW_PARALLEL=1` to bypass its stale
+single-instance lock. The build, companion/WASM codec suite, and optimized
+MarmotApp sidecar succeeded. The profile's authenticated MCP endpoint returned
+HTTP 200, listed the expected automation tools, and reported one new tab.
+`extension_panel_read_page` is waiting on the explicit
+`browser://development` session approval; `approvals_status` shows the site
+pending and none allowed. CUA still reports no top-level window. No approval
+was bypassed and no signer request was made, so current-source sidebar rendering
+and account flows remain unverified in this run.
