@@ -6854,3 +6854,19 @@ After the media cache accounting fix, the integrated desktop `npm run build`
 passes, including companion 0.1.25 packaging, five generated-WASM codec tests,
 MarmotApp sidecar compilation, both TypeScript projects, Electron bundles, and
 packaged-module verification.
+
+**Populated self-chat visual check and Dev runtime owner (2026-12-04):** the
+previously open Dev process was still running against the same isolated
+`/tmp/ncc-browser-refactor-visual-20261204d` profile when a second Dev owner
+was launched. The second process consequently received `RuntimeBusy` and its
+Marmot sidecar exited. Stopping the stale owner cleared the lock conflict; the
+current Dev process then connected the same disposable npub-only account and
+created a self-only “Note to self” group. A sent test message rendered in the
+populated conversation with a dark canvas, right-aligned filled bubble, and
+floating composer, without bounded white cards. At this run's 280 × 410 px
+sidebar viewport the message bubble aligned to the right (`alignSelf: flex-end`)
+and used `rgb(38, 38, 38)`. This confirms the populated self-chat presentation
+at a narrow viewport and explains this `RuntimeBusy` recurrence as two Dev
+owners sharing one profile. Received-message geometry, the planned 380 px
+layout, Welcome receipt/retry, relay outage/recovery and per-relay publication
+convergence, media edge cases, and live multi-voter pagination remain open.
