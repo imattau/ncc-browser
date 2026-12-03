@@ -5000,6 +5000,11 @@ non-side-panel callers; a preload test confirms the extension shim forwards the
 action to the host bridge. The desktop build and companion suite pass. Verify
 the handoff in the isolated Dev UI before closing the remaining live visual gate.
 
+**Switch-profile live check attempt (2026-12-03):** relaunched the Dev build
+with the isolated throwaway-agent profile, but the process exited before its
+side panel was available; the automation service reported no open panel. No
+identity was changed and the profile-switch UI handoff remains unverified.
+
 **Dark home and Settings surface contrast (2026-12-03):** the supplied mobile
 screens use a `#171717` canvas, black settings/chat surfaces, and a raised
 `#262626` selection/compose surface. The sidebar's explicit Dark and
