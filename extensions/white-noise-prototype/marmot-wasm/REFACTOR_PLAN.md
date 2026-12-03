@@ -5540,3 +5540,12 @@ SQLite test binary because `sqlite3.c`'s `xoshiro_s` TLS relocations exceed
 `R_X86_64_DTPOFF32`. The test therefore has source coverage but no verified
 execution result in this environment. It does not prove the sidebar's live
 Rust-backed voter paging/rendering; that Dev gate remains open.
+
+**Settings subview surface parity (2026-12-03):** the account and chat settings
+subpages now use the same open canvas and filled grouped surfaces as the mobile
+Settings screen. Nested outlined cards and button-shaped account actions are
+replaced with quiet dividers and full-width rows, while text-entry controls
+retain visible boundaries. The change is limited to `#settingsView`; focused
+settings search, navigation, and chat-settings tests pass, and `git diff
+--check` is clean. Confirm the result in the next authorized 380 px Dev visual
+pass; Dev automation remains unavailable.

@@ -1439,6 +1439,22 @@ textarea:focus {
 .settings-list-row:disabled{cursor:default;opacity:.58}
 .settings-list-icon{display:grid;width:24px;flex:0 0 24px;place-items:center;color:var(--wn-on-surface-variant);font-size:20px}
 #settingsView.settings-subview-open>.settings-heading,#settingsView.settings-subview-open>.settings-profile-card,#settingsView.settings-subview-open>.settings-list{display:none!important}
+/* Settings subpages inherit the Android settings surface: open canvas, filled
+   grouped rows, and quiet dividers instead of nested outlined cards. */
+#settingsView>.settings-group{margin:0 0 22px}
+#settingsView>.settings-group>h2{margin:0;padding:10px 12px 7px;color:var(--wn-on-surface-variant);font-size:13px;font-weight:600;letter-spacing:0}
+#settingsView .settings-card{padding:12px 16px;border:0;border-radius:5px 5px 20px 20px;background:var(--wn-surface-container);box-shadow:none}
+#settingsView .settings-card-form{padding:14px 16px}
+#settingsView .settings-action{min-height:48px;margin-top:4px;border:0;border-bottom:1px solid color-mix(in srgb,var(--wn-outline-variant) 22%,transparent);border-radius:0;background:transparent;color:var(--wn-on-surface);font-size:14px;font-weight:500;text-align:left}
+#settingsView .settings-action:last-child{border-bottom:0}
+#settingsView .settings-action:hover:not(:disabled){background:color-mix(in srgb,var(--wn-on-surface) 5%,transparent)}
+#settingsView .settings-row{align-items:center;min-height:56px;padding:4px 0}
+#settingsView .settings-icon{background:transparent;color:var(--wn-on-surface-variant)}
+#settingsView .settings-copy strong{font-size:14px}
+#settingsView .settings-copy small{font-size:12px}
+#settingsView .settings-separator{background:color-mix(in srgb,var(--wn-outline-variant) 40%,transparent)}
+#settingsView .settings-save{min-height:48px;margin:0 0 22px;border:0;border-radius:var(--wn-corner-full);background:var(--wn-surface-container);color:var(--wn-on-surface);font-weight:600}
+#settingsView .settings-list{margin-bottom:0}
 .chat-home-header{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 16px 12px}
 .chat-home-header .account{min-width:0;padding:0}
 .chat-home-profile-button{display:flex;align-items:center;gap:10px;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:left}
