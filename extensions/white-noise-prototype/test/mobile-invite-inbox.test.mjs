@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { renderMobileInviteInbox } from '../mobile-invite-inbox.js'
-import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from '../mobile-invite-delivery.js'
+import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, projectMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from '../mobile-invite-delivery.js'
 import { hideMobileInviteReview, projectMobileInviteReview, showMobileInviteReview } from '../mobile-invite-review.js'
 
 class Element {
@@ -54,6 +54,8 @@ test('mobile invitation delivery renders retry controls only for explicitly queu
   const retryButtons = section.children.flatMap(node => node.children || [])
     .filter(node => node.dataset?.retryWelcomeId)
   assert.deepEqual(retryButtons.map(button => button.dataset.retryWelcomeId), ['welcome-retry'])
+  assert.ok(section.children.some(node => /retryable is still queued for delivery/.test(node.textContent)))
+  assert.equal(section.children.some(node => /retryable \(sending\)/.test(node.textContent)), false)
   assert.ok(section.children.some(node => /no longer awaiting delivery/.test(node.textContent)))
   assert.ok(section.children.some(node => /no longer retryable \(undeliverable\)/.test(node.textContent)))
 })
@@ -70,6 +72,54 @@ test('mobile invitation delivery avoids stale claims and retry controls when sta
   assert.equal(allNodes.some(node => node.dataset?.retryWelcomeId), false)
   assert.ok(allNodes.some(node => /retry status is unavailable/.test(node.textContent)))
   assert.ok(allNodes.some(node => /could not be loaded/.test(node.textContent)))
+})
+
+test('keeps queued Welcome rows visible when Rust delivery history is unavailable', () => {
+  const status = projectMobileInviteDeliveryStatus({
+    groupId: 'group',
+    deliveries: [],
+    pendingWelcomes: [{ group_id_hex: 'group', recipient_hex: 'recipient', message_id_hex: 'welcome' }]
+  })
+  const section = mountMobileInviteDeliveryStatus(new Element('div'), documentRef)
+  renderMobileInviteDeliveryStatus(section, {
+    ...status,
+    groupId: 'group',
+    deliveryStatusAvailable: false,
+    historyError: 'temporary failure',
+    documentRef
+  })
+
+  const allNodes = section.children.flatMap(node => [node, ...(node.children || [])])
+  assert.ok(allNodes.some(node => /Welcome to recipient is queued, but its retry status is unavailable/.test(node.textContent)))
+  assert.equal(allNodes.some(node => node.dataset?.retryWelcomeId), false)
+})
+
+test('retains stale and unavailable queued Welcome explanations without exposing unsafe retry buttons', () => {
+  const status = projectMobileInviteDeliveryStatus({
+    groupId: 'group',
+    deliveries: [{ group_id_hex: 'group', devices: [
+      { delivery_id_hex: 'welcome-retry', state: 'waiting' },
+      { delivery_id_hex: 'welcome-terminal', state: 'cancelled' }
+    ] }],
+    pendingWelcomes: [
+      { group_id_hex: 'group', recipient_hex: 'retry', message_id_hex: 'welcome-retry' },
+      { group_id_hex: 'group', recipient_hex: 'stale', message_id_hex: 'welcome-stale' },
+      { group_id_hex: 'group', recipient_hex: 'terminal', message_id_hex: 'welcome-terminal' },
+      { group_id_hex: 'group', recipient_hex: 'unavailable', message_id_hex: 'welcome-unavailable' }
+    ],
+    unavailableIds: new Set(['welcome-unavailable'])
+  })
+  const section = mountMobileInviteDeliveryStatus(new Element('div'), documentRef)
+  renderMobileInviteDeliveryStatus(section, { ...status, groupId: 'group', documentRef })
+
+  const allNodes = section.children.flatMap(node => [node, ...(node.children || [])])
+  assert.ok(allNodes.some(node => /stale is no longer awaiting delivery/.test(node.textContent)))
+  assert.ok(
+    allNodes.some(node => /terminal is no longer retryable \(cancelled\)/.test(node.textContent)),
+    `Unexpected Welcome status rows: ${allNodes.map(node => node.textContent).join(' | ')}`
+  )
+  assert.ok(allNodes.some(node => /unavailable is listed as pending, but its sent copy is unavailable/.test(node.textContent)))
+  assert.deepEqual(allNodes.filter(node => node.dataset?.retryWelcomeId).map(node => node.dataset.retryWelcomeId), ['welcome-retry'])
 })
 
 test('a Welcome with a missing outbound copy is explained and stays out of the retry controls', () => {

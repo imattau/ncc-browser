@@ -41,7 +41,7 @@ import { renderMobileSelectedInviteReview } from './mobile-selected-invite-revie
 import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu.js'
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
-import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
+import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, projectMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
 import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mobileAccountSetupFailureMessage, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
@@ -393,17 +393,16 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
     (usesActiveStatusTarget && activeGroup !== group)) return
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
-  const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => item.group_id_hex === group.idStr)
   const unavailableIds = unavailableWelcomeRetryIdsFor(session)
-  const groupPending = (Array.isArray(pending) ? pending : []).filter(item => item.group_id_hex === group.idStr)
-  const unavailableWelcomes = groupPending.filter(item => unavailableIds.has(item.message_id_hex))
-  const retryable = groupPending.filter(item =>
-    !unavailableIds.has(item.message_id_hex) && hasRetryableWelcomeStatus(groupDeliveries, item.message_id_hex))
+  const status = projectMobileInviteDeliveryStatus({
+    groupId: group.idStr,
+    deliveries,
+    pendingWelcomes: pending,
+    unavailableIds
+  })
   renderMobileInviteDeliveryStatus(target, {
     groupId: group.idStr,
-    deliveries: groupDeliveries,
-    queuedWelcomes: retryable,
-    unavailableWelcomes,
+    ...status,
     deliveryStatusAvailable: deliveriesResult.status === 'fulfilled',
     historyError: deliveriesResult.status === 'rejected' ? deliveriesResult.reason?.message || String(deliveriesResult.reason) : null,
     queueError: pendingResult.status === 'rejected' ? pendingResult.reason?.message || String(pendingResult.reason) : null,
@@ -439,16 +438,6 @@ document.addEventListener('click', async event => {
     if (button.isConnected) button.disabled = false
   }
 })
-
-function hasRetryableWelcomeStatus(deliveries, welcomeId) {
-  return deliveries.some(delivery => (Array.isArray(delivery.devices) ? delivery.devices : []).some(device => {
-    if (device.delivery_id_hex !== welcomeId) return false
-    const state = typeof device.state === 'string'
-      ? device.state
-      : Object.keys(device.state || {})[0]
-    return state === 'sending' || state === 'waiting'
-  }))
-}
 
 function shortPubkey(pubkey) {
   return `${String(pubkey || '').slice(0, 10)}…${String(pubkey || '').slice(-6)}`

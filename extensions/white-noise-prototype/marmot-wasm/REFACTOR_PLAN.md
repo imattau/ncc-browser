@@ -6200,3 +6200,18 @@ render check for two distinct Rust-projected voters, the current account's
 repeat replacement, timeout/retry, and multi-row rendering. This closes a
 local presentation coverage gap; live Rust-backed multi-voter pagination and
 rendering in Dev remain an open release gate.
+
+**Preserve Welcome status when retry history is inconclusive (2026-12-03):**
+the panel filtered Rust's pending Welcome queue against `allInviteDeliveries`
+before rendering. If delivery history was unavailable or omitted a stale ID,
+the existing no-retry explanation could not render because its row had already
+been dropped. The detail component also rendered a serialized string enum such
+as `cancelled` as state `0`; retryable rows also displayed contradictory
+non-retryable and Retry messages. The panel now projects every account-pending
+Welcome for the active group. One status row explains unavailable, stale, or
+terminal states, and offers Retry only for explicit `Sending`/`Waiting` device
+state. The mobile invitation suite passes all 11 tests, the 86 MarmotApp
+session tests pass, the panel syntax check passes, and the production companion
+0.1.25 package builds with all five WASM codec checks. This closes the local
+truthful-status projection gap; live sender retry and recipient Welcome
+receipt remain open.

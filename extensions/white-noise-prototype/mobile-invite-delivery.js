@@ -16,6 +16,24 @@ export function isWelcomeRetryUnavailableError(error) {
     text.includes('This Welcome is no longer queued for retry')
 }
 
+/** Keep Rust queue rows visible even when the delivery history read is stale or unavailable. */
+export function projectMobileInviteDeliveryStatus({
+  groupId,
+  deliveries = [],
+  pendingWelcomes = [],
+  unavailableIds = new Set()
+} = {}) {
+  const groupDeliveries = (Array.isArray(deliveries) ? deliveries : [])
+    .filter(item => item.group_id_hex === groupId)
+  const groupPending = (Array.isArray(pendingWelcomes) ? pendingWelcomes : [])
+    .filter(item => item.group_id_hex === groupId)
+  return {
+    deliveries: groupDeliveries,
+    queuedWelcomes: groupPending.filter(item => !unavailableIds.has(item.message_id_hex)),
+    unavailableWelcomes: groupPending.filter(item => unavailableIds.has(item.message_id_hex))
+  }
+}
+
 /** Render group invitation delivery status; delivery reads and retries are injected by the sidebar. */
 export function renderMobileInviteDeliveryStatus(target, {
   groupId,
@@ -74,31 +92,23 @@ export function renderMobileInviteDeliveryStatus(target, {
     }
     const row = documentRef.createElement('p')
     const status = deliveryByWelcomeId.get(item.message_id_hex)
+    const statusName = typeof status?.state === 'string'
+      ? status.state
+      : Object.keys(status?.state || {})[0] || 'status unavailable'
+    const retryable = statusName === 'sending' || statusName === 'waiting'
     row.textContent = status
-      ? `A Welcome to ${formatAddress(item.recipient_hex)} is no longer retryable (${Object.keys(status.state || {})[0] || status.state || 'status unavailable'}).`
+      ? retryable
+        ? `A Welcome to ${formatAddress(item.recipient_hex)} is still queued for delivery.`
+        : `A Welcome to ${formatAddress(item.recipient_hex)} is no longer retryable (${statusName}).`
       : `A Welcome to ${formatAddress(item.recipient_hex)} is no longer awaiting delivery.`
-    target.append(row)
-  }
-  const retryableWelcomeIds = new Set(deliveries.flatMap(delivery =>
-    (Array.isArray(delivery.devices) ? delivery.devices : [])
-      .filter(device => {
-        const state = typeof device.state === 'string'
-          ? device.state
-          : Object.keys(device.state || {})[0]
-        return state === 'sending' || state === 'waiting'
-      })
-      .map(device => device.delivery_id_hex)))
-  for (const item of queuedWelcomes) {
-    if (!deliveryStatusAvailable) continue
-    if (!retryableWelcomeIds.has(item.message_id_hex)) continue
-    const row = documentRef.createElement('p')
-    row.textContent = `A Welcome to ${formatAddress(item.recipient_hex)} is still queued for delivery.`
-    const button = documentRef.createElement('button')
-    button.type = 'button'
-    button.dataset.retryWelcomeId = item.message_id_hex
-    button.dataset.retryWelcomeGroupId = groupId
-    button.textContent = 'Retry Welcome'
-    row.append(documentRef.createTextNode(' '), button)
+    if (retryable) {
+      const button = documentRef.createElement('button')
+      button.type = 'button'
+      button.dataset.retryWelcomeId = item.message_id_hex
+      button.dataset.retryWelcomeGroupId = groupId
+      button.textContent = 'Retry Welcome'
+      row.append(documentRef.createTextNode(' '), button)
+    }
     target.append(row)
   }
   target.classList.remove('hidden')
