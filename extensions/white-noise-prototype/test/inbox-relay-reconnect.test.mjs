@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canReconnectInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from '../inbox-relay-reconnect.js'
 
 test('relay reconnect availability follows the current connected account state', () => {
   const ready = { accountRef: 'account', operations: {}, session: {}, connectionAttempt: false }
@@ -21,11 +21,11 @@ test('relay reconnect summary counts non-connected fulfilled responses as unavai
 
 test('relay reconnect is offered for either Rust-offline or host-query-unanswered inbox relays', () => {
   assert.equal(shouldOfferInboxRelayReconnect({
-    rows: [{ roles: ['Inbox'], liveness: 'Online' }],
-    relayReport: { unanswered: 1 }
+    rows: [{ url: 'wss://online.example', roles: ['Inbox'], liveness: 'Online' }],
+    relayReport: { unanswered: 1, unansweredRelays: ['wss://online.example'] }
   }), true)
   assert.equal(shouldOfferInboxRelayReconnect({
-    rows: [{ roles: ['Inbox'], liveness: 'Offline' }],
+    rows: [{ url: 'wss://offline.example', roles: ['Inbox'], liveness: 'Offline' }],
     relayReport: { unanswered: 0 }
   }), true)
   assert.equal(shouldOfferInboxRelayReconnect({
@@ -36,6 +36,22 @@ test('relay reconnect is offered for either Rust-offline or host-query-unanswere
     rows: [{ roles: ['Messaging'], liveness: 'Offline' }],
     relayReport: null
   }), false)
+  assert.equal(shouldOfferInboxRelayReconnect({
+    rows: [{ roles: ['Inbox'], url: 'wss://inbox.example', liveness: 'Online' }],
+    relayReport: { unanswered: 1 }
+  }), false)
+})
+
+test('reconnect targets include unanswered host relays even when Rust liveness says Online', () => {
+  const rows = [
+    { url: 'wss://online.example', roles: ['Inbox'], liveness: 'Online' },
+    { url: 'wss://offline.example', roles: ['Inbox'], liveness: 'Offline' },
+    { url: 'wss://read.example', roles: ['Messaging'], liveness: 'Offline' }
+  ]
+  assert.deepEqual(selectUnavailableInboxRelays(rows, {
+    unansweredRelays: ['wss://online.example']
+  }), rows.slice(0, 2))
+  assert.deepEqual(selectUnavailableInboxRelays(rows, null), [rows[1]])
 })
 
 test('relay reconnect summary reports full success without false failures', () => {

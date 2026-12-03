@@ -4,10 +4,17 @@ export function canReconnectInboxRelays({ accountRef, operations, session, conne
 
 /** Offer reconnect when either relay health or a host-side request sees an outage. */
 export function shouldOfferInboxRelayReconnect({ rows, relayReport }) {
-  const inboxOffline = (Array.isArray(rows) ? rows : []).some(row =>
-    (Array.isArray(row?.roles) ? row.roles : []).includes('Inbox') && row.liveness === 'Offline'
+  return selectUnavailableInboxRelays(rows, relayReport).length > 0
+}
+
+export function selectUnavailableInboxRelays(rows, relayReport) {
+  const unanswered = new Set((Array.isArray(relayReport?.unansweredRelays) ? relayReport.unansweredRelays : [])
+    .map(value => String(value).trim()).filter(Boolean))
+  return (Array.isArray(rows) ? rows : []).filter(row =>
+    (Array.isArray(row?.roles) ? row.roles : []).includes('Inbox') &&
+    typeof row?.url === 'string' &&
+    (row.liveness === 'Offline' || unanswered.has(row.url))
   )
-  return inboxOffline || Number(relayReport?.unanswered) > 0
 }
 
 /** Summarize per-relay reconnect outcomes without treating a non-connected response as success. */

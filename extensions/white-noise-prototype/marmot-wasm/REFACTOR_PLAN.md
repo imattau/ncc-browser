@@ -6246,3 +6246,14 @@ it when Rust says Online; a fully answered query hides it unless Rust still
 reports Offline. The reconnect and Inbox query suites pass (3 and 6 cases),
 the panel syntax check passes, and `git diff --check` is clean. Live outage and
 recovery remain unverified in Dev.
+
+**Reconnect host-unanswered Inbox relays (2026-12-03):** follow-up review found
+that a Retry button exposed for a host-side timeout could still be a dead end:
+the click path selected only relays MarmotApp itself labeled Offline, then
+claimed all were connected when its separate health snapshot said Online. The
+handler now rechecks the host relay report and reconnects the union of
+identifiable unanswered Inbox relays and MarmotApp-Offline Inbox relays. The
+button is offered only when that same selection logic yields a configured URL.
+Focused outage-selection tests, the full companion suite, and companion
+0.1.25/WASM packaging pass. This closes the local retry-target mismatch, not
+the live outage/recovery or publication-convergence gate.

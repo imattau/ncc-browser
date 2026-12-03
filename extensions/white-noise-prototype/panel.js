@@ -79,7 +79,7 @@ import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
 import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { createAccountInboxRelayPublisher, createInboxRelayRetry } from './inbox-relay-retry.js'
-import { canReconnectInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
+import { canReconnectInboxRelays, selectUnavailableInboxRelays, shouldOfferInboxRelayReconnect, summarizeInboxRelayReconnect } from './inbox-relay-reconnect.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
 const previousDefaults = [
@@ -3633,9 +3633,15 @@ $('reconnectInboxRelaysButton').addEventListener('click', async () => {
   try {
     const health = await operations.checkAccountRelays()
     if (connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
-    const unavailable = (health.rows || []).filter(row =>
-      (row.roles || []).includes('Inbox') && row.liveness === 'Offline' && typeof row.url === 'string'
+    const inboxRows = (health.rows || []).filter(row => (row.roles || []).includes('Inbox'))
+    const hostReport = await queryInboxGiftWrapSummary(
+      ncc.nostr,
+      inboxRows.map(row => row.url).filter(Boolean),
+      session.pubkey,
+      Math.floor(Date.now() / 1000) - 30 * 24 * 60 * 60
     )
+    if (connection !== session || marmotAccountRef !== accountRef || marmotAccountOperations !== operations) return
+    const unavailable = selectUnavailableInboxRelays(inboxRows, hostReport.relayReport)
     if (!unavailable.length) {
       status.textContent = 'All configured invitation inbox relays are connected. Check again to refresh relay status.'
       button.classList.add('hidden')
