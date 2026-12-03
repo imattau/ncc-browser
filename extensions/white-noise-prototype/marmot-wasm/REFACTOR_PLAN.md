@@ -5091,3 +5091,20 @@ during this inspection. Next live work must correlate a fresh unique Welcome
 with the Rust receive/ingest boundary, using an upstream-safe diagnostic or
 targeted MarmotApp test; do not infer worker receipt from exact-ID retrieval,
 successful host-side decryption, or aggregate relay health.
+
+**Additional fresh Welcome retry (2026-12-03):** a newly created group,
+`Codex Rust receive trace 2026-12-03`, was used for another two-account invite
+on the isolated Dev profile. The sender reported submission to MarmotApp for
+one member across one device. The recipient's Inbox relay diagnostic count
+increased from three to four addressed encrypted messages, while MarmotApp
+still showed no pending invitation and zero encrypted conversations. A
+payload-free public query returned four kind-1059 events addressed to the
+recipient from both White Noise relays. The Dev browser exited before the
+candidate newest event could be correlated to its decrypted outer seal/rumor
+metadata or to the MarmotApp worker. This strengthens the repro that relay
+queries can see an additional addressed event while the UI remains empty; it
+does not establish that this event is the just-submitted Welcome or that Rust
+received, unsealed, or ingested it. Keep the Rust receive/ingest boundary as a
+release gate and add targeted instrumentation or a MarmotApp-level regression
+test that records event ID and stage without logging ciphertext or Welcome
+plaintext.
