@@ -6192,3 +6192,11 @@ Connect prompt, and floating compose control, with no profile/follow inputs or
 onboarding steps. The renderer console was empty. The connected-account
 onboarding, populated chat, and relay recovery gates were not exercised because
 they require connecting/signing as an account; those release gates remain open.
+
+**Two-voter poll sheet projection regression (2026-12-03):** added a focused
+render check for two distinct Rust-projected voters, the current account's
+`You` label, and independent single/multiple-choice text per row. The
+`mobile-poll-votes` test file passes all 14 cases, including cursor paging,
+repeat replacement, timeout/retry, and multi-row rendering. This closes a
+local presentation coverage gap; live Rust-backed multi-voter pagination and
+rendering in Dev remain an open release gate.

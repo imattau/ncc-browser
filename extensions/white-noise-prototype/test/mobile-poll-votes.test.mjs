@@ -262,3 +262,23 @@ test('renders retry, empty, and voter choice rows', async () => {
   root.children[1].click()
   await tick()
 })
+
+test('renders distinct voters and each voter’s selected choices', () => {
+  const root = new Element('root')
+  renderMobilePollVotesContent(root, {
+    phase: 'ready',
+    votes: [
+      { voter: 'alice', voted_at: 1, option_ids: ['tea'] },
+      { voter: 'bob', voted_at: 2, option_ids: ['coffee', 'tea'] }
+    ]
+  }, [{ id: 'tea', label: 'Tea' }, { id: 'coffee', label: 'Coffee' }], {
+    documentRef,
+    pubkey: 'alice',
+    formatPubkey: voter => voter === 'bob' ? 'Bob' : 'Alice'
+  })
+
+  assert.equal(root.children.length, 2)
+  assert.deepEqual(root.children.map(row => row.dataset.voter), ['alice', 'bob'])
+  assert.deepEqual(root.children.map(row => row.children[1].children[0].textContent), ['You', 'Bob'])
+  assert.deepEqual(root.children.map(row => row.children[1].children[1].textContent), ['Tea', 'Coffee, Tea'])
+})
