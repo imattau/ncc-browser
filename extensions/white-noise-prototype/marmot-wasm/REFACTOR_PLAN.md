@@ -4806,22 +4806,16 @@ Marmot session suite and the complete companion `npm test` suite pass. This
 local invariant does not replace live two-account Welcome acceptance or
 message-fanout verification; that live gate is now verified separately below.
 
-1. **Complete fresh-account onboarding in the actual Dev build without
-   requiring profile metadata.** The fresh throwaway account reaches a
-   retryable Profile discovery state without a kind-0 event, and the live
-   sidebar offers retry, reviewed edit, or skip. The pinned Android flow and
-   MDK onboarding contract make Profile and Follows optional; neither is a
-   login prerequisite. A previous smoke run published a reviewed generic
-   kind-0 profile unnecessarily, so do not treat profile publication as the
-   release criterion. Continue the current Dev run through required relay,
-   inbox relay, device, and KeyPackage setup, then verify the account connects
-   with Profile and Follows skipped and survives a clean restart. The two
-   separate-profile accounts rechecked on 2026-12-03 both have persisted Rust
-   snapshots with Profile/Follows Skipped, the remaining required steps Passed,
-   and a connected runtime after restart. This verifies the skip and restore
-   behavior for those disposable accounts; repeat on a newly created clean
-   profile and verify that existing profile/follow metadata is incorporated
-   when its discovery relays answer.
+1. **Do not require profile metadata for first-run login.** Verified on
+   2026-12-03 in the original isolated Dev profile: the fresh account started
+   at Profile `NeedsInput` with Follows pending and no kind-0/kind-3 events,
+   then connected with Profile/Follows `Skipped` and Relays, InboxRelays,
+   SingleDevice, and KeyPackage `Passed`. The same account restored as ready
+   after restarting that profile. The sidebar showed only the generic secure
+   account progress line while setup ran. Automated coverage now asserts
+   `ContinueWithout` for both missing optional steps without profile/follow
+   publication. Profile discovery when available is covered separately; a
+   populated existing follow-list import remains to verify.
 2. **Two distinct accounts work end to end on desktop Dev builds.** Verified
    on 2026-12-03 in separate NCC Browser Dev profiles: one account invited the
    other, the recipient accepted the Welcome, both sides projected the same
@@ -5154,5 +5148,17 @@ The persisted MarmotApp onboarding snapshots in both profiles also report
 Profile and Follows as Skipped, Relays, InboxRelays, SingleDevice, and
 KeyPackage as Passed, and `ready: true`; both browser panels report the account
 connected. This confirms onboarding can reach a connected state without those
-metadata steps for these disposable accounts. A new clean-profile run is still
-needed to close the specific first-run release gate.
+metadata steps for these disposable accounts. The original first-run account
+run and restart follow below.
+
+**Fresh npub-only onboarding and restart (2026-12-03):** resumed the isolated
+first-run profile whose active account snapshot had Profile `NeedsInput` and
+Follows pending. MarmotApp completed setup automatically without a profile or
+follow event: persisted state now reports Profile/Follows `Skipped`,
+Relays/InboxRelays/SingleDevice/KeyPackage `Passed`, and `ready: true`. The
+sidebar displayed only “Setting up your secure account…” during setup, then
+showed the connected chat home. Restarting that exact Dev profile restored the
+ready onboarding state and connected chat home again. The focused account
+session suite passes 76 tests, including a regression asserting automatic
+ContinueWithout for both absent optional steps. First-run without metadata is
+verified; populated follow-list import remains open.

@@ -253,6 +253,56 @@ test('account setup rejects a resumed snapshot for another signer before exposin
   assert.equal(exposed, 1)
 })
 
+test('fresh onboarding skips absent profile and follows without requiring metadata publication', async () => {
+  const publicKey = 'A'.repeat(64)
+  const profile = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 1,
+    steps: [{ step: 'Profile', status: 'NeedsInput', actions: ['ContinueWithout', 'EditProfile'] }]
+  }
+  const follows = {
+    account_id_hex: publicKey,
+    ready: false,
+    revision: 2,
+    steps: [{ step: 'Follows', status: 'NeedsInput', actions: ['ContinueWithout', 'EditFollows'] }]
+  }
+  const ready = {
+    account_id_hex: publicKey,
+    ready: true,
+    revision: 3,
+    steps: [
+      { step: 'Profile', status: 'Skipped' },
+      { step: 'Follows', status: 'Skipped' }
+    ]
+  }
+  const runSnapshots = [profile, follows, ready]
+  const actions = []
+  const marmot = {
+    listAccounts: async () => [],
+    beginExternalSignerOnboarding: async () => profile,
+    runOnboarding: async () => runSnapshots.shift(),
+    onboardingAction: async (_account, action, step) => {
+      actions.push([action, step])
+      return step === 'Profile' ? follows : ready
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat'],
+    inboxRelays: ['wss://relay.eu.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat']
+  })
+
+  assert.equal(result.snapshot.ready, true)
+  assert.deepEqual(actions, [
+    ['ContinueWithout', 'Profile'],
+    ['ContinueWithout', 'Follows']
+  ])
+})
+
 test('account setup rejects an onboarding-action snapshot for another signer before exposing it', async () => {
   const publicKey = 'A'.repeat(64)
   const pending = {
