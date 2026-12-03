@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from '../media-download-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from '../media-download-lifecycle.js'
 
 test('consumes current media results and clears every plaintext buffer', async () => {
   const first = new Uint8Array([1, 2])
@@ -85,6 +85,23 @@ test('media cache keeps visible previews when they alone exceed the soft byte li
   assert.equal(bytes, 12)
   assert.equal(cache.has('visible'), true)
   assert.deepEqual(revoked, [])
+})
+
+test('media URL usage includes download links as well as rendered previews', () => {
+  const url = 'blob:attachment'
+  const elements = [
+    { tagName: 'A', href: url },
+    { tagName: 'IMG', src: 'blob:other', currentSrc: url },
+    { tagName: 'VIDEO', src: 'blob:video', currentSrc: 'blob:video' }
+  ]
+  const documentRef = {
+    selector: '',
+    querySelectorAll(selector) { this.selector = selector; return elements }
+  }
+
+  assert.equal(isMediaUrlInUse(documentRef, url), true)
+  assert.match(documentRef.selector, /a\[href\]/)
+  assert.equal(isMediaUrlInUse(documentRef, 'blob:missing'), false)
 })
 
 test('clearing a cached photo revokes and deletes its cache entry', () => {

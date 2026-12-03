@@ -90,3 +90,10 @@ export function pruneMediaUrlCache(cache, maxBytes, isUrlInUse, revoke = URL.rev
   }
   return bytes
 }
+
+/** Check every rendered preview and download link that owns a cached URL. */
+export function isMediaUrlInUse(documentRef, url) {
+  if (!documentRef || typeof documentRef.querySelectorAll !== 'function' || typeof url !== 'string' || !url) return false
+  return [...documentRef.querySelectorAll('img, video, audio, source, a[href], [style]')].some(element =>
+    element.src === url || element.currentSrc === url || element.href === url || element.style?.backgroundImage?.includes(url))
+}

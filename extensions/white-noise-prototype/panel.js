@@ -76,7 +76,7 @@ import { canCheckInboxRelays, inboxCheckAvailabilityMessage, queryInboxGiftWrapS
 import { nextPollClosingTime, projectPollView } from './poll-projection.js'
 import { dismissOnboardingEditor, onboardingEditorDraftChanged, snapshotOnboardingEditorDraft } from './onboarding-editor-draft.js'
 import { stopSharedMediaPlayback } from './shared-media-lifecycle.js'
-import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
+import { assignPhotoUrl, consumeMediaDownloadResults, createPhotoRequestGate, isMediaUrlInUse, pruneMediaUrlCache, releasePhotoTarget, replacePhotoCacheEntry } from './media-download-lifecycle.js'
 import { scrollBehaviorForMotionPreference } from './motion-preference.js'
 import { copyIdentityValue } from './identity-copy.js'
 const defaults = { relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'], desktopNotifications: false, keyPackageEncoding: 'framed', themeMode: 'system', chatSwipeActions: { left: 'off', right: 'off' } }
@@ -792,14 +792,9 @@ function rememberMediaUrl(key, attachment, data) {
   const url = URL.createObjectURL(new Blob([data], { type: attachment.mediaType }))
   mediaUrlCache.set(key, { url, size, attachment })
   mediaUrlCacheBytes += size
-  mediaUrlCacheBytes = pruneMediaUrlCache(mediaUrlCache, MEDIA_URL_CACHE_LIMIT, isMediaUrlInUse)
+  mediaUrlCacheBytes = pruneMediaUrlCache(mediaUrlCache, MEDIA_URL_CACHE_LIMIT,
+    url => isMediaUrlInUse(document, url))
   return url
-}
-
-function isMediaUrlInUse(url) {
-  if (typeof url !== 'string' || !url) return false
-  return [...document.querySelectorAll('img, video, audio, source, [style]')].some(element =>
-    element.src === url || element.currentSrc === url || element.style?.backgroundImage?.includes(url))
 }
 
 function cachedMedia(key) {

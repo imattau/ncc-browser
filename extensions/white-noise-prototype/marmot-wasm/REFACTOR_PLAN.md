@@ -5975,3 +5975,12 @@ was denied and has not been retried. This confirms current source execution and
 an error-free disconnected panel after restart, not account onboarding or
 connected chat flow. Obtain a new user authorization before retrying NIP-07 and
 continue the live gates that require an account.
+
+**Keep attachment download links valid through cache pruning (2026-12-03):**
+audit of the mobile attachment renderer found that previews also create Save
+anchors backed by the cached object URL. The media-cache usage predicate now
+checks anchor `href` values alongside image/audio/video sources, so pruning
+cannot revoke a URL while a rendered download link still uses it. Added focused
+coverage for anchor references. All 12 media lifecycle tests and the full
+companion suite pass; the production package builds and all five WASM codec
+tests pass. Live media size/preview-edge checks remain open.
