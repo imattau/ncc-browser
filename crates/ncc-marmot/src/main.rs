@@ -956,6 +956,7 @@ fn media_upload_attachments_into(
                 .get("file_name")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "attachment file_name is required".to_owned())?;
+            validate_media_upload_file_name(file_name)?;
             let media_type = item
                 .get("media_type")
                 .and_then(Value::as_str)
@@ -992,6 +993,13 @@ fn media_upload_attachments_into(
         }
     }
     result
+}
+
+fn validate_media_upload_file_name(file_name: &str) -> Result<(), String> {
+    if file_name.is_empty() || file_name.len() > 255 || file_name.contains('\0') {
+        return Err("media file name must be 1..255 UTF-8 bytes and contain no NUL".into());
+    }
+    Ok(())
 }
 
 fn encode_bounded_media_download(plaintext: &mut [u8], max_bytes: usize) -> Result<String, String> {
@@ -1379,6 +1387,33 @@ mod tests {
                 .unwrap_err()
                 .contains("dim must be a string")
         );
+    }
+
+    #[test]
+    fn rejects_invalid_file_names_before_decoding_and_clears_prior_plaintext() {
+        let items = json!([{
+            "file_name": "x".repeat(256),
+            "media_type": "application/octet-stream",
+            "plaintext_base64": "!"
+        }]);
+        let mut accepted = vec![marmot_app::MediaUploadAttachmentRequest {
+            file_name: "accepted.bin".into(),
+            media_type: "application/octet-stream".into(),
+            plaintext: vec![1, 2, 3],
+            dim: None,
+            thumbhash: None,
+        }];
+
+        let error = media_upload_attachments_into(
+            items.as_array().unwrap(),
+            MAX_COMPANION_MEDIA_BYTES,
+            MAX_COMPANION_MEDIA_BASE64_BYTES,
+            &mut accepted,
+        )
+        .unwrap_err();
+
+        assert!(error.contains("1..255 UTF-8 bytes"));
+        assert_eq!(accepted[0].plaintext, vec![0, 0, 0]);
     }
 
     #[test]

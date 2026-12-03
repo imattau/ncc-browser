@@ -5590,3 +5590,14 @@ reporting any selected devices. A response with selected member statuses but
 devices. The 14-case invite outcome suite and full companion `npm test` pass;
 the full root build also passes through companion/WASM packaging, sidecar,
 typechecks, Electron bundles, and packaged-module validation.
+
+**Pre-decode media filename validation (2026-12-03):** the native media-upload
+adapter now mirrors MarmotApp's pinned 1–255 UTF-8 byte and no-NUL filename
+rule before decoding attachment base64. Invalid metadata therefore cannot
+cause plaintext allocation and handoff before the Rust library rejects it. A
+regression combines an invalid filename with malformed base64 to assert the
+filename check runs first and previously decoded batch bytes are zeroized. All
+20 library and 14 dispatcher tests pass; the edited dispatcher passes its
+`rustfmt --check`, and the optimized MarmotApp sidecar builds and stages. The
+workspace-wide `cargo fmt --check` still reports pre-existing formatting
+changes in unrelated crates.
