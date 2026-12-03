@@ -4806,6 +4806,15 @@ Marmot session suite and the complete companion `npm test` suite pass. This
 local invariant does not replace live two-account Welcome acceptance or
 message-fanout verification; that live gate is now verified separately below.
 
+**Rust invite-boundary validation (2026-12-03):** the native IPC host now
+revalidates invitation recipients before calling MarmotApp: nonempty valid
+hex public keys, no duplicate or self recipients, and unique initial admins
+selected from the recipient batch. This mirrors the renderer's fail-closed
+invariants at the Rust boundary, so malformed direct IPC requests cannot reach
+the runtime. Five focused Rust tests and all 23 `ncc-marmot` library/dispatcher
+tests pass. Independent two-account Welcome receipt and fanout remain separate
+live release gates.
+
 1. **Do not require profile metadata for first-run login.** Verified on
    2026-12-03 in the original isolated Dev profile: the fresh account started
    at Profile `NeedsInput` with Follows pending and no kind-0/kind-3 events,
@@ -4953,11 +4962,13 @@ skipped when no usable event is available; profile discovery remains retryable
 after connection. The resolver verifies the account's kind-10002 messaging
 relay list and kind-10050 inbox list when available, preserving read/write
 roles. If either list is absent or cannot be read, it falls back to configured
-or default White Noise relays, including for the inbox. The selected lists are
-passed separately into MarmotApp onboarding. Step details, repair proposals,
-and setup actions remain hidden while connecting, and an interrupted pending
-setup is resumed on startup with the same progress-only UI. Focused tests cover
-relay event verification/fallback, automatic optional skips and relay setup,
+roles. If either list is absent or cannot be read, it uses the default White
+Noise relays, including for the inbox. Saved extension relays remain query
+sources but do not substitute for account-published preferences. The selected
+lists are passed separately into MarmotApp onboarding. Step details, repair
+proposals, and setup actions remain hidden while connecting. An interrupted
+pending setup is resumed on startup with the same progress-only UI. Focused
+tests cover relay event verification/fallback, automatic optional skips and relay setup,
 and progress-only rendering; the companion suite and root `npm run build`
 pass. An isolated disposable Dev run against a profile with no published
 kind-0/kind-3 completed optional skips, messaging/inbox relay setup, device

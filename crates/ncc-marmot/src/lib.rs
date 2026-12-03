@@ -113,6 +113,121 @@ fn parse_timeline_attachment_type(value: Option<&str>) -> Result<TimelineAttachm
     }
 }
 
+fn normalize_invite_public_keys(
+    account_ref: &str,
+    member_ids_hex: &[String],
+    initial_admin_ids_hex: &[String],
+) -> Result<(Vec<String>, Vec<String>), AppError> {
+    fn parse_list(values: &[String], field: &str) -> Result<Vec<String>, AppError> {
+        let mut normalized = Vec::with_capacity(values.len());
+        for value in values {
+            if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("{field} must contain 64-character hexadecimal public keys"),
+                )
+                .into());
+            }
+            let public_key = PublicKey::parse(value).map_err(|_| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("{field} contains an invalid public key"),
+                )
+            })?;
+            normalized.push(public_key.to_hex());
+        }
+        let unique = normalized.iter().collect::<std::collections::HashSet<_>>();
+        if unique.len() != normalized.len() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{field} must not contain duplicate public keys"),
+            )
+            .into());
+        }
+        Ok(normalized)
+    }
+
+    let members = parse_list(member_ids_hex, "member_ids_hex")?;
+    if members.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "member_ids_hex must contain at least one recipient",
+        )
+        .into());
+    }
+    let account_id = account_ref.to_ascii_lowercase();
+    if members.iter().any(|member| member == &account_id) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the active account cannot invite itself",
+        )
+        .into());
+    }
+    let admins = parse_list(initial_admin_ids_hex, "initial_admin_ids_hex")?;
+    if admins.iter().any(|admin| !members.contains(admin)) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "initial admins must be selected from the invitation recipients",
+        )
+        .into());
+    }
+    Ok((members, admins))
+}
+
+#[cfg(test)]
+mod invite_input_tests {
+    use super::normalize_invite_public_keys;
+    use nostr::prelude::Keys;
+
+    fn key() -> String {
+        Keys::generate().public_key().to_hex()
+    }
+
+    #[test]
+    fn normalizes_valid_recipients_and_initial_admins() {
+        let account = key();
+        let recipient = key();
+        let member = recipient.to_ascii_uppercase();
+        let (members, admins) =
+            normalize_invite_public_keys(&account, &[member], &[recipient.clone()]).unwrap();
+        assert_eq!(members, vec![recipient.clone()]);
+        assert_eq!(admins, vec![recipient]);
+    }
+
+    #[test]
+    fn rejects_self_invites_and_duplicate_recipients() {
+        let account = key();
+        assert!(normalize_invite_public_keys(&account, &[account.clone()], &[]).is_err());
+        let recipient = key();
+        assert!(
+            normalize_invite_public_keys(&account, &[recipient.clone(), recipient], &[]).is_err()
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_public_keys() {
+        assert!(normalize_invite_public_keys(&key(), &["g".repeat(64)], &[]).is_err());
+        assert!(normalize_invite_public_keys(&key(), &["short".into()], &[]).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_or_unselected_initial_admins() {
+        let account = key();
+        let first = key();
+        let second = key();
+        assert!(normalize_invite_public_keys(&account, &[first.clone()], &[second]).is_err());
+        assert!(
+            normalize_invite_public_keys(&account, &[first.clone()], &[first.clone(), first])
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn rejects_an_empty_recipient_list() {
+        assert!(normalize_invite_public_keys(&key(), &[], &[]).is_err());
+    }
+}
+
 fn compile_smart_folder_node(
     node: &serde_json::Value,
     depth: usize,
@@ -1141,6 +1256,8 @@ impl MarmotHost {
         initial_admin_ids_hex: Vec<String>,
     ) -> Result<serde_json::Value, AppError> {
         let group_id = GroupId::new(hex::decode(group_id_hex)?);
+        let (member_ids_hex, initial_admin_ids_hex) =
+            normalize_invite_public_keys(account_ref, &member_ids_hex, &initial_admin_ids_hex)?;
         let result = self
             .runtime
             .invite_members_with_initial_admins(
