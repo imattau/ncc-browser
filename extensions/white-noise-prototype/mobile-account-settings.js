@@ -1,4 +1,8 @@
 /** Mount the mobile account settings surface; account discovery, onboarding state, and actions stay in the sidebar. */
+export function inboxRelayRepublishSuccessMessage() {
+  return 'Inbox relay list updated. At least one relay acknowledged the declaration. Check relay health if invitations are not arriving.'
+}
+
 export function mountMobileAccountSettings(parent, documentRef = globalThis.document) {
   const template = documentRef.createElement('template')
   template.innerHTML = `<div class="view-heading"><button id="closeAccountSettings" type="button" class="icon-button" aria-label="Back to settings">←</button><div><h1 id="accountSettingsPageTitle">Account</h1><p>Browser identity and secure messaging</p></div></div>

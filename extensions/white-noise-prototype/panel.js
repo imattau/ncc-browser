@@ -43,7 +43,7 @@ import { mountMobileGroupMenu, renderMobileGroupMenu } from './mobile-group-menu
 import { mountMobileMessageSelectionToolbar, renderMobileMessageSelectionToolbar, renderMobileSelectedMessageInfo } from './mobile-message-selection-toolbar.js'
 import { mountMobileAdminHandoffDialog, renderMobileAdminHandoff } from './mobile-admin-handoff.js'
 import { isWelcomeRetryUnavailableError, mountMobileInviteDeliveryStatus, projectMobileInviteDeliveryStatus, renderMobileInviteDeliveryStatus } from './mobile-invite-delivery.js'
-import { collectMobileOnboardingEdit, mergeMobileLinkedDeviceRoster, mobileAccountSetupFailureMessage, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
+import { collectMobileOnboardingEdit, inboxRelayRepublishSuccessMessage, mergeMobileLinkedDeviceRoster, mobileAccountSetupFailureMessage, mountMobileAccountSettings, onboardingEditorProposal, renderMobileAccountDeviceSummary, renderMobileDeviceLinkState, renderMobileLinkedDevices, renderMobileOnboardingEditorFields, renderMobileOnboardingProposal } from './mobile-account-settings.js'
 import { mountMobileRecoverySettings, mountMobileRestoreConfirmation } from './mobile-recovery-settings.js'
 import { mountMobileChatSettings, renderMobileMutedChats } from './mobile-chat-settings.js'
 import { mobileConnectionStatusLabel, renderMobileOnboardingStatus, shouldOfferOptionalMetadataRefresh } from './mobile-onboarding-status.js'
@@ -3739,13 +3739,12 @@ $('republishInboxRelaysButton').addEventListener('click', async () => {
   button.disabled = true
   status.textContent = 'Republishing the Inbox relay declaration through MarmotApp…'
   try {
-    const result = await publishAccountInboxRelaysOnce(accountRef, operations)
+    await publishAccountInboxRelaysOnce(accountRef, operations)
     if (!isCurrentOperation()) return
     inboxRelayDeclarationReady = true
     cancelInboxRelayDeclarationRetry()
     if ($('message').textContent === INBOX_RETRY_EXHAUSTED_MESSAGE) message('Invitation inbox is ready.')
-    const relaysInResult = result?.inbox?.relays || relays
-    status.textContent = `MarmotApp republished the Inbox relay declaration to ${relaysInResult.map(value => { try { return new URL(value).hostname } catch { return value } }).join(', ')}. Check invitation inbox relays to confirm the relay can be reached.`
+    status.textContent = inboxRelayRepublishSuccessMessage()
   } catch (error) {
     if (isCurrentOperation()) status.textContent = error?.message || String(error)
   } finally {

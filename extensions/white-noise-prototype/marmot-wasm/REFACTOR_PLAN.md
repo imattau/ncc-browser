@@ -7037,3 +7037,19 @@ the healthy default-relay read/republish path in Dev. The account had no chats
 or pending Welcome, and this run did not induce an outage; recovery, normal
 Welcome receipt/retry, and truthful per-relay publication receipts remain
 open release gates.
+
+**Make Inbox declaration success copy match the Rust acknowledgement contract
+(2026-12-04):** a fresh Dev account showed the account settings page reporting
+two healthy Inbox relays and successfully republishing its declaration. Source
+inspection of the pinned MarmotApp implementation confirms the publish call
+requires one acknowledgement for the event, while its public return value is
+only `AccountRelayListStatus`; it does not identify which configured relay
+acknowledged. The previous sidebar message listed every configured relay as a
+recipient. It now says the declaration was updated and at least one relay
+acknowledged it, then suggests checking relay health if invitations do not
+arrive. A focused regression test verifies the copy does not claim every
+relay accepted it. The full companion suite, root lint, and integrated desktop
+build pass. A fresh Dev UI pass on the changed wording was blocked because the
+isolated profile did not have the registered agent credential expected by the
+current browser MCP connection (HTTP 401); do not count this as live visual
+verification. Per-relay convergence and outage recovery remain open.
