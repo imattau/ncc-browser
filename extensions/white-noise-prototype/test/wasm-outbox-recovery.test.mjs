@@ -85,3 +85,21 @@ test('total relay failure re-arms the durable application intent for reconnect',
   assert.deepEqual(result.queuedDelivery, { appEventId: 'app-event-id', accepted: false })
   assert.deepEqual(calls, [['retry', [3, 4], 'intent-id']])
 })
+
+test('malformed truthy relay results do not confirm a durable application intent', async () => {
+  const calls = []
+  const result = await publishWasmApplicationMessage({
+    async regenerated_queued_intent_for_message_json() { return JSON.stringify([[5, 6], 'intent-id']) },
+    async confirm_queued_outbound_intent_json(intentId) { calls.push(['confirm', JSON.parse(intentId)]) },
+    async retry_queued_outbound_intent_json(groupId, intentId) {
+      calls.push(['retry', JSON.parse(groupId), JSON.parse(intentId)])
+    }
+  }, 'rumor-id', 'app-event-id', { id: 'nostr-event' }, async () => ({
+    'wss://relay-one.example': { ok: 'false' },
+    'wss://relay-two.example': { ok: 1 }
+  }))
+
+  assert.equal(result.accepted, false)
+  assert.deepEqual(result.queuedDelivery, { appEventId: 'app-event-id', accepted: false })
+  assert.deepEqual(calls, [['retry', [5, 6], 'intent-id']])
+})

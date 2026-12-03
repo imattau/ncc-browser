@@ -4791,6 +4791,13 @@ timeout, initial retry backoff, socket recreation, and resumed subscription.
 This covers the client recovery path deterministically; the live outage,
 reconnect, and per-relay publication-convergence gate remains open in Dev.
 
+**Strict relay acceptance results (2026-12-03):** Nostr publication paths now
+count a relay as accepting an event only when its `ok` value is the boolean
+`true`. Malformed truthy values can no longer confirm durable outbound intents,
+group commits, Welcomes, inbox relay lists, KeyPackages, or proposals. Focused
+relay and outbox tests cover acceptance and retry behavior; live relay
+convergence remains open.
+
 **Release-path regression check (2026-12-03):** the complete prescribed
 companion suite (`npm test`, including onboarding-operation and latest-request
 fences) passes. Focused checks also passed for account/session fencing,

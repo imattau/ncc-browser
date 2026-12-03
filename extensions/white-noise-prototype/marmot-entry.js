@@ -7,7 +7,7 @@ import { decryptMediaFile, deriveMediaFileKey, encryptMediaFile } from './media-
 import { encryptedMediaBlossomDefaultV2 } from './media-policy.js'
 import { createInboxRelayListEvent, getInboxRelays } from './inbox-relays.js'
 import { coalesce } from './refresh-queue.js'
-import { gatherFromRelays, publishToRelays } from './relay-wait.js'
+import { anyRelayAccepted, gatherFromRelays, publishToRelays } from './relay-wait.js'
 import { createHistoryCache } from './history-cache.js'
 import { createOutbox } from './outbox.js'
 import { createKeyedList } from './keyed-list.js'
@@ -247,7 +247,7 @@ async function publishWasmWelcomes(welcomes, signer) {
   for (const welcome of welcomes || []) {
     const { event, relays } = await sealWasmWelcome(welcome, signer)
     const responses = await network.publish(relays, event)
-    results.push({ recipient: [...welcome.recipient].map(byte => byte.toString(16).padStart(2, '0')).join(''), eventId: event.id, responses, accepted: Object.values(responses).some(response => response.ok) })
+    results.push({ recipient: [...welcome.recipient].map(byte => byte.toString(16).padStart(2, '0')).join(''), eventId: event.id, responses, accepted: anyRelayAccepted(responses) })
   }
   return results
 }
@@ -266,7 +266,7 @@ async function publishWasmSendResult(engine, relays, resultJson, signer) {
     const event = transportMessageEvent(value?.msg)
     const publication = variant === 'ApplicationMessage'
       ? await publishWasmApplicationMessage(engine, value?.msg?.id, value?.app_event_id, event, event => network.publish(relays, event))
-      : await network.publish(relays, event).then(responses => ({ responses, accepted: Object.values(responses).some(response => response.ok) }))
+      : await network.publish(relays, event).then(responses => ({ responses, accepted: anyRelayAccepted(responses) }))
     const { responses, accepted, queuedDelivery } = publication
     if (queuedDelivery) return { variant, eventId: event.id, responses, accepted, queuedDelivery }
     if (variant === 'GroupEvolution') {
@@ -433,7 +433,7 @@ function watchWasmEngine(engine, signer, pubkey, relays, observer, onPendingWelc
       for (const proposal of JSON.parse(await engine.drain_auto_proposals_json())) {
         const event = transportMessageEvent(proposal)
         const responses = await network.publish(targets, event)
-        if (!Object.values(responses).some(response => response.ok)) observer.error?.(new Error('No relay accepted an engine-generated proposal.'))
+        if (!anyRelayAccepted(responses)) observer.error?.(new Error('No relay accepted an engine-generated proposal.'))
       }
     } finally {
       await emitEngineEvents()
@@ -988,7 +988,7 @@ const api = {
         const signedInbox = await client.signer.signEvent(inboxEvent)
         if (!verifyEvent(signedInbox) || signedInbox.pubkey !== account) throw new Error('The signed inbox relay list did not match the active NCC profile.')
         inboxPublication = await network.publish(relays, signedInbox)
-        if (!Object.values(inboxPublication).some(result => result.ok)) throw new Error('No relay acknowledged the inbox relay list. Check the selected relays and retry.')
+        if (!anyRelayAccepted(inboxPublication)) throw new Error('No relay acknowledged the inbox relay list. Check the selected relays and retry.')
         await chrome.storage.local.set({ [inboxKey]: { relays: [...relays], createdAt: signedInbox.created_at, publication: inboxPublication } })
       }
 
@@ -1011,7 +1011,7 @@ const api = {
         const signed = await client.signer.signEvent(template)
         if (!verifyEvent(signed) || signed.pubkey !== account) throw new Error('The signed KeyPackage did not match the active NCC profile.')
         const responses = await network.publish(relays, signed)
-        if (!Object.values(responses).some(result => result.ok)) throw new Error('No relay acknowledged the KeyPackage. Check the selected relays and retry.')
+        if (!anyRelayAccepted(responses)) throw new Error('No relay acknowledged the KeyPackage. Check the selected relays and retry.')
         published = true
         return { keyPackage: parsedKeyPackage, publication: { eventId: signed.id, responses }, inboxPublication }
       } finally {
@@ -1028,7 +1028,7 @@ const api = {
       const signed = await client.signer.signEvent(event)
       if (!verifyEvent(signed) || signed.pubkey !== await client.signer.getPublicKey()) throw new Error('The signed inbox relay list did not match the active NCC profile.')
       const responses = await client.network.publish(relays, signed)
-      const accepted = Object.values(responses).some(response => response.ok)
+      const accepted = anyRelayAccepted(responses)
       if (!accepted) throw new Error('No relay acknowledged the inbox relay list. Check the selected relays and retry.')
       inboxPublication = responses
       await chrome.storage.local.set({ [inboxKey]: { relays: [...relays], createdAt: signed.created_at, publication: responses } })

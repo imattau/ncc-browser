@@ -1,3 +1,5 @@
+import { anyRelayAccepted } from './relay-wait.js'
+
 /** Advance groups after a relay reconnect so Rust can regenerate durable sends. */
 export async function drainQueuedWasmOutbound(engine, publish, isActive = () => true) {
   if (!engine || typeof engine.list_groups_json !== 'function' || typeof engine.advance_convergence_json !== 'function') {
@@ -27,7 +29,7 @@ export async function publishWasmApplicationMessage(engine, messageId, appEventI
     throw new TypeError('A WASM engine and application-event publisher are required.')
   }
   const responses = await publish(event)
-  const accepted = Object.values(responses).some(response => response?.ok)
+  const accepted = anyRelayAccepted(responses)
   let queuedDelivery
   if (typeof messageId === 'string' && messageId) {
     if (typeof engine.regenerated_queued_intent_for_message_json !== 'function') {

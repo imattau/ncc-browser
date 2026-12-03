@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { publishToRelays } from '../relay-wait.js'
+import { anyRelayAccepted, publishToRelays } from '../relay-wait.js'
 
 function fakeTimers() {
   const originalSetTimeout = globalThis.setTimeout
@@ -35,6 +35,13 @@ function fakeTimers() {
 }
 
 const flush = async () => { await Promise.resolve(); await Promise.resolve() }
+
+test('relay acceptance requires a boolean true response', () => {
+  assert.equal(anyRelayAccepted({ 'wss://relay.example': { ok: true } }), true)
+  assert.equal(anyRelayAccepted({ 'wss://relay.example': { ok: 'false' } }), false)
+  assert.equal(anyRelayAccepted({ 'wss://relay.example': { ok: 1 } }), false)
+  assert.equal(anyRelayAccepted(null), false)
+})
 
 test('early publication reports unanswered relays as pending and updates them when they answer', async () => {
   const timers = fakeTimers()
