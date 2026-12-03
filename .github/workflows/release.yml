@@ -70,6 +70,15 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix extensions/white-noise-prototype
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack and wasm toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang binaryen
+          cargo install wasm-pack --locked
+
       - uses: actions/cache@v6
         with:
           path: resources/tor
@@ -203,6 +212,14 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix extensions/white-noise-prototype
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack and wasm toolchain
+        run: |
+          brew install binaryen
+          cargo install wasm-pack --locked
+
       - uses: actions/cache@v6
         with:
           path: resources/tor
@@ -247,6 +264,13 @@ jobs:
 
       - run: npm ci
       - run: npm ci --prefix extensions/white-noise-prototype
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack and wasm toolchain
+        shell: bash
+        run: cargo install wasm-pack --locked
 
       - uses: actions/cache@v6
         with:
@@ -351,6 +375,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - run: npm ci
       - run: npm ci --prefix extensions/white-noise-prototype
       - run: npm run build --prefix extensions/white-noise-prototype
       - run: node packages/extension-sdk/bin/ncc-ext.mjs validate extensions/white-noise-prototype
