@@ -5939,3 +5939,13 @@ panel is now waiting on the browser's `browser://development` permission prompt;
 session. No signer request or auto-approval was issued. This confirms the live
 build and endpoint, but not the sidebar or any account flow. Continue live
 checks after the user accepts the prompt.
+
+**Pinned MarmotApp group-routing API audit (2026-12-03):** rechecked the exact
+`marmot-app` checkout used by the native sidecar (`1b5dbc47111a046752daa1cfa20da724768af63b`). Its public relay mutation surface includes account NIP-65 and
+Inbox declarations, while group relay values are exposed through group
+snapshots with no public method to update a group's Nostr routing component.
+The compatibility WASM engine has a lower-level component-update intent, but
+using it beside MarmotApp would split ownership of the account-backed group
+state. No adapter workaround was added. Safe live group-relay migration and
+per-relay outage/convergence verification therefore still need an upstream
+MarmotApp API or an explicit unified Rust operation.
