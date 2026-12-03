@@ -5414,3 +5414,18 @@ onboarding discovery; the test then completed relay repair and reached ready.
 The targeted test passed with clang, reduced debug info, and a 32 MiB thread
 stack. This directly verifies populated metadata discovery in the Rust library,
 separate from the NCC adapter test and the earlier live Dev onboarding checks.
+
+**Next-minor gate reconciliation (2026-12-03):** the release checklist above
+predates evidence recorded later in this plan. First-run npub-only onboarding
+and restart passed in the isolated desktop Dev profile; the pinned Rust test
+now asserts populated kind-0 and kind-3 discovery as Passed; and two independent
+desktop profiles completed Welcome acceptance, matching membership, and
+bidirectional text fanout. Treat those onboarding and distinct-account gates
+as passed. The next-minor release is still not ready: live relay outage,
+reconnect, and per-relay publication convergence lack a supported MarmotApp
+protocol-routing update API, and the remaining mobile-derived sidebar screens
+and populated direct-chat presentation have not completed their live review.
+The previously denied Dev automation route remains unavailable; do not retry
+or seek another route. Resume those live checks only after browser-development
+access is explicitly re-enabled. Root build, packaged companion, and full
+companion tests are green on the current branch.
