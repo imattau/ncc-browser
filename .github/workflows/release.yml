@@ -212,6 +212,14 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix extensions/white-noise-prototype
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack and wasm toolchain
+        run: |
+          brew install binaryen
+          cargo install wasm-pack --locked
+
       - uses: actions/cache@v6
         with:
           path: resources/tor
@@ -256,6 +264,13 @@ jobs:
 
       - run: npm ci
       - run: npm ci --prefix extensions/white-noise-prototype
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack and wasm toolchain
+        shell: bash
+        run: cargo install wasm-pack --locked
 
       - uses: actions/cache@v6
         with:
