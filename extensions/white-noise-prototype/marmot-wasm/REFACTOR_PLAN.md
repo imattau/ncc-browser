@@ -6297,9 +6297,9 @@ before passing keys to MarmotApp. A 32-byte all-zero regression case fails as
 expected; all 23 sidecar library and 15 dispatcher tests pass. This closes the
 native-IPC invalid-public-key gap for invitation creation.
 
-**Validate Marmot group IDs at every native host method (2026-12-03):** 25
-MarmotHost call sites previously hex-decoded caller-provided group IDs and
-constructed `GroupId` values without enforcing the protocol's 32-byte event
+**Validate constructed Marmot group IDs (2026-12-03):** 25
+MarmotHost call sites that constructed `GroupId` values previously hex-decoded
+caller-provided values without enforcing the protocol's 32-byte event
 identifier length. They now share a parser that requires exactly 64
 hexadecimal characters before constructing the ID, covering messages,
 membership, timeline, media, invites, polls, and chat actions. Tests cover
@@ -6315,3 +6315,12 @@ bytes of hex and normalize to lowercase before reaching MarmotApp. The
 action branch, including the string-based read, pin, mute, and archive calls.
 The shared parser regression covers uppercase, empty, short, and malformed
 IDs; the full sidecar suite passes with 25 library and 15 dispatcher tests.
+
+**Validate string-based group-ID routes and bound roster pages (2026-12-03):**
+follow-up audit found the timeline query and participant-folder roster page
+passed group IDs as strings rather than constructing `GroupId`, so they were
+not covered by the earlier parser sweep. Timeline requests now canonicalize
+the group ID and validate an optional message cursor. Roster-page requests
+validate every ID, reject duplicates, and enforce the 64-group limit used by
+the sidebar. Regression tests cover malformed, duplicate, and over-limit
+pages. The full sidecar suite passes (26 library and 15 dispatcher tests).

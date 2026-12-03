@@ -221,6 +221,32 @@ fn parse_group_id_hex(value: &str) -> Result<GroupId, AppError> {
     Ok(GroupId::new(hex::decode(value)?))
 }
 
+fn parse_group_id_hex_page(values: &[String]) -> Result<Vec<GroupId>, AppError> {
+    if values.len() > 64 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "group_ids_hex must contain at most 64 group ids",
+        )
+        .into());
+    }
+    let mut normalized = Vec::with_capacity(values.len());
+    let mut ids = Vec::with_capacity(values.len());
+    for value in values {
+        let id = parse_group_id_hex(value)?;
+        let canonical = id.to_string();
+        if normalized.contains(&canonical) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "group_ids_hex must not contain duplicates",
+            )
+            .into());
+        }
+        normalized.push(canonical);
+        ids.push(id);
+    }
+    Ok(ids)
+}
+
 fn normalize_event_id_hex(value: &str, field: &str) -> Result<String, AppError> {
     if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(std::io::Error::new(
@@ -234,7 +260,7 @@ fn normalize_event_id_hex(value: &str, field: &str) -> Result<String, AppError> 
 
 #[cfg(test)]
 mod group_id_validation_tests {
-    use super::{normalize_event_id_hex, parse_group_id_hex};
+    use super::{normalize_event_id_hex, parse_group_id_hex, parse_group_id_hex_page};
 
     #[test]
     fn group_ids_require_exactly_32_hex_bytes() {
@@ -254,6 +280,15 @@ mod group_id_validation_tests {
         assert!(normalize_event_id_hex("", "event_id_hex").is_err());
         assert!(normalize_event_id_hex(&"ab".repeat(31), "event_id_hex").is_err());
         assert!(normalize_event_id_hex(&"g".repeat(32), "event_id_hex").is_err());
+    }
+
+    #[test]
+    fn group_id_pages_are_bounded_validated_and_duplicate_free() {
+        let id = "ab".repeat(32);
+        assert_eq!(parse_group_id_hex_page(&[id.clone()]).unwrap().len(), 1);
+        assert!(parse_group_id_hex_page(&[id.clone(), id]).is_err());
+        assert!(parse_group_id_hex_page(&["short".into()]).is_err());
+        assert!(parse_group_id_hex_page(&vec!["ab".repeat(32); 65]).is_err());
     }
 }
 
@@ -1137,9 +1172,13 @@ impl MarmotHost {
         before_message_id: Option<String>,
         attachment_type: Option<&str>,
     ) -> Result<TimelinePage, AppError> {
+        let group_id_hex = parse_group_id_hex(group_id_hex)?.to_string();
+        let before_message_id = before_message_id
+            .map(|message_id| normalize_event_id_hex(&message_id, "before_message_id"))
+            .transpose()?;
         let attachment_type = parse_timeline_attachment_type(attachment_type)?;
         let query = TimelineMessageQuery {
-            group_id_hex: Some(group_id_hex.to_owned()),
+            group_id_hex: Some(group_id_hex),
             attachment_type,
             pagination: TimelinePagination {
                 before,
@@ -1250,10 +1289,7 @@ impl MarmotHost {
         account_ref: &str,
         group_ids_hex: &[String],
     ) -> Result<Vec<marmot_app::AppGroupMemberIds>, AppError> {
-        let ids = group_ids_hex
-            .iter()
-            .map(|value| hex::decode(value).map(GroupId::new))
-            .collect::<Result<Vec<_>, _>>()?;
+        let ids = parse_group_id_hex_page(group_ids_hex)?;
         self.runtime.group_member_ids_page(account_ref, &ids).await
     }
 
