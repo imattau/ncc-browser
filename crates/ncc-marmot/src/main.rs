@@ -1692,6 +1692,8 @@ mod tests {
         assert_eq!(exact_attachments[0].plaintext[0], 0x5a);
         assert_eq!(*exact_attachments[0].plaintext.last().unwrap(), 0x5a);
         drop(exact_attachments);
+        drop(exact_items);
+        drop(exact);
 
         let oversized = vec![0x6b; MAX_COMPANION_MEDIA_BYTES + 1];
         let oversized_items = [json!({
