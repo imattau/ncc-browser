@@ -1,6 +1,7 @@
 import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel, getMediaAttachments, getMediaAttachmentOutcomes, formatPubkey, decodeContactNpub, encodeContactNpub, recovery } from './panel-runtime.bundle.js'
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
+import { normalizeRelayUrl } from './relay-url.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
 import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations } from './marmot-app-session.js'
 import { localDayKey, messagesShareSenderRun, transcriptSenderDecoration, usesDirectTranscriptChrome } from './timeline-presentation.js'
@@ -1299,11 +1300,7 @@ async function connect() {
     setStatus('Reading browser account…')
     const configured = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
     if (!configured.length) throw new Error('Add at least one relay in Settings first.')
-    const relays = [...new Set(configured.map(value => {
-      const url = new URL(value)
-      if (url.protocol !== 'wss:' || !['relay.eu.whitenoise.chat', 'relay.us.whitenoise.chat', 'relay.damus.io', 'relay.primal.net', 'relay.ditto.pub', 'nos.lol'].includes(url.hostname) || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error(`Relay host is not permitted by this prototype: ${url.hostname}`)
-      return url.toString().replace(/\/$/, '')
-    }))]
+    const relays = [...new Set(configured.map(normalizeRelayUrl))]
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
     const publicKey = await ncc.nostr.getPublicKey()
     requestedPubkey = publicKey
@@ -4751,11 +4748,9 @@ $('composer').addEventListener('keydown', event => { if (event.key === 'Enter' &
 $('saveButton').addEventListener('click', async () => {
   const relays = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
   if (!relays.length || !relays.every(value => /^wss:\/\//i.test(value))) { message('Relay addresses must start with wss://.', true); return }
-  const normalizedRelays = [...new Set(relays.map(value => {
-    const url = new URL(value)
-    if (url.protocol !== 'wss:' || !['relay.eu.whitenoise.chat', 'relay.us.whitenoise.chat', 'relay.damus.io', 'relay.primal.net', 'relay.ditto.pub', 'nos.lol'].includes(url.hostname) || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error(`Relay host is not permitted by this prototype: ${url.hostname}`)
-    return url.toString().replace(/\/$/, '')
-  }))]
+  let normalizedRelays
+  try { normalizedRelays = [...new Set(relays.map(normalizeRelayUrl))] }
+  catch (error) { message(error?.message || String(error), true); return }
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
   const fallbackRelays = withWhiteNoiseFallbacks(normalizedRelays)
   let relayOutcome = null

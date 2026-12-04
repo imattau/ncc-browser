@@ -115,7 +115,7 @@ async function blossomMediaFetch(input, init = {}) {
 
 function relayUrl(value) {
   const url = new URL(value)
-  if (url.protocol !== 'wss:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error(`Invalid relay URL: ${value}`)
+  if (url.protocol !== 'wss:' || !url.hostname || url.username || url.password || url.hash) throw new Error(`Invalid relay URL: ${value}`)
   return url.toString().replace(/\/$/, '')
 }
 
