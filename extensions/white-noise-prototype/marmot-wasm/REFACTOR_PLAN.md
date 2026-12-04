@@ -7221,3 +7221,22 @@ attachment component test and full companion suite pass, as do the panel
 syntax check and integrated desktop build with packaged-module verification.
 This closes the source-side retry-copy gap, but live media boundary and preview
 behavior still require a populated Rust-backed conversation in Dev.
+
+**Repeat live account connection failure after the relay-allowlist fix
+(2026-12-04):** retried Connect account in the user's live NCC Browser profile.
+The renderer logged `Secure account setup did not finish. Try connecting
+again.` This is the explicit `snapshot.ready === false` exit from
+`ensureMarmotAppAccount`, after the automatic onboarding actions have stopped;
+it is not evidence of a general transport failure. The source deliberately
+does not auto-accept `ContinueAnyway` for an unresolved `SingleDevice` step.
+Its focused scenario test shows that an unreachable device-discovery relay can
+leave `SingleDevice / NeedsInput` after configured-relay retries and produce
+this same error. That is now the leading explanation for the live failure, but
+the live account's exact pending step was not observable: the error path clears
+`marmotOnboardingPending`, and the progress-only UI hides the pending snapshot.
+The existing 48.9 allowlist fix is a separate issue and does not address this
+incomplete-onboarding state. Automatic review rejected navigating the address
+bar for further diagnostics because it could not verify the target; no
+alternate control path was used. Next: preserve a sanitized pending-step
+diagnostic in the renderer log and offer a clear recovery path when device
+discovery remains unknown, without silently confirming another device.
