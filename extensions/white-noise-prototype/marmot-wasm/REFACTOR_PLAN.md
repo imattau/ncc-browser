@@ -7105,3 +7105,12 @@ publication convergence, media preview/boundary coverage, multi-page voter UI,
 and populated-chat visual review remain open. Per the user's release direction,
 cut patch 0.48.8 after the current PR head passes CI and is merged; track the
 open checks as follow-up work and keep the companion labeled experimental.
+
+**Patch release shipped (2026-12-04):** v0.48.8 has since been published from
+`b98370f5d760c98d4fd701ca897cb6c08ae988c0`. The GitHub release and its
+cross-platform artifacts are available, and the release workflow completed
+the companion, Nostr, and Zapstore publication steps. The checks listed above
+are follow-up work for the next minor release, not blockers for v0.48.8. Keep
+the next-minor focus on live relay outage/recovery and honest per-relay
+convergence, media boundaries and previews, the multi-page voter sheet, and
+the populated-chat UI review; retain the companion's experimental label.
