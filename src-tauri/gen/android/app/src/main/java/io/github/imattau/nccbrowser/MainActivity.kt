@@ -73,6 +73,8 @@ class MainActivity : TauriActivity() {
   companion object {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_PROMPTED = "prompted"
+    private const val TOOLBAR_HIDE_SCROLL_THRESHOLD_DP = 16
+    private const val TOOLBAR_REVEAL_SCROLL_THRESHOLD_DP = 48
   }
   private var shell: WebView? = null
   private var column: LinearLayout? = null
@@ -586,7 +588,15 @@ class MainActivity : TauriActivity() {
       accumulatedScroll = 0
     }
     accumulatedScroll += kotlin.math.abs(deltaY)
-    val threshold = (16 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    // Hide promptly on the initial downward scroll, but require a stronger upward
+    // reversal before revealing the toolbar. This hysteresis avoids flicker from
+    // small counter-scrolls while the user is reading or slowly moving the page.
+    val thresholdDp = if (toolbarHidden && direction < 0) {
+      TOOLBAR_REVEAL_SCROLL_THRESHOLD_DP
+    } else {
+      TOOLBAR_HIDE_SCROLL_THRESHOLD_DP
+    }
+    val threshold = (thresholdDp * resources.displayMetrics.density).toInt().coerceAtLeast(1)
     if (accumulatedScroll >= threshold) setToolbarHidden(direction > 0)
   }
 

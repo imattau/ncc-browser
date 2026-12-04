@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.48.16 — Android toolbar scroll hysteresis
+
+### Fixed
+
+- **Android:** toolbar hides promptly when scrolling down and requires a longer
+  sustained upward scroll before reappearing, reducing flicker on slow scrolls
+  and brief direction reversals.
+
 ## 0.48.15 — White Noise received-message badge
 
 ### Fixed
