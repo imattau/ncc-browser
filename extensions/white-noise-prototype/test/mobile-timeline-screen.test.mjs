@@ -26,13 +26,13 @@ test('mobile timeline groups sender runs and inserts one day separator per local
     createMessageItem
   })
   assert.equal(visibleHistory.length, 3)
-  assert.deepEqual(orderedMatches.map(item => item.id), ['other', 'newer', 'older'])
+  assert.deepEqual(orderedMatches.map(item => item.id), ['older', 'newer', 'other'])
   assert.equal(items.filter(item => item.className === 'message-day-separator').length, 1)
-  assert.equal(items[1].key, 'other')
+  assert.equal(items[1].key, 'older')
   assert.equal(items[2].key, 'newer')
-  assert.equal(items[3].key, 'older')
-  assert.deepEqual(JSON.parse(items[2].parts[0].signature), { showName: true, showAvatar: false, startsRun: true })
-  assert.deepEqual(JSON.parse(items[3].parts[0].signature), { showName: false, showAvatar: true, startsRun: false })
+  assert.equal(items[3].key, 'other')
+  assert.deepEqual(JSON.parse(items[1].parts[0].signature), { showName: true, showAvatar: false, startsRun: true })
+  assert.deepEqual(JSON.parse(items[2].parts[0].signature), { showName: false, showAvatar: true, startsRun: false })
 })
 
 test('mobile timeline preserves search, sending suppression, pending rows, and empty copy', () => {
@@ -55,8 +55,8 @@ test('mobile timeline preserves search, sending suppression, pending rows, and e
     pending,
     createMessageItem
   })
-  assert.deepEqual(result.orderedMatches.map(item => item.id), ['poll', 'text'])
-  assert.deepEqual(result.items.filter(item => item.className === 'message-bubble').map(item => item.key), ['poll', 'text'])
+  assert.deepEqual(result.orderedMatches.map(item => item.id), ['text', 'poll'])
+  assert.deepEqual(result.items.filter(item => item.className === 'message-bubble').map(item => item.key), ['text', 'poll'])
 
   const byFilename = projectMobileTimeline({
     allHistory: history,

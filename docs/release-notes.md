@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.48.14 — White Noise conversation timeline ordering
+
+### Fixed
+
+- **Desktop companion:** conversation messages render chronologically, with
+  the newest message at the bottom of the timeline.
+
 ## 0.48.13 — White Noise chat ordering
 
 ### Fixed
