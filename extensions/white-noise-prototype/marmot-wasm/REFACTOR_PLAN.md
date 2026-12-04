@@ -7172,3 +7172,11 @@ and no relay rejection is logged. The full companion suite, focused native
 relay tests, and integrated desktop build pass. The account bootstrap blocker
 is identified and fixed on PR #67; the patch release still waits for branch CI
 and a fresh release-build verification before tagging v0.48.9.
+
+**Repeat account bootstrap with the saved custom relay (2026-12-04):** after
+saving `wss://nostr-01.yakihonne.com` in the disposable Dev profile, restarted
+the rebuilt browser and opened the companion again. It restored the same
+signer, showed the generic setup progress line, and reached “No chats yet.”
+The extension console had no onboarding or relay errors. This verifies the
+previously failing initial connection path with the saved custom relay after
+the extension and native relay checks were removed. No message was sent.
