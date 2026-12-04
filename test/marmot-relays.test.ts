@@ -10,13 +10,23 @@ describe('normalizeMarmotRelays', () => {
     ])).toEqual(['wss://relay.eu.whitenoise.chat', 'wss://nos.lol'])
   })
 
+  it('accepts user-selected secure relays on custom hosts, ports, and paths', () => {
+    expect(normalizeMarmotRelays([
+      'wss://nostr-01.yakihonne.com',
+      'wss://relay.custom.example:8443/nostr'
+    ])).toEqual([
+      'wss://nostr-01.yakihonne.com',
+      'wss://relay.custom.example:8443/nostr'
+    ])
+  })
+
   const invalidLists: unknown[] = [
     [],
     ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat', 'wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.ditto.pub', 'wss://nos.lol', 'wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat', 'wss://relay.damus.io'],
     ['ws://nos.lol'],
-    ['wss://untrusted.example'],
+    ['https://relay.example'],
     ['wss://user@nos.lol'],
-    ['wss://nos.lol/custom']
+    ['wss://nos.lol/#fragment']
   ]
   it.each(invalidLists)('rejects invalid relay lists (%j)', (relays: unknown) => {
     expect(() => normalizeMarmotRelays(relays)).toThrow()

@@ -2,6 +2,7 @@ import { coalesce, createOutbox, createKeyedList, QUICK_REACTIONS, reactionLabel
 import { filesFromClipboard } from './clipboard-files.js'
 import { resolveAccountDiscoveryRelays } from './account-discovery-relays.js'
 import { resolveAccountOnboardingRelays } from './account-onboarding-relays.js'
+import { normalizeRelayUrl } from './relay-url.js'
 import { createProfileLookupCache, retryProfileDiscovery } from './profile-cache.js'
 import { connectCompatibilitySession, connectMarmotAppAccount, createMarmotAppSession, createMarmotUiOperations, refreshOptionalAccountMetadata } from './marmot-app-session.js'
 import { localDayKey } from './timeline-presentation.js'
@@ -17,7 +18,7 @@ import { saveDesktopNotifications } from './desktop-notifications.js'
 import { isWithinMessageRetention, nextTimelineExpiry, retainTimelineRows } from './message-retention.js'
 import { hasOptimisticPendingSend, marmotLatestMessageDeliveryByGroup, marmotPresentationTitle, pendingMarmotMessageIds, pendingSendForChat, projectCompatibilityChat, projectMarmotAppChat, rememberPendingSend } from './chat-list-projection.js'
 import { parseFolderParticipantInput } from './folder-participant-input.js'
-import { attachmentSelectionNotice, isAttachmentSelectionNotice, MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES } from './attachment-limits.js'
+import { attachmentSelectionNotice, isAttachmentSelectionNotice, MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES, selectAttachmentsWithinBudget } from './attachment-limits.js'
 import { mountSmartFolderTreeEditor } from './smart-folder-editor.js'
 import { smartFolderFilterCanUseRustQuery, smartFolderFilterReferences } from './smart-folder-filter.js'
 import { createMobileChatRow } from './mobile-chat-row.js'
@@ -1458,11 +1459,7 @@ async function connect() {
     const configured = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
     const savedSettings = await chrome.storage.local.get({ relaysConfigured: false })
     const preferredRelays = savedSettings.relaysConfigured ? configured : defaults.relays
-    const configuredRelays = [...new Set(preferredRelays.map(value => {
-      const url = new URL(value)
-      if (url.protocol !== 'wss:' || !['relay.eu.whitenoise.chat', 'relay.us.whitenoise.chat', 'relay.damus.io', 'relay.primal.net', 'relay.ditto.pub', 'nos.lol'].includes(url.hostname) || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error(`Relay host is not permitted by this prototype: ${url.hostname}`)
-      return url.toString().replace(/\/$/, '')
-    }))]
+    const configuredRelays = [...new Set(preferredRelays.map(normalizeRelayUrl))]
     const publicKey = await ncc.nostr.getPublicKey()
     requestedPubkey = publicKey
     await chrome.storage.local.set({ onboardingSignerPubkey: publicKey })
@@ -5156,11 +5153,7 @@ $('saveButton').addEventListener('click', async () => {
   const session = connection
   const relays = $('relayInput').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
   if (!relays.length || !relays.every(value => /^wss:\/\//i.test(value))) { message('Relay addresses must start with wss://.', true); return }
-  const normalizedRelays = [...new Set(relays.map(value => {
-    const url = new URL(value)
-    if (url.protocol !== 'wss:' || !['relay.eu.whitenoise.chat', 'relay.us.whitenoise.chat', 'relay.damus.io', 'relay.primal.net', 'relay.ditto.pub', 'nos.lol'].includes(url.hostname) || url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error(`Relay host is not permitted by this prototype: ${url.hostname}`)
-    return url.toString().replace(/\/$/, '')
-  }))]
+  const normalizedRelays = [...new Set(relays.map(normalizeRelayUrl))]
   const keyPackageEncoding = $('keyPackageEncoding').value === 'mdk08-raw' ? 'mdk08-raw' : 'framed'
   const fallbackRelays = withWhiteNoiseFallbacks(normalizedRelays)
   let relayOutcome = null

@@ -7105,3 +7105,78 @@ publication convergence, media preview/boundary coverage, multi-page voter UI,
 and populated-chat visual review remain open. Per the user's release direction,
 cut patch 0.48.8 after the current PR head passes CI and is merged; track the
 open checks as follow-up work and keep the companion labeled experimental.
+
+**Patch release shipped (2026-12-04):** v0.48.8 has since been published from
+`b98370f5d760c98d4fd701ca897cb6c08ae988c0`. The GitHub release and its
+cross-platform artifacts are available, and the release workflow completed
+the companion, Nostr, and Zapstore publication steps. The checks listed above
+are follow-up work for the next minor release, not blockers for v0.48.8. Keep
+the next-minor focus on live relay outage/recovery and honest per-relay
+convergence, media boundaries and previews, the multi-page voter sheet, and
+the populated-chat UI review; retain the companion's experimental label.
+
+**Connected sidebar hierarchy recheck (2026-12-04):** rebuilt and launched
+the released source in the authorized disposable Dev account profile, opened
+the connected chat home and Settings at 380×932, and captured both surfaces.
+Chat home retains the dark mobile canvas, unboxed Chats/Archived/Groups tabs,
+folder/search actions, and floating compose. Settings shows the account
+identity row and grouped dark settings rows without bounded white cards. The
+profile has no published kind-0 metadata, so the UI uses a neutral account
+label and shortened npub; connection does not wait for profile information.
+This profile has no chats, so this check does not replace the populated-chat
+visual check recorded above.
+
+**v0.48.8 post-release attachment picker hotfix (2026-12-04):** Dev
+verification exposed a missing `selectAttachmentsWithinBudget` import in the
+Marmot/Rust sidebar composer. Selecting an attachment threw a renderer
+`ReferenceError`, blocking all attachments on this route. The import is now
+wired and a static regression test ensures the import and handler call remain
+connected. In the isolated Dev account, an exact 25 MiB disk file staged
+successfully. A 25 MiB + 1 byte `File` injected into the real change handler
+was rejected with the normal size-limit message; a subsequent valid file
+cleared the error and staged. The over-limit `File` was generated in the
+renderer because CDP did not populate the OS file input with that larger disk
+fixture. No attachment was sent, and the renderer console stayed clean. The
+full White Noise companion test suite and integrated desktop build pass. This
+is a user-visible v0.48.8 defect and should ship as a v0.48.9 hotfix once the
+PR checks pass. The remaining relay convergence/outage, media preview, voter
+pagination, and broader populated-chat visual checks stay as next-minor gates.
+
+**User-reported v0.48.8 account connection failure still open (2026-12-04):**
+user reports the sidebar displays “Check your connection and choose Connect
+account to retry.” Switching to another signer let setup start, but the same
+failure recurred. This remains a patch-release blocker; do not ship v0.48.9
+until the actual bootstrap exception is identified and the failing account can
+connect or recover. The UI maps every bootstrap exception to this same message,
+while the extension console logs the underlying `[white-noise] account
+onboarding failed:` error. The isolated Dev profile used for prior release
+checks does not reproduce it: both saved external-signer accounts have ready
+onboarding snapshots and the active account connects. Await the matching
+console error from the failing profile, then reproduce the affected account
+path before selecting a fix. Do not infer a relay outage from the user-facing
+copy.
+
+**Resolve the v0.48.8 account connection blocker (2026-12-04):** captured the
+failing live sidebar's renderer warning while retrying Connect account:
+`Relay host is not permitted by this prototype: nostr-01.yakihonne.com`. The
+hostname came from the saved Chat relays setting, so changing signers did not
+change the failure. Two independent hardcoded host allowlists caused it: the
+extension validated the setting during both connect and save, and the native
+Marmot service validated it again before configuring the sidecar. Removed both
+hostname lists. Relay inputs still require valid `wss://` URLs and reject
+embedded credentials and fragments; the existing one-to-eight relay bound
+remains. Added tests showing arbitrary secure hosts, ports, and paths pass at
+both layers and insecure or malformed values remain rejected. On the rebuilt
+isolated Dev profile, saving the formerly rejected Yakihonne relay now succeeds
+and no relay rejection is logged. The full companion suite, focused native
+relay tests, and integrated desktop build pass. The account bootstrap blocker
+is identified and fixed on PR #67; the patch release still waits for branch CI
+and a fresh release-build verification before tagging v0.48.9.
+
+**Repeat account bootstrap with the saved custom relay (2026-12-04):** after
+saving `wss://nostr-01.yakihonne.com` in the disposable Dev profile, restarted
+the rebuilt browser and opened the companion again. It restored the same
+signer, showed the generic setup progress line, and reached “No chats yet.”
+The extension console had no onboarding or relay errors. This verifies the
+previously failing initial connection path with the saved custom relay after
+the extension and native relay checks were removed. No message was sent.
