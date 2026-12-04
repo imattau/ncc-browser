@@ -52,6 +52,21 @@ test('chat row accessible name follows asynchronously discovered direct-chat nam
   assert.equal(row.children[0].attributes.get('aria-label'), 'Max, Encrypted group, Hello, Mon')
 })
 
+test('Rust direct chats load the selected peer profile avatar', async () => {
+  let loaded = null
+  const group = { name: 'Max', marmotApp: true, peerPubkey: 'other', instance: null }
+  const row = createMobileChatRow(group, {
+    documentRef,
+    currentPubkey: 'mine',
+    loadProfile: async pubkey => { loaded = pubkey; return { name: 'Max', pictureDataUrl: 'data:image/png;base64,AA==' } },
+    setAvatar: (element, profile) => { element.profile = profile }
+  })
+  row.isConnected = true
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(loaded, 'other')
+  assert.equal(row.children[0].children[0].profile.pictureDataUrl, 'data:image/png;base64,AA==')
+})
+
 test('a quarantined Rust conversation opens recovery details without chat actions', () => {
   const calls = []
   const group = { idStr: 'a'.repeat(64), name: 'Conversation needs recovery', marmotApp: true, recoveryRequired: true, status: 'recovery required' }

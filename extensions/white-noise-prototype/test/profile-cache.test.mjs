@@ -118,6 +118,27 @@ test('connected account profile lookup uses its selected relays for the sidebar 
   assert.deepEqual(rendered, [{ pubkey: 'account', profile }])
 })
 
+test('name-only profiles expire so failed avatar downloads can be retried', async () => {
+  let now = 10
+  let calls = 0
+  const connection = { pubkey: 'account', relays: [] }
+  const cache = createProfileLookupCache({
+    getConnection: () => connection,
+    now: () => now,
+    profileTtlMs: 50,
+    requestProfile: async () => {
+      calls += 1
+      return calls === 1 ? { name: 'Alice' } : { name: 'Alice', pictureDataUrl: 'data:image/png;base64,AA==' }
+    }
+  })
+  assert.deepEqual(await cache.get('account'), { name: 'Alice' })
+  assert.deepEqual(await cache.get('account'), { name: 'Alice' })
+  assert.equal(calls, 1)
+  now += 51
+  assert.deepEqual(await cache.get('account'), { name: 'Alice', pictureDataUrl: 'data:image/png;base64,AA==' })
+  assert.equal(calls, 2)
+})
+
 test('a missing kind-0 profile can appear before retry and be imported on the fresh lookup', async () => {
   let published = false
   let requestCount = 0

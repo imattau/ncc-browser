@@ -34,7 +34,7 @@ describe('extension public profiles', () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => imageResponse(new Uint8Array([1, 2, 3])))
     const result = await publicProfileFromEvents([profile(JSON.stringify({ name: 'Alice', picture: 'https://images.example/alice.png' }))], pubkey, fetcher)
     expect(result).toEqual({ pubkey, name: 'Alice', pictureDataUrl: `data:image/png;base64,${Buffer.from([1, 2, 3]).toString('base64')}` })
-    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' })
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ redirect: 'follow', credentials: 'omit', referrerPolicy: 'no-referrer' })
   })
 
   it('keeps the profile name if image fetching fails or the picture URL is unsafe', async () => {

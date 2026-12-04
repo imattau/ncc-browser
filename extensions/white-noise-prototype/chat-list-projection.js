@@ -82,6 +82,7 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
     name: marmotPresentationTitle(chat.presentation?.title) || row.title || row.group_name || 'Encrypted group',
     description: chat.presentation?.description || row.description || '',
     conversationKind: row.conversation_kind,
+    peerPubkey: chat.presentation?.peer_id || undefined,
     memberCount: Number.isSafeInteger(row.member_count) ? row.member_count : undefined,
     memberCountStable: Number.isSafeInteger(row.member_count),
     status: row.disbanding ? 'leaving' : row.pending_confirmation ? 'pending confirmation' : 'active',

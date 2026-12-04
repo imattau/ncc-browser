@@ -456,10 +456,15 @@ export async function connectMarmotAppAccount({
   onDeviceLinkError = () => {},
   onConfirmSingleDevice
 }) {
+  const timeStage = async (stage, task) => {
+    const started = performance.now()
+    try { return await task() }
+    finally { console.debug(`[white-noise] startup timing: ${stage} ${Math.round(performance.now() - started)} ms`) }
+  }
   if (!marmot || typeof marmot.configureRelays !== 'function') throw new Error('The MarmotApp account runtime is unavailable.')
   if (!Array.isArray(relays) || !relays.length) throw new Error('At least one messaging relay is required.')
   onStatus('Configuring MarmotApp relays…')
-  await marmot.configureRelays(relays)
+  await timeStage('configure relays', () => marmot.configureRelays(relays))
   const assertActiveSigner = async () => {
     if (typeof getCurrentPublicKey !== 'function') return
     const current = await getCurrentPublicKey()
@@ -471,7 +476,7 @@ export async function connectMarmotAppAccount({
   onStatus('Setting up MarmotApp account…')
   let boundAccountRef = null
   let boundAccountOperations = null
-  const { accountRef, snapshot, inboxRelayDeclarationReady } = await ensureMarmotAppAccount({
+  const { accountRef, snapshot, inboxRelayDeclarationReady } = await timeStage('restore or onboard account', () => ensureMarmotAppAccount({
     marmot,
     publicKey,
     relays,
@@ -491,17 +496,13 @@ export async function connectMarmotAppAccount({
       onAccountOperations(boundAccountOperations)
       onSnapshot(nextAccountRef, nextSnapshot)
     }
-  })
+  }))
   await assertActiveSigner()
   const accountOperations = boundAccountOperations || createMarmotAccountOperations(marmot, accountRef, { inboxRelays, inboxKnown })
   onAccountOperations(accountOperations)
-  const accountState = await accountOperations.accountOverview()
+  const accountState = await timeStage('initial account and chat snapshot', () => accountOperations.accountOverview())
   await assertActiveSigner()
-  let deviceLinkState = null
-  try { deviceLinkState = await accountOperations.deviceLinkSnapshot() }
-  catch (error) { onDeviceLinkError(error) }
-  await assertActiveSigner()
-  return { accountRef, snapshot, accountState, deviceLinkState, accountOperations, inboxRelayDeclarationReady }
+  return { accountRef, snapshot, accountState, deviceLinkState: null, accountOperations, inboxRelayDeclarationReady }
 }
 
 /** Restart the sidecar on a new relay set and restore its external signer. */
@@ -675,13 +676,12 @@ export function createMarmotUiOperations(session, { marmot, compatibility, recov
         error: false
       }
     },
-    async deviceLinkState() {
+    deviceLinkState() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')
-      const [linkState, devices] = await Promise.all([
+      return Promise.all([
         marmot.deviceLinkSnapshot(session.accountRef),
         marmot.linkedDevices(session.accountRef)
-      ])
-      return { linkState, devices }
+      ]).then(([linkState, devices]) => ({ linkState, devices }))
     },
     startDeviceLink() {
       if (!session.accountRef || !marmot) throw new Error('The MarmotApp account runtime is unavailable.')

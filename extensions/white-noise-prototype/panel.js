@@ -201,6 +201,9 @@ let marmotAccountRef = null
 let marmotAccountOperations = null
 let marmotUpdateGeneration = 0
 let marmotDeviceState = null
+let marmotDeviceStateFetchedAt = 0
+let marmotDeviceStatePromise = null
+let marmotDeviceStatePromiseSession = null
 let marmotDeviceLinkState = null
 let marmotDeviceLinkRefreshTimer = null
 const marmotTimelineState = new Map()
@@ -261,6 +264,7 @@ const profiles = createProfileLookupCache({
   requestProfile: (pubkey, current) => ncc.nostr.getProfile(pubkey, current.relays),
   onProfile: (pubkey, profile, current) => {
     if (pubkey === current.pubkey) renderAccountProfile(profile)
+    if (connection === current) renderGroups($('search').value)
   },
   onError: (error) => console.debug('[white-noise] profile lookup unavailable:', error?.message || error)
 })
@@ -384,15 +388,22 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   const session = connection
   if (!session || !group?.marmotApp || !session.operations.allInviteDeliveries) return
   const operations = session.operations
-  const [deliveriesResult, pendingResult] = await Promise.allSettled([
+  const [deliveriesResult, pendingResult, detailsResult] = await Promise.allSettled([
     operations.allInviteDeliveries(),
-    operations.pendingWelcomeDeliveries()
+    operations.pendingWelcomeDeliveries(),
+    operations.groupDetails(group)
   ])
   if (!inviteDeliveryStatusRequests.isCurrent(target, requestToken) ||
     connection !== session || session.operations !== operations ||
     (usesActiveStatusTarget && activeGroup !== group)) return
   const deliveries = deliveriesResult.status === 'fulfilled' ? deliveriesResult.value : []
   const pending = pendingResult.status === 'fulfilled' ? pendingResult.value : []
+  const groupDeliveries = (Array.isArray(deliveries) ? deliveries : []).filter(item => String(item.group_id_hex).toLowerCase() === group.idStr.toLowerCase())
+  const groupPending = (Array.isArray(pending) ? pending : []).filter(item => String(item.group_id_hex).toLowerCase() === group.idStr.toLowerCase())
+  const members = new Set(detailsResult.status === 'fulfilled'
+    ? (detailsResult.value.members || []).map(member => String(member.member_id_hex || '').toLowerCase())
+    : [])
+  const notJoined = item => !members.has(String(item.recipient_hex || '').toLowerCase())
   let unavailableIds = new Set()
   if (pendingResult.status === 'fulfilled' && typeof operations.unavailableWelcomeRetryIds === 'function') {
     try {
@@ -403,8 +414,8 @@ async function refreshInviteDeliveryStatus(group, target = $('inviteDeliveryStat
   }
   const status = projectMobileInviteDeliveryStatus({
     groupId: group.idStr,
-    deliveries,
-    pendingWelcomes: pending,
+    deliveries: groupDeliveries.filter(notJoined),
+    pendingWelcomes: groupPending.filter(notJoined),
     unavailableIds
   })
   renderMobileInviteDeliveryStatus(target, {
@@ -1105,7 +1116,7 @@ async function loadGroups() {
   }
   if (selectedFolderId !== 'all' && !folders.some(folder => folder.id === selectedFolderId)) selectedFolderId = 'all'
   let accountOverview = null
-  try { accountOverview = await current.operations.accountOverviewIfAvailable() }
+  try { accountOverview = await getMarmotDeviceState(current) }
   catch (error) { console.warn('[white-noise] MarmotApp chat list refresh failed', error?.message || error) }
   if (connection !== current) return
   marmotDeviceState = accountOverview
@@ -1218,7 +1229,7 @@ async function loadGroups() {
     const rule = normalizeFolderRule(folder.rule)
     return rule?.participantPubkeys.length || smartFolderFilterReferences(rule?.smartFilter, 'PARTICIPANTS')
   })
-  if (needsParticipantRosters && runtimeGroups.length && current.operations.groupMemberIdsPage) {
+  if ((needsParticipantRosters || runtimeGroups.some(group => String(group.conversationKind).toLowerCase() === 'direct' && !group.peerPubkey)) && runtimeGroups.length && current.operations.groupMemberIdsPage) {
     const rowsById = new Map(runtimeGroups.map(group => [group.id.toLowerCase(), group]))
     const ids = [...rowsById.keys()]
     const pageSize = 64
@@ -1228,7 +1239,12 @@ async function loadGroups() {
         if (connection !== current) return
         for (const roster of page || []) {
           const group = rowsById.get(String(roster.group_id_hex || '').toLowerCase())
-          if (group && Array.isArray(roster.member_ids_hex)) group.memberPubkeys = roster.member_ids_hex
+          if (group && Array.isArray(roster.member_ids_hex)) {
+            group.memberPubkeys = roster.member_ids_hex
+            if (!group.peerPubkey && String(group.conversationKind).toLowerCase() === 'direct') {
+              group.peerPubkey = roster.member_ids_hex.find(pubkey => String(pubkey).toLowerCase() !== current.pubkey.toLowerCase())
+            }
+          }
         }
       } catch (error) {
         // The roster is unknown for this page; participant-only automatic
@@ -1276,7 +1292,7 @@ async function loadInvites() {
     if (connection !== current) return
     pendingInvites = invites
     try {
-      marmotDeviceState = await current.operations.accountOverviewIfAvailable()
+      marmotDeviceState = await getMarmotDeviceState(current)
       if (connection !== current) return
       pendingMarmotInvites = (marmotDeviceState?.chats || []).filter(chat => chat.row?.pending_confirmation)
     } catch (error) {
@@ -1287,6 +1303,29 @@ async function loadInvites() {
   } catch (error) {
     if (connection === current) message(error?.message || String(error), true)
   }
+}
+
+const MARMOT_OVERVIEW_CACHE_MS = 5000
+
+async function getMarmotDeviceState(session) {
+  if (!session || connection !== session || !marmotAccountRef) return null
+  if (marmotDeviceState && Date.now() - marmotDeviceStateFetchedAt < MARMOT_OVERVIEW_CACHE_MS) return marmotDeviceState
+  if (marmotDeviceStatePromise && marmotDeviceStatePromiseSession === session) return marmotDeviceStatePromise
+  marmotDeviceStatePromiseSession = session
+  const request = session.operations.accountOverviewIfAvailable().then(state => {
+    if (connection === session) {
+      marmotDeviceState = state
+      marmotDeviceStateFetchedAt = Date.now()
+    }
+    return state
+  }).finally(() => {
+    if (marmotDeviceStatePromise === request) {
+      marmotDeviceStatePromise = null
+      marmotDeviceStatePromiseSession = null
+    }
+  })
+  marmotDeviceStatePromise = request
+  return request
 }
 
 function renderInvites() {
@@ -1448,6 +1487,12 @@ async function dismissAllInvites(button) {
 
 async function connect() {
   if (connection || connectionAttempt) return
+  const startupStarted = performance.now()
+  const timedStartup = async (stage, task) => {
+    const started = performance.now()
+    try { return await task() }
+    finally { console.debug(`[white-noise] startup timing: ${stage} ${Math.round(performance.now() - started)} ms`) }
+  }
   connectionAttempt = true
   message('')
   renderMarmotDeviceStatus()
@@ -1475,7 +1520,7 @@ async function connect() {
     const inboxRelays = accountRelays.inboxRelays
     const fallbackRelays = withWhiteNoiseFallbacks(relays)
     onboardingProfileContext = { pubkey: publicKey, relays: fallbackRelays }
-    const account = await connectMarmotAppAccount({
+    const account = await timedStartup('account restore and chat snapshot', () => connectMarmotAppAccount({
       marmot: ncc.marmot,
       publicKey,
       relays,
@@ -1504,8 +1549,8 @@ async function connect() {
         marmotOnboardingPending = Boolean(snapshot && !snapshot.ready)
         renderMarmotDeviceStatus()
       },
-      onDeviceLinkError: error => console.warn('[white-noise] MarmotApp device-link snapshot failed', error?.message || error)
-    })
+      onDeviceLinkError: error => console.warn('[white-noise] deferred device-link state will retry', error?.message || error)
+    }))
     marmotAccountRef = account.accountRef
     marmotAccountOperations = account.accountOperations
     inboxRelayDeclarationReady = account.inboxRelayDeclarationReady !== false
@@ -1513,9 +1558,9 @@ async function connect() {
     marmotOnboardingPending = false
     marmotAccountError = null
     marmotDeviceState = account.accountState
-    marmotDeviceLinkState = account.deviceLinkState
+    marmotDeviceStateFetchedAt = Date.now()
+    marmotDeviceLinkState = null
     renderMarmotDeviceStatus()
-    renderDeviceLinkState()
     let runtime = createMarmotAppSession(
       publicKey,
       marmotAccountRef,
@@ -1551,8 +1596,9 @@ async function connect() {
     useBlossomServers(connection)
     setStatus('Loading your chats…')
     if (connection.client) await loadUnconfirmed(connection)
-    await refreshGroups()
-    await refreshInvites()
+    await timedStartup('initial chat list', refreshGroups)
+    void timedStartup('initial invitation inbox', refreshInvites).catch(error => console.warn('[white-noise] initial invitation load failed', error?.message || error))
+    void timedStartup('device-link state (deferred)', refreshDeviceLinkState).catch(error => console.warn('[white-noise] device-link state refresh failed', error?.message || error))
     void watchMarmotAppUpdates(connection)
     if (groupRefreshTimer) clearInterval(groupRefreshTimer)
     // Changes arrive as events. These slow timers cover what nothing announces, such
@@ -1565,6 +1611,7 @@ async function connect() {
     await chrome.storage.local.set({ connectedSignerPubkey: runtime.pubkey })
     await chrome.storage.local.remove('onboardingSignerPubkey')
     setStatus(`Connected · ${relays.length} relays`, true)
+    console.debug(`[white-noise] startup timing: connection complete ${Math.round(performance.now() - startupStarted)} ms`)
     if (inboxRelayDeclarationReady) {
       message('Account connected. Your encrypted chats and invitation inbox are ready.')
     } else {
@@ -1620,13 +1667,18 @@ async function watchMarmotAppUpdates(session) {
       const result = await session.operations.waitForUpdate()
       if (connection !== session || marmotAccountRef !== accountRef || generation !== marmotUpdateGeneration) return
       if (!result.updated) continue
-      if (result.account_id_hex?.toLowerCase() === accountRef.toLowerCase() &&
-          ['group_joined', 'group_state_updated', 'account_error'].includes(result.event_type)) {
+      const accountMatches = !result.account_id_hex || result.account_id_hex.toLowerCase() === accountRef.toLowerCase()
+      if (accountMatches && ['group_joined', 'group_state_updated', 'account_error', 'invite_delivery_changed', 'welcome_delivery_pending'].includes(result.event_type)) {
         console.debug('[white-noise] MarmotApp runtime event:', result.event_type)
       }
-      void refreshGroups()
-      void refreshInvites()
-      if (activeGroup && isMarmotAppGroup(activeGroup)) void showMessages()
+      if (!accountMatches) continue
+      if (['group_joined', 'group_state_updated', 'message_received', 'projection_updated', 'group_event'].includes(result.event_type)) {
+        marmotDeviceStateFetchedAt = 0
+        void refreshGroups()
+      }
+      if (['group_joined', 'invite_delivery_changed', 'other'].includes(result.event_type)) void refreshInvites()
+      if (activeGroup && isMarmotAppGroup(activeGroup) && ['group_joined', 'group_state_updated', 'message_received', 'projection_updated', 'group_event'].includes(result.event_type)) void showMessages()
+      if (activeGroup && isMarmotAppGroup(activeGroup) && ['group_state_updated', 'invite_delivery_changed', 'welcome_delivery_pending'].includes(result.event_type)) void refreshInviteDeliveryStatus(activeGroup)
     } catch (error) {
       if (connection !== session || marmotAccountRef !== accountRef || generation !== marmotUpdateGeneration) return
       console.warn('[white-noise] MarmotApp update stream failed:', error?.message || error)
@@ -1719,6 +1771,7 @@ async function refreshDeviceLinkState() {
   if (marmotAccountRef !== accountRef) return
   marmotDeviceLinkState = linkState
   marmotDeviceState = mergeMobileLinkedDeviceRoster(marmotDeviceState, devices)
+  marmotDeviceStateFetchedAt = Date.now()
   renderMarmotDeviceStatus()
   renderDeviceLinkState()
 }
@@ -1758,6 +1811,7 @@ async function disconnectCurrentAccount() {
   marmotAccountOperations = null
   marmotDeviceState = null
   marmotDeviceLinkState = null
+  marmotDeviceStateFetchedAt = 0
   if (marmotDeviceLinkRefreshTimer) clearInterval(marmotDeviceLinkRefreshTimer)
   marmotDeviceLinkRefreshTimer = null
   marmotAccountError = null
@@ -1839,6 +1893,9 @@ async function renderMessages(group) {
       if (seenTimelineIds.has(id)) return false
       seenTimelineIds.add(id)
       return true
+    }).sort((left, right) => {
+      const byTime = Number(left.timeline_at ?? left.created_at ?? 0) - Number(right.timeline_at ?? right.created_at ?? 0)
+      return byTime || String(left.message_id_hex || left.id || '').localeCompare(String(right.message_id_hex || right.id || ''))
     })
   const allHistory = runtimeRows
   // The chat or account may have changed while the history was loading.
@@ -2234,7 +2291,11 @@ async function loadOlderTimeline(group) {
   const key = `${session.pubkey}:${group.idStr.toLowerCase()}`
   const state = marmotTimelineState.get(key)
   if (!state?.hasMoreBefore || state.loading) return
-  const oldest = state.older[0] || state.latest?.[0]
+  const oldest = [...state.older, ...(state.latest || [])].reduce((candidate, row) => {
+    if (!candidate) return row
+    const order = Number(row.timeline_at ?? 0) - Number(candidate.timeline_at ?? 0)
+    return order < 0 || (order === 0 && String(row.message_id_hex || '').localeCompare(String(candidate.message_id_hex || '')) < 0) ? row : candidate
+  }, null)
   if (!oldest) return
   const before = oldest.timeline_at
   const beforeId = oldest.message_id_hex
@@ -2252,7 +2313,7 @@ async function loadOlderTimeline(group) {
       state.loading = false
       return
     }
-    state.older = [...page.messages, ...state.older]
+    state.older = [...state.older, ...page.messages]
     state.hasMoreBefore = page.has_more_before
     state.loading = false
     await renderMessages(group)
@@ -2378,7 +2439,11 @@ async function openSharedMediaItem(item) {
   while (!target) {
     const timeline = marmotTimelineState.get(timelineKey)
     if (!timeline?.hasMoreBefore || timeline.loading) break
-    const oldest = timeline.older[0] || timeline.latest?.[0]
+    const oldest = [...timeline.older, ...(timeline.latest || [])].reduce((candidate, row) => {
+      if (!candidate) return row
+      const order = Number(row.timeline_at ?? 0) - Number(candidate.timeline_at ?? 0)
+      return order < 0 || (order === 0 && String(row.message_id_hex || '').localeCompare(String(candidate.message_id_hex || '')) < 0) ? row : candidate
+    }, null)
     const oldestAt = oldest?.timeline_at
     if (!oldest || oldestAt < item.rumor.created_at) break
     await loadOlderTimeline(state.group)
