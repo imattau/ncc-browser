@@ -18,11 +18,31 @@ sidebar coverage now includes populated group details, reactions, polls, a text
 attachment, and group-photo write/read/clear synchronized to the linked Android
 device. A restart of the populated disposable profile also restored its account,
 group, timeline messages, attachment entry, and poll projection. Relay recovery,
-multi-member invitations/Welcome, member-administration mutations, and other
-attachment types remain open. Multi-member invitations now have a batch
-sidebar path, but Welcome delivery/acceptance remains unverified. Everything
+member-administration mutations, and other attachment types remain open.
+Multi-member invitations now have a batch sidebar path; the basic two-account
+Welcome delivery/acceptance path is verified below. Everything
 below is organized as phases with
 explicit go/no-go decision points, not a schedule with dates.
+
+**Current release-check status (2026-12-04):** the earlier basic two-account
+Welcome delivery/acceptance gate is closed by the live Dev run recorded below:
+the invitee saw and accepted the pending invitation, joined the two-member
+group, and exchanged a message over the real White Noise relays. The Android /
+NCC same-account identity, device-link and selected-history gate in §8 is also
+closed. Automated cursor pagination and retry coverage for the MarmotApp poll
+voter list has since been added, but the live multi-page voter-list check is
+still open. Relay outage/recovery, per-relay publication convergence, the
+broader media preview/boundary matrix, and populated-chat visual review also
+remain release checks. This document does not yet support cutting a patch
+release; close or explicitly waive those remaining checks before release.
+
+The test suite now also exercises the MarmotApp voter-list UI across cursor
+pages, accumulating voters by option and retrying a failed page without
+advancing the cursor. `relay-live.test.mjs` exercises repeated relay closures,
+the 1 s then 2 s reconnect backoff, and successful subscription recovery. Both
+focused suites and the full companion suite pass. These deterministic tests do
+not simulate a real relay outage in NCC Browser or establish per-relay
+publication convergence; those live checks remain open.
 
 **Status update (2026-12-02):** the companion packager now includes the full
 local module graph required by the sidebar, fixing a Dev install that rendered
@@ -49,8 +69,8 @@ table, which matches bare method names (`src/main/marmot/service.ts`). With
 that fixed, invite → Welcome delivery → `chatAction(..., 'accept_invite')` →
 two-member group (`member_count: 2`, both pubkeys present via
 `groupDetails`) → a real plaintext message sent by one account and received
-by the other all completed successfully. This closes the "multi-member
-Welcome delivery/acceptance remains open" item above for the single-group,
+by the other all completed successfully. This closes the earlier "multi-member
+Welcome delivery/acceptance remains open" item for the single-group,
 two-account case; the broader multi-member matrix (3+ members, relay
 recovery during an invite, administration races) is not covered by this one
 run.
