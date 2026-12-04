@@ -41,6 +41,8 @@ mac:
   category: public.app-category.utilities
   icon: build/icon.png
   protocols:
+    - name: Nostr Navigator address
+      schemes: [ncc, nsite]
     - name: Web browser
       schemes: [http, https]
   artifactName: ${name}-${version}-mac-${arch}.${ext}
@@ -104,6 +106,7 @@ linux:
   syncDesktopName: true
   mimeTypes:
     - x-scheme-handler/ncc
+    - x-scheme-handler/nsite
     - x-scheme-handler/http
     - x-scheme-handler/https
     - text/html

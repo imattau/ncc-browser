@@ -165,6 +165,8 @@ jobs:
           grep -qx 'Icon=ncc-browser' "$desktop"
           grep -qx 'StartupWMClass=nostr-navigator' "$desktop"
           # Also a candidate default browser, not just the ncc:// handler.
+          grep -q 'x-scheme-handler/ncc;' "$desktop"
+          grep -q 'x-scheme-handler/nsite;' "$desktop"
           grep -q 'x-scheme-handler/http;' "$desktop"
           grep -q 'x-scheme-handler/https;' "$desktop"
           ! grep -q '{{prefix}}' "$desktop"

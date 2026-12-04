@@ -7,7 +7,7 @@ import type { Runtime } from './runtime'
 export function installUrlOpener(runtime: Runtime): void {
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    if (!/^(https?):\/\//i.test(url)) return
+    if (!/^(https?|ncc|nsite):\/\//i.test(url)) return
     const target =
       browserShells()[0] ??
       (runtime.shell && !runtime.shell.window.isDestroyed() ? runtime.shell : null)
@@ -39,7 +39,7 @@ export function installSecondInstance(runtime: Runtime): void {
     if (!target) return
     if (target.window.isMinimized()) target.window.restore()
     target.window.focus()
-    const address = argv.find((arg) => /^(ncc|https?):\/\//i.test(arg))
+    const address = argv.find((arg) => /^(https?|ncc|nsite):\/\//i.test(arg))
     if (address) void target.navigate(address)
   })
 }

@@ -64,9 +64,9 @@ perf.watchStalls()
 
 app.whenReady().then(async () => {
   perf.mark('app ready')
-  // Register as an available handler so the operating system can offer Nostr
-  // Navigator in its default-browser chooser. The user still selects the default.
-  for (const scheme of ['http', 'https']) app.setAsDefaultProtocolClient(scheme)
+  // Register web schemes as candidate browsers and NCC/Nsite as native link
+  // handlers. The user still chooses whether Navigator handles web links.
+  for (const scheme of ['http', 'https', 'ncc', 'nsite']) app.setAsDefaultProtocolClient(scheme)
 
   const foundation = await createFoundation(runtime)
   perf.mark('identity and stores ready')
