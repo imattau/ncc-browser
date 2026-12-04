@@ -215,11 +215,17 @@ export class ExtensionService {
   confirmInstall(token: string, choices: { privateTabs: boolean }): ExtensionInstallResult {
     const replaced = this.deps.registry.replacementFor(token)
     const tabsToReload = replaced ? this.tabsFor(replaced) : []
-    const panelPage = replaced ? this.deps.host.extensionPanelPage(replaced) : null
-    const reopenPanel = replaced ? this.deps.host.extensionPanelIsVisible(replaced) : false
+    const panelPage =
+      replaced && typeof this.deps.host.extensionPanelPage === 'function'
+        ? this.deps.host.extensionPanelPage(replaced)
+        : null
+    const reopenPanel =
+      replaced && typeof this.deps.host.extensionPanelIsVisible === 'function'
+        ? this.deps.host.extensionPanelIsVisible(replaced)
+        : false
     if (replaced) {
       // The old version must not keep running over the new files.
-      this.deps.host.closeExtensionPanel(replaced)
+      this.deps.host.closeExtensionPanel?.(replaced)
       this.closeBackground(replaced)
       this.closeExtensionWindows(replaced)
       this.contextMenus.delete(replaced)
