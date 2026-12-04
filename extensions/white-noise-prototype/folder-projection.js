@@ -154,6 +154,10 @@ export function sortChatsForFolder(chats, folder) {
   return [...chats].sort((left, right) => {
     if (folder?.sort === 'name') return (left.name || '').localeCompare(right.name || '')
     if (folder?.sort === 'unread' && left.unread !== right.unread) return Number(right.unread) - Number(left.unread)
-    return Number(right.pinned) - Number(left.pinned) || left.order - right.order
+    const pinned = Number(right.pinned) - Number(left.pinned)
+    if (pinned) return pinned
+    if (left.manualOrder && right.manualOrder && left.order !== right.order) return left.order - right.order
+    const activity = Number(left.last?.created_at || 0) - Number(right.last?.created_at || 0)
+    return activity || left.order - right.order
   })
 }

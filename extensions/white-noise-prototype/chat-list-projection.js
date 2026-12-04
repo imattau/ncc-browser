@@ -30,6 +30,7 @@ export function projectCompatibilityChat(group, history, uiState, fallbackOrder 
     retentionSeconds: Number.isSafeInteger(Number(retentionSeconds)) ? Number(retentionSeconds) : 0,
     last: lastMessage ? { ...lastMessage, content: preview } : null,
     ...state,
+    manualOrder: Number.isFinite(uiState?.order),
     order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder
   }
 }
@@ -104,6 +105,7 @@ export function projectMarmotAppChat(chat, uiState, fallbackOrder = 0) {
     hasDraft: preview.kind === 'draft' || chat.derived?.has_draft === true,
     runtimePendingSend: chat.derived?.pending_send === true || last?.delivery_state === 'Pending' || last?.delivery_state === 'pending',
     pendingSend: chat.derived?.pending_send === true || last?.delivery_state === 'Pending' || last?.delivery_state === 'pending',
+    manualOrder: Number.isFinite(uiState?.order),
     order: Number.isFinite(uiState?.order) ? uiState.order : fallbackOrder
   }
 }

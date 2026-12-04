@@ -14,11 +14,11 @@ test('empty folders are hidden unless the folder is configured to remain visible
   assert.deepEqual(visibleChatFolders(folders, chats).map(folder => folder.id), ['used', 'empty-visible', 'automatic'])
 })
 
-test('folder sorts support name, unread-first, and stable recent order without mutating input', () => {
+test('folder sorts put newest activity at the bottom and keep stable order for ties', () => {
   const chats = [
-    { id: 'b', name: 'Beta', unread: false, pinned: false, order: 0 },
-    { id: 'a', name: 'Alpha', unread: true, pinned: false, order: 1 },
-    { id: 'p', name: 'Pinned', unread: false, pinned: true, order: 2 }
+    { id: 'b', name: 'Beta', unread: false, pinned: false, order: 0, last: { created_at: 20 } },
+    { id: 'a', name: 'Alpha', unread: true, pinned: false, order: 1, last: { created_at: 30 } },
+    { id: 'p', name: 'Pinned', unread: false, pinned: true, order: 2, last: { created_at: 10 } }
   ]
 
   assert.deepEqual(sortChatsForFolder(chats, { sort: 'name' }).map(chat => chat.id), ['a', 'b', 'p'])
