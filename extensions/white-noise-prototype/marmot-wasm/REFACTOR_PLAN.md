@@ -7114,3 +7114,14 @@ are follow-up work for the next minor release, not blockers for v0.48.8. Keep
 the next-minor focus on live relay outage/recovery and honest per-relay
 convergence, media boundaries and previews, the multi-page voter sheet, and
 the populated-chat UI review; retain the companion's experimental label.
+
+**Connected sidebar hierarchy recheck (2026-12-04):** rebuilt and launched
+the released source in the authorized disposable Dev account profile, opened
+the connected chat home and Settings at 380×932, and captured both surfaces.
+Chat home retains the dark mobile canvas, unboxed Chats/Archived/Groups tabs,
+folder/search actions, and floating compose. Settings shows the account
+identity row and grouped dark settings rows without bounded white cards. The
+profile has no published kind-0 metadata, so the UI uses a neutral account
+label and shortened npub; connection does not wait for profile information.
+This profile has no chats, so this check does not replace the populated-chat
+visual check recorded above.
