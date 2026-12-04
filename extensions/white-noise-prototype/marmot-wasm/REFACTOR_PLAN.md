@@ -7211,3 +7211,13 @@ HTTP 401 for that profile's different agent credential. The Dev process was
 stopped and both profiles were preserved. This does not establish whether the
 sender profile has chats; continue the populated-chat/poll/media review with a
 Dev profile and automation credential that are paired.
+
+**Persist retry state for partial media attachment failures (2026-12-04):**
+the message attachment row now keeps an accessible status when one or more
+downloads or decryptions fail, and labels its action `Retry attachments`.
+Retrying still downloads through the existing account-bound Rust operation;
+success clears the warning and restores `Reload attachments`. The focused
+attachment component test and full companion suite pass, as do the panel
+syntax check and integrated desktop build with packaged-module verification.
+This closes the source-side retry-copy gap, but live media boundary and preview
+behavior still require a populated Rust-backed conversation in Dev.

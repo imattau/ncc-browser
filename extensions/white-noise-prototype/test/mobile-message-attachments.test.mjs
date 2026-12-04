@@ -31,12 +31,22 @@ test('mobile attachment view shows rejected metadata and delegates accepted down
 
   assert.equal(root.children[0].textContent, 'Attachment 1: missing attachment details.')
   assert.equal(root.children[1].className, 'attachment-content')
-  assert.equal(root.children[2].textContent, 'Load photo.png')
+  assert.equal(root.children[2].hidden, true)
+  assert.equal(root.children[3].textContent, 'Load photo.png')
   assert.equal(view.shouldAutoLoad, true)
-  root.children[2].listeners.click()
+  root.children[3].listeners.click()
   assert.equal(load.accepted.length, 1)
-  assert.equal(load.button, root.children[2])
+  assert.equal(load.button, root.children[3])
   assert.equal(load.content, root.children[1])
+
+  view.setLoadFailure(true)
+  assert.equal(root.children[2].hidden, false)
+  assert.equal(root.children[2].attributes.role, 'status')
+  assert.match(root.children[2].textContent, /Retry attachments/)
+  assert.equal(root.children[3].textContent, 'Retry attachments')
+  view.setLoadFailure(false)
+  assert.equal(root.children[2].hidden, true)
+  assert.equal(root.children[3].textContent, 'Reload attachments')
 })
 
 test('mobile attachment view reports invalid-only messages without a download control', () => {

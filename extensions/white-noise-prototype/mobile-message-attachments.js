@@ -28,6 +28,12 @@ export function renderMobileMessageAttachments(area, outcomes, readyEntries, {
   for (const entry of readyEntries) if (entry) appendPreview(content, entry, documentRef)
   area.append(content)
 
+  const loadWarning = documentRef.createElement('p')
+  loadWarning.className = 'attachment-warning attachment-load-warning'
+  loadWarning.setAttribute('role', 'status')
+  loadWarning.hidden = true
+  area.append(loadWarning)
+
   const button = documentRef.createElement('button')
   button.type = 'button'
   button.className = 'attachment-download secondary'
@@ -35,7 +41,18 @@ export function renderMobileMessageAttachments(area, outcomes, readyEntries, {
   button.textContent = loaded ? 'Reload attachments' : `Load ${accepted.length === 1 ? accepted[0].attachment.filename : `${accepted.length} attachments`}`
   button.addEventListener('click', () => onLoad({ button, content, accepted }))
   area.append(button)
-  return { button, content, accepted, shouldAutoLoad: accepted.some(({ attachment }) => attachment.mediaType.startsWith('image/') || attachment.mediaType.startsWith('video/')) && !loaded, onAutoLoad }
+  return {
+    button,
+    content,
+    accepted,
+    setLoadFailure(failed) {
+      loadWarning.hidden = !failed
+      loadWarning.textContent = failed ? 'Some attachments could not be loaded. Select Retry attachments to try again.' : ''
+      button.textContent = failed ? 'Retry attachments' : 'Reload attachments'
+    },
+    shouldAutoLoad: accepted.some(({ attachment }) => attachment.mediaType.startsWith('image/') || attachment.mediaType.startsWith('video/')) && !loaded,
+    onAutoLoad
+  }
 }
 
 export function appendMobileAttachmentPreview(row, entry, documentRef = globalThis.document) {

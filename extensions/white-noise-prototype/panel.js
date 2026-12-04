@@ -2507,13 +2507,13 @@ function renderAttachments(area, row, rumor, group) {
           }
         })
         if (outcome.stale) return
+        rendered.setLoadFailure(outcome.failed > 0)
         if (outcome.failed) message('Some attachments could not be downloaded or decrypted.', true)
         button.disabled = false
-        button.textContent = 'Reload attachments'
       } catch (error) {
         if (connection === session && activeGroup?.idStr?.toLowerCase() === group.idStr?.toLowerCase()) {
           button.disabled = false
-          button.textContent = 'Retry download'
+          rendered.setLoadFailure(true)
           message(error?.message || String(error), true)
         }
       }
