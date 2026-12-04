@@ -7180,3 +7180,75 @@ signer, showed the generic setup progress line, and reached “No chats yet.”
 The extension console had no onboarding or relay errors. This verifies the
 previously failing initial connection path with the saved custom relay after
 the extension and native relay checks were removed. No message was sent.
+
+**v0.48.9 release published and current upstream send API check (2026-12-04):**
+tag `v0.48.9` points to merge commit `e4d3760a`; release workflow `47245956116`
+passed verification and all platform/companion build jobs. GitHub published
+[Nostr Navigator v0.48.9](https://github.com/imattau/ncc-browser/releases/tag/v0.48.9)
+with 23 assets, including the companion extension and desktop/Android builds.
+At the time of this update the Nostr and Zapstore publication jobs were still
+running. The active refactor branch is pushed through `1a27bf67`. A read of
+upstream MarmotApp `master` at `9ebccc511fa01b2541ea291a21ecf6036194064c`
+confirms its public `SendSummary` still contains aggregate `published`,
+message IDs, and accept / maintenance dispositions only. It exposes no
+per-relay publication receipts; keep the convergence gate open until a unified
+Rust API supplies them and do not infer relay convergence from aggregate send
+status.
+
+**v0.48.9 publication completion (2026-12-04):** release workflow
+`47245956116` completed successfully, including GitHub Release, Android
+Zapstore, and Nostr/npack publication. The GitHub Release exposes 23 assets.
+This closes the v0.48.9 publication work; the remaining live relay,
+Welcome-retry, media-preview, multi-voter, and populated-chat checks are
+next-minor work, not conditions for the completed patch release.
+
+**Populated-chat Dev profile follow-up (2026-12-04):** the isolated media
+profile `/tmp/ncc-browser-refactor-media-20261204a` reopened and completed
+account setup, but its sidebar showed “No chats yet.” The retained sender
+profile `/tmp/ncc-refactor-sender-2026-12-03` was launched, but its companion
+panel could not be inspected because the shared automation client returned
+HTTP 401 for that profile's different agent credential. The Dev process was
+stopped and both profiles were preserved. This does not establish whether the
+sender profile has chats; continue the populated-chat/poll/media review with a
+Dev profile and automation credential that are paired.
+
+**Persist retry state for partial media attachment failures (2026-12-04):**
+the message attachment row now keeps an accessible status when one or more
+downloads or decryptions fail, and labels its action `Retry attachments`.
+Retrying still downloads through the existing account-bound Rust operation;
+success clears the warning and restores `Reload attachments`. The focused
+attachment component test and full companion suite pass, as do the panel
+syntax check and integrated desktop build with packaged-module verification.
+This closes the source-side retry-copy gap, but live media boundary and preview
+behavior still require a populated Rust-backed conversation in Dev.
+
+**Repeat live account connection failure after the relay-allowlist fix
+(2026-12-04):** retried Connect account in the user's live NCC Browser profile.
+The renderer logged `Secure account setup did not finish. Try connecting
+again.` This is the explicit `snapshot.ready === false` exit from
+`ensureMarmotAppAccount`, after the automatic onboarding actions have stopped;
+it is not evidence of a general transport failure. The source deliberately
+does not auto-accept `ContinueAnyway` for an unresolved `SingleDevice` step.
+Its focused scenario test shows that an unreachable device-discovery relay can
+leave `SingleDevice / NeedsInput` after configured-relay retries and produce
+this same error. That is now the leading explanation for the live failure, but
+the live account's exact pending step was not observable: the error path clears
+`marmotOnboardingPending`, and the progress-only UI hides the pending snapshot.
+The existing 48.9 allowlist fix is a separate issue and does not address this
+incomplete-onboarding state. Automatic review rejected navigating the address
+bar for further diagnostics because it could not verify the target; no
+alternate control path was used. Next: preserve a sanitized pending-step
+diagnostic in the renderer log and offer a clear recovery path when device
+discovery remains unknown, without silently confirming another device.
+
+**Account setup recovery implementation (2026-12-04):** added sanitized
+diagnostics for incomplete Rust onboarding snapshots and renderer logging for
+the pending step/status/action names. If automatic retry leaves the
+`SingleDevice` step unresolved, the sidebar now explains the device-linking
+implication and asks before issuing `ContinueAnyway`; declining leaves setup
+retryable. User-facing errors distinguish this confirmation from other
+connection failures. Focused onboarding/settings tests, the full companion
+suite, and the integrated desktop build pass. The live account's exact pending
+snapshot could not be captured, and the updated source has not yet been
+exercised in a Dev browser; validate that confirmation path in Dev before
+closing the live reproduction.

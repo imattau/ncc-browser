@@ -1486,6 +1486,17 @@ async function connect() {
       getCurrentPublicKey: () => ncc.nostr.getPublicKey(),
       resolveDiscoveryRelays: (key, configuredRelays) => resolveAccountDiscoveryRelays(ncc.nostr, key, configuredRelays),
       onStatus: setStatus,
+      onConfirmSingleDevice: snapshot => {
+        const discovery = snapshot?.single_device_notice?.discovery
+        const details = discovery === 'OtherInstallationPossible'
+          ? 'Another device may already use this account. Continue setup in this browser? You can link it from Settings afterward. Chats will not sync between devices until they are linked.'
+          : 'We could not confirm whether another device uses this account. Continuing may leave this browser separate until you link it from Settings. Continue only if you want to set up this device now.'
+        return confirmSidebarAction({
+          title: 'Continue account setup?',
+          message: details,
+          confirmLabel: 'Continue setup'
+        })
+      },
       onAccountOperations: operations => { marmotAccountOperations = operations },
       onSnapshot: (accountRef, snapshot) => {
         marmotAccountRef = accountRef
@@ -1581,7 +1592,11 @@ async function connect() {
     if (!marmotOnboardingPending) onboardingProfileContext = null
     const onboardingFailure = Boolean(requestedPubkey)
     const userError = mobileAccountSetupFailureMessage(error, onboardingFailure)
-    if (onboardingFailure) console.warn('[white-noise] account onboarding failed:', error?.message || error)
+    if (onboardingFailure) console.warn(
+      '[white-noise] account onboarding failed:',
+      error?.message || error,
+      error?.diagnostics || ''
+    )
     setStatus('Connection failed')
     marmotAccountError = userError
     if (retryablePendingSetup && requestedPubkey) {

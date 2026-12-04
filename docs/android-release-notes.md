@@ -1,5 +1,10 @@
 # Nostr Navigator for Android
 
+## 0.48.10
+
+- No Android app changes. This patch fixes account setup recovery in the desktop
+  White Noise companion.
+
 ## 0.48.5
 
 - Fixed the toolbar flickering when you reverse scroll direction mid-gesture during
