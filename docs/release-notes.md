@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.48.15 — White Noise received-message badge
+
+### Fixed
+
+- **Desktop companion:** messages sent by the connected account no longer mark
+  chats unread or increase the toolbar badge while the conversation is away.
+
 ## 0.48.14 — White Noise conversation timeline ordering
 
 ### Fixed
