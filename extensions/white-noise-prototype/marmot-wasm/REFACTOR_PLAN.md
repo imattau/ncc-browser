@@ -7141,3 +7141,17 @@ full White Noise companion test suite and integrated desktop build pass. This
 is a user-visible v0.48.8 defect and should ship as a v0.48.9 hotfix once the
 PR checks pass. The remaining relay convergence/outage, media preview, voter
 pagination, and broader populated-chat visual checks stay as next-minor gates.
+
+**User-reported v0.48.8 account connection failure still open (2026-12-04):**
+user reports the sidebar displays “Check your connection and choose Connect
+account to retry.” Switching to another signer let setup start, but the same
+failure recurred. This remains a patch-release blocker; do not ship v0.48.9
+until the actual bootstrap exception is identified and the failing account can
+connect or recover. The UI maps every bootstrap exception to this same message,
+while the extension console logs the underlying `[white-noise] account
+onboarding failed:` error. The isolated Dev profile used for prior release
+checks does not reproduce it: both saved external-signer accounts have ready
+onboarding snapshots and the active account connects. Await the matching
+console error from the failing profile, then reproduce the affected account
+path before selecting a fix. Do not infer a relay outage from the user-facing
+copy.
