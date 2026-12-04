@@ -21,7 +21,9 @@ export function projectMobileTimeline({
   const matches = visibleHistory.filter(rumor => !query || rumor.content.toLowerCase().includes(query) ||
     (rumor.tags || []).some(tag => tag[0] === 'option' && String(tag[2] || '').toLowerCase().includes(query)) ||
     getMediaAttachments(rumor.tags || []).some(item => item.filename.toLowerCase().includes(query)))
-  const orderedMatches = [...matches].reverse().filter(rumor => query || !sendingIds.has(rumor.id))
+  const orderedMatches = [...matches].sort((left, right) =>
+    Number(left.created_at ?? 0) - Number(right.created_at ?? 0) || String(left.id || '').localeCompare(String(right.id || ''))
+  ).filter(rumor => query || !sendingIds.has(rumor.id))
   const items = []
   let previousDay = null
   for (let index = 0; index < orderedMatches.length; index += 1) {
