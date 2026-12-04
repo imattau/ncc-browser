@@ -90,8 +90,12 @@ export function writeEntries(entries: ZipEntry[], destination: string): void {
     if (target !== root && !target.startsWith(`${root}${sep}`)) {
       throw new Error(`Unsafe path in package: ${entry.name}`)
     }
-    mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, entry.data)
+    try {
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, entry.data)
+    } catch (error) {
+      throw new Error(`Could not extract package file ${entry.name}: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 }
 

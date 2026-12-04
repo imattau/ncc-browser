@@ -90,9 +90,11 @@ const REQUEST_TIMEOUT_MS = 10_000
 
 export class ExtensionService {
   private readonly backgrounds = new Map<string, BackgroundHost>()
+  private readonly extensionWindows = new Map<string, Set<BrowserWindow>>()
   private readonly pending = new Map<string, Pending>()
   private readonly runs = new Map<string, Pending>()
   private readonly contextMenus = new Map<string, ContextMenuItem[]>()
+  private readonly actionBadges = new Map<string, string>()
   private readonly plans = new Map<number, Set<string>>()
   private readonly startedAt = Date.now()
   private readonly startupSent = new Set<string>()
@@ -113,8 +115,13 @@ export class ExtensionService {
 
   state(): ExtensionsState {
     const path = this.deps.bundledCompanionPath
+    const state = this.deps.registry.state()
     return {
-      ...this.deps.registry.state(),
+      ...state,
+      actions: state.actions.map((action) => ({
+        ...action,
+        badgeText: this.actionBadges.get(action.extensionId) ?? ''
+      })),
       bundled: path ? this.deps.registry.bundledStatus(path) : null
     }
   }
@@ -207,13 +214,31 @@ export class ExtensionService {
 
   confirmInstall(token: string, choices: { privateTabs: boolean }): ExtensionInstallResult {
     const replaced = this.deps.registry.replacementFor(token)
+    const tabsToReload = replaced ? this.tabsFor(replaced) : []
+    const panelPage =
+      replaced && typeof this.deps.host.extensionPanelPage === 'function'
+        ? this.deps.host.extensionPanelPage(replaced)
+        : null
+    const reopenPanel =
+      replaced && typeof this.deps.host.extensionPanelIsVisible === 'function'
+        ? this.deps.host.extensionPanelIsVisible(replaced)
+        : false
     if (replaced) {
       // The old version must not keep running over the new files.
-      this.reloadTabsFor(replaced)
+      this.deps.host.closeExtensionPanel?.(replaced)
       this.closeBackground(replaced)
+      this.closeExtensionWindows(replaced)
       this.contextMenus.delete(replaced)
     }
-    return this.finishInstall(this.deps.registry.commit(token, choices))
+    const result = this.deps.registry.commit(token, choices)
+    if (result.ok && replaced) {
+      for (const tabId of this.tabsFor(replaced)) tabsToReload.push(tabId)
+      for (const tabId of new Set(tabsToReload)) this.deps.host.reloadTab(tabId)
+      if (panelPage) this.deps.host.toggleExtensionPanel(replaced, panelPage, reopenPanel)
+    } else if (!result.ok && replaced && panelPage) {
+      this.deps.host.toggleExtensionPanel(replaced, panelPage, reopenPanel)
+    }
+    return this.finishInstall(result, !replaced)
   }
 
   cancelInstall(token: string): void {
@@ -221,11 +246,14 @@ export class ExtensionService {
   }
 
   remove(id: string): void {
+    this.deps.host.closeExtensionPanel(id)
     this.closeBackground(id)
+    this.closeExtensionWindows(id)
     this.reloadTabsFor(id)
     this.deps.storage.removeExtension(id)
     this.deps.registry.remove(id)
     this.contextMenus.delete(id)
+    this.actionBadges.delete(id)
     this.notify()
   }
 
@@ -233,6 +261,8 @@ export class ExtensionService {
     if (!enabled) this.reloadTabsFor(id)
     this.deps.registry.setEnabled(id, enabled)
     if (!enabled) this.closeBackground(id)
+    if (!enabled) this.deps.host.closeExtensionPanel(id)
+    if (!enabled) this.closeExtensionWindows(id)
     this.notify()
     if (enabled) this.reloadTabs(id)
   }
@@ -364,7 +394,22 @@ export class ExtensionService {
           throw new Error('Only the extension side panel can close its browser panel')
         }
         // Let Electron send the IPC response before destroying the calling page.
-        setTimeout(() => this.deps.host.closeExtensionPanel(extensionId), 0)
+        setTimeout(() => this.deps.host.hideExtensionPanel(extensionId), 0)
+        return undefined
+      }
+      case 'action.setBadgeText': {
+        if (sender.from !== 'page' && sender.from !== 'background') {
+          throw new Error('Only extension pages can update the toolbar badge')
+        }
+        const details = args[0] && typeof args[0] === 'object' && !Array.isArray(args[0])
+          ? args[0] as { text?: unknown }
+          : {}
+        const text = typeof details.text === 'string' ? details.text.slice(0, 4) : ''
+        const previous = this.actionBadges.get(extensionId) ?? ''
+        if (previous === text) return undefined
+        if (text) this.actionBadges.set(extensionId, text)
+        else this.actionBadges.delete(extensionId)
+        this.notify()
         return undefined
       }
       case 'ncc.identity.open-settings': {
@@ -650,6 +695,7 @@ export class ExtensionService {
       if (/^(https?|ncc):\/\//i.test(url)) this.deps.host.newTab(url)
       return { action: 'deny' }
     })
+    this.trackExtensionWindow(id, win)
     win.once('ready-to-show', () => win.show())
     void win.loadURL(extensionPageUrl(id, page))
   }
@@ -715,13 +761,13 @@ export class ExtensionService {
     this.runs.clear()
   }
 
-  private finishInstall(result: ExtensionInstallResult): ExtensionInstallResult {
+  private finishInstall(result: ExtensionInstallResult, reloadTabs = true): ExtensionInstallResult {
     if (!result.ok || !result.extension) {
       if (result.error) console.warn('[extensions] install failed:', result.error)
       return result
     }
     this.notify()
-    this.reloadTabs(result.extension.id)
+    if (reloadTabs) this.reloadTabs(result.extension.id)
     return result
   }
 
@@ -1341,6 +1387,24 @@ export class ExtensionService {
     if (!host.window.isDestroyed()) host.window.destroy()
   }
 
+  private trackExtensionWindow(extensionId: string, window: BrowserWindow): void {
+    const windows = this.extensionWindows.get(extensionId) ?? new Set<BrowserWindow>()
+    windows.add(window)
+    this.extensionWindows.set(extensionId, windows)
+    window.once('closed', () => {
+      windows.delete(window)
+      if (windows.size === 0) this.extensionWindows.delete(extensionId)
+    })
+  }
+
+  private closeExtensionWindows(extensionId: string): void {
+    const windows = this.extensionWindows.get(extensionId)
+    this.extensionWindows.delete(extensionId)
+    for (const window of windows ?? []) {
+      if (!window.isDestroyed()) window.destroy()
+    }
+  }
+
   private reloadTabs(extensionId: string): void {
     const record = this.deps.registry.get(extensionId)
     if (!record?.enabled) return
@@ -1352,16 +1416,22 @@ export class ExtensionService {
 
   /** Reload every tab this extension could ever touch, including revoked private tabs. */
   private reloadTabsFor(extensionId: string): void {
+    for (const tabId of this.tabsFor(extensionId)) this.deps.host.reloadTab(tabId)
+  }
+
+  private tabsFor(extensionId: string): string[] {
     const record = this.deps.registry.get(extensionId)
-    if (!record) return
+    if (!record) return []
+    const tabIds = new Set<string>()
     for (const page of this.deps.host.extensionPages()) {
       if (page.kind === 'tor') continue
       if (!page.url || page.url.startsWith('about:')) continue
       const matches =
         matchesAny(record.manifest.host_permissions, page.url) ||
         record.manifest.content_scripts.some((script) => matchesAny(script.matches, page.url))
-      if (matches) this.deps.host.reloadTab(page.tabId)
+      if (matches) tabIds.add(page.tabId)
     }
+    return [...tabIds]
   }
 
   private pagePreferences(): Electron.WebPreferences {
@@ -1413,6 +1483,7 @@ export class ExtensionService {
       if (/^(https?|ncc):\/\//i.test(url)) this.deps.host.newTab(url)
       return { action: 'deny' }
     })
+    this.trackExtensionWindow(extensionId, win)
     win.once('ready-to-show', () => win.show())
     win.on('blur', () => {
       if (!win.isDestroyed()) win.close()

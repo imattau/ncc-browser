@@ -851,9 +851,10 @@ test('MarmotApp connection configures relays, completes onboarding, and loads ac
   assert.equal(result.accountRef, publicKey)
   assert.equal(result.snapshot, snapshot)
   assert.equal(result.accountState, accountState)
-  assert.equal(result.deviceLinkState, deviceLinkState)
+  assert.equal(result.deviceLinkState, null)
+  assert.equal(calls.some(call => call[0] === 'devices'), false)
   await result.accountOperations.onboardingSnapshot()
-  assert.deepEqual(calls.map(call => call[0]), ['status', 'configure', 'status', 'status', 'discovery', 'begin', 'overview', 'devices', 'snapshot'])
+  assert.deepEqual(calls.map(call => call[0]), ['status', 'configure', 'status', 'status', 'discovery', 'begin', 'overview', 'snapshot'])
   assert.deepEqual(calls.at(-1), ['snapshot', publicKey])
   assert.equal(snapshots.length, 1)
   assert.deepEqual(calls.find(call => call[0] === 'begin'), [

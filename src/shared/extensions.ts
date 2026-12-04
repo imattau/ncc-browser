@@ -109,6 +109,7 @@ export interface ExtensionActionInfo {
   title: string
   iconDataUrl: string | null
   hasPopup: boolean
+  badgeText: string
 }
 
 export interface ExtensionsState {

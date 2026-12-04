@@ -149,6 +149,7 @@ export interface ChromeApi {
     }): Promise<Array<{ frameId: number; result: unknown }>>
   }
   action: {
+    setBadgeText(details: { text: string }): Promise<void>
     onClicked: { addListener(listener: (tab: Tab) => void): void }
   }
   contextMenus: {

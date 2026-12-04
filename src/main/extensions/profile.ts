@@ -41,10 +41,11 @@ export async function publicProfileFromEvents(
   try {
     const response = await fetcher(pictureUrl, {
       signal: controller.signal,
-      redirect: 'error',
+      redirect: 'follow',
       credentials: 'omit',
       referrerPolicy: 'no-referrer'
     })
+    if (response.url && new URL(response.url).protocol !== 'https:') return profile
     const type = (response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase()
     const declaredLength = Number(response.headers.get('content-length') ?? 0)
     if (!response.ok || !response.body || !IMAGE_TYPES.has(type) || declaredLength > MAX_PICTURE_BYTES) return profile

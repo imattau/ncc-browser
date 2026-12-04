@@ -29,7 +29,7 @@ const SUPPORTED_APIS = [
   /^chrome\.storage\.(local|sync|session|onChanged)\b/,
   /^chrome\.tabs\.(query|get|create|update|remove|sendMessage|reload)\b/,
   /^chrome\.scripting\.executeScript\b/,
-  /^chrome\.action\.onClicked\b/,
+  /^chrome\.action\.(setBadgeText|onClicked)\b/,
   /^chrome\.contextMenus\.(create|remove|removeAll|onClicked)\b/,
   /^chrome\.notifications\.create\b/,
   /^chrome\.i18n\.getMessage\b/,

@@ -1,5 +1,25 @@
 # Release notes
 
+## 0.48.12 — extension updates and White Noise unread badge
+
+### Fixed
+
+- **Desktop:** replacing an extension now stops its old pages, swaps the package
+  with rollback protection, reloads affected tabs, and restores the sidebar's
+  prior open or hidden state without restarting the browser.
+- **Desktop companion:** the White Noise toolbar icon shows the number of unread
+  chats, including while its sidebar is hidden. Hiding the sidebar keeps its
+  message watcher running; removing or disabling the extension stops it.
+
+## 0.48.11 — White Noise chat startup, timeline, and profile images
+
+### Fixed
+
+- **Desktop companion:** direct chat rows now resolve the Rust-projected peer and display their profile avatar when available. Profile image loading follows HTTPS redirects while retaining image type and size limits, and name-only results retry periodically after an image-fetch failure.
+- **Desktop companion:** timeline messages are ordered oldest to newest so the latest messages appear at the bottom.
+- **Desktop companion:** the initial chat list loads before invitation and linked-device details, and repeated overview reads share a short cache.
+- **Desktop companion:** invitation delivery status refreshes on relevant runtime updates and clears recipients who have already joined.
+
 ## 0.48.10 — White Noise account setup recovery
 
 ### Fixed

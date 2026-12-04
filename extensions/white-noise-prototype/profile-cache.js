@@ -16,11 +16,15 @@ export function createProfileLookupCache({
   onProfile,
   onError,
   now = Date.now,
-  negativeTtlMs = 60_000
+  negativeTtlMs = 60_000,
+  profileTtlMs = 300_000
 }) {
   if (typeof now !== 'function') throw new TypeError('A profile-cache clock is required.')
   if (!Number.isFinite(negativeTtlMs) || negativeTtlMs < 0) {
     throw new RangeError('The missing-profile cache lifetime must be a non-negative number.')
+  }
+  if (!Number.isFinite(profileTtlMs) || profileTtlMs < 0) {
+    throw new RangeError('The profile-cache lifetime must be a non-negative number.')
   }
   const cache = new Map()
   const requests = new Map()
@@ -50,7 +54,7 @@ export function createProfileLookupCache({
         if (getConnection() !== connection || !isCurrentProfileLookup(requests, pubkey, request)) return null
         cache.set(pubkey, {
           profile,
-          expiresAt: profile ? null : now() + negativeTtlMs
+          expiresAt: profile ? (profile.pictureDataUrl ? null : now() + profileTtlMs) : now() + negativeTtlMs
         })
         onProfile?.(pubkey, profile, connection)
         return profile

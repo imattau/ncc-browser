@@ -36,7 +36,7 @@ test('compatibility chat projection also hides Rust group-system wire JSON', () 
 
 test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat state', () => {
   const projection = projectMarmotAppChat({
-    presentation: { title: { Literal: 'Shared room' } },
+    presentation: { title: { Literal: 'Shared room' }, peer_id: 'a'.repeat(64) },
     row: {
       group_id_hex: 'aa', conversation_kind: 'group', member_count: 3,
       pending_confirmation: false, disbanding: false, archived: true,
@@ -48,6 +48,7 @@ test('MarmotApp projection maps presentation, lifecycle, preview, and Rust chat 
   }, { order: 2 }, 9)
   assert.equal(projection.idStr, 'aa')
   assert.equal(projection.name, 'Shared room')
+  assert.equal(projection.peerPubkey, 'a'.repeat(64))
   assert.equal(projection.memberCountStable, true)
   assert.equal(projection.last.content, 'Secret text')
   assert.equal(projection.last.deliveryState, 'pending')

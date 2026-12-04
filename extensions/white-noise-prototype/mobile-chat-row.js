@@ -93,7 +93,7 @@ export function createMobileChatRow(group, {
   })
   row.append(openButton, menuButton)
 
-  const otherMembers = (group.instance?.snapshot.members || [])
+  const otherMembers = (group.instance?.snapshot.members || (group.peerPubkey ? [group.peerPubkey] : group.memberPubkeys || []))
     .filter(pubkey => pubkey !== currentPubkey)
     .slice(0, 2)
   const photo = group.instance ? loadCompatibilityPhoto(group, avatar)

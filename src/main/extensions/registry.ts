@@ -100,8 +100,8 @@ export class ExtensionRegistry {
   ) {
     mkdirSync(baseDir, { recursive: true })
     this.data = this.load()
-    this.repair()
     this.clearLeftovers()
+    this.repair()
   }
 
   state(): ExtensionsState {
@@ -115,7 +115,8 @@ export class ExtensionRegistry {
         extensionId: entry.id,
         title: entry.manifest.action.default_title || entry.manifest.name,
         iconDataUrl: this.icon(entry),
-        hasPopup: Boolean(entry.manifest.action.default_popup)
+        hasPopup: Boolean(entry.manifest.action.default_popup),
+        badgeText: ''
       })
     }
     return {
@@ -299,13 +300,24 @@ export class ExtensionRegistry {
     }
 
     const installPath = join(this.baseDir, id)
+    const backupPath = join(this.baseDir, `.rollback-${id}`)
     const now = Date.now()
+    let previousMoved = false
     try {
       // Copied now, not at review time, so nothing written meanwhile is lost.
       preserveStorage(installPath, staging)
-      rmSync(installPath, { recursive: true, force: true })
+      if (existsSync(installPath)) {
+        renameSync(installPath, backupPath)
+        previousMoved = true
+      }
       renameSync(staging, installPath)
+      if (previousMoved) {
+        try { rmSync(backupPath, { recursive: true, force: true }) } catch { /* startup cleanup retries */ }
+      }
     } catch (error) {
+      if (previousMoved && !existsSync(installPath) && existsSync(backupPath)) {
+        try { renameSync(backupPath, installPath) } catch { /* keep the rollback copy for recovery */ }
+      }
       rmSync(staging, { recursive: true, force: true })
       return { ok: false, error: messageOf(error) }
     }
@@ -429,6 +441,18 @@ export class ExtensionRegistry {
 
   private clearLeftovers(): void {
     for (const name of readdirSync(this.baseDir)) {
+      if (name.startsWith('.rollback-')) {
+        const id = name.slice('.rollback-'.length)
+        const backupPath = join(this.baseDir, name)
+        if (!/^[a-f0-9]{32}$/.test(id)) {
+          rmSync(backupPath, { recursive: true, force: true })
+          continue
+        }
+        const installPath = join(this.baseDir, id)
+        if (!existsSync(installPath)) renameSync(backupPath, installPath)
+        else rmSync(backupPath, { recursive: true, force: true })
+        continue
+      }
       if (name.startsWith(STAGING_PREFIX) || name.startsWith(UNPACK_PREFIX)) {
         rmSync(join(this.baseDir, name), { recursive: true, force: true })
       }
