@@ -7180,3 +7180,15 @@ signer, showed the generic setup progress line, and reached “No chats yet.”
 The extension console had no onboarding or relay errors. This verifies the
 previously failing initial connection path with the saved custom relay after
 the extension and native relay checks were removed. No message was sent.
+
+**v0.48.9 release build and current upstream send API check (2026-12-04):**
+tag `v0.48.9` points to merge commit `e4d3760a` and starts release workflow
+`47245956116`. Verification, Linux, macOS, Android, and White Noise companion
+jobs pass; the Windows NSIS installer build is still running, so the GitHub
+Release and downloadable artifacts are not published yet. The active refactor
+branch is already pushed through `ee36314f`. A read of upstream MarmotApp
+`master` at `9ebccc511fa01b2541ea291a21ecf6036194064c` confirms its public
+`SendSummary` still contains aggregate `published`, message IDs, and accept /
+maintenance dispositions only. It exposes no per-relay publication receipts;
+keep the convergence gate open until a unified Rust API supplies them and do
+not infer relay convergence from aggregate send status.
