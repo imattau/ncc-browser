@@ -1,8 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { attachmentLimitError, attachmentSelectionNotice, isAttachmentSelectionNotice, isValidAttachmentFileName, MAX_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ATTACHMENT_BYTES, MAX_COMPATIBILITY_ENCRYPTED_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENT_BYTES, MEDIA_ENCRYPTION_OVERHEAD_BYTES, selectAttachmentsWithinBudget } from '../attachment-limits.js'
 
 const file = (name, size) => ({ name, size })
+
+test('panel wires the composer attachment handler to the budget selector', () => {
+  const panel = readFileSync(new URL('../panel.js', import.meta.url), 'utf8')
+  const imports = panel.match(/import\s*\{([^}]*)\}\s*from\s*['"]\.\/attachment-limits\.js['"]/s)?.[1] || ''
+  assert.match(imports, /\bselectAttachmentsWithinBudget\b/)
+  assert.match(panel, /selectAttachmentsWithinBudget\(pendingAttachments,\s*\[\.\.\.files\],\s*maxAttachmentBytes\)/)
+})
 
 test('attachment picker enforces the shared count, per-file, and 25 MB message budgets', () => {
   assert.equal(MAX_COMPATIBILITY_ATTACHMENT_BYTES + MEDIA_ENCRYPTION_OVERHEAD_BYTES, MAX_COMPATIBILITY_ENCRYPTED_ATTACHMENT_BYTES)

@@ -7125,3 +7125,19 @@ profile has no published kind-0 metadata, so the UI uses a neutral account
 label and shortened npub; connection does not wait for profile information.
 This profile has no chats, so this check does not replace the populated-chat
 visual check recorded above.
+
+**v0.48.8 post-release attachment picker hotfix (2026-12-04):** Dev
+verification exposed a missing `selectAttachmentsWithinBudget` import in the
+Marmot/Rust sidebar composer. Selecting an attachment threw a renderer
+`ReferenceError`, blocking all attachments on this route. The import is now
+wired and a static regression test ensures the import and handler call remain
+connected. In the isolated Dev account, an exact 25 MiB disk file staged
+successfully. A 25 MiB + 1 byte `File` injected into the real change handler
+was rejected with the normal size-limit message; a subsequent valid file
+cleared the error and staged. The over-limit `File` was generated in the
+renderer because CDP did not populate the OS file input with that larger disk
+fixture. No attachment was sent, and the renderer console stayed clean. The
+full White Noise companion test suite and integrated desktop build pass. This
+is a user-visible v0.48.8 defect and should ship as a v0.48.9 hotfix once the
+PR checks pass. The remaining relay convergence/outage, media preview, voter
+pagination, and broader populated-chat visual checks stay as next-minor gates.
