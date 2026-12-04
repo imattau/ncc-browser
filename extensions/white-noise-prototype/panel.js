@@ -70,6 +70,7 @@ import { bindMobileMenuOutsideDismissal, closeMobileMenu, handleMobileMenuKeydow
 import { projectMobileTimeline } from './mobile-timeline-screen.js'
 import { bindMobileTimelineScroll } from './mobile-timeline-scroll.js'
 import { chatMatchesFolder, missingDefaultFolders, normalizeFolderRule, removeDeletedFolderAssignment, restoreDefaultFolders, sortChatsForFolder, visibleChatFolders } from './folder-projection.js'
+import { isReceivedMessage } from './unread-message.js'
 import { memberMatchesSearch } from './group-member-search.js'
 import { filterInvitePubkeys, mergeInviteSelections } from './invite-selection.js'
 import { projectProfileSearchResults } from './profile-search.js'
@@ -1142,8 +1143,10 @@ async function loadGroups() {
         onRumor: rumor => {
           if (!isCurrentSession()) return
           if ((activeGroup?.idStr !== group.idStr || document.visibilityState === 'hidden') && (rumor?.kind === 9 || rumor?.kind === 1068) && isWithinMessageRetention(rumor, historyPage.retention_seconds)) {
-            void current.operations.updateUnread(group, true)
-            if (rumor.pubkey !== current.pubkey) void notifyIncomingMessage(rumor, group, current)
+            if (isReceivedMessage(rumor, current.pubkey)) {
+              void current.operations.updateUnread(group, true)
+              void notifyIncomingMessage(rumor, group, current)
+            }
           }
           historyChanged()
         }

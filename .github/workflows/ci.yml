@@ -51,5 +51,6 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: node extensions/white-noise-prototype/test/unread-message.test.mjs
       - run: npx electron-vite build
       - run: node scripts/check-packaged-requires.mjs
