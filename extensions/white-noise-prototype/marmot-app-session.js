@@ -89,7 +89,8 @@ export async function ensureMarmotAppAccount({
   resolveDiscoveryRelays,
   getCurrentPublicKey,
   onStatus = () => {},
-  onSnapshot = () => {}
+  onSnapshot = () => {},
+  onConfirmSingleDevice
 }) {
   if (!marmot) throw new Error('The MarmotApp account runtime is unavailable.')
   if (typeof publicKey !== 'string' || !publicKey.trim()) throw new Error('The active account public key is unavailable.')
@@ -265,12 +266,25 @@ export async function ensureMarmotAppAccount({
           ? 'EditDiscoveryRelays'
         : step === 'SingleDevice' && actions.includes('Retry') && !singleDeviceRetryAttempted
           ? 'Retry'
+        : step === 'SingleDevice' && actions.includes('ContinueAnyway') &&
+            typeof onConfirmSingleDevice === 'function'
+            ? 'ContinueAnyway'
         : selectedRelayLists && actions.includes('EditRelays')
           ? 'EditRelays'
         : step === 'Relays' && actions.includes('Retry')
           ? 'Retry'
           : null
     if (!action) break
+    if (action === 'ContinueAnyway') {
+      onStatus('Finishing account setup…')
+      const confirmed = await onConfirmSingleDevice(snapshot)
+      await assertActiveSigner()
+      if (!confirmed) {
+        const error = new Error('Account setup is paused. Choose Connect account to continue when you are ready.')
+        error.code = 'ONBOARDING_CONTINUATION_DECLINED'
+        throw error
+      }
+    }
     onStatus('Setting up secure messaging…')
     await assertActiveSigner()
     snapshot = await marmot.onboardingAction(
@@ -316,7 +330,16 @@ export async function ensureMarmotAppAccount({
   }
   await assertActiveSigner()
   if (snapshot && !snapshot.ready) {
-    throw new Error('Secure account setup did not finish. Try connecting again.')
+    const error = new Error('Secure account setup did not finish. Try connecting again.')
+    error.code = 'ONBOARDING_INCOMPLETE'
+    error.diagnostics = {
+      pendingSteps: (snapshot.steps || [])
+        .filter(item => !['Passed', 'Skipped', 'Pending'].includes(item.status))
+        .map(item => ({ step: item.step, status: item.status, actions: item.actions || [] })),
+      deviceDiscovery: snapshot.single_device_notice?.discovery || null,
+      deviceDiscoveryComplete: snapshot.single_device_notice?.discovery_complete ?? null
+    }
+    throw error
   }
   let inboxRelayDeclarationReady = inboxKnown
   // MarmotApp can finish local InboxRelays setup without the public kind-10050
@@ -430,7 +453,8 @@ export async function connectMarmotAppAccount({
   onStatus = () => {},
   onSnapshot = () => {},
   onAccountOperations = () => {},
-  onDeviceLinkError = () => {}
+  onDeviceLinkError = () => {},
+  onConfirmSingleDevice
 }) {
   if (!marmot || typeof marmot.configureRelays !== 'function') throw new Error('The MarmotApp account runtime is unavailable.')
   if (!Array.isArray(relays) || !relays.length) throw new Error('At least one messaging relay is required.')
@@ -458,6 +482,7 @@ export async function connectMarmotAppAccount({
     resolveDiscoveryRelays,
     getCurrentPublicKey,
     onStatus,
+    onConfirmSingleDevice,
     onSnapshot: (nextAccountRef, nextSnapshot) => {
       if (boundAccountRef !== nextAccountRef) {
         boundAccountRef = nextAccountRef

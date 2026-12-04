@@ -270,6 +270,10 @@ test('account onboarding failures give a retry step without exposing MarmotApp i
   const internal = new Error('MarmotApp onboarding step InboxRelays failed: RelayQuorumUnavailable')
   assert.equal(mobileAccountSetupFailureMessage(internal, true),
     'Check your connection and choose Connect account to retry.')
+  assert.equal(mobileAccountSetupFailureMessage(Object.assign(new Error(), { code: 'ONBOARDING_INCOMPLETE' }), true),
+    'Account setup needs one more step. Choose Connect account to continue.')
+  assert.equal(mobileAccountSetupFailureMessage(Object.assign(new Error(), { code: 'ONBOARDING_CONTINUATION_DECLINED' }), true),
+    'Account setup is paused. Choose Connect account to continue when you are ready.')
   assert.equal(mobileAccountSetupFailureMessage(new Error('Browser signer is unavailable.'), false),
     'Browser signer is unavailable.')
 })

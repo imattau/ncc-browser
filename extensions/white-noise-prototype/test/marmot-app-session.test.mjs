@@ -256,6 +256,7 @@ test('unknown device discovery retries configured relays without auto-confirming
     revision,
     recovery_epoch: 1,
     proposal: null,
+    single_device_notice: { discovery: 'Unknown', discovery_complete: false, other_packages: [] },
     steps: [
       {
         step: 'SingleDevice',
@@ -282,13 +283,72 @@ test('unknown device discovery retries configured relays without auto-confirming
     publicKey,
     relays: ['wss://relay.eu.whitenoise.chat', 'wss://relay.us.whitenoise.chat'],
     resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat']
-  }), /Secure account setup did not finish/)
+  }), error => {
+    assert.match(error.message, /Secure account setup did not finish/)
+    assert.equal(error.code, 'ONBOARDING_INCOMPLETE')
+    assert.deepEqual(error.diagnostics.pendingSteps, [{
+      step: 'SingleDevice', status: 'NeedsInput', actions: ['ContinueAnyway', 'Retry', 'EditDiscoveryRelays']
+    }])
+    assert.equal(error.diagnostics.deviceDiscovery, 'Unknown')
+    assert.equal(error.diagnostics.deviceDiscoveryComplete, false)
+    return true
+  })
 
   assert.deepEqual(calls.filter(([kind]) => kind === 'action').map(([, action]) => action), [
     'EditDiscoveryRelays',
     'Retry'
   ])
   assert.equal(calls.some(([, action]) => action === 'ContinueAnyway'), false)
+})
+
+test('unknown or existing-device setup asks before continuing and resumes after approval', async () => {
+  const publicKey = 'E'.repeat(64)
+  const calls = []
+  const pending = revision => ({
+    account_id_hex: publicKey,
+    ready: false,
+    revision,
+    recovery_epoch: 'epoch-1',
+    proposal: null,
+    single_device_notice: {
+      discovery: 'OtherInstallationPossible',
+      discovery_complete: true,
+      other_packages: [{ slot_id: 'opaque-device-slot' }]
+    },
+    steps: [{ step: 'SingleDevice', status: 'NeedsInput', actions: ['ContinueAnyway', 'Retry'] }]
+  })
+  const ready = { account_id_hex: publicKey, ready: true, revision: 5, recovery_epoch: 'epoch-1', steps: [] }
+  let onboardingRun = 0
+  const marmot = {
+    listAccounts: async () => [{ account_id_hex: publicKey, unlinked: false }],
+    attachExternalSigner: async () => {},
+    onboardingSnapshot: async () => pending(1),
+    runOnboarding: async () => pending(onboardingRun++ === 0 ? 2 : 4),
+    onboardingAction: async (_account, action, step, revision) => {
+      calls.push([action, step, revision])
+      if (action === 'Retry') return pending(3)
+      assert.equal(action, 'ContinueAnyway')
+      return ready
+    }
+  }
+
+  const result = await ensureMarmotAppAccount({
+    marmot,
+    publicKey,
+    relays: ['wss://relay.eu.whitenoise.chat'],
+    resolveDiscoveryRelays: async () => ['wss://relay.eu.whitenoise.chat'],
+    onConfirmSingleDevice: async snapshot => {
+      calls.push(['confirm', snapshot.single_device_notice.discovery, snapshot.revision])
+      return true
+    }
+  })
+
+  assert.equal(result.snapshot.ready, true)
+  assert.deepEqual(calls, [
+    ['Retry', 'SingleDevice', 2],
+    ['confirm', 'OtherInstallationPossible', 4],
+    ['ContinueAnyway', 'SingleDevice', 4]
+  ])
 })
 
 test('new npub-only accounts set the complete White Noise Inbox defaults after onboarding', async () => {

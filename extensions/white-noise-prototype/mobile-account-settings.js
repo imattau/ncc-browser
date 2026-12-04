@@ -271,6 +271,12 @@ export function mergeMobileLinkedDeviceRoster(deviceState, linkedDevices) {
 
 /** Keep Rust onboarding details out of user-facing failure copy. */
 export function mobileAccountSetupFailureMessage(error, accountSelected = false) {
+  if (error?.code === 'ONBOARDING_INCOMPLETE') {
+    return 'Account setup needs one more step. Choose Connect account to continue.'
+  }
+  if (error?.code === 'ONBOARDING_CONTINUATION_DECLINED') {
+    return 'Account setup is paused. Choose Connect account to continue when you are ready.'
+  }
   if (accountSelected) return 'Check your connection and choose Connect account to retry.'
   return error?.message || String(error || 'The account could not be connected.')
 }

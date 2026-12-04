@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.48.10 — White Noise account setup recovery
+
+### Fixed
+
+- **Desktop:** if secure account setup cannot confirm whether another device
+  already uses the account, setup now offers a clear choice to continue on this
+  device. The choice is never accepted automatically, and setup can be retried
+  later if the user pauses.
+
 ## 0.48.8 — White Noise desktop companion onboarding and UI
 
 ### Improved
