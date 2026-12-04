@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.48.18 — Desktop NCC and Nsite URL handlers
+
+### Added
+
+- **Desktop:** `ncc://` and `nsite://` links now register with the operating
+  system and open in Nostr Navigator, alongside HTTP(S) links.
+
 ## 0.48.17 — White Noise background session restore
 
 ### Fixed
