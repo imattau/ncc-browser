@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.48.13 — White Noise chat ordering
+
+### Fixed
+
+- **Desktop companion:** chats are ordered from oldest activity at the top to
+  newest activity at the bottom, with pinned chats remaining first.
+
 ## 0.48.12 — extension updates and White Noise unread badge
 
 ### Fixed
