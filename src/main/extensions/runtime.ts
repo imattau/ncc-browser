@@ -110,7 +110,26 @@ export class ExtensionService {
 
   start(): void {
     this.deps.registry.autoInstallFromEnv(process.env.NCC_EXTENSION_DIR)
+    this.resumeConnectedCompanion()
     this.notify()
+  }
+
+  /** Restore the connected companion session without opening its visible panel. */
+  private resumeConnectedCompanion(): void {
+    const companion = this.deps.registry.state().extensions
+      .map((extension) => this.deps.registry.get(extension.id))
+      .find((record) => record?.enabled && record.manifest.name.startsWith('White Noise Companion'))
+    const page = companion?.manifest.ncc.side_panel
+    if (!companion || !page) return
+    const saved = this.deps.storage.get(companion.id, 'local', [
+      'connectedSignerPubkey',
+      'onboardingSignerPubkey'
+    ])
+    if (typeof saved.connectedSignerPubkey !== 'string' && typeof saved.onboardingSignerPubkey !== 'string') return
+
+    // The panel page owns the Marmot session and unread watcher. Keep it loaded
+    // but hidden so normal extension startup restores the session after restart.
+    this.deps.host.toggleExtensionPanel(companion.id, page, false)
   }
 
   state(): ExtensionsState {

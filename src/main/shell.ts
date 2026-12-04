@@ -565,7 +565,10 @@ export class BrowserShell {
         contextIsolation: true,
         nodeIntegration: false,
         spellcheck: false,
-        safeDialogs: true
+        safeDialogs: true,
+        // A hidden companion panel continues its Marmot update stream and
+        // unread badge watcher while the user browses other tabs.
+        backgroundThrottling: false
       }
     })
     this.extensionPanel = view

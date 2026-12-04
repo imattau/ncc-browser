@@ -197,6 +197,7 @@ const settingsSearch = createMobileSettingsSearch({
 })
 let connection = null
 let connectionAttempt = false
+let initializationAttempt = false
 const pendingGroupMemberUpdates = new Set()
 let marmotAccountRef = null
 let marmotAccountOperations = null
@@ -1864,9 +1865,14 @@ async function checkActiveSigner() {
     message(`Could not refresh the browser account: ${error?.message || String(error)}`, true)
   }
 }
-window.addEventListener('focus', () => { void checkActiveSigner() })
+window.addEventListener('focus', () => {
+  if (connection) void checkActiveSigner()
+  else void initialize()
+})
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void checkActiveSigner()
+  if (document.visibilityState !== 'visible') return
+  if (connection) void checkActiveSigner()
+  else void initialize()
 })
 
 async function publishKeyPackage() {
@@ -5318,11 +5324,34 @@ createMobileChatSearch({
   onQuery: query => renderGroups(query)
 })
 async function initialize() {
-  const { connectedSignerPubkey, onboardingSignerPubkey } = await chrome.storage.local.get([
-    'connectedSignerPubkey', 'onboardingSignerPubkey'
-  ])
-  if (connectedSignerPubkey || onboardingSignerPubkey) await connect()
-  else await load()
+  if (initializationAttempt || connection || connectionAttempt) return
+  initializationAttempt = true
+  try {
+    const { connectedSignerPubkey, onboardingSignerPubkey } = await chrome.storage.local.get([
+      'connectedSignerPubkey', 'onboardingSignerPubkey'
+    ])
+    const savedPubkey = onboardingSignerPubkey || connectedSignerPubkey
+    if (!savedPubkey) {
+      await load()
+      return
+    }
+
+    setStatus('Checking browser account…')
+    const activePubkey = await ncc.nostr.getPublicKey()
+    if (String(activePubkey).toLowerCase() !== String(savedPubkey).toLowerCase()) {
+      await chrome.action.setBadgeText({ text: '' })
+      await load()
+      message('The signed-in browser account changed. Connect account to load its chats.', true)
+      return
+    }
+    await connect()
+  } catch (error) {
+    await load()
+    message(`Could not verify the signed-in browser account: ${error?.message || String(error)}`, true)
+    return
+  } finally {
+    initializationAttempt = false
+  }
 }
 
 void initialize()

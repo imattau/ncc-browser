@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.48.17 — White Noise background session restore
+
+### Fixed
+
+- **Desktop companion:** an existing Marmot session now resumes when the browser
+  starts, keeping unread chat counts current before the sidebar is opened. Startup
+  verifies the signed-in browser key and pauses for an explicit connection if it
+  differs from the saved account.
+
 ## 0.48.16 — Android toolbar scroll hysteresis
 
 ### Fixed
