@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.48.19 — Android top toolbar scroll flicker
+
+### Fixed
+
+- **Android:** when the toolbar is positioned at the top, reaching the page's
+  scroll boundary no longer bypasses the reveal threshold and causes flicker.
+
 ## 0.48.18 — Desktop NCC and Nsite URL handlers
 
 ### Added

@@ -577,11 +577,15 @@ class MainActivity : TauriActivity() {
 
   private fun onPageScroll(tabId: String, scrollY: Int, deltaY: Int) {
     if (tabId != activeId || expanded || dockHeight > 0 || active()?.isFullscreen == true) return
-    if (scrollY <= 0) {
+    if (scrollY <= 0 && (barAtBottom || !toolbarHidden)) {
       setToolbarHidden(false)
       return
     }
     if (deltaY == 0) return
+    // At the top edge, WebView can report scrollY == 0 while a top toolbar is
+    // changing the available viewport. Do not force-show it here: that bypasses
+    // the reveal hysteresis and can feed a hide/show loop during slow scrolling.
+    if (scrollY <= 0 && deltaY > 0) return
     val direction = if (deltaY > 0) 1 else -1
     if (direction != scrollDirection) {
       scrollDirection = direction
