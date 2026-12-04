@@ -7194,3 +7194,20 @@ message IDs, and accept / maintenance dispositions only. It exposes no
 per-relay publication receipts; keep the convergence gate open until a unified
 Rust API supplies them and do not infer relay convergence from aggregate send
 status.
+
+**v0.48.9 publication completion (2026-12-04):** release workflow
+`47245956116` completed successfully, including GitHub Release, Android
+Zapstore, and Nostr/npack publication. The GitHub Release exposes 23 assets.
+This closes the v0.48.9 publication work; the remaining live relay,
+Welcome-retry, media-preview, multi-voter, and populated-chat checks are
+next-minor work, not conditions for the completed patch release.
+
+**Populated-chat Dev profile follow-up (2026-12-04):** the isolated media
+profile `/tmp/ncc-browser-refactor-media-20261204a` reopened and completed
+account setup, but its sidebar showed “No chats yet.” The retained sender
+profile `/tmp/ncc-refactor-sender-2026-12-03` was launched, but its companion
+panel could not be inspected because the shared automation client returned
+HTTP 401 for that profile's different agent credential. The Dev process was
+stopped and both profiles were preserved. This does not establish whether the
+sender profile has chats; continue the populated-chat/poll/media review with a
+Dev profile and automation credential that are paired.
