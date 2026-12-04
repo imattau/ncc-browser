@@ -113,6 +113,7 @@ export class BrowserShell {
   private readonly tabs: Tab[] = []
   private extensionPanel: WebContentsView | null = null
   private extensionPanelOwner: string | null = null
+  private extensionPanelVisible = false
   private extensionPanelWidth = 380
   private activeId: string | null = null
   private nextTabId = 1
@@ -548,10 +549,11 @@ export class BrowserShell {
   }
 
   /** Show a sandboxed extension page in the browser-owned right side panel. */
-  toggleExtensionPanel(id: string, page: string): void {
+  toggleExtensionPanel(id: string, page: string, visible = true): void {
     const current = this.extensionPanel
-    if (current && !current.webContents.isDestroyed() && current.webContents.getURL().includes(`://${id}/`)) {
-      this.closeExtensionPanel()
+    if (current && !current.webContents.isDestroyed() && this.extensionPanelOwner === id) {
+      this.extensionPanelVisible = !this.extensionPanelVisible
+      this.layoutContentViews()
       return
     }
     this.closeExtensionPanel()
@@ -568,6 +570,7 @@ export class BrowserShell {
     })
     this.extensionPanel = view
     this.extensionPanelOwner = id
+    this.extensionPanelVisible = visible
     this.window.contentView.addChildView(view)
     view.webContents.on('preload-error', (_event, preloadPath, error) => {
       console.warn('[shell] extension panel preload failed:', preloadPath, error.message)
@@ -580,12 +583,38 @@ export class BrowserShell {
       if (!url.startsWith(`ncc-ext://${id}/`)) event.preventDefault()
     })
     view.webContents.on('destroyed', () => {
-      if (this.extensionPanel === view) { this.extensionPanel = null; this.extensionPanelOwner = null }
+      if (this.extensionPanel === view) {
+        this.extensionPanel = null
+        this.extensionPanelOwner = null
+        this.extensionPanelVisible = false
+      }
       if (!this.window.isDestroyed()) this.layoutContentViews()
     })
     view.webContents.loadURL(`ncc-ext://${id}/${page.replace(/^\/+/, '')}`).catch((error) => {
       console.warn('[shell] could not open extension panel:', error)
     })
+    this.layoutContentViews()
+  }
+
+  /** Return the active extension panel page so an update can recreate it after swapping files. */
+  extensionPanelPage(owner: string): string | null {
+    const contents = this.extensionPanel?.webContents
+    if (this.extensionPanelOwner !== owner || !contents || contents.isDestroyed()) return null
+    try {
+      const url = new URL(contents.getURL())
+      return `${url.pathname.replace(/^\/+/, '')}${url.search}${url.hash}`
+    } catch {
+      return null
+    }
+  }
+
+  extensionPanelIsVisible(owner: string): boolean {
+    return this.extensionPanelOwner === owner && this.extensionPanelVisible
+  }
+
+  hideExtensionPanel(owner?: string): void {
+    if (!this.extensionPanel || (owner !== undefined && this.extensionPanelOwner !== owner)) return
+    this.extensionPanelVisible = false
     this.layoutContentViews()
   }
 
@@ -595,6 +624,7 @@ export class BrowserShell {
     if (!view) return
     this.extensionPanel = null
     this.extensionPanelOwner = null
+    this.extensionPanelVisible = false
     if (!this.window.isDestroyed()) {
       try {
         this.window.contentView.removeChildView(view)
@@ -1168,7 +1198,7 @@ export class BrowserShell {
       const fullBounds = this.contentBounds()
       const width = Math.min(this.extensionPanelWidth, Math.max(280, fullBounds.width - 300))
       panel.setBounds({ x: fullBounds.x + fullBounds.width - width, y: fullBounds.y, width, height: fullBounds.height })
-      panel.setVisible(this.overlays.size === 0 && active?.kind === 'normal')
+      panel.setVisible(this.extensionPanelVisible && this.overlays.size === 0 && active?.kind === 'normal')
     }
   }
 
@@ -1332,7 +1362,7 @@ export class BrowserShell {
 
   private pageContentBounds(): { x: number; y: number; width: number; height: number } {
     const bounds = this.contentBounds()
-    if (!this.extensionPanel) return bounds
+    if (!this.extensionPanel || !this.extensionPanelVisible) return bounds
     return { ...bounds, width: Math.max(300, bounds.width - this.extensionPanelWidth) }
   }
 

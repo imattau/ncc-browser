@@ -1141,7 +1141,7 @@ async function loadGroups() {
         onHistoryChange: historyChanged,
         onRumor: rumor => {
           if (!isCurrentSession()) return
-          if (activeGroup?.idStr !== group.idStr && (rumor?.kind === 9 || rumor?.kind === 1068) && isWithinMessageRetention(rumor, historyPage.retention_seconds)) {
+          if ((activeGroup?.idStr !== group.idStr || document.visibilityState === 'hidden') && (rumor?.kind === 9 || rumor?.kind === 1068) && isWithinMessageRetention(rumor, historyPage.retention_seconds)) {
             void current.operations.updateUnread(group, true)
             if (rumor.pubkey !== current.pubkey) void notifyIncomingMessage(rumor, group, current)
           }
@@ -1267,6 +1267,9 @@ async function loadGroups() {
     previousActiveDelivery?.deliveryState !== nextActiveDelivery?.deliveryState
   ))
   groups = [...runtimeGroups, ...loadedGroups]
+  const unreadChats = groups.filter(group => group.unread && !group.archived).length
+  const badgeText = unreadChats === 0 ? '' : unreadChats > 99 ? '99+' : String(unreadChats)
+  void chrome.action.setBadgeText({ text: badgeText })
   renderGroups($('search').value)
   if (activeDeliveryChanged && connection === current) void showMessages()
 }
@@ -1786,6 +1789,7 @@ function useBlossomServers(session) {
 }
 
 async function disconnectCurrentAccount() {
+  void chrome.action.setBadgeText({ text: '' })
   closePollVotes()
   stopSharedMediaPlayback(document)
   groupWatchStop?.()

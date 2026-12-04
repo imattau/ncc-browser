@@ -172,20 +172,25 @@ export function Toolbar({
         <button
           key={action.extensionId}
           type="button"
-          aria-label={action.title}
-          title={action.title}
+          aria-label={action.badgeText ? `${action.title}, ${action.badgeText} unread chats` : action.title}
+          title={action.badgeText ? `${action.title} (${action.badgeText} unread chats)` : action.title}
           data-extension-action={action.extensionId}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
             onExtensionAction(action.extensionId, { top: rect.bottom, left: rect.left })
           }}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-hover)] hover:text-[color:var(--color-text-strong)]"
+          className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-hover)] hover:text-[color:var(--color-text-strong)]"
         >
           {action.iconDataUrl ? (
             <img src={action.iconDataUrl} alt="" className="h-4 w-4" />
           ) : (
             <Puzzle className="h-4 w-4" />
           )}
+          {action.badgeText ? (
+            <span className="pointer-events-none absolute -right-1 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] leading-4 text-white" aria-hidden="true">
+              {action.badgeText}
+            </span>
+          ) : null}
         </button>
       ))}
 

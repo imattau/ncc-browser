@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.48.12 — extension updates and White Noise unread badge
+
+### Fixed
+
+- **Desktop:** replacing an extension now stops its old pages, swaps the package
+  with rollback protection, reloads affected tabs, and restores the sidebar's
+  prior open or hidden state without restarting the browser.
+- **Desktop companion:** the White Noise toolbar icon shows the number of unread
+  chats, including while its sidebar is hidden. Hiding the sidebar keeps its
+  message watcher running; removing or disabling the extension stops it.
+
 ## 0.48.11 — White Noise chat startup, timeline, and profile images
 
 ### Fixed

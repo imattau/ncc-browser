@@ -143,6 +143,9 @@ export const EXTENSION_SHIM = String.raw`
   }
 
   var action = {
+    setBadgeText: function (details, callback) {
+      return finish(bridge.invoke('action.setBadgeText', [details || {}]), callback)
+    },
     onClicked: {
       addListener: function (fn) { addListener('action.clicked', fn) },
       removeListener: function (fn) { removeListener('action.clicked', fn) }
