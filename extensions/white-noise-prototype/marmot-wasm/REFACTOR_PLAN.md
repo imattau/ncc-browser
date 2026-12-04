@@ -7155,3 +7155,20 @@ onboarding snapshots and the active account connects. Await the matching
 console error from the failing profile, then reproduce the affected account
 path before selecting a fix. Do not infer a relay outage from the user-facing
 copy.
+
+**Resolve the v0.48.8 account connection blocker (2026-12-04):** captured the
+failing live sidebar's renderer warning while retrying Connect account:
+`Relay host is not permitted by this prototype: nostr-01.yakihonne.com`. The
+hostname came from the saved Chat relays setting, so changing signers did not
+change the failure. Two independent hardcoded host allowlists caused it: the
+extension validated the setting during both connect and save, and the native
+Marmot service validated it again before configuring the sidecar. Removed both
+hostname lists. Relay inputs still require valid `wss://` URLs and reject
+embedded credentials and fragments; the existing one-to-eight relay bound
+remains. Added tests showing arbitrary secure hosts, ports, and paths pass at
+both layers and insecure or malformed values remain rejected. On the rebuilt
+isolated Dev profile, saving the formerly rejected Yakihonne relay now succeeds
+and no relay rejection is logged. The full companion suite, focused native
+relay tests, and integrated desktop build pass. The account bootstrap blocker
+is identified and fixed on PR #67; the patch release still waits for branch CI
+and a fresh release-build verification before tagging v0.48.9.
