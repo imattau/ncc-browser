@@ -10,13 +10,15 @@ import type { SignerDecision, SignerRequest } from '@shared/types'
 export type ApprovalChannel = 'ncc:signer-request' | 'ncc:signer-resolved'
 
 export interface ApprovalBrokerDeps {
-  send(channel: ApprovalChannel, payload: unknown): boolean
-  setOverlay(visible: boolean): void
+  send(channel: ApprovalChannel, payload: unknown, windowId?: number): boolean
+  setOverlay(visible: boolean, windowId?: number): void
+  defaultWindowId?: number
   timeoutMs?: number
 }
 
 interface Pending {
   request: SignerRequest
+  windowId?: number
   resolve(decision: SignerDecision): void
   timer: ReturnType<typeof setTimeout>
 }
@@ -25,6 +27,7 @@ const DEFAULT_TIMEOUT_MS = 120_000
 
 export class ApprovalBroker {
   private readonly pending = new Map<string, Pending>()
+  private readonly pendingByWindow = new Map<number | undefined, number>()
   private readonly timeoutMs: number
 
   constructor(private readonly deps: ApprovalBrokerDeps) {
@@ -35,7 +38,8 @@ export class ApprovalBroker {
     return this.pending.size
   }
 
-  request(request: Omit<SignerRequest, 'id'>): Promise<SignerDecision> {
+  request(request: Omit<SignerRequest, 'id'>, windowId?: number): Promise<SignerDecision> {
+    const targetWindowId = windowId ?? this.deps.defaultWindowId
     const id = randomUUID()
     const full: SignerRequest = { ...request, id }
 
@@ -44,10 +48,12 @@ export class ApprovalBroker {
         this.finish(id, { allow: false, remember: false }, 'timeout')
       }, this.timeoutMs)
 
-      this.pending.set(id, { request: full, resolve, timer })
-      if (this.pending.size === 1) this.deps.setOverlay(true)
+      this.pending.set(id, { request: full, ...(targetWindowId === undefined ? {} : { windowId: targetWindowId }), resolve, timer })
+      const windowCount = this.pendingByWindow.get(targetWindowId) ?? 0
+      this.pendingByWindow.set(targetWindowId, windowCount + 1)
+      if (windowCount === 0) this.deps.setOverlay(true, targetWindowId)
 
-      const sent = this.deps.send('ncc:signer-request', full)
+      const sent = this.deps.send('ncc:signer-request', full, targetWindowId)
       if (!sent) this.finish(id, { allow: false, remember: false }, 'unavailable')
     })
   }
@@ -57,8 +63,10 @@ export class ApprovalBroker {
    * these on mount: a request can be raised while content finishes loading, before
    * the renderer has subscribed, and `send()` cannot tell us that.
    */
-  list(): SignerRequest[] {
-    return [...this.pending.values()].map((entry) => entry.request)
+  list(windowId?: number): SignerRequest[] {
+    return [...this.pending.values()]
+      .filter((entry) => entry.windowId === windowId)
+      .map((entry) => entry.request)
   }
 
   respond(id: string, decision: SignerDecision): void {
@@ -79,8 +87,14 @@ export class ApprovalBroker {
     clearTimeout(entry.timer)
     this.pending.delete(id)
 
-    this.deps.send('ncc:signer-resolved', { id, reason })
-    if (this.pending.size === 0) this.deps.setOverlay(false)
+    this.deps.send('ncc:signer-resolved', { id, reason }, entry.windowId)
+    const windowCount = (this.pendingByWindow.get(entry.windowId) ?? 1) - 1
+    if (windowCount <= 0) {
+      this.pendingByWindow.delete(entry.windowId)
+      this.deps.setOverlay(false, entry.windowId)
+    } else {
+      this.pendingByWindow.set(entry.windowId, windowCount)
+    }
 
     entry.resolve(decision)
   }

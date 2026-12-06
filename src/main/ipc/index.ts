@@ -16,6 +16,7 @@ import type { RelayLocatorService } from '../relay/locator'
 import type { RelayPool } from '../relay/pool'
 import type { RelayPinStore } from '../relay/socket'
 import type { BrowserShell } from '../shell'
+import type { HomeSiteStore } from '../home-sites'
 import type { IdentityManager } from '../signer/manager'
 import type { PermissionStore } from '../signer/permissions'
 import type { OnionManager } from '../tor/onion'
@@ -35,6 +36,7 @@ import { registerSettingsIpc } from './settings'
  */
 export interface IpcDeps {
   shell: BrowserShell
+  homeSites?: HomeSiteStore
   config: ConfigStore
   resolvers: NccResolver[]
   pins: PinStore

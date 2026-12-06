@@ -1,5 +1,13 @@
 # Nostr Navigator for Android
 
+## 0.48.20
+
+- Save a website, Nostr site or NCC site as an app from the browser menu. Its
+  Android home-screen shortcut opens the site in a full-screen app-style view
+  without browser controls.
+- This opens the original site in Navigator's web view; offline PWA support is
+  not included.
+
 ## 0.48.10
 
 - No Android app changes. This patch fixes account setup recovery in the desktop

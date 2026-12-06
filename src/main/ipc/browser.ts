@@ -4,10 +4,11 @@ import { OVERLAY_REASONS } from '@shared/types'
 import type { BrowserShell } from '../shell'
 import { isChromeSender, shellForSender } from './shared'
 import { normalizeHomeSite } from '@shared/home-sites'
-import { createHomeShortcut } from '../home-shortcut'
+import { createHomeShortcut, removeHomeShortcut } from '../home-shortcut'
 
 export interface BrowserIpcDeps {
   shell: BrowserShell
+  homeSites?: import('../home-sites').HomeSiteStore
 }
 
 /**
@@ -115,6 +116,34 @@ export function registerBrowserIpc(deps: BrowserIpcDeps): void {
   })
 
   ipcMain.handle('ncc:get-state', (event) => shellFor(event).getState())
+
+  ipcMain.handle('ncc:home-sites', (event) => {
+    if (!fromChrome(event)) return []
+    return deps.homeSites?.list() ?? []
+  })
+  ipcMain.handle('ncc:save-home-site', (event, value: unknown) => {
+    if (!fromChrome(event) || !deps.homeSites) return []
+    const site = normalizeHomeSite(value)
+    if (!site) return []
+    const previous = deps.homeSites.list().find((entry) => entry.url === site.url)
+    const saved = deps.homeSites.save(site)
+    if (previous && previous.title !== site.title) removeHomeShortcut(previous)
+    return saved
+  })
+  ipcMain.handle('ncc:remove-home-site', (event, id: unknown) => {
+    if (!fromChrome(event) || typeof id !== 'string') return []
+    const site = deps.homeSites?.list().find((entry) => entry.id === id)
+    if (site) removeHomeShortcut(site)
+    return deps.homeSites?.remove(id) ?? []
+  })
+
+  ipcMain.handle('ncc:open-home-site', (event, value: unknown) => {
+    if (!fromChrome(event)) return
+    const site = normalizeHomeSite(value)
+    if (!site) return
+    const stored = deps.homeSites?.list().find((entry) => entry.id === site.id)
+    if (stored) shellFor(event).openHomeSite(stored)
+  })
 
   ipcMain.handle('ncc:create-home-shortcut', (event, value: unknown) => {
     if (!fromChrome(event)) return { ok: false, error: 'Only the browser window can create shortcuts.' }

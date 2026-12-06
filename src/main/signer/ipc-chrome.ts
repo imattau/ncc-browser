@@ -151,7 +151,9 @@ export function registerSignerChromeIpc(deps: SignerChromeIpcDeps): void {
 
   ipcMain.handle('ncc:signer-permissions', () => deps.permissions.list())
 
-  ipcMain.handle('ncc:signer-pending', (event) => (fromChrome(event) ? deps.approvals.list() : []))
+  ipcMain.handle('ncc:signer-pending', (event) =>
+    fromChrome(event) ? deps.approvals.list(shellFor(event).window.webContents.id) : []
+  )
 
   ipcMain.handle('ncc:signer-origin', (event, raw: unknown) => {
     if (!fromChrome(event)) return null

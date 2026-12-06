@@ -24,6 +24,24 @@ import { listen } from '@tauri-apps/api/event'
 
 export function App() {
   useEffect(() => {
+    let legacySites: unknown[]
+    try {
+      const stored = localStorage.getItem('ncc.home-sites')
+      if (!stored) return
+      const parsed: unknown = JSON.parse(stored)
+      if (!Array.isArray(parsed)) return
+      legacySites = parsed
+    } catch {
+      return
+    }
+    const sites = legacySites.map(normalizeHomeSite).filter((site) => site !== null)
+    void Promise.all(sites.map((site) => window.ncc.saveHomeSite(site))).then(() => {
+      localStorage.removeItem('ncc.home-sites')
+      window.dispatchEvent(new Event('ncc:home-sites-changed'))
+    }).catch(() => {})
+  }, [])
+
+  useEffect(() => {
     const content = (window as Window & { NccContent?: { notifySignerAccountsChanged?: (accounts: string) => void } }).NccContent
     if (!content?.notifySignerAccountsChanged) return
     let unlisten: (() => void) | undefined
@@ -226,20 +244,12 @@ export function App() {
       icon: state.tabs.find((tab) => tab.id === state.activeTabId)?.favicon ?? undefined
     })
     if (!site || state.tabKind !== 'normal') return
-    try {
-      const stored = JSON.parse(localStorage.getItem('ncc.home-sites') || '[]') as unknown[]
-      const entries = stored.map(normalizeHomeSite).filter((entry) => entry !== null)
-      localStorage.setItem('ncc.home-sites', JSON.stringify([site, ...entries.filter((entry) => entry.url !== site.url)].slice(0, 40)))
-      window.dispatchEvent(new Event('ncc:home-sites-changed'))
-    } catch {
-      setHint('Could not save this home screen shortcut.')
-      closeOverlay()
-      return
-    }
-    void window.ncc.createHomeShortcut(site).then((result) => {
+    void window.ncc.saveHomeSite(site).then(async () => {
+      const result = await window.ncc.createHomeShortcut(site)
       if (!result.ok) setHint(result.error ?? 'Could not create the desktop shortcut.')
-      else setHint('Added to the home screen and desktop.')
-    }).catch(() => setHint('The site was saved in NCC Browser, but the desktop shortcut could not be created.'))
+      else setHint('Saved as an app.')
+      window.dispatchEvent(new Event('ncc:home-sites-changed'))
+    }).catch(() => setHint('Could not save this site as an app.'))
     closeOverlay()
   }, [closeOverlay, state.activeTabId, state.displayUrl, state.tabKind, state.tabs, state.title])
 
@@ -342,6 +352,29 @@ export function App() {
     onMinimize: () => void window.ncc.minimizeWindow(),
     onToggleMaximize: () => void window.ncc.toggleMaximizeWindow(),
     onCloseWindow: () => void window.ncc.closeWindow()
+  }
+
+  const appPrompts = (
+    <AppPrompts
+      signerRequest={signerRequest}
+      signerWaiting={signerWaiting}
+      onRespondToSigner={respondToSigner}
+      passwordSave={passwordSave}
+      passwordSaveBusy={passwordSaveBusy}
+      passwordSaveError={passwordSaveError}
+      onRespondToPasswordSave={(action) => void respondToPasswordSave(action)}
+      paymentCardSave={paymentCardSave}
+      paymentCardSaveBusy={paymentCardSaveBusy}
+      paymentCardSaveError={paymentCardSaveError}
+      onRespondToPaymentCardSave={(action) => void respondToPaymentCardSave(action)}
+      passkeyConfirmation={passkeyConfirmation}
+      onRespondToPasskeyConfirmation={respondToPasskeyConfirmation}
+      passwordToast={passwordToast}
+    />
+  )
+
+  if (window.ncc.appMode) {
+    return <div className="h-full w-full overflow-hidden bg-[color:var(--color-ink)]">{appPrompts}</div>
   }
 
   const bookmarked = state.displayUrl !== '' && bookmarks.some((item) => item.url === state.displayUrl)
@@ -532,22 +565,7 @@ export function App() {
         }}
       />
 
-      <AppPrompts
-        signerRequest={signerRequest}
-        signerWaiting={signerWaiting}
-        onRespondToSigner={respondToSigner}
-        passwordSave={passwordSave}
-        passwordSaveBusy={passwordSaveBusy}
-        passwordSaveError={passwordSaveError}
-        onRespondToPasswordSave={(action) => void respondToPasswordSave(action)}
-        paymentCardSave={paymentCardSave}
-        paymentCardSaveBusy={paymentCardSaveBusy}
-        paymentCardSaveError={paymentCardSaveError}
-        onRespondToPaymentCardSave={(action) => void respondToPaymentCardSave(action)}
-        passkeyConfirmation={passkeyConfirmation}
-        onRespondToPasskeyConfirmation={respondToPasskeyConfirmation}
-        passwordToast={passwordToast}
-      />
+      {appPrompts}
     </div>
   )
 }

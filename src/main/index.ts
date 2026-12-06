@@ -18,6 +18,7 @@ import { installDefaultUserAgent } from './user-agents'
 // Custom schemes must be registered before the app is ready, in a single call.
 registerPrivilegedSchemes()
 
+
 // Electron's Chromium build exposes the FedCM JS surface
 // (navigator.credentials.get({ identity })) but never wires up the embedder-side
 // delegate that actually serves it, so any site attempting it (e.g. Google Identity
@@ -58,15 +59,17 @@ const runtime = createRuntime()
 installUrlOpener(runtime)
 installWindowLifecycle(runtime)
 installShutdown(runtime)
+installSecondInstance(runtime)
 
 const perf = createPerfLog(process.env.NCC_PERF === '1')
 perf.watchStalls()
 
 app.whenReady().then(async () => {
   perf.mark('app ready')
-  // Register web schemes as candidate browsers and NCC/Nsite as native link
-  // handlers. The user still chooses whether Navigator handles web links.
+  // Register web schemes and NCC/Nsite links, plus saved-app desktop routes.
+  // The user still chooses whether Navigator handles web links.
   for (const scheme of ['http', 'https', 'ncc', 'nsite']) app.setAsDefaultProtocolClient(scheme)
+  app.setAsDefaultProtocolClient('nostrnavigator')
 
   const foundation = await createFoundation(runtime)
   perf.mark('identity and stores ready')
@@ -77,5 +80,4 @@ app.whenReady().then(async () => {
   shellStack.shell.window.once('ready-to-show', () => perf.mark('window first paint'))
   createServices(runtime, foundation, browser, shellStack)
   perf.mark('services ready')
-  installSecondInstance(runtime)
 })

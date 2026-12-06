@@ -74,13 +74,19 @@ export function createServices(
   })
 
   const approvals = new ApprovalBroker({
-    send: (channel, payload) => {
-      if (!runtime.shell || runtime.shell.window.isDestroyed()) return false
-      runtime.shell.window.webContents.send(channel, payload)
+    defaultWindowId: shell.window.webContents.id,
+    send: (channel, payload, windowId) => {
+      const target = windowId === undefined
+        ? runtime.shell
+        : browserShells().find((entry) => entry.window.webContents.id === windowId) ?? null
+      if (!target || target.window.isDestroyed()) return false
+      target.window.webContents.send(channel, payload)
       return true
     },
-    setOverlay: (visible) => {
-      const target = runtime.shell
+    setOverlay: (visible, windowId) => {
+      const target = windowId === undefined
+        ? runtime.shell
+        : browserShells().find((entry) => entry.window.webContents.id === windowId) ?? null
       if (!target) return
       target.setOverlay('approval', visible)
       if (visible && !target.window.isDestroyed()) {
@@ -346,6 +352,7 @@ export function createServices(
 
   registerIpc({
     shell,
+    homeSites: shellStack.homeSites,
     config,
     protection: foundation.protection,
     resolvers: foundation.resolvers,
@@ -415,6 +422,22 @@ export function createServices(
 
   shell.loadChrome()
   relaySync.start()
+  runtime.servicesReady = true
+  const pendingAppSiteId = runtime.pendingAppSiteId
+  runtime.pendingAppSiteId = null
+  if (pendingAppSiteId) {
+    const site = shellStack.homeSites.list().find((entry) => entry.id === pendingAppSiteId)
+    if (site) {
+      for (const entry of browserShells()) {
+        if (!entry.isAppWindow()) entry.window.hide()
+      }
+      shellStack.createAppWindow(site)
+    } else {
+      for (const entry of browserShells()) {
+        if (!entry.isAppWindow()) entry.window.show()
+      }
+    }
+  }
   if (runtime.pendingExternalUrl) {
     void shell.navigate(runtime.pendingExternalUrl)
     runtime.pendingExternalUrl = null

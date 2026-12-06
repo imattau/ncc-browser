@@ -643,6 +643,13 @@ function openExternalLink() {
   if (!content || typeof content.takeLink !== 'function') return
   const link = content.takeLink()
   if (!link) return
+  const appMode = typeof content.takeAppMode === 'function' && content.takeAppMode()
+  if (appMode) {
+    content.setAppMode?.(true)
+    if (/^(ncc|nsite):/i.test(link) || /^https?:\/\/[^/?#]*\.onion(?:[:/?#]|$)/i.test(link)) void navigate(link, { newTab: true })
+    else content.openNew(link)
+    return
+  }
   // NCC and nsite addresses need the local proxy; navigate() resolves them.
   if (/^(ncc|nsite):/i.test(link)) { void navigate(link, { newTab: true }); return }
   // Straight to a new tab: `tabs` may not have caught up with the restored ones yet.
@@ -651,6 +658,12 @@ function openExternalLink() {
   else content.openNew(link)
 }
 globalThis.__nccOpenLink = openExternalLink
+globalThis.__nccOpenAppSite = openExternalLink
+
+globalThis.__nccExitAppMode = () => {
+  panel = 'home'
+  render()
+}
 
 /** The long-press menu asks how to write the addresses it is about to show. */
 globalThis.__nccLinkAddresses = (urls) => urls.map((url) => linkAddress(url))
@@ -1591,7 +1604,10 @@ function wireMenu() {
     const sites = readList('ncc.home.sites').filter((entry) => entry && entry.address !== url)
     const site = { address: url, title: activeTitle || url }
     writeList('ncc.home.sites', [site, ...sites].slice(0, 100))
-    try { content.pinShortcut?.(site.title, url, iconDataUrl(url)) } catch { /* home tile still works */ }
+    try {
+      content.pinShortcut?.(site.title, url, iconDataUrl(url))
+      window.dispatchEvent(new Event('ncc:home-sites-changed'))
+    } catch { /* home tile still works */ }
     homeFeature.renderHome()
     closePanel()
   })

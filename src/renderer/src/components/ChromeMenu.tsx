@@ -105,7 +105,7 @@ export function ChromeMenu({
             onClick={onAddHomeSite}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-ui-12 text-[color:var(--color-text-strong)] hover:bg-[color:var(--color-hover)] disabled:cursor-default disabled:opacity-40"
           >
-            <AppWindow className="h-4 w-4 text-[color:var(--color-accent)]" /> Add to home screen
+            <AppWindow className="h-4 w-4 text-[color:var(--color-accent)]" /> Save as app
           </button>
           {publishUrl ? (
             <button

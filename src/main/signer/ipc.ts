@@ -4,6 +4,7 @@ import { agentIdForContents } from '../automation/agent-tabs'
 import type { AutomationController } from '../automation/controller'
 import { validateTemplate } from './crypto'
 import { signerOriginFromUrl } from './origin'
+import { browserShellForTabContents } from '../shell/registry'
 import { ACTION_BY_KIND, requireText, type Caller, type Nip07Service } from './service'
 
 /**
@@ -136,6 +137,7 @@ function callerOf(event: IpcMainInvokeEvent, sessions: Nip07ContentSession[]): R
     if (agentId) return { kind: 'agent', agentId, origin: resolved.origin }
   }
 
+  const ownerShell = browserShellForTabContents(event.sender)
   return {
     kind: 'human',
     caller: {
@@ -143,7 +145,8 @@ function callerOf(event: IpcMainInvokeEvent, sessions: Nip07ContentSession[]): R
       label: resolved.label,
       kind: content.kind,
       ephemeral: content.kind !== 'normal',
-      torTab: content.kind === 'tor'
+      torTab: content.kind === 'tor',
+      ...(ownerShell ? { windowId: ownerShell.window.webContents.id } : {})
     }
   }
 }

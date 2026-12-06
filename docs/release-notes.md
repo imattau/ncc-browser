@@ -1,5 +1,23 @@
 # Release notes
 
+## 0.48.20 — Save websites as apps
+
+### Added
+
+- **Desktop and Android:** save a website, Nostr site or NCC site as an app from
+  the browser menu. On desktop, open it from Navigator's saved-app list or its
+  desktop shortcut in a dedicated window without browser controls. On Android,
+  its home-screen shortcut opens the site full-screen.
+- **Desktop:** app shortcuts work across Windows, macOS and Linux, including
+  launches when Navigator is not already running. Removing a saved app also
+  removes its desktop shortcut.
+
+### Notes
+
+- Saved apps open the original site in Navigator's web view. They do not add
+  offline support or a service worker, so this is an app-like shortcut rather
+  than full PWA installation.
+
 ## 0.48.19 — Android top toolbar scroll flicker
 
 ### Fixed

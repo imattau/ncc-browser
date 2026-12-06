@@ -111,6 +111,7 @@ export type SetAppearanceResult = SetRelaysResult
 export interface NccApi {
   /** Appearance resolved before the first paint; safe to read synchronously. */
   readonly initialAppearance: AppearanceConfig
+  readonly appMode: boolean
   navigate(input: string): Promise<void>
   back(): Promise<void>
   forward(): Promise<void>
@@ -140,7 +141,11 @@ export interface NccApi {
   getState(): Promise<NavState>
   getConfig(): Promise<AppConfig>
   bookmarks(): Promise<Bookmark[]>
+  homeSites(): Promise<HomeSite[]>
+  saveHomeSite(site: HomeSite): Promise<HomeSite[]>
+  removeHomeSite(id: string): Promise<HomeSite[]>
   createHomeShortcut(site: HomeSite): Promise<{ ok: boolean; error?: string }>
+  openHomeSite(site: HomeSite): Promise<void>
   toggleBookmark(): Promise<Bookmark[]>
   /** Native right-click menu for one bookmark. */
   showBookmarkMenu(url: string): Promise<void>

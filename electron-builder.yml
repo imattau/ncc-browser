@@ -45,6 +45,8 @@ mac:
       schemes: [ncc, nsite]
     - name: Web browser
       schemes: [http, https]
+    - name: Nostr Navigator app
+      schemes: [nostrnavigator]
   artifactName: ${name}-${version}-mac-${arch}.${ext}
   target:
     - target: dmg
@@ -107,6 +109,7 @@ linux:
   mimeTypes:
     - x-scheme-handler/ncc
     - x-scheme-handler/nsite
+    - x-scheme-handler/nostrnavigator
     - x-scheme-handler/http
     - x-scheme-handler/https
     - text/html

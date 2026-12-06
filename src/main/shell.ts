@@ -80,6 +80,10 @@ export interface ShellDeps {
   initialSession?: SavedSession | null
   initialBounds?: { x: number; y: number }
   deferInitialTabs?: boolean
+  showOnReady?: boolean
+  appMode?: boolean
+  appSite?: { id: string; title: string }
+  appUrl?: string
   transport: TransportPolicy
   tor: TorManager
   torGuard: TorGuard
@@ -96,6 +100,8 @@ export interface ShellDeps {
   /** Remember a private share this identity just decrypted (normal tabs only). */
   onHostedResolved?: (activity: ProtocolActivity) => void
   createWindow?: (bounds?: { x: number; y: number }) => BrowserShell
+  createAppWindow?: (site: { id: string; url: string; title: string; icon?: string }) => BrowserShell
+  homeSiteById?: (id: string) => { id: string; url: string; title: string; icon?: string } | null
   onSessionChanged?: () => void
 }
 
@@ -109,6 +115,8 @@ export class BrowserShell {
   readonly window: BrowserWindow
   private readonly chromeWebContentsId: number
   private readonly deps: ShellDeps
+  private readonly appMode: boolean
+  private readonly appSite: { id: string; title: string } | null
   private readonly internals: ShellInternals
   private readonly tabs: Tab[] = []
   private extensionPanel: WebContentsView | null = null
@@ -128,6 +136,8 @@ export class BrowserShell {
 
   constructor(deps: ShellDeps) {
     this.deps = deps
+    this.appMode = deps.appMode === true
+    this.appSite = deps.appSite ?? null
     this.internals = {
       deps,
       syncState: () => this.syncState(),
@@ -145,6 +155,10 @@ export class BrowserShell {
     const bounds = deps.initialBounds
       ? { ...restoreWindowBounds(undefined), ...deps.initialBounds }
       : restoreWindowBounds(savedWindow)
+    if (this.appMode) {
+      bounds.width = Math.max(bounds.width, 960)
+      bounds.height = Math.max(bounds.height, 640)
+    }
 
     this.window = new BrowserWindow({
       width: bounds.width,
@@ -152,13 +166,14 @@ export class BrowserShell {
       ...(bounds.x !== undefined && bounds.y !== undefined
         ? { x: bounds.x, y: bounds.y }
         : {}),
-      minWidth: 760,
-      minHeight: 480,
+      minWidth: this.appMode ? 360 : 760,
+      minHeight: this.appMode ? 400 : 480,
       // The tab strip is the title bar: custom drag region and window controls.
-      frame: false,
+      frame: this.appMode,
+      autoHideMenuBar: this.appMode,
       backgroundColor: windowBackground(),
       show: false,
-      title: 'Nostr Navigator',
+      title: this.appSite?.title || 'Nostr Navigator',
       webPreferences: {
         preload: deps.preloadPath,
         sandbox: true,
@@ -166,9 +181,11 @@ export class BrowserShell {
         nodeIntegration: false,
         spellcheck: false,
         // Lets the preload hand the renderer the appearance before React mounts.
-        additionalArguments: [appearanceBootArgument(deps.appearance())]
+        additionalArguments: [appearanceBootArgument(deps.appearance()), ...(this.appMode ? ['--ncc-app-mode'] : [])]
       }
     })
+
+    if (this.appMode) this.window.setMenuBarVisibility(false)
 
     this.chromeWebContentsId = this.window.webContents.id
     this.wireWindow()
@@ -180,9 +197,11 @@ export class BrowserShell {
     this.window.on('blur', () => this.sendChrome('ncc:close-menu'))
     // A chrome reload (dev HMR, devtools) loses which overlay owned the surface.
     this.window.webContents.on('did-finish-load', () => this.clearOverlays())
-    if (!deps.deferInitialTabs) this.restoreTabs(deps.initialSession)
+    if (this.appMode && this.appSite) {
+      this.createTab('normal')
+    } else if (!deps.deferInitialTabs) this.restoreTabs(deps.initialSession)
     if (savedWindow?.maximized) this.window.maximize()
-    this.window.once('ready-to-show', () => this.window.show())
+    if (deps.showOnReady !== false) this.window.once('ready-to-show', () => this.window.show())
   }
 
   loadChrome(): void {
@@ -190,6 +209,14 @@ export class BrowserShell {
       void this.window.loadURL(this.deps.rendererUrl)
     } else {
       void this.window.loadFile(this.deps.rendererFile)
+    }
+    if (this.appMode && this.appSite) {
+      const initialUrl = this.deps.appUrl ?? this.deps.homeSiteById?.(this.appSite.id)?.url
+      if (initialUrl) {
+        this.window.webContents.once('did-finish-load', () => {
+          if (!this.window.isDestroyed()) void this.navigate(initialUrl)
+        })
+      }
     }
   }
 
@@ -223,6 +250,30 @@ export class BrowserShell {
       title: tabTitle(tab),
       security: tab.security
     }
+  }
+
+  openHomeSite(site: { id: string; url: string; title: string; icon?: string }): void {
+    if (this.appMode) return
+    if (this.deps.createAppWindow) {
+      this.deps.createAppWindow(site)
+      return
+    }
+    void this.navigate(site.url)
+  }
+
+  openHomeSiteById(id: string): boolean {
+    const site = this.deps.homeSiteById?.(id)
+    if (!site) return false
+    this.openHomeSite(site)
+    return true
+  }
+
+  isAppFor(id: string): boolean {
+    return this.appMode && this.appSite?.id === id
+  }
+
+  isAppWindow(): boolean {
+    return this.appMode
   }
 
   activePage(): PasswordPage | null {
@@ -579,7 +630,10 @@ export class BrowserShell {
       console.warn('[shell] extension panel preload failed:', preloadPath, error.message)
     })
     view.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^(https?|ncc):\/\//i.test(url)) this.newTab(url)
+      if (/^(https?|ncc):\/\//i.test(url)) {
+        if (this.appMode) void this.navigate(url)
+        else this.newTab(url)
+      }
       return { action: 'deny' }
     })
     view.webContents.on('will-navigate', (event, url) => {
@@ -904,12 +958,13 @@ export class BrowserShell {
 
   sessionSnapshot(): SavedWindowSession {
     const bounds = this.window.getNormalBounds()
-    return savedWindowSession(
+    const snapshot = savedWindowSession(
       this.tabs,
       this.activeId,
       bounds,
       this.window.isMaximized()
     )
+    return snapshot
   }
 
   usesTabKind(kind: TabKind): boolean {
@@ -1210,6 +1265,10 @@ export class BrowserShell {
   }
 
   private async openInNewTab(url: string, kind: TabKind = 'normal'): Promise<void> {
+    if (this.appMode) {
+      await this.navigate(url)
+      return
+    }
     const tab = this.createTab(kind)
     this.activateTab(tab.id)
     if (/^https?:\/\//i.test(url) || /^ncc:\/\//i.test(url) || /^nsite:\/\//i.test(url)) {
@@ -1352,6 +1411,7 @@ export class BrowserShell {
 
   private contentBounds(): { x: number; y: number; width: number; height: number } {
     const [width, height] = this.window.getContentSize()
+    if (this.appMode) return { x: 0, y: 0, width: Math.max(0, width), height: Math.max(0, height) }
     const banner =
       this.overlays.size === 0 && this.bannerFor(this.activeTab()) ? BANNER_HEIGHT : 0
     const { top, left } = chromeInsets(this.deps.appearance())

@@ -124,6 +124,8 @@ export function createHome(deps) {
     }
   }
 
+  document.addEventListener('ncc:home-sites-changed', renderHome)
+
   function enterHomeEditMode() {
     if (homeEditMode) return
     homeEditMode = true

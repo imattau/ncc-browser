@@ -7,6 +7,8 @@ import { OmniboxService } from '../omnibox'
 import { toHexPubkey } from '../ncc/resolver'
 import { partitionFor } from '../sessions'
 import { SessionStore, type SavedSession } from '../session-store'
+import { HomeSiteStore } from '../home-sites'
+import type { HomeSite } from '@shared/home-sites'
 import { BrowserShell, browserShells, type ShellDeps } from '../shell'
 import {
   installShellCameraPermission,
@@ -15,6 +17,7 @@ import {
 import type { BrowserStack } from './browser'
 import type { Foundation } from './foundation'
 import type { Runtime } from './runtime'
+import { openStartupAppRoute } from './lifecycle'
 
 export interface ShellStack {
   shell: BrowserShell
@@ -24,6 +27,8 @@ export interface ShellStack {
   sessionStore: SessionStore
   initialSession: SavedSession | null
   createWindow: (saved?: SavedSession | null, bounds?: { x: number; y: number }) => BrowserShell
+  createAppWindow: (site: HomeSite) => BrowserShell
+  homeSites: HomeSiteStore
 }
 
 /** The chrome window and the stores that only it uses. */
@@ -32,6 +37,7 @@ export function createShellStack(
   foundation: Foundation,
   browser: BrowserStack
 ): ShellStack {
+  openStartupAppRoute(runtime, process.argv)
   const bookmarks = new BookmarkStore(join(app.getPath('userData'), 'bookmarks.json'))
   const history = new HistoryStore(join(app.getPath('userData'), 'history.json'))
   const omnibox = new OmniboxService({
@@ -42,6 +48,7 @@ export function createShellStack(
   const sessionStore = new SessionStore(
     join(app.getPath('userData'), 'session.json')
   )
+  const homeSites = new HomeSiteStore(join(app.getPath('userData'), 'home-sites.json'))
   const initialSession = sessionStore.load()
 
   const baseDeps: Omit<ShellDeps, 'initialSession' | 'initialBounds' | 'deferInitialTabs'> = {
@@ -90,18 +97,49 @@ export function createShellStack(
       })
     },
     createWindow: (bounds) => createWindow(null, bounds),
+    createAppWindow: (site) => createAppWindow(site),
+    homeSiteById: (id) => homeSites.list().find((site) => site.id === id) ?? null,
     onSessionChanged: () =>
-      sessionStore.saveWindows(browserShells().map((entry) => entry.sessionSnapshot()))
+      sessionStore.saveWindows(browserShells().filter((entry) => !entry.isAppWindow()).map((entry) => entry.sessionSnapshot()))
   }
 
   let createWindow: ShellStack['createWindow']
-  const shell = new BrowserShell({ ...baseDeps, initialSession })
+  const createAppWindow = (site: HomeSite): BrowserShell => {
+    const existing = browserShells().find((entry) => entry.isAppFor(site.id))
+    if (existing) {
+      existing.window.show()
+      existing.window.focus()
+      return existing
+    }
+    const savedSite = homeSites.list().find((entry) => entry.id === site.id)
+    if (!savedSite) throw new Error('This saved app is no longer available.')
+    // App windows must not become the primary session window restored as browser chrome.
+    const appWindowDeps: ShellDeps = {
+      ...baseDeps,
+      onSessionChanged: () => {
+        const browserWindows = browserShells().filter((entry) => !entry.isAppWindow())
+        if (browserWindows.length > 0) sessionStore.saveWindows(browserWindows.map((entry) => entry.sessionSnapshot()))
+      }
+    }
+    const child = new BrowserShell({ ...appWindowDeps, deferInitialTabs: true, appMode: true, appSite: savedSite })
+    child.window.once('closed', () => {
+      if (!runtime.startupAppMode || process.platform === 'darwin') return
+      const visibleWindowRemains = browserShells().some(
+        (entry) => !entry.window.isDestroyed() && entry.window.isVisible()
+      )
+      if (!visibleWindowRemains) app.quit()
+    })
+    child.loadChrome()
+    return child
+  }
+  const shell = new BrowserShell({ ...baseDeps, initialSession, showOnReady: !runtime.pendingAppSiteId })
   createWindow = (saved, bounds) => {
     const child = new BrowserShell({
       ...baseDeps,
       initialSession: saved,
       initialBounds: bounds,
-      deferInitialTabs: !saved
+      deferInitialTabs: !saved,
+      showOnReady: !runtime.startupAppMode
     })
     child.loadChrome()
     return child
@@ -125,9 +163,9 @@ export function createShellStack(
       { session: browser.content.private, kind: 'private' },
       { session: browser.content.tor, kind: 'tor' }
     ],
-    () => shell.window,
+    () => browserShells().find((entry) => !entry.window.isDestroyed() && entry.window.isVisible())?.window ?? shell.window,
     foundation.sitePermissions
   )
 
-  return { shell, bookmarks, history, omnibox, sessionStore, initialSession, createWindow }
+  return { shell, bookmarks, history, omnibox, sessionStore, initialSession, createWindow, createAppWindow, homeSites }
 }

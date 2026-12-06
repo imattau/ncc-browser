@@ -86,6 +86,7 @@ class MainActivity : TauriActivity() {
   private var scrollDirection = 0
   private var accumulatedScroll = 0
   private var expanded = true
+  private var appMode = false
   /** Extra shell height above the bar for a login prompt, with the page still live. */
   private var dockHeight = 0
   private var barAtBottom = true
@@ -180,6 +181,7 @@ class MainActivity : TauriActivity() {
    * its saved tabs are back, or immediately when it is already running.
    */
   private var pendingLink: String? = null
+  private var pendingAppMode = false
 
   private fun captureLink(intent: Intent?) {
     if (intent?.action != Intent.ACTION_VIEW) return
@@ -187,6 +189,7 @@ class MainActivity : TauriActivity() {
     if (uri.scheme?.lowercase() !in setOf("http", "https", "ncc", "nsite")) return
     synchronized(this) {
       pendingLink = uri.toString()
+      pendingAppMode = intent.getBooleanExtra("ncc.appMode", false)
     }
     // Handled: a later configuration change must not replay it.
     intent.data = null
@@ -202,8 +205,9 @@ class MainActivity : TauriActivity() {
   private fun deliverPendingLink() {
     if (pendingLink == null) return
     val view = shell ?: return
+    val handler = if (pendingAppMode) "__nccOpenAppSite" else "__nccOpenLink"
     view.evaluateJavascript(
-      "window.__nccOpenLink ? (window.__nccOpenLink(), 'ready') : 'waiting'",
+      "window.$handler ? (window.$handler(), 'ready') : 'waiting'",
     ) { result ->
       if (result == "\"waiting\"") {
         view.postDelayed({ deliverPendingLink() }, 100)
@@ -216,7 +220,7 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
 
     installCrashReporter()
-    if (savedInstanceState == null) captureLink(intent)
+    captureLink(intent)
 
     // Anything an earlier run left in the private or Tor sessions goes first, before a
     // tab can load them.
@@ -456,9 +460,13 @@ class MainActivity : TauriActivity() {
 
   private fun active(): ContentSurface? = tabs.firstOrNull { it.id == activeId }
 
-  /** Page history, then close the tab, then leave the app. */
+  /** Page history first; app shortcuts return to the Navigator home screen. */
   private fun navigateBack() {
     if (active()?.back() == true) return
+    if (appMode) {
+      setAppMode(false)
+      return
+    }
     if (tabs.isNotEmpty()) {
       closeTab(activeId)
       return
@@ -486,19 +494,35 @@ class MainActivity : TauriActivity() {
     applyExpanded(value)
   }
 
+  private fun setAppMode(enabled: Boolean) {
+    appMode = enabled
+    if (enabled) {
+      toolbarAnimator?.cancel()
+      toolbarAnimator = null
+      toolbarHidden = false
+      dockHeight = 0
+      setExpanded(false)
+    } else {
+      shell?.visibility = View.VISIBLE
+      toolbarHidden = false
+      setExpanded(true)
+      shell?.post { shell?.evaluateJavascript("window.__nccExitAppMode && window.__nccExitAppMode()", null) }
+    }
+  }
+
   private fun applyExpanded(value: Boolean) {
     expanded = value
     val chromeView = shell ?: return
     toolbarAnimator?.cancel()
     toolbarAnimator = null
-    toolbarHidden = false
+    if (!appMode) toolbarHidden = false
     scrollDirection = 0
     accumulatedScroll = 0
     chromeView.translationY = 0f
     val params = chromeView.layoutParams as? LinearLayout.LayoutParams ?: return
     // A full panel replaces the prompt; the shell asks for it again afterwards.
     if (value) dockHeight = 0
-    params.height = shellHeight()
+    params.height = if (appMode && !value) 0 else shellHeight()
     chromeView.layoutParams = params
     chromeView.requestLayout()
 
@@ -576,6 +600,7 @@ class MainActivity : TauriActivity() {
   }
 
   private fun onPageScroll(tabId: String, scrollY: Int, deltaY: Int) {
+    if (appMode) return
     if (tabId != activeId || expanded || dockHeight > 0 || active()?.isFullscreen == true) return
     if (scrollY <= 0 && (barAtBottom || !toolbarHidden)) {
       setToolbarHidden(false)
@@ -1307,6 +1332,18 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
+    fun takeAppMode(): Boolean = synchronized(this@MainActivity) {
+      val value = pendingAppMode
+      pendingAppMode = false
+      value
+    }
+
+    @JavascriptInterface
+    fun setAppMode(enabled: Boolean) {
+      runOnUiThread { this@MainActivity.setAppMode(enabled) }
+    }
+
+    @JavascriptInterface
     fun open(url: String?) {
       val target = url ?: return
       runOnUiThread { openTab(target, reuseActive = true) }
@@ -1677,14 +1714,17 @@ class MainActivity : TauriActivity() {
             return@runOnUiThread
           }
           val launch = Intent(Intent.ACTION_VIEW, parsed).setClass(this@MainActivity, MainActivity::class.java)
-          val customIcon = decodeShortcutIcon(iconDataUrl)?.let { IconCompat.createWithBitmap(it) }
+            .putExtra("ncc.appMode", true)
           val shortcut = ShortcutInfoCompat.Builder(this@MainActivity, id)
             .setShortLabel(label.take(25))
             .setLongLabel(label)
-            .setIcon(customIcon ?: IconCompat.createWithResource(this@MainActivity, R.mipmap.ic_launcher))
             .setIntent(launch)
-            .build()
-          ShortcutManagerCompat.requestPinShortcut(this@MainActivity, shortcut, null)
+          val customIcon = decodeShortcutIcon(iconDataUrl)?.let { IconCompat.createWithBitmap(it) }
+          if (customIcon != null) shortcut.setIcon(customIcon)
+          else shortcut.setIcon(IconCompat.createWithResource(this@MainActivity, R.mipmap.ic_launcher))
+          shortcut.setRank(0)
+          ShortcutManagerCompat.updateShortcuts(this@MainActivity, listOf(shortcut.build()))
+          ShortcutManagerCompat.requestPinShortcut(this@MainActivity, shortcut.build(), null)
         } catch (_: Exception) {
           Toast.makeText(this@MainActivity, "Could not create the launcher shortcut", Toast.LENGTH_SHORT).show()
         }

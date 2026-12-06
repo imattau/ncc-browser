@@ -28,6 +28,7 @@ import type { NsiteProgress, NsitePublishState } from '@shared/nsite-publish'
 
 const api: NccApi = {
   initialAppearance: readAppearanceBootArgument(process.argv) ?? DEFAULT_APPEARANCE,
+  appMode: process.argv.includes('--ncc-app-mode'),
   navigate: (input) => ipcRenderer.invoke('ncc:navigate', input),
   back: () => ipcRenderer.invoke('ncc:back'),
   forward: () => ipcRenderer.invoke('ncc:forward'),
@@ -57,7 +58,11 @@ const api: NccApi = {
   getState: () => ipcRenderer.invoke('ncc:get-state'),
   getConfig: () => ipcRenderer.invoke('ncc:get-config'),
   bookmarks: () => ipcRenderer.invoke('ncc:bookmarks'),
+  homeSites: () => ipcRenderer.invoke('ncc:home-sites'),
+  saveHomeSite: (site) => ipcRenderer.invoke('ncc:save-home-site', site),
+  removeHomeSite: (id) => ipcRenderer.invoke('ncc:remove-home-site', id),
   createHomeShortcut: (site) => ipcRenderer.invoke('ncc:create-home-shortcut', site),
+  openHomeSite: (site) => ipcRenderer.invoke('ncc:open-home-site', site),
   toggleBookmark: () => ipcRenderer.invoke('ncc:toggle-bookmark'),
   showBookmarkMenu: (url) => ipcRenderer.invoke('ncc:bookmark-menu', url),
   showBookmarkListMenu: (fromIndex) => ipcRenderer.invoke('ncc:bookmark-list-menu', fromIndex),

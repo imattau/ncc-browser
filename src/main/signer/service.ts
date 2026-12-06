@@ -17,6 +17,8 @@ export interface Caller {
   ephemeral: boolean
   /** True for a full Tor tab. */
   torTab: boolean
+  /** The chrome window that owns this page, for routing its approval prompt. */
+  windowId?: number
 }
 
 export interface Nip07Deps {
@@ -353,7 +355,7 @@ export class Nip07Service {
       ephemeral: caller.ephemeral,
       torTab: caller.torTab,
       rememberLabel: caller.ephemeral ? 'Remember for this session' : 'Always allow'
-    })
+    }, caller.windowId)
   }
 }
 

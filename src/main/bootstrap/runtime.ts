@@ -38,6 +38,9 @@ export interface Runtime {
   nip07Service: Nip07Service | null
   automation: AutomationController | null
   pendingExternalUrl: string | null
+  pendingAppSiteId: string | null
+  startupAppMode: boolean
+  servicesReady: boolean
 }
 
 export function createRuntime(): Runtime {
@@ -58,6 +61,9 @@ export function createRuntime(): Runtime {
     extensions: null,
     nip07Service: null,
     automation: null,
-    pendingExternalUrl: null
+    pendingExternalUrl: null,
+    pendingAppSiteId: null,
+    startupAppMode: false,
+    servicesReady: false
   }
 }
