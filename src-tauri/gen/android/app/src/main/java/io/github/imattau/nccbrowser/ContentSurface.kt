@@ -457,7 +457,7 @@ private fun webOrigin(raw: String?): String? {
  * how to render. The proxy port therefore cannot be read off the current URL — a
  * clearnet page does not carry it — so it is supplied by the activity.
  */
-class ContentSurface(
+internal class ContentSurface(
   val id: String,
   /** A private tab: it loads through the listener that keeps nothing. */
   val isPrivate: Boolean = false,
@@ -466,7 +466,7 @@ class ContentSurface(
   private val container: ViewGroup,
   private val proxyPort: () -> Int,
   private val report: (JSONObject) -> Unit,
-  private val onDownload: (String, String?, String?) -> Unit,
+  private val onDownload: (DownloadRequest) -> Unit,
   private val onOpenNewWindow: (String) -> Unit,
   /**
    * Create a new tab for a dialog-styled window.open() popup and return its WebView,
@@ -484,6 +484,7 @@ class ContentSurface(
   private external fun nativeClearProtectionSession(kind: String)
   private external fun nativeNip07(kind: String, origin: String, method: String, body: String): String
   private var webView: WebView? = null
+  private var downloadProfile: String? = null
   private var pullToRefresh: PullToRefresh? = null
   /** Captured from the first Tor URL so filtering does not race the shell bridge. */
   private var torListenerPort: Int? = null
@@ -899,6 +900,26 @@ class ContentSurface(
    * Answer a long press. A page that handles `contextmenu` itself never gets here, and
    * text and form fields keep the system's selection and paste menu.
    */
+  internal fun download(url: String, mimeType: String? = null, disposition: String? = null) {
+    val web = webView
+    val referer = DownloadTransfer.documentOrigin(web?.url ?: currentUrl, url)
+    val cookieJar = referer?.let { runCatching { Profiles.cookieManager(downloadProfile) }.getOrNull() }
+    val cookieFor: ((String) -> String?)? = cookieJar?.let { jar ->
+      { target -> runCatching { jar.getCookie(target) }.getOrNull() }
+    }
+    onDownload(
+      DownloadRequest(url, mimeType, disposition, web?.settings?.userAgentString,
+        referer, cookieFor, isPrivate || isTor, isTor, downloadProxyPort()),
+    )
+  }
+
+  private fun downloadProxyPort(): Int {
+    val configured = proxyPort()
+    if (configured > 0) return configured
+    val page = Uri.parse(currentUrl.orEmpty())
+    return if (page.host?.endsWith(".localhost", ignoreCase = true) == true) page.port else 0
+  }
+
   private fun onLongPress(web: WebView): Boolean {
     val hit = web.hitTestResult
     val extra = hit.extra?.takeIf { it.isNotEmpty() } ?: return false
@@ -1183,8 +1204,8 @@ class ContentSurface(
 
     // Before anything else touches it: a profile cannot be chosen once a WebView is in
     // use. Normal tabs stay on the default profile.
-    if (isTor) Profiles.apply(web, Profiles.TOR)
-    else if (isPrivate) Profiles.apply(web, Profiles.PRIVATE)
+    val profile = if (isTor) Profiles.TOR else if (isPrivate) Profiles.PRIVATE else null
+    downloadProfile = profile?.takeIf { Profiles.apply(web, it) }
 
     web.settings.apply {
       javaScriptEnabled = true
@@ -1413,7 +1434,7 @@ class ContentSurface(
     // A file the WebView will not render becomes a download through the proxy, because
     // this process cannot resolve the virtual host itself.
     web.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
-      onDownload(url, mimeType, contentDisposition)
+      download(url, mimeType, contentDisposition)
     }
 
     installPasswordBridge(web)

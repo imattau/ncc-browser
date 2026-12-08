@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 /**
  * Recent downloads.
@@ -56,7 +57,7 @@ class Downloads(private val context: Context) {
 
   @Synchronized
   fun start(name: String, url: String, total: Long, ephemeral: Boolean = false): String {
-    val id = "dl-${System.currentTimeMillis()}"
+    val id = "dl-${UUID.randomUUID()}"
     entries.add(0, Entry(id, name, url, "running", 0, total, System.currentTimeMillis(), ephemeral))
     trim()
     persist()

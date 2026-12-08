@@ -44,9 +44,6 @@ import com.google.android.material.snackbar.Snackbar
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
 import java.security.MessageDigest
 
 /**
@@ -105,7 +102,8 @@ class MainActivity : TauriActivity() {
   /** The onion listener's port. Separate again, so a Tor tab's storage is its own and
    * none of the NCC cache is reachable from it. */
   private var torPortNumber = 0
-  private var pendingDownload: Pair<File, String>? = null
+  private data class PendingDownload(val file: File, val id: String, val name: String, val type: String?)
+  private val saveQueue = DownloadSaveQueue<PendingDownload>()
   private lateinit var downloads: Downloads
   private var pendingBackgroundEnable = false
   private var pendingDownloadNotificationsPermission = false
@@ -132,32 +130,49 @@ class MainActivity : TauriActivity() {
    */
   private val saveDownload =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-      val pending = pendingDownload
-      pendingDownload = null
+      val pending = saveQueue.active ?: return@registerForActivityResult
       val target = result.data?.data
-
-      if (pending == null) return@registerForActivityResult
-
-      val (file, id) = pending
       if (result.resultCode != Activity.RESULT_OK || target == null) {
-        downloads.finish(id, "cancelled")
-        file.delete()
+        finishDownloadSave(pending, "cancelled")
         return@registerForActivityResult
       }
 
-      try {
-        file.inputStream().use { input ->
-          contentResolver.openOutputStream(target)?.use { output -> input.copyTo(output) }
+      Thread {
+        val saved = runCatching {
+          val output = contentResolver.openOutputStream(target)
+            ?: throw java.io.IOException("Destination is not available")
+          output.use { stream -> pending.file.inputStream().use { it.copyTo(stream) } }
+        }.isSuccess
+        runOnUiThread {
+          finishDownloadSave(pending, if (saved) "saved" else "failed")
+          if (!isDestroyed) toast(if (saved) "Saved" else "Could not write to the selected location")
         }
-        downloads.finish(id, "saved")
-        toast("Saved")
-      } catch (error: Exception) {
-        downloads.finish(id, "failed")
-        toast("Could not save: ${error.message}")
-      } finally {
-        file.delete()
-      }
+      }.apply { isDaemon = true }.start()
     }
+
+  private fun finishDownloadSave(pending: PendingDownload, state: String) {
+    downloads.finish(pending.id, state)
+    pending.file.delete()
+    saveQueue.complete()
+    showNextDownloadSave()
+  }
+
+  private fun showNextDownloadSave() {
+    if (isDestroyed || isFinishing) return
+    val pending = saveQueue.next() ?: return
+    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type = pending.type ?: "application/octet-stream"
+      putExtra(Intent.EXTRA_TITLE, pending.name)
+    }
+    try {
+      saveDownload.launch(intent)
+    } catch (_: Exception) {
+      toast("Could not open the save picker")
+      finishDownloadSave(pending, "failed")
+    }
+  }
+
   /**
    * The device-credential fallback for Android versions that cannot combine it with
    * biometrics in BiometricPrompt.
@@ -719,7 +734,7 @@ class MainActivity : TauriActivity() {
           }
         },
         ::onTabEvent,
-        { target, mime, disposition -> startDownload(target, mime, disposition, isPrivate || isTor) },
+        ::startDownload,
         { target -> openTab(target, reuseActive = false, isPrivate = isPrivate, isTor = isTor) },
         { openPopupTab(isPrivate, isTor) },
       )
@@ -887,7 +902,7 @@ class MainActivity : TauriActivity() {
         }
       },
       ::onTabEvent,
-      { target, mime, disposition -> startDownload(target, mime, disposition, isPrivate || isTor) },
+      ::startDownload,
       { target -> openTab(target, reuseActive = false, isPrivate = isPrivate, isTor = isTor) },
       { openPopupTab(isPrivate, isTor) },
     )
@@ -977,7 +992,7 @@ class MainActivity : TauriActivity() {
       LinkMenu.Action.SHARE_NOSTR ->
         emitToShell("window.__nccShareLinkNostr", JSONObject().put("url", item.target).put("title", text ?: ""))
       LinkMenu.Action.DOWNLOAD ->
-        startDownload(item.target, null, null, tab.isPrivate || tab.isTor)
+        tab.download(item.target)
       LinkMenu.Action.OPEN_APP -> try {
         // ACTION_VIEW on tel: opens the dialler with the number filled in; it never calls.
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.target)))
@@ -1070,107 +1085,61 @@ class MainActivity : TauriActivity() {
    * the proxy (`/__ncc/fetch?u=…`). A clearnet URL needs no help: this process can
    * open it directly.
    */
-  private fun startDownload(url: String, mimeType: String?, contentDisposition: String?, ephemeral: Boolean = false) {
+  private fun startDownload(request: DownloadRequest) {
     requestDownloadNotificationPermission()
+    val url = request.url
     val inline = url.startsWith("data:", ignoreCase = true)
-    val parsed = Uri.parse(url)
-    val host = parsed.host?.lowercase() ?: ""
-    val throughProxy = host.endsWith(".localhost")
-    // The vhost URL already names the listener that served it, which is how a private
-    // or Tor tab's download comes from the listener that tab uses.
-    val port = if (throughProxy) parsed.port else proxyPortNumber
-    // A private or Tor tab's download keeps its name but not its address: the list is
-    // a file on disk, and what those tabs fetched is not something to leave in it.
-    val fromEphemeralTab = throughProxy &&
-      ((privatePortNumber > 0 && parsed.port == privatePortNumber) ||
-        (torPortNumber > 0 && parsed.port == torPortNumber))
-
-    if (throughProxy && port <= 0) {
-      toast("Download failed: the proxy port is unknown")
-      return
-    }
-
     val inlineType = if (inline) url.substring(5).substringBefore(',').substringBefore(';') else null
-    var type = mimeType ?: inlineType?.takeIf { it.isNotBlank() }
-    var name = if (inline) {
-      withExtension("download", type)
-    } else {
-      filenameFor(contentDisposition, url, type)
-    }
+    var type = request.mimeType?.takeIf { it.isNotBlank() } ?: inlineType?.takeIf { it.isNotBlank() }
+    val name = if (inline) withExtension("download", type) else filenameFor(request.disposition, url, type)
     toast("Downloading $name…")
 
     Thread {
-      val temp = File(cacheDir, "download-${System.currentTimeMillis()}")
-      // An inline file's "address" is its whole content, which does not belong in the list.
-      val id = downloads.start(name, if (fromEphemeralTab || ephemeral || inline) "" else url, -1, fromEphemeralTab || ephemeral)
-
-      val fetched = try {
+      val id = downloads.start(name, if (request.ephemeral || inline) "" else url, -1, request.ephemeral)
+      var temp: File? = null
+      try {
+        val file = File.createTempFile("download-", ".part", cacheDir)
+        temp = file
+        var saveName = name
         if (inline) {
           val comma = url.indexOf(',')
-          require(comma > 0)
+          if (comma <= 0) throw DownloadTransfer.Failure("invalid inline file")
           val bytes = if (url.substring(0, comma).endsWith(";base64", ignoreCase = true)) {
             Base64.decode(url.substring(comma + 1), Base64.DEFAULT)
           } else {
             Uri.decode(url.substring(comma + 1)).toByteArray()
           }
-          temp.writeBytes(bytes)
+          file.writeBytes(bytes)
           downloads.progress(id, bytes.size.toLong())
-          true
         } else {
-          val source = if (throughProxy) {
-            val encoded = URLEncoder.encode(url, "UTF-8")
-            "http://127.0.0.1:$port/__ncc/fetch?u=$encoded"
+          val response = DownloadTransfer.fetch(request, file, { bytes -> downloads.progress(id, bytes) })
+          if (type == null) type = response.mimeType?.substringBefore(';')?.trim()
+          if (request.disposition.isNullOrBlank() && !response.disposition.isNullOrBlank()) {
+            saveName = filenameFor(response.disposition, url, type)
+          }
+        }
+        val pending = PendingDownload(file, id, withExtension(saveName, type), type)
+        runOnUiThread {
+          if (isDestroyed || isFinishing) {
+            file.delete()
+            downloads.finish(id, "failed")
           } else {
-            url
+            saveQueue.offer(pending)
+            showNextDownloadSave()
           }
-          val connection = URL(source).openConnection() as HttpURLConnection
-          connection.connectTimeout = 15_000
-          connection.readTimeout = 60_000
-
-          var read = 0L
-          connection.inputStream.use { input ->
-            temp.outputStream().use { output ->
-              val buffer = ByteArray(64 * 1024)
-              var lastReport = 0L
-              while (true) {
-                val count = input.read(buffer)
-                if (count <= 0) break
-                output.write(buffer, 0, count)
-                read += count
-                // Report at most a few times a second; the list does not need more.
-                val now = System.currentTimeMillis()
-                if (now - lastReport > 250) {
-                  lastReport = now
-                  downloads.progress(id, read)
-                }
-              }
-            }
-          }
-          downloads.progress(id, read)
-          // A download started from the long-press menu has no type until the server says.
-          if (type == null) type = connection.contentType?.substringBefore(';')?.trim()
-          connection.disconnect()
-          true
         }
       } catch (error: Exception) {
-        temp.delete()
-        false
-      }
-
-      runOnUiThread {
-        if (!fetched) {
+        temp?.delete()
+        val reason = when (error) {
+          is DownloadTransfer.Failure -> error.reason
+          is java.net.SocketTimeoutException -> "connection timed out"
+          is java.net.UnknownHostException -> "could not reach the server"
+          else -> "connection or file write failed"
+        }
+        runOnUiThread {
           downloads.finish(id, "failed")
-          toast("Download failed")
-          return@runOnUiThread
+          if (!isDestroyed) toast("Download failed: $reason")
         }
-
-        pendingDownload = temp to id
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-          addCategory(Intent.CATEGORY_OPENABLE)
-          this.type = type ?: "application/octet-stream"
-          putExtra(Intent.EXTRA_TITLE, if (mimeType == null) withExtension(name, type) else name)
-        }
-        saveDownload.launch(intent)
       }
     }.apply { isDaemon = true }.start()
   }

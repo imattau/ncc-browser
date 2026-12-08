@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.48.21 — Android download reliability
+
+### Fixed
+
+- **Android:** preserve same-origin session information when downloading files.
+- **Android:** queue save prompts so overlapping downloads cannot overwrite each other.
+- **Android:** reject incomplete transfers and report HTTP and connection failures more clearly.
+
 ## 0.48.20 — Save websites as apps
 
 ### Added

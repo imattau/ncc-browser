@@ -1,5 +1,11 @@
 # Nostr Navigator for Android
 
+## 0.48.21
+
+- Downloads that need a browser session now keep same-origin cookies and the browser user agent.
+- Overlapping downloads take turns opening the Android save picker.
+- Incomplete transfers no longer appear as saved files, and failure messages say what went wrong.
+
 ## 0.48.20
 
 - Save a website, Nostr site or NCC site as an app from the browser menu. Its
