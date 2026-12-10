@@ -134,7 +134,7 @@ class LinkMenuTest {
   @Test
   fun aPictureWrittenIntoThePageCanOnlyBeSaved() {
     assertEquals(listOf(Action.DOWNLOAD), actions(null, "data:image/png;base64,AAAA", tor))
-    assertNull(LinkMenu.build(null, "blob:https://example.com/1", normal))
+    assertEquals(listOf(LinkMenu.Action.DOWNLOAD), LinkMenu.build(null, "blob:https://example.com/1", normal)!!.sections.flatten().map { it.action })
   }
 
   @Test

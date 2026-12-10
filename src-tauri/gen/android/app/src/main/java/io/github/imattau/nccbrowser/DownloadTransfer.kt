@@ -17,6 +17,7 @@ internal data class DownloadRequest(
   val ephemeral: Boolean,
   val tor: Boolean,
   val proxyPort: Int,
+  val blob: WebViewBlobDownload? = null,
 )
 
 internal object DownloadTransfer {

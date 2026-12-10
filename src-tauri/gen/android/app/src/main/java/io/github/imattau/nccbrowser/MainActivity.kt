@@ -955,7 +955,7 @@ class MainActivity : TauriActivity() {
   private fun shellAddresses(menu: LinkMenu.Menu, then: (Map<String, String>) -> Unit) {
     val targets = (listOf(menu.heading) + menu.sections.flatten().map { it.target })
       .distinct()
-      .filter { !it.startsWith("data:") }
+      .filter { !it.startsWith("data:") && !it.startsWith("blob:") }
     val view = shell
     if (view == null) {
       then(emptyMap())
@@ -1089,13 +1089,16 @@ class MainActivity : TauriActivity() {
     requestDownloadNotificationPermission()
     val url = request.url
     val inline = url.startsWith("data:", ignoreCase = true)
+    val generated = url.startsWith("blob:", ignoreCase = true)
     val inlineType = if (inline) url.substring(5).substringBefore(',').substringBefore(';') else null
     var type = request.mimeType?.takeIf { it.isNotBlank() } ?: inlineType?.takeIf { it.isNotBlank() }
-    val name = if (inline) withExtension("download", type) else filenameFor(request.disposition, url, type)
+    val name = if (inline || (generated && request.disposition.isNullOrBlank())) {
+      withExtension("download", type)
+    } else filenameFor(request.disposition, url, type)
     toast("Downloading $name…")
 
     Thread {
-      val id = downloads.start(name, if (request.ephemeral || inline) "" else url, -1, request.ephemeral)
+      val id = downloads.start(name, if (request.ephemeral || inline || generated) "" else url, -1, request.ephemeral)
       var temp: File? = null
       try {
         val file = File.createTempFile("download-", ".part", cacheDir)
@@ -1112,7 +1115,13 @@ class MainActivity : TauriActivity() {
           file.writeBytes(bytes)
           downloads.progress(id, bytes.size.toLong())
         } else {
-          val response = DownloadTransfer.fetch(request, file, { bytes -> downloads.progress(id, bytes) })
+          val report: (Long) -> Unit = { bytes -> downloads.progress(id, bytes) }
+          val response = if (generated) {
+            val blob = request.blob ?: throw DownloadTransfer.Failure(
+              "this generated file can only be saved from the page that created it",
+            )
+            blob.save(file, report)
+          } else DownloadTransfer.fetch(request, file, report)
           if (type == null) type = response.mimeType?.substringBefore(';')?.trim()
           if (request.disposition.isNullOrBlank() && !response.disposition.isNullOrBlank()) {
             saveName = filenameFor(response.disposition, url, type)

@@ -75,6 +75,7 @@ object LinkMenu {
         if (routes.kind == TabKind.NORMAL) add(Item(Action.SHARE_NOSTR, "Share to Nostr", url))
         if (canDownload(url, routes)) add(Item(Action.DOWNLOAD, "Download link", url))
       }
+      "blob" -> listOf(Item(Action.DOWNLOAD, "Download link", url))
       // javascript:, intent: and the rest do nothing useful outside the page.
       else -> emptyList()
     }
@@ -86,6 +87,7 @@ object LinkMenu {
       return listOf(Item(Action.DOWNLOAD, "Download image", url))
     }
     val kind = scheme(url)
+    if (kind == "blob") return listOf(Item(Action.DOWNLOAD, "Download image", url))
     if (kind != "http" && kind != "https") return emptyList()
     return buildList {
       val open = openItems(url, routes, "Open image").firstOrNull()

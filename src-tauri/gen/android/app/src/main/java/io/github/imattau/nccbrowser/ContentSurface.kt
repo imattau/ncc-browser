@@ -485,6 +485,7 @@ internal class ContentSurface(
   private external fun nativeNip07(kind: String, origin: String, method: String, body: String): String
   private var webView: WebView? = null
   private var downloadProfile: String? = null
+  private var downloadDocument = 0L
   private var pullToRefresh: PullToRefresh? = null
   /** Captured from the first Tor URL so filtering does not race the shell bridge. */
   private var torListenerPort: Int? = null
@@ -902,14 +903,27 @@ internal class ContentSurface(
    */
   internal fun download(url: String, mimeType: String? = null, disposition: String? = null) {
     val web = webView
-    val referer = DownloadTransfer.documentOrigin(web?.url ?: currentUrl, url)
+    val page = web?.url ?: currentUrl
+    val blob = if (web != null && WebViewBlobDownload.accepts(page, url)) {
+      val generation = downloadDocument
+      WebViewBlobDownload(url) { script, result ->
+        val task = Runnable {
+          if (destroyed || webView !== web || downloadDocument != generation ||
+              !WebViewBlobDownload.accepts(web.url, url)) result(null)
+          else web.evaluateJavascript(script) { result(it) }
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) task.run()
+        else if (!container.post(task)) result(null)
+      }.also { it.start() }
+    } else null
+    val referer = DownloadTransfer.documentOrigin(page, url)
     val cookieJar = referer?.let { runCatching { Profiles.cookieManager(downloadProfile) }.getOrNull() }
     val cookieFor: ((String) -> String?)? = cookieJar?.let { jar ->
       { target -> runCatching { jar.getCookie(target) }.getOrNull() }
     }
     onDownload(
       DownloadRequest(url, mimeType, disposition, web?.settings?.userAgentString,
-        referer, cookieFor, isPrivate || isTor, isTor, downloadProxyPort()),
+        referer, cookieFor, isPrivate || isTor, isTor, downloadProxyPort(), blob),
     )
   }
 
@@ -1595,6 +1609,7 @@ internal class ContentSurface(
       }
 
       override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+        downloadDocument++
         if (showingError && url?.startsWith("data:text/html") == true) return
         pendingCertificateError = null
         pendingPasskeys.entries.toList().forEach { (requestId, reply) ->

@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.48.22 — Android page-generated downloads
+
+### Fixed
+
+- **Android:** save a page-generated file from its original WebView instead of rejecting its blob address.
+
 ## 0.48.21 — Android download reliability
 
 ### Fixed
