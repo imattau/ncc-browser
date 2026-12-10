@@ -467,13 +467,12 @@ internal class ContentSurface(
   private val proxyPort: () -> Int,
   private val report: (JSONObject) -> Unit,
   private val onDownload: (DownloadRequest) -> Unit,
-  private val onOpenNewWindow: (String) -> Unit,
   /**
-   * Create a new tab for a dialog-styled window.open() popup and return its WebView,
+   * Create a managed tab for a page-requested popup and return its WebView,
    * unnavigated, so it can be wired as the WebViewTransport target directly — see
    * onCreateWindow below. Null means no content host was available to put it in.
    */
-  private val onOpenPopupWindow: () -> WebView?,
+  private val onOpenPopupWindow: (ContentSurface) -> WebView?,
 ) {
   private external fun nativeProtectionCheck(url: String, source: String, requestType: String, method: String, kind: String): Boolean
   private external fun nativeProtectionLevel(): Int
@@ -486,6 +485,15 @@ internal class ContentSurface(
   private var webView: WebView? = null
   private var downloadProfile: String? = null
   private var downloadDocument = 0L
+  // Unlike onPageStarted, a visible commit does not mistake an attachment's
+  // destination for the document that initiated it.
+  private var downloadPage: String? = null
+  private var popupDownload: PopupDownload? = null
+
+  private data class PopupDownload(
+    val page: String?,
+    val blob: (String, String?, String?) -> Boolean,
+  )
   private var pullToRefresh: PullToRefresh? = null
   /** Captured from the first Tor URL so filtering does not race the shell bridge. */
   private var torListenerPort: Int? = null
@@ -903,8 +911,8 @@ internal class ContentSurface(
    */
   internal fun download(url: String, mimeType: String? = null, disposition: String? = null) {
     val web = webView
-    val page = web?.url ?: currentUrl
-    val blob = if (web != null && WebViewBlobDownload.accepts(page, url)) {
+    val page = downloadPage ?: popupDownload?.page
+    val blob = if (web != null && WebViewBlobDownload.accepts(web.url, url)) {
       val generation = downloadDocument
       WebViewBlobDownload(url) { script, result ->
         val task = Runnable {
@@ -917,7 +925,8 @@ internal class ContentSurface(
       }.also { it.start() }
     } else null
     val referer = DownloadTransfer.documentOrigin(page, url)
-    val cookieJar = referer?.let { runCatching { Profiles.cookieManager(downloadProfile) }.getOrNull() }
+    val cookieJar = referer?.takeIf { (!isPrivate && !isTor) || downloadProfile != null }
+      ?.let { runCatching { Profiles.cookieManager(downloadProfile) }.getOrNull() }
     val cookieFor: ((String) -> String?)? = cookieJar?.let { jar ->
       { target -> runCatching { jar.getCookie(target) }.getOrNull() }
     }
@@ -928,7 +937,7 @@ internal class ContentSurface(
   }
 
   private fun downloadProxyPort(): Int {
-    val configured = proxyPort()
+    val configured = if (isTor) torListenerPort ?: proxyPort() else proxyPort()
     if (configured > 0) return configured
     val page = Uri.parse(currentUrl.orEmpty())
     return if (page.host?.endsWith(".localhost", ignoreCase = true) == true) page.port else 0
@@ -973,7 +982,18 @@ internal class ContentSurface(
    * URL in an unrelated tab) is what keeps window.opener, and so postMessage-based
    * sign-in flows, working.
    */
-  fun attachAsPopupTarget(): WebView {
+  fun attachAsPopupTarget(opener: ContentSurface): WebView {
+    val generation = opener.downloadDocument
+    if (isTor) torListenerPort = opener.torListenerPort
+    popupDownload = PopupDownload(opener.downloadPage) { url, mimeType, disposition ->
+      val page = opener.webView?.url
+      if (opener.destroyed || opener.downloadDocument != generation ||
+          !WebViewBlobDownload.accepts(page, url)) false
+      else {
+        opener.download(url, mimeType, disposition)
+        true
+      }
+    }
     val web = webView ?: create().also { webView = it }
     web.visibility = View.VISIBLE
     return web
@@ -1259,69 +1279,11 @@ internal class ContentSurface(
       ): Boolean {
         if (!isUserGesture || destroyed) return false
 
-        // A dialog-styled popup is the pattern most OAuth/payment sign-in buttons use
-        // for window.open(); keep the transport's WebView as the actual popup content
-        // instead of reading its destination and reopening that URL in an unrelated
-        // tab below, so the opener's window.opener (and so a postMessage-based
-        // handoff back to it once sign-in finishes) keeps working.
-        if (isDialog) {
-          val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
-          val popupWeb = onOpenPopupWindow() ?: return false
-          transport.webView = popupWeb
-          resultMsg.sendToTarget()
-          return true
-        }
-
-        // WebView does not open target="_blank" links by itself. Give it a short-lived
-        // child surface to learn the destination, then hand that URL to the tab manager.
-        // The page never gets to keep a second unmanaged WebView around.
-        val popup = WebView(container.context)
-        popup.visibility = View.INVISIBLE
-        container.addView(
-          popup,
-          ViewGroup.LayoutParams(1, 1),
-        )
-        popup.settings.javaScriptEnabled = true
-        popup.webViewClient = object : WebViewClient() {
-          private var handled = false
-
-          private fun consume(url: String?): Boolean {
-            val target = url ?: return false
-            if (handled || target == "about:blank") return false
-            handled = true
-            val followed = openedInApp(
-              Uri.parse(target),
-              from = view.url,
-              mainFrame = true,
-              userGesture = true,
-              redirect = false,
-            )
-            if (!followed) openWindowTarget(target)
-            popup.post {
-              popup.stopLoading()
-              (popup.parent as? ViewGroup)?.removeView(popup)
-              popup.destroy()
-            }
-            return true
-          }
-
-          override fun shouldOverrideUrlLoading(
-            view: WebView,
-            request: WebResourceRequest,
-          ): Boolean {
-            return request.isForMainFrame && consume(request.url.toString())
-          }
-
-          override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            consume(url)
-          }
-        }
-
-        val transport = resultMsg.obj as? WebView.WebViewTransport ?: run {
-          (popup.parent as? ViewGroup)?.removeView(popup)
-          popup.destroy()
-          return false
-        }
+        // Keep Chromium's original request in a managed WebView. Routing a popup
+        // by URL alone loses the triggering document and silently discards some
+        // downloads (especially when Chromium invokes only DownloadListener).
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val popup = onOpenPopupWindow(this@ContentSurface) ?: return false
         transport.webView = popup
         resultMsg.sendToTarget()
         return true
@@ -1448,7 +1410,15 @@ internal class ContentSurface(
     // A file the WebView will not render becomes a download through the proxy, because
     // this process cannot resolve the virtual host itself.
     web.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
-      download(url, mimeType, contentDisposition)
+      if (!destroyed && webView === web) {
+        val opener = popupDownload
+        if (opener?.blob?.invoke(url, mimeType, contentDisposition) != true) {
+          download(url, mimeType, contentDisposition)
+        }
+        // An attachment before the first real document leaves an otherwise
+        // empty popup tab. Give the Android save UI back to the opener.
+        if (opener != null) closeDownloadPopup(opener)
+      }
     }
 
     installPasswordBridge(web)
@@ -1527,6 +1497,16 @@ internal class ContentSurface(
         // A page can link to another service or site. Those carry the label rules that
         // live in Rust, so ask the proxy instead of reimplementing base32 here.
         val scheme = request.url.scheme?.lowercase()
+        if (scheme == "blob" || scheme == "data" || scheme == "about") {
+          // These belong to Chromium, not Android's external intent resolver.
+          // A new blank window has no document from which to read a blob.
+          val opener = popupDownload
+          if (scheme == "blob" && request.isForMainFrame && opener?.blob?.invoke(url, null, null) == true) {
+            closeDownloadPopup(opener)
+            return true
+          }
+          return false
+        }
         if (scheme == "ncc" || scheme == "nsite") {
           routeLink(view, url)
           return true
@@ -1565,12 +1545,15 @@ internal class ContentSurface(
         if (accepts(url)) {
           val followed = openedInApp(
             request.url,
-            from = view.url,
+            from = downloadPage ?: popupDownload?.page ?: view.url,
             mainFrame = request.isForMainFrame,
             userGesture = request.hasGesture(),
             redirect = request.isRedirect,
           )
-          if (followed) return true
+          if (followed) {
+            popupDownload?.let(::closeDownloadPopup)
+            return true
+          }
           prepareCosmeticScript(view, url)
           return false
         }
@@ -1620,6 +1603,11 @@ internal class ContentSurface(
         currentUrl = url
         refreshedFaviconPage = null
         emit(JSONObject().put("type", "loading").put("url", url ?: ""))
+      }
+
+      override fun onPageCommitVisible(view: WebView, url: String?) {
+        downloadPage = url?.takeIf(::accepts)
+        if (url != null && url != "about:blank") popupDownload = null
       }
 
       override fun onPageFinished(view: WebView, url: String?) {
@@ -1758,40 +1746,13 @@ internal class ContentSurface(
     }.apply { isDaemon = true }.start()
   }
 
-  /** Resolve custom addresses before opening a page-requested new tab. */
-  private fun openWindowTarget(url: String) {
-    val scheme = Uri.parse(url).scheme?.lowercase()
-    if (scheme == "ncc" || scheme == "nsite") {
-      val port = routePort()
-      Thread {
-        val resolved = try {
-          if (port > 0) resolveRoute(port, url) else null
-        } catch (_: Exception) {
-          null
-        }
-        container.post {
-          if (destroyed) return@post
-          if (resolved != null) {
-            onOpenNewWindow(resolved)
-          } else {
-            emit(JSONObject().put("type", "blocked").put("url", url))
-          }
-        }
-      }.apply { isDaemon = true }.start()
-      return
-    }
-
-    if (accepts(url)) {
-      val host = Uri.parse(url).host?.lowercase() ?: ""
-      if (!isTor && host.endsWith(".onion")) {
-        emit(JSONObject().put("type", "onion").put("url", url))
-      } else {
-        onOpenNewWindow(url)
+  private fun closeDownloadPopup(opener: PopupDownload) {
+    container.post {
+      if (!destroyed && popupDownload === opener) {
+        popupDownload = null
+        emit(JSONObject().put("type", "close-requested"))
       }
-      return
     }
-
-    emit(JSONObject().put("type", "blocked").put("url", url))
   }
 
   /** The shell port bridge can arrive after the page starts; its current origin is a fallback. */

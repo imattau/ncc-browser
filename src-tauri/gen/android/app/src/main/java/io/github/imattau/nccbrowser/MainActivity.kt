@@ -106,7 +106,6 @@ class MainActivity : TauriActivity() {
   private val saveQueue = DownloadSaveQueue<PendingDownload>()
   private lateinit var downloads: Downloads
   private var pendingBackgroundEnable = false
-  private var pendingDownloadNotificationsPermission = false
   private val backgroundWorkPrefs by lazy { getSharedPreferences("background-work", MODE_PRIVATE) }
   private val notificationPermission: ActivityResultLauncher<String> =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -114,7 +113,6 @@ class MainActivity : TauriActivity() {
       if (pendingBackgroundEnable) {
         pendingBackgroundEnable = false
       }
-      pendingDownloadNotificationsPermission = false
       if (enableBackgroundWork && granted) {
         backgroundWorkPrefs.edit().putBoolean(KEY_ENABLED, true).apply()
         emitBackgroundWorkState(true, null)
@@ -384,15 +382,6 @@ class MainActivity : TauriActivity() {
     }
     backgroundWorkPrefs.edit().putBoolean(KEY_ENABLED, true).apply()
     emitBackgroundWorkState(true, null)
-  }
-
-  private fun requestDownloadNotificationPermission() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-      ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ||
-      pendingBackgroundEnable || pendingDownloadNotificationsPermission
-    ) return
-    pendingDownloadNotificationsPermission = true
-    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
   }
 
   private fun setBackgroundWorkEnabled(enabled: Boolean) {
@@ -735,8 +724,7 @@ class MainActivity : TauriActivity() {
         },
         ::onTabEvent,
         ::startDownload,
-        { target -> openTab(target, reuseActive = false, isPrivate = isPrivate, isTor = isTor) },
-        { openPopupTab(isPrivate, isTor) },
+        { opener -> openPopupTab(isPrivate, isTor, opener) },
       )
       attachLinkMenu(tab)
       if (!tab.open(url)) {
@@ -754,13 +742,10 @@ class MainActivity : TauriActivity() {
   }
 
   /**
-   * Create a new tab for a dialog-styled window.open() popup and return its WebView,
-   * unnavigated — see ContentSurface.onCreateWindow. Shown immediately, since a
-   * sign-in/payment dialog is exactly the kind of popup the user needs to see and act
-   * on, unlike an ordinary target="_blank" link. Same kind as the opener so the popup
-   * shares its cookie jar.
+   * Give Chromium a managed WebView for a page-requested new window. Same
+   * kind as the opener so it keeps its profile and network restrictions.
    */
-  private fun openPopupTab(isPrivate: Boolean, isTor: Boolean): WebView? {
+  private fun openPopupTab(isPrivate: Boolean, isTor: Boolean, opener: ContentSurface): WebView? {
     val host = contentHost ?: return null
     val tab = ContentSurface(
       "tab-${nextTabId++}",
@@ -776,8 +761,7 @@ class MainActivity : TauriActivity() {
       },
       ::onTabEvent,
       ::startDownload,
-      { target -> openTab(target, reuseActive = false, isPrivate = isPrivate, isTor = isTor) },
-      { openPopupTab(isPrivate, isTor) },
+      { opener -> openPopupTab(isPrivate, isTor, opener) },
     )
     attachLinkMenu(tab)
     active()?.hide()
@@ -786,7 +770,7 @@ class MainActivity : TauriActivity() {
     setToolbarHidden(false, animate = false)
     setExpanded(false)
     emitTabs(false)
-    return tab.attachAsPopupTarget()
+    return tab.attachAsPopupTarget(opener)
   }
 
   /**
@@ -803,8 +787,7 @@ class MainActivity : TauriActivity() {
       { proxyPortNumber },
       ::onTabEvent,
       ::startDownload,
-      { target -> openTab(target, reuseActive = false) },
-      { openPopupTab(false, false) },
+      { opener -> openPopupTab(false, false, opener) },
     )
     if (!tab.accepts(url)) {
       tab.destroy()
@@ -903,8 +886,7 @@ class MainActivity : TauriActivity() {
       },
       ::onTabEvent,
       ::startDownload,
-      { target -> openTab(target, reuseActive = false, isPrivate = isPrivate, isTor = isTor) },
-      { openPopupTab(isPrivate, isTor) },
+      { opener -> openPopupTab(isPrivate, isTor, opener) },
     )
     attachLinkMenu(tab)
     if (!tab.openInBackground(url)) {
@@ -1086,12 +1068,12 @@ class MainActivity : TauriActivity() {
    * open it directly.
    */
   private fun startDownload(request: DownloadRequest) {
-    requestDownloadNotificationPermission()
     val url = request.url
     val inline = url.startsWith("data:", ignoreCase = true)
     val generated = url.startsWith("blob:", ignoreCase = true)
     val inlineType = if (inline) url.substring(5).substringBefore(',').substringBefore(';') else null
-    var type = request.mimeType?.takeIf { it.isNotBlank() } ?: inlineType?.takeIf { it.isNotBlank() }
+    var type = request.mimeType?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }
+      ?: inlineType?.takeIf { it.isNotBlank() }
     val name = if (inline || (generated && request.disposition.isNullOrBlank())) {
       withExtension("download", type)
     } else filenameFor(request.disposition, url, type)

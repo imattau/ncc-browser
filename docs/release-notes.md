@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.48.23
+
+- Android: Route attachments opened in new windows to the same download and save flow as links in the current tab.
+- Android: Save without asking for notification permission; the Android file picker does not require it.
+
 ## 0.48.22 — Android page-generated downloads
 
 ### Fixed

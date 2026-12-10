@@ -8,6 +8,16 @@ switches the active signer immediately, and lets one profile be the default show
 first at startup. Tabs and other browser features remain limited; this is not yet a
 daily driver.
 
+## Check downloads on an emulator
+
+Run `python3 test/fixtures/android-downloads.py` on the emulator host. In the
+Android **debug** build, open `http://10.0.2.2:8769/` and tap the links. The
+same-tab and new-window HTTP files require the page's cookie; the redirect
+should save `fixture-at-end`. Both generated-file buttons should show the
+Android picker and save text identifying the chosen button. A successful file
+must have the expected text, not an HTML login page. Denying notifications
+must not prevent saving. The ordinary popup page must still open as a tab.
+
 ## Verified
 
 The `Android` workflow was run end to end on `ubuntu-latest`:
